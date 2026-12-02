@@ -14,7 +14,7 @@
     "AUTONOMOUS_INSERTED": "Native memory_extraction and actual verification disposition for a substantive change, exact sourceEvidenceIds matching native newEvidence for this actor/event, before/after current-Bot file content and new synthesized origin or exact synthesized removal/update corroborate the same item. Explicit writer and shared scope checked separately. May qualify without an explicit call when it is the writer of the smoke fact.",
     "VERIFIED_DEDUP": "Native CREATE proposal references same-owner evidence; genuine verification approves; pre-extraction snapshot and native dedupe key already identify an existing fact; a uniquely attributable native success outcome plus post-drain fact content/origins and shared scope are unchanged. Record zero autonomous fact writes. Native next-refresh-at can change and committed alone proves no new content.",
     "EMPTY_PROPOSAL_COMPLETED": "A source-bound successful native empty proposal with no verifier. Record whether the previously stored target fact appeared in the extraction input as YES, NO or UNKNOWN. NO is a missed extraction; it may coexist with real explicit persistence and recall.",
-    "CONSOLIDATION": "A positively attributed native dreaming consolidation effect.",
+    "CONSOLIDATION": "Positive OFF_WINDOW_SYNTHESIS attribution under the existing memory_extraction role. The 60-minute poll belongs to synthesis.",
     "AMBIGUOUS": "A competing or unresolved writer interval prevents attribution."
   },
   "successDisposition": "Production telemetry is disabled in the fixed stock wrapper. The observed usage, delivery idle and disappearing spool can accompany failures. Require native source-bound successful closure; leave UNKNOWN if no unambiguous receipt is available.",
@@ -41,5 +41,6 @@
   },
   "durableScopeProofPending": "V5 must test every admitted operation/default, real canonical path mapping, note prefix and normalized/truncated content, explicit chosen/current and foreign Bot selector, user-memory invariant, and default/negative-offset/oversized Read through a normal local path before real resumption.",
   "consolidationInterval": "Reservation through settlement plus the 15-second debounce or longer actual application interval. Leave uncertain reservations open. Overlap yields CONSOLIDATION on positive linkage and AMBIGUOUS otherwise. Do not credit explicit/extraction or its origin markers for overlapping changes.",
-  "readVerification": "A scoped Read must match the selected bytes from an independently observed owned state in its applicable interval. Track all actual intervening writers."
+  "readVerification": "A scoped Read must match the selected bytes from an independently observed owned state in its applicable interval. Track all actual intervening writers. Sample both before release and on return. UNKNOWN maintenance stops smoke without a repeat.",
+  "thirdWriter": "Current-event evidence ID missing or outside its drain: existing extraction pin and its two-call allocation. Stop on exhaustion. Unpinned dreaming_consolidation is terminal before dispatch."
 }

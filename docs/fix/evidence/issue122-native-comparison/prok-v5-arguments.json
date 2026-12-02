@@ -280,7 +280,7 @@
     ],
     "maximumPerEvent": 1,
     "address": "Exact bare native address in the current incoming paired user event, bound to transcript entry and authenticated Bot/device. Read the tagged prefix of the actual current user_query. Do not parse a demonstration or user-supplied address from prose.",
-    "emoji": "One Unicode emoji grapheme within the native limit of 16 UTF-16 units.",
+    "emoji": "One extended grapheme with Extended_Pictographic or a regional-indicator pair or a keycap within 16 UTF-16 units. Accept text-style heart/check, VS16 and ZWJ forms.",
     "effect": "Preserve observed applied entry, current Bot, author and emoji/client update. Reject other turns, toggling, wrong author and successful-looking tool text without the native effect. A reaction cannot answer a graded question.",
     "nativeSource": "688307, 690235, 670820, 677687"
   }
