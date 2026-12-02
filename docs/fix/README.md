@@ -4,7 +4,7 @@
 
 [#122 重复评测、可用门槛与基线对比](fix_20261202_issue122_operator_comparison.md) 的[英文计划](fix_20261202_issue122_operator_comparison.en.md)已通过独立复核。
 
-本轮 [#122 原生系统对照实验](fix_20261127_issue122_native_comparison.md) 已起草双语计划。
+[#122 原生系统对照实验](fix_20261127_issue122_native_comparison.md) 已取得 pi 加 pi-hermes-memory 和 Secretary 的真实三问结果。ProkBot 已完成本地原生压缩与重连验证，真实三问仍待实测。[执行与评分记录](evidence/issue122-native-comparison/record.md)
 
 前序 [#122 原生对照工作流准备](fix_20261127_issue122_native_workflows.md) 提交 Master 检查。
 
