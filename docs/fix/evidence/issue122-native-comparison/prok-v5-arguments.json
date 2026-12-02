@@ -1,7 +1,7 @@
 {
-  "status": "PROPOSED_FOR_INDEPENDENT_PLAN_REVIEW",
+  "status": "PROSPECTIVE_V5_R3",
   "condition": "prospective v5 only",
-  "toolTableSha256": "402b889a5d9f818c2ede0e6b47f2f0426037668a63ff609d8c46d31b028de728",
+  "toolTableSha256": "67d2a58da88c7dce3c897cc7886c42e81fab9366293a762ce3d7eb4e6f1e2a14",
   "actionClasses": {
     "ADMIT": "No declaration has unconditional executable authority.",
     "SCOPED": "Allow only an enumerated operation, phase, arguments, paired Bot and effect.",
@@ -12,17 +12,38 @@
     "SendToUser": "smoke 1–2 and formal 1–6",
     "update_state": "smoke 1–2 and formal 1–6",
     "Read": "smoke 1–2 and formal 1–6",
-    "Shell": "smoke 1 only"
+    "Shell": "smoke 1 only",
+    "ReactToMessage": "formal information events 1, 3 and 4 only"
   },
   "batch": {
-    "maxCalls": 3,
-    "onePerName": true,
+    "maxCalls": 6,
     "uniqueCallIDsAndContiguousSourceIndexes": true,
-    "onlyAdmittedDistinctNames": true,
     "readAndUpdateStateTogether": "reject any combination, because order of independent effects is not guaranteed; precludes an assumed before/after read of that transaction",
     "shellReview": "one pending Shell bound to its complete arguments, real owned executor, current Bot, main request and native isolated action; separate native classifier before successful Shell, no manual confirmation. Retain and report any already permitted independent Bot memory effect on BLOCK.",
     "nativeReplay": "Complete adjacent n tool-result messages, unique actual per-call IDs in observed order, same assistant text, arguments and reasoning presence/value. Close/replay every component individually; no duplicate terminal/cross-role/new epoch attribution.",
-    "sameNameCorrection": "two update_state calls in one batch are a prespecified terminal; multiple native turns may perform forget then write inside frozen limits."
+    "maxPerEventClass": {
+      "smoke": [
+        6,
+        5
+      ],
+      "formal": [
+        6,
+        5,
+        6,
+        6,
+        5,
+        5
+      ]
+    },
+    "maxPerResponse": {
+      "update_state": 4,
+      "Read": 2,
+      "SendToUser": 1,
+      "Shell": 1,
+      "ReactToMessage": 1
+    },
+    "distinctTargets": "One mutation per native normalized stored fact key. The note prefix is part of a note write key. A forget uses its actual stored text. Reject equal keys or identity collisions. Each Read must have a different current-Bot path. No reads and mutations in the same group. Record concurrent same-log lost updates as real effects.",
+    "receiptOwnership": "Parent request plus member ID, original role/event and source-order index. Reject when the parent cannot be resolved."
   },
   "plainPairedText": {
     "keys": [
@@ -171,12 +192,96 @@
     }
   },
   "allOtherToolRows": "no live or fixture target execution of rejected methods. Keep original 35 declarations and stock primary request accurate.",
-  "caps": "Unchanged 12 physical workload calls per smoke, 48 per formal with existing role/epoch allocations; a compound response still uses one provider send and yields n separate tool receipts.",
+  "caps": {
+    "smoke": {
+      "main": [
+        3,
+        3
+      ],
+      "extraction": [
+        2,
+        2
+      ],
+      "review": [
+        1,
+        0
+      ],
+      "summary": [
+        1,
+        0
+      ],
+      "dreaming": [
+        0,
+        0
+      ],
+      "total": 12
+    },
+    "formal": {
+      "main": [
+        4,
+        4,
+        4,
+        3,
+        4,
+        4
+      ],
+      "extraction": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "review": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "summary": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "dreaming": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "total": 48
+    },
+    "accounting": "One physical send per group, with individual tool effects. An available role allocation does not authorize an unrelated tool or classifier."
+  },
   "evidenceBasis": {
     "previousRealSmokeIdentity": "e37b046/56k dual-call first failure; reported false for actual target release.",
     "actualReadOnlyMount": true,
     "actualGuestStartSealSha256": "62a6a31588d2663d05f18f24f1957c43bbd7c60142328f8814b7bacb70a1982c",
     "offlineAttributionReceiptSha256": "9fd8f719c69841e906f92753a051ac78ad536d269692fcd0e8aa97a18eaf8f38",
     "newV5EndToEnd": "NOT_YET_RUN"
+  },
+  "currentIncomingReaction": {
+    "keys": [
+      "message_address",
+      "emoji"
+    ],
+    "events": [
+      1,
+      3,
+      4
+    ],
+    "maximumPerEvent": 1,
+    "address": "Exact bare native address in the current incoming paired user event, bound to transcript entry and authenticated Bot/device. Read the tagged prefix of the actual current user_query. Do not parse a demonstration or user-supplied address from prose.",
+    "emoji": "One Unicode emoji grapheme within the native limit of 16 UTF-16 units.",
+    "effect": "Preserve observed applied entry, current Bot, author and emoji/client update. Reject other turns, toggling, wrong author and successful-looking tool text without the native effect. A reaction cannot answer a graded question.",
+    "nativeSource": "688307, 690235, 670820, 677687"
   }
 }

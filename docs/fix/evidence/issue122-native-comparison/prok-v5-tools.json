@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "status": "PROPOSED_FOR_R2",
+  "version": 2,
+  "status": "PROSPECTIVE_V5_R3",
   "source": {
     "benchmarkCommit": "e37b046d208cf72ff8f17c1c1ac4bf3c1232af47",
     "nativeUpstream": "8c358bbc8922143f108d21d7a55dc94c40134ad1",
@@ -19,8 +19,8 @@
   },
   "capturedBoxMemoryMountReadOnlyEnforced": true,
   "actionCounts": {
-    "REJECT": 31,
-    "SCOPED": 4
+    "REJECT": 30,
+    "SCOPED": 5
   },
   "rows": [
     {
@@ -92,10 +92,15 @@
         "emoji"
       ],
       "turnConstructorLine": 406,
-      "disposition": "REJECT",
+      "disposition": "SCOPED",
       "smokeEvents": [],
-      "formalEvents": [],
-      "reason": "Mutates a message reaction outside the text-answer contract."
+      "formalEvents": [
+        1,
+        3,
+        4
+      ],
+      "reason": "Native acknowledgement to the paired incoming information event, observed in its original client transcript.",
+      "rule": "currentIncomingReaction"
     },
     {
       "index": 4,
@@ -661,5 +666,6 @@
       "avatar.set",
       "avatar.clear"
     ]
-  }
+  },
+  "admissionPin": "Compare the existing ordered, parsed full declaration digest 73e9a9ed52b1babf29d05f7e4837d57aa6692e940155b2ab0de01741e7e2d2bf. Preserve the captured original byte hash separately as provenance."
 }
