@@ -224,8 +224,12 @@ Claude Opus 5.5 Extra 独立检出 `c2ce66f` 并复现三个门槛计算问题�
 
 验证者首次运行停止夹具时，临时清理只留下其中一份报告可供核对。以相同离线命令再运行一次，取得两份封存执行及停机回执。脱敏验收摘要 SHA-256 为 `518d4bd68dabf9441dcdfbac8205d4a32fd4cac58ab78465110a7fce3be8b0ba`。[修正版 CI](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46916037708)
 
-二审中，Claude 复跑了上述反例并确认修复。该轮 benchmark 本地全套 412/412 通过，远端 11 项检查全部通过，Core 三项检查通过。二审另发现，多轮实验中首轮已违反“每轮达标”，其后未启动的轮次仍会把结果覆盖为证据不足。[benchmark CI](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46916037708) · [Core CI](https://github.com/ExplodeCode6324/Secretary/actions/runs/46917157228)
+二审中，Claude 复跑了上述反例并确认修复。调度端在干净检出运行 benchmark 本地全套，412/412 通过。Claude 独立运行了 17 项定向测试及其复现命令。远端 benchmark 11 项检查、Core 三项检查通过。二审另发现，多轮实验中首轮已违反“每轮达标”，其后未启动的轮次仍会把结果覆盖为证据不足。[benchmark CI](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46916037708) · [Core CI](https://github.com/ExplodeCode6324/Secretary/actions/runs/46917157228)
 
-候选 `68e1a247ecabeea64fddad46cd3cd9466c54f9e5` 在身份有效时保留有充分证据的未达标轮次。非作者实际启动两轮实验，首轮封存时覆盖为 2/3，次轮没有子运行目录或启动记录。父实验六个计划问题的位置全部保留，执行覆盖、评分覆盖和总资格均判 FAIL。另一条本地中断轨迹只有一次环回请求。对原子运行仅执行停机取证后，关闭目标及评分器重建的父报告与封存时逐字节一致。使用真实旧版 `ce8a410` 的已停止父子封包，在修正版独立检出重放也得到相同的 JSON 与 Markdown。这些回归均未调用外部模型。
+候选 `68e1a247ecabeea64fddad46cd3cd9466c54f9e5` 在身份有效时保留有充分证据的未达标轮次。非作者实际启动两轮实验，首轮封存时覆盖为 2/3，次轮没有子运行目录或启动记录。父实验六个计划问题的位置全部保留，执行覆盖、评分覆盖和总资格均判 FAIL。另一条本地中断轨迹只有一次环回请求。对原子运行仅执行停机取证后，关闭目标及评分器重建的父报告与封存时逐字节一致。非作者选取的一份真实旧版 `ce8a410` 停机封包在修正版重放时，JSON 与 Markdown 均与历史输出一致。Claude 随后另取旧版两轮封包，发现受门槛修复影响的总判定从 UNASSESSED 变为 FAIL；这份旧报告在此版本的重放发生了变化。这些回归均未调用外部模型。
 
 本轮非作者脱敏回执 SHA-256 为 `8890140d2e486d3055a5310e1d3a6f7bfc8e352e52ac22a31914dc7ea6d6d366`。
+
+三审中，Claude 在 Linux 上五次复现了同一个恢复问题。原目标进程组暂停、尚未确认退出时，父实验提前关闭，原本能从子轨迹中恢复的两题在父报告里计为零。该版本本地全套 413/413，远端 benchmark 11/11、Core 3/3 均通过；这些测试当时未覆盖进程仍存活的窗口。[benchmark PR 检查](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46925913335) · [Core PR 检查](https://github.com/ExplodeCode6324/Secretary/actions/runs/46926180577)
+
+修正版 `e37b046d208cf72ff8f17c1c1ac4bf3c1232af47` 在目标仍存活或原子运行正由另一恢复命令持锁时保留父计划。在本地公开 CLI 夹具中，原目标退出后恢复了五个事件、两道已执行问题，第二轮始终没有启动。新父实验在关闭时封存报告和证据摘要。修复作者分别用三份历史两轮实验核对旧报告，两个较早版本保留 UNASSESSED，第三个保留 FAIL。禁用目标与评分器后，三份 JSON 和三份 Markdown 均与当时的原件逐字节相同。汇合代码的定向 CLI、策略及重放测试共 22/22 通过。
