@@ -223,3 +223,9 @@ Claude Opus 5.5 Extra 独立检出 `c2ce66f` 并复现三个门槛计算问题�
 | 已停机子轨迹，执行或评分覆盖为 2/3、0/3 | 两个指标、两条轨迹的完整覆盖门槛均 FAIL；0/3 保留实测零。 |
 
 验证者首次运行停止夹具时，临时清理只留下其中一份报告可供核对。以相同离线命令再运行一次，取得两份封存执行及停机回执。脱敏验收摘要 SHA-256 为 `518d4bd68dabf9441dcdfbac8205d4a32fd4cac58ab78465110a7fce3be8b0ba`。[修正版 CI](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46916037708)
+
+二审中，Claude 复跑了上述反例并确认修复。该轮 benchmark 本地全套 412/412 通过，远端 11 项检查全部通过，Core 三项检查通过。二审另发现，多轮实验中首轮已违反“每轮达标”，其后未启动的轮次仍会把结果覆盖为证据不足。[benchmark CI](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46916037708) · [Core CI](https://github.com/ExplodeCode6324/Secretary/actions/runs/46917157228)
+
+候选 `68e1a247ecabeea64fddad46cd3cd9466c54f9e5` 在身份有效时保留有充分证据的未达标轮次。非作者实际启动两轮实验，首轮封存时覆盖为 2/3，次轮没有子运行目录或启动记录。父实验六个计划问题的位置全部保留，执行覆盖、评分覆盖和总资格均判 FAIL。另一条本地中断轨迹只有一次环回请求。对原子运行仅执行停机取证后，关闭目标及评分器重建的父报告与封存时逐字节一致。使用真实旧版 `ce8a410` 的已停止父子封包，在修正版独立检出重放也得到相同的 JSON 与 Markdown。这些回归均未调用外部模型。
+
+本轮非作者脱敏回执 SHA-256 为 `8890140d2e486d3055a5310e1d3a6f7bfc8e352e52ac22a31914dc7ea6d6d366`。
