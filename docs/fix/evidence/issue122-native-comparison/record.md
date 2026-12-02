@@ -230,6 +230,6 @@ Claude Opus 5.5 Extra 独立检出 `c2ce66f` 并复现三个门槛计算问题�
 
 本轮非作者脱敏回执 SHA-256 为 `8890140d2e486d3055a5310e1d3a6f7bfc8e352e52ac22a31914dc7ea6d6d366`。
 
-三审中，Claude 在 Linux 上五次复现了同一个恢复问题。原目标进程组暂停、尚未确认退出时，父实验提前关闭，原本能从子轨迹中恢复的两题在父报告里计为零。该版本本地全套 413/413，远端 benchmark 11/11、Core 3/3 均通过；这些测试当时未覆盖进程仍存活的窗口。[benchmark PR 检查](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46925913335) · [Core PR 检查](https://github.com/ExplodeCode6324/Secretary/actions/runs/46926180577)
+三审中，Claude 在 Linux 上五次复现了同一个恢复问题。原目标进程组暂停、尚未确认退出时，父实验提前关闭，原本能从子轨迹中恢复的两题在父报告里计为零。调度端独立运行该版本的本地全套测试，413/413 通过，远端 benchmark 11/11、Core 3/3 均通过；这些测试当时未覆盖进程仍存活的窗口。[benchmark PR 检查](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46925913335) · [Core PR 检查](https://github.com/ExplodeCode6324/Secretary/actions/runs/46926180577)
 
 修正版 `e37b046d208cf72ff8f17c1c1ac4bf3c1232af47` 在目标仍存活或原子运行正由另一恢复命令持锁时保留父计划。在本地公开 CLI 夹具中，原目标退出后恢复了五个事件、两道已执行问题，第二轮始终没有启动。新父实验在关闭时封存报告和证据摘要。修复作者分别用三份历史两轮实验核对旧报告，两个较早版本保留 UNASSESSED，第三个保留 FAIL。禁用目标与评分器后，三份 JSON 和三份 Markdown 均与当时的原件逐字节相同。汇合代码的定向 CLI、策略及重放测试共 22/22 通过。
