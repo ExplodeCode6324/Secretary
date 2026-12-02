@@ -27,4 +27,4 @@
 
 ## 真实烟测结果
 
-第六次真实 ProkBot 烟测使用 benchmark 提交 `70356c0` 和冻结阈值 56,000。原生复核放行后，Shell 返回 `x86_64`。Bot 将烟测事实显式写入自身 profile，随后提取器的输入中也有该事实。提取器返回空提案，固定 Host 无法提供可核实的本轮维护完成回执。实验在第一事件以 `PROKBOT_V5_MAINTENANCE_UNKNOWN` 终止。封存报告记录五个已完成 HTTP 响应且账本计费状态为未知的工作请求、零个评分请求、两个烟测事件中完整通过零个。ProkBot 正式三问未执行，同期 Secretary 对照未触发。既有 pi 与 Secretary 正式结果仍按其原条件报告。Issue 122 的 ProkBot 正式对照尚缺。
+第六次真实 ProkBot 烟测使用 benchmark 提交 `70356c0` 和冻结阈值 56,000。原生复核放行后，Shell 返回 `x86_64`。Bot 将烟测事实显式写入自身 profile，封存后核对归档请求，确认提取器的当前记忆列表含该事实。判定器在空提案分支将自己的输入判断保留为未知。提取器返回空提案，固定 Host 无法提供可核实的本轮维护完成回执。实验在第一事件以 `PROKBOT_V5_MAINTENANCE_UNKNOWN` 终止。封存报告记录五个已完成 HTTP 响应且账本计费状态为未知的工作请求、零个评分请求、烟测完整通过零个事件。第二个输入未投递。ProkBot 正式三问未执行，同期 Secretary 对照未触发。既有 pi 与 Secretary 正式结果仍按其原条件报告。Issue 122 的 ProkBot 正式对照尚缺。
