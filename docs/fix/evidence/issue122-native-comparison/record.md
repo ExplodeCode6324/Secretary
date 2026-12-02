@@ -233,3 +233,7 @@ Claude Opus 5.5 Extra 独立检出 `c2ce66f` 并复现三个门槛计算问题�
 三审中，Claude 在 Linux 上五次复现了同一个恢复问题。原目标进程组暂停、尚未确认退出时，父实验提前关闭，原本能从子轨迹中恢复的两题在父报告里计为零。调度端独立运行该版本的本地全套测试，413/413 通过，远端 benchmark 11/11、Core 3/3 均通过；这些测试当时未覆盖进程仍存活的窗口。[benchmark PR 检查](https://github.com/ExplodeCode6324/secretary-benchmark/actions/runs/46925913335) · [Core PR 检查](https://github.com/ExplodeCode6324/Secretary/actions/runs/46926180577)
 
 修正版 `e37b046d208cf72ff8f17c1c1ac4bf3c1232af47` 在目标仍存活或原子运行正由另一恢复命令持锁时保留父计划。在本地公开 CLI 夹具中，原目标退出后恢复了五个事件、两道已执行问题，第二轮始终没有启动。新父实验在关闭时封存报告和证据摘要。修复作者分别用三份历史两轮实验核对旧报告，两个较早版本保留 UNASSESSED，第三个保留 FAIL。禁用目标与评分器后，三份 JSON 和三份 Markdown 均与当时的原件逐字节相同。汇合代码的定向 CLI、策略及重放测试共 22/22 通过。
+
+## 原生多工具烟测计划复核 · 2026-12-03
+
+网页 Claude Opus 5.5 Extra 对 56,000 阈值的 v5 方案给出 PLAN_PASS。首轮要求绑定所有工具声明、区分显式与自动记忆写入并核对工具组的归档回放。第二轮根据实际声明和信息事件，纳入按不同事实键分组、多读取、当前消息表情及并发记忆归因。第三轮校正了 60 分钟轮询属于现有抽取服务的角色和预算。正式代码、CI 及真实轨迹须分别验收。两种语言的计划与声明表已保存。[实施条件](../../fix_20261203_issue122_prok_native_batch.md) · [English plan](../../fix_20261203_issue122_prok_native_batch.en.md)
