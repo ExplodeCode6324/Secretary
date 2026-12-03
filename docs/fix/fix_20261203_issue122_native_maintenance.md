@@ -64,3 +64,12 @@ prok-v5-memory.json 及既有 v5 策略保持逐字节不变。新增小型独�
 ## 实施状态
 
 [Benchmark PR #5](https://github.com/ExplodeCode6324/secretary-benchmark/pull/5) 对应候选提交 `b6022a36bbd9bfde55e7ddfb7e597fee7783eb0c`。完整程序正确性检查 484/484 通过，原生回环成功、失败、重启及历史回放对照均通过。首次真实 v6 烟测因模型漏传原生 SendToUser 的必填 type 字段，停止于 0/2；固定版原生可执行代码复现也在发送前拒绝同一参数。未执行正式三问或同期 Secretary 对照，不能据此认定真实记忆质量或 #122 已完成。首错和复测记录见上方执行记录。新增独立样本或改变原生错误反馈策略需要前瞻性实验范围，均不计入本次已记录结果。当前 HEAD 的独立复核及 Master 终审待完成。
+
+
+## 实施复核 R1 修订
+
+[独立 R1 复核](https://github.com/ExplodeCode6324/secretary-benchmark/pull/5#issuecomment-7370112943)核对了原候选准确提交，并自行通过 49 项定向测试及 TypeScript 检查。必改项是将已实现的重启时钟维护规则写入 v6 冻结策略。Benchmark 后续提交 `c3a9a6a8866d936743d6fa4f47bb2a1ec1b1c1d5` 仅补充该策略及文档：到期的重启维护必须在既有调用额度、边界时限及 15 秒排除窗口内，取得已交付的 `changes:[]`、同一 Host/Bot 绑定的原生 `no-work`、成功 finish、匹配计数、已推进的刷新时间和未变事实；缺少证明时以 `PROKBOT_V6_RESTART_MEMORY_UNOBSERVED` 停止，已有 broker 首错则保留原原因。时钟维护不计入用户事件完成。非空提案校验拒绝仅在严格解析出布尔 `approved:false` 时保留 UNKNOWN；畸形校验输出加绑定原生 rejected 报告为 NATIVE_FAILED。
+
+修订通过 43 项定向测试、烟测/正式冻结一致性 2/2 及 TypeScript 检查，运行逻辑与旧 v5 策略不变。首次实测及完整 484 项检查仍归属 `b6022a3`，后续运行须按修订策略重新冻结。文档已补上需独立运行时的冻结一致性命令。重启停止归档一致性检查属于可选增强，本轮暂缓；其现状不能产生虚假完成计分。另在核对原生无效工具反馈与实验立即终止规则相对于 Secretary 参照的差异，供后续实验条件选择。
+
+文档冻结后的[当前准确提交复核与 CI 回执](https://github.com/ExplodeCode6324/Secretary/pull/142#issuecomment-7370171951)保存在 PR。Master 终审、新增实验范围、合并及关闭 issue 分别处理。
