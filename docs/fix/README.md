@@ -2,7 +2,13 @@
 
 > **2026-10-30：** 当前客户端重建依据为 [TUI 临时实施参考 v1.7](../tui/implementation-reference.md) 及其第 11 节的六个功能批次和 #84 终验。#82/#83/#84 已全文重写，另建四个分批 issue；领取工作以新正文为准。旧 #62—#67 GUI 工作保持冻结；#79—#81 属已完成业务基线。下表保留历史计划及当时状态，不沿旧 Tauri 页面或回滚前 #82 的方案继续实施。
 
-本轮 [#122 原生对照工作流准备](fix_20261127_issue122_native_workflows.md) 提交 Master 检查。
+[#122 ProkBot 原生多工具响应方案](fix_20261203_issue122_prok_native_batch.md)与[英文版](fix_20261203_issue122_prok_native_batch.en.md)已获独立网页 Claude 的计划复核通过，覆盖 56,000 阈值下的原生实测条件。
+
+[#122 重复评测、可用门槛与基线对比](fix_20261202_issue122_operator_comparison.md) 的[英文计划](fix_20261202_issue122_operator_comparison.en.md)已通过独立复核。
+
+[#122 原生系统对照实验](fix_20261127_issue122_native_comparison.md) 已取得 pi 加 pi-hermes-memory 和 Secretary 的真实三问结果。ProkBot 已完成本地原生压缩与重连验证，真实三问仍待实测。[执行与评分记录](evidence/issue122-native-comparison/record.md)
+
+前序 [#122 原生对照工作流准备](fix_20261127_issue122_native_workflows.md) 提交 Master 检查。
 
 当前计划记录范围、方案、复核意见与验证结果；已结束计划及其证据保存在[归档](archive/index.md)，按原版本追溯。
 

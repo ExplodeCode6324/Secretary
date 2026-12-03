@@ -6,7 +6,7 @@
 | 实施 | 当前 PR HEAD、相对上轮的差异、实际测试和 CI、首次失败及未验证项 | 独立 reviewer 复核该 HEAD，通过后交 Master 终审确认 |
 | 合并 | 复核覆盖的 SHA、目标分支、同一 HEAD 的必需 CI、Master 授权 | 按下文核查当前 issue 的阻塞项，向 Master 报告结果 |
 
-**独立 reviewer。** 由未参与本轮调度或编码的 reviewer 复核计划和 PR。采用调度模式时，调度 agent 的工作包验收和整体验证作为送审证据。独立 reviewer 对 PR 当前 HEAD 出具复核结论，Master 负责终审确认。默认在 Master 已打开的 Claude 浏览器页面选择 Opus 5.5 和 Extra。提交前确认界面，指定一个操作者并复用同一审查会话。全程以英文联络。独立 reviewer 无法读取本机路径，提供完整英文正文、可访问的仓库链接及必要 diff。只发送脱敏材料。
+**独立 reviewer。** 由未参与本轮调度或编码的 reviewer 复核计划和 PR。采用调度模式时，调度 agent 的工作包验收和整体验证作为送审证据。独立 reviewer 对 PR 当前 HEAD 出具复核结论，Master 负责终审确认。默认在 Master 已打开的 Claude 浏览器页面选择 Opus 5.5 和 Extra。每份新计划在该网页新建独立会话，提交前确认模型与推理档位，记录会话链接和操作者。同一计划的修订可在其专属会话续审。若该会话因压缩难以可靠追溯，另开新会话，提交完整现行计划、准确版本及尚待核实的意见。全程以英文联络。独立 reviewer 无法读取本机路径，提供完整英文正文、可访问的仓库链接及必要 diff。只发送脱敏材料。
 
 提交后记录时间，首次等待十分钟，之后每五分钟检查一次，Master 另定间隔时从其安排。将逐轮英文请求、原始回复及必要截图放进任务专用的 Git 忽略目录。独立 reviewer 不可用时记录具体阻断，由 Master 决定是否使用本地 Hermes。
 
@@ -18,7 +18,7 @@ hermes chat --in "$repo" --model "$model" --provider "$provider" \
   --query-file "$request_file" --oneshot --format stream-json
 ```
 
-**处理意见。** 按轮记录独立 reviewer 实际查阅的材料、发现、采纳或异议及依据。修订后送回同一会话，说明具体变化。区分源码审查、执行者提供的测试、独立实测及 Master 人工验收。CHANGES_REQUIRED 需解决后回审，PASS_PENDING_CI 需补齐 CI；实施后追加提交需提交新 SHA 和对应变化重新复核。
+**处理意见。** 按轮记录独立 reviewer 实际查阅的材料、发现、采纳或异议及依据。修订后送回该计划的专属会话，说明具体变化；更换会话时一并登记原因及移交材料。区分源码审查、执行者提供的测试、独立实测及 Master 人工验收。CHANGES_REQUIRED 需解决后回审，PASS_PENDING_CI 需补齐 CI；实施后追加提交需提交新 SHA 和对应变化重新复核。
 
 **交付。** 在 docs/fix 的本轮记录中留下准确版本、覆盖范围、遗留风险与结论。冻结后新增的 CI 和审查回执可附在 PR，并将固定链接关联至本轮记录，避免仅靠更新状态文字反复移动受审 HEAD。交 Master 的报告列出 PR、实际改动、主要修订、验证结果及待决定项。
 
