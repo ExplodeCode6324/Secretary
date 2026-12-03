@@ -125,3 +125,11 @@ R3 记录的非阻塞边界：采集失败虽保留所属资源，当前正常 c
 以上构建控制外部模型调用均为零。早期 stock 控制未独立记录桌面/探针启用；后来的守卫控制直接观察所选桌面、baseline 导航及实际执行器。amd64 进程实际可执行文件为 Lima 中已固定的 Rosetta，另行绑定未修改的 node/daemon 字节。原生分类器之后的 skipApproval/options 仅按准确源码形状及 benchmark 自身持久 ALLOW 放行，没有通用旁路。bootstrap 与不可达状态传输模式仍区分源码证明及实际控制。
 
 私有实验驱动已改用生产 JavaScript 封存序列化器及归档核验器，保留 Gemini App 服务失败、agy 额度耗尽及早期序列化/回执/报告接口假设的首错。恢复后的驱动通过十项生产接口检查、失败前缀盲配对及篡改检查；配对前只对轨迹字节计算摘要，不解析答案或评分。正常与恢复停止记录都必须匹配项目及 owner；接口清单已同步到实际 11 个准入绑定字段、14 个证据路径及五个 helper 导出。最终源码/运行时证据绑定前保持未启用；真实模型资格、评分和预选同期参考仍是待完成的实验条件。
+
+`342790e` 候选的真实 smoke 停止为 INCOMPLETE：共 3 次 main 请求及 1 次原生审批，4 次 HTTP 200 均完整返回，首错为 `PROKBOT_V5_REASONING_TYPE`；原失败运行导出及逐字节一致回放通过，没有实际答案分数。
+原始 SSE 有两个实证边界：`reasoning_content`、`tool_calls`、`role` 的正常 null 占位，以及外层空 assistant 帧、稳定的内层响应 ID 和终端外层 usage；原 stock image 的 `openai-chat.mjs` chatTurn 使用完整原始 SSE 和禁网 fetch stub 验证通过，重构出 1 个 SendToUser 调用，不执行工具、无网络调用。
+原因是 benchmark 适配器的字段类型及单一 ID 限制过严，不是裁剪漏参数或原生 ProkBot 报错，因此不触发 diagnostic fallback。
+
+修复提交 `a01eae6a4e94653167886539da0c29a9de461bcb` 为新冻结 v9 policy 显式加入 `nullable-placeholders-v1` 与 `empty-outer-stable-inner-v1`，保留原始字节；旧冻结及 v5–v8 默认严格行为不变。
+类型检查、60/60 项受影响检查及 5 组新控制通过，生产与归档路径均通过原真实 SSE 验证，新模式重构参数与 stock parser 一致，旧模式仍复现原首错。
+这些定向证据不等于新的真实运行通过；新候选完整验证、独立复核及新真实 smoke/评分结果仍以固定验证回执后续记录为准。
