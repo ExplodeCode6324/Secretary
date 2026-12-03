@@ -176,4 +176,4 @@ benchmark 候选为 `101faafb0b7df01ffd53e7cb9f6b33f84356cc4b`。干净检出全
 
 代码与机制验证通过不等于 #122 全部原生对照验收完成。最终准确 HEAD 的 Claude 复核和 CI 回执归入[固定 PR 回执](https://github.com/ExplodeCode6324/Secretary/pull/142#issuecomment-7370171951)，由 Master 分别决定验收与合并。
 
-Master 追加的 Gemini App CLI 可用性检查已验证：独立任务能够启动、连接目录、返回产物，重新执行生成的测试 7/7 通过。真实英文 Run Command 卡片触发 UNSUPPORTED_APPROVAL，原因是 CLI 0.1.0 只识别 Run command。工作流已补充经过验证的 CLI 任务操作，以及核对真实卡片、保留错误、对不支持交互回退 Computer Use 的方式；不宣称 CLI 审批通过或完全替代 Computer Use。本轮未修改 CLI 产品源码。
+Master 追加的 Gemini App CLI 可用性检查已验证：独立任务能够启动、连接目录、返回产物，重新执行生成的测试 7/7 通过。真实英文 Run Command 卡片触发 UNSUPPORTED_APPROVAL，原因是 CLI 0.1.0 只识别 Run command。工作流已补充经过验证的 CLI 任务操作，以及核对真实卡片、保留错误、对不支持交互回退 Computer Use 的方式；随后 Master 提供修复后的 CLI 0.1.1，独立新任务的英文卡片批准与拒绝均通过精确指纹操作完成，全程未使用 Computer Use：批准后服务实际收到一次本地请求并完成任务；拒绝后零请求，任务以 denied 结束且未重试。旧版首错保留。已支持的 CLI 操作可替代手工交互，未知卡片及模型/模式控件仍保留所述回退方式；这验证的是应用自动化，不证明固定服务模型身份。测试 agent 未修改 CLI 产品源码。
