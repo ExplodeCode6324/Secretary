@@ -2,6 +2,8 @@
 
 > **2026-10-30：** 当前客户端重建依据为 [TUI 临时实施参考 v1.7](../tui/implementation-reference.md) 及其第 11 节的六个功能批次和 #84 终验。#82/#83/#84 已全文重写，另建四个分批 issue；领取工作以新正文为准。旧 #62—#67 GUI 工作保持冻结；#79—#81 属已完成业务基线。下表保留历史计划及当时状态，不沿旧 Tauri 页面或回滚前 #82 的方案继续实施。
 
+[#122 原生维护完成回执修复](fix_20261203_issue122_native_maintenance.md)及[英文计划](fix_20261203_issue122_native_maintenance.en.md)进入独立复核，修复空提案完成回执的采集与排空等待。
+
 [#122 ProkBot 原生多工具响应方案](fix_20261203_issue122_prok_native_batch.md)与[英文版](fix_20261203_issue122_prok_native_batch.en.md)已获独立网页 Claude 的计划复核通过，覆盖 56,000 阈值下的原生实测条件。
 
 [#122 重复评测、可用门槛与基线对比](fix_20261202_issue122_operator_comparison.md) 的[英文计划](fix_20261202_issue122_operator_comparison.en.md)已通过独立复核。
