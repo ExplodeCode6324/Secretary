@@ -1,8 +1,8 @@
 # 修复计划
 
-本轮 #122 以“原生执行与独立评分简化计划”为唯一实施入口（待 Master 确认）；下列旧 #122 计划及其“继续执行”描述仅作为历史保留。
+本轮 #122 以“原生执行与独立评分简化计划”为唯一实施入口；Master 已批准实施，真实配对已完成，合并待 Master 终审。下列旧 #122 计划及其“继续执行”描述仅作为历史保留。
 
-[#122 原生执行与独立评分简化计划](fix_20261204_issue122_measurement.md)及[英文版](fix_20261204_issue122_measurement.en.md)：无预算硬限制、费用仅粗估；本机 Claude Code 计划复核后交 Master 确认，实施尚未授权。
+[#122 原生执行与独立评分简化计划](fix_20261204_issue122_measurement.md)及[英文版](fix_20261204_issue122_measurement.en.md)：无预算硬限制、费用仅粗估。配对 `22ce3086-e082-4eec-b8cb-2b34fec11f4f`，原始评分 `8b9194e5-d284-42e8-97a9-e5c71af9ec8a`，两臂均 3/3 PASS；benchmark 实现复核 PASS_PENDING_CI，最终回执见候选 PR。
 
 [#122 本机 Claude Code 复核与正式对照续接](fix_20261204_issue122_local_review.md) · [English](fix_20261204_issue122_local_review.en.md)：沿用现有 PR，局部修复后直接真实测试，完成后交 Master 终审。
 
