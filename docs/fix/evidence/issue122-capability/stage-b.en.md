@@ -12,12 +12,20 @@ M1 natural access/controls, M2 corrections/state, M3 authority/lineage, M4 decla
 
 [B1](b1/README.md): 72 records, 46 source-supported capability anchors, 7 time points, 15 state objects, 11 conflicts and 12 gaps. Scheduler reran 163 checks with zero failures. Source summaries, design suggestions and unknowns remain distinct.
 
-[B2](b2/README.md): 12 episodes, 166 inputs, 51 checkpoints, 131 candidate slots, 18 boundaries and 5 resources. Inputs are 86 historical reconstructions (51.8%) and 80 synthetic (48.2%); zero verbatim user inputs. Scheduler reran 2542 checks with zero failures; executor separately reports 661 public checks with zero failures. Private artifacts stay in ignored benchmark storage; public artifacts are sanitized indexes and a neutral data guide. Key input/output hashes are retained in private acceptance records.
+[B2](b2/README.md): 12 episodes, 275 inputs, 51 checkpoints, 135 candidate slots, 18 boundaries and 5 resources. Inputs are 203 historical inputs (73.8%) and 72 synthetic (26.2%); zero verbatim user inputs. Scheduler reran 4564 checks with zero failures; executor separately reports 661 public checks with zero failures. Private artifacts stay in ignored benchmark storage; public artifacts are sanitized indexes and a neutral data guide. Key input/output hashes are retained in private acceptance records.
 
-B1 revisions corrected counts, stale hash summaries and an overly narrow R/X handoff. B2 continued in the same session after a tool-round limit. First failures remain in package validation records. Three optional historical questions are pending; absent answers remain unknown with explicitly synthetic counterparts. No product runtime tests or target/judge experiments ran; executor inference is not a product measurement.
+B1 revisions corrected counts, stale hash summaries and an overly narrow R/X handoff. B2 continued in the same session after a tool-round limit. First failures remain in package validation records. Master authorized reasonable interpretation; five explicit test assumptions now guide downstream answers while historical unknowns remain unknown. No user-information gate remains. No product runtime tests or target/judge experiments ran; executor inference is not a product measurement.
 
 ## Review focus and recovery
 
 Assess content sufficiency, not just structural checks: proposed input loads are only 8/20/32; declared lifecycle boundaries do not establish reachable ordinary maintenance/context exit. B2 slot/selection wording must not narrow approved C1/C3 capability obligations. Return needed fixes to B2's author. These concerns are unresolved at candidate submission.
 
 No production state changed. Preserve private inputs, outputs, first errors and per-revision hashes; rollback is limited to this candidate and its private artifact snapshot. Do not delete unrelated branches or mixed/historical data. Final review receipt will identify exact commits and private artifact digests.
+
+## R1 review and revisions
+
+Claude R1 reviewed Core 5543237a76ee9bb69312b64e074b93d56f31fdb6, benchmark 3fcda3c79edfd4cad7d9a5aaea3b3a5a81bd5de3 and all 57 private manifest hashes. CHANGES_REQUIRED: B1 accepted; B2 required changes. No new docs-check errors; no CI required for this local data/docs gate. Original findings and data snapshot retained privately.
+
+B2's original session removed purpose/answer hints from synthetic resource bodies (F1); separated a contradictory partial-state branch into an explicit synthetic object (F2); restored required coverage and made C1 probe slots adjustable through versioned B2 input revisions (F3); expanded long history with 20 real record excerpts, repeated updates and native imported-note provenance, coupling C16 to the longest trajectory (F4); separated delivery/event time and supplied visible antecedents (F5); removed redundant time flags and corrected synthetic time bases (F6). A historical Stage A receipt now links later authorization (F7).
+
+Scheduler rejected an intermediate 2100-character long tier. Final proposed long tier: 71 inputs / 10420 characters; C16: 77 / 10532. R2 must assess semantic sufficiency. Excerpt/character minimum checks only protect this candidate from regression, not a general experiment threshold or proof. Two regenerated EOF blank-line errors were normalized without data changes. Author manifest head fields are execution-input baselines; review records identify exact candidate commits and reviewed hashes. R2 pending.
