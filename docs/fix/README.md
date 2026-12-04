@@ -2,7 +2,7 @@
 
 > **2026-10-30：** 当前客户端重建依据为 [TUI 临时实施参考 v1.7](../tui/implementation-reference.md) 及其第 11 节的六个功能批次和 #84 终验。#82/#83/#84 已全文重写，另建四个分批 issue；领取工作以新正文为准。旧 #62—#67 GUI 工作保持冻结；#79—#81 属已完成业务基线。下表保留历史计划及当时状态，不沿旧 Tauri 页面或回滚前 #82 的方案继续实施。
 
-[#122 原生记忆 Shell 范围修复](fix_20261203_issue122_memory_shell.md)及[英文计划](fix_20261203_issue122_memory_shell.en.md)已通过独立计划复核，正在构建范围修复，后续完成真实评分与已获授权的合并。
+[#122 原生记忆 Shell 范围修复](fix_20261203_issue122_memory_shell.md)及[英文计划](fix_20261203_issue122_memory_shell.en.md)已通过独立计划复核，接续完成候选验证、真实评分和 PR/CI，随后交 Master 终审。
 
 [#122 原生维护完成回执修复](fix_20261203_issue122_native_maintenance.md)及[英文计划](fix_20261203_issue122_native_maintenance.en.md)保留 v6–v8 实现、复核及真实 smoke 首错，后续范围调整使用上方独立计划。
 
