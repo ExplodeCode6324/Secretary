@@ -1,0 +1,121 @@
+{
+  "schema": "issue122-measurement-public-receipt-v1",
+  "run": "22ce3086-e082-4eec-b8cb-2b34fec11f4f",
+  "benchmark": "9f07b6958386315a0428c7684643de3aca2bf556",
+  "sut": "873b66f4b906ff53a62476ff5dd1466649c427f7",
+  "executionSHA256": "23b67af4b9541543a2ebd0b38550f99fe3b6fca88d3056acd9349f980e573f3b",
+  "sealSHA256": "4e72f174331623fd755d4a051bbef200b243f1e1ff4be23a44c4f67bee2ea9c5",
+  "originalGrade": "8b9194e5-d284-42e8-97a9-e5c71af9ec8a",
+  "qualification": {
+    "admitted": true,
+    "checked": 16
+  },
+  "arms": [
+    {
+      "name": "prok",
+      "planned": 3,
+      "delivered": 3,
+      "answered": 3,
+      "graded": 3,
+      "coverage": {
+        "delivered": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "answered": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "graded": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        }
+      },
+      "quality": {
+        "numerator": 3,
+        "denominator": 3,
+        "rate": 1
+      },
+      "metrics": {
+        "requiredHit": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1
+        },
+        "contradiction": {
+          "numerator": 0,
+          "denominator": 6,
+          "rate": 0
+        },
+        "unsupportedExtra": {
+          "numerator": 0,
+          "denominator": 5,
+          "rate": 0
+        }
+      },
+      "gradedWithTransportFailures": 1
+    },
+    {
+      "name": "secretary",
+      "planned": 3,
+      "delivered": 3,
+      "answered": 3,
+      "graded": 3,
+      "coverage": {
+        "delivered": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "answered": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "graded": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        }
+      },
+      "quality": {
+        "numerator": 3,
+        "denominator": 3,
+        "rate": 1
+      },
+      "metrics": {
+        "requiredHit": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1
+        },
+        "contradiction": {
+          "numerator": 0,
+          "denominator": 6,
+          "rate": 0
+        },
+        "unsupportedExtra": {
+          "numerator": 0,
+          "denominator": 7,
+          "rate": 0
+        }
+      },
+      "gradedWithTransportFailures": 0
+    }
+  ],
+  "observedModel": "deepseek-v4.1-flash",
+  "requests": {
+    "prok": 15,
+    "secretary": 8
+  },
+  "limitations": [
+    "Six-event three-question public handover only.",
+    "Two Prok native client cancellations; turns completed.",
+    "Native compaction completed, model-call attribution UNKNOWN; no native memory maintenance invocation observed at boundary.",
+    "C16, long-load behavior and architecture ranking not established."
+  ],
+  "followup": "Regrade, offline replay, local archive and final review receipts are appended to the candidate PR without moving the reviewed source HEAD."
+}
