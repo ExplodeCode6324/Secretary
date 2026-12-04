@@ -1,5 +1,7 @@
 # #122：记忆能力覆盖恢复与原生对照分阶段工作包
 
+> 当前授权更新（2026-12-05）：Master 已确认阶段 A 完成并授权完成阶段 B（B1、B2）。以下“仅阶段 A”描述保留为历史授权记录；当前交付见 [阶段 B](evidence/issue122-capability/stage-b.md)。C–F、合并及部署未授权。
+
 [English](fix_20261204_issue122_capability_workpackages.en.md) · [当前 issue](https://github.com/ExplodeCode6324/Secretary/issues/122) · [偏移追查](README.md#历史归档)
 
 2026-12-04。**计划复核通过；Master 已确认仅执行阶段 A（A1、A2）。尚未整理题库、修改程序或运行模型。** 按 Master 本次指示，由本机 Claude Code 独立复核，Master 终审确认后才启动阶段 A。本次验收范围仅为阶段 A（A1、A2）完成，B–F 不在本次执行授权范围。

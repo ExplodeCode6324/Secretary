@@ -1,5 +1,7 @@
 # #122: phased work packages for memory capability coverage and native comparison
 
+> Authority update (2026-12-05): Master accepted Stage A and authorized completion of Stage B (B1/B2). Earlier Stage-A-only statements below are historical. See [Stage B](evidence/issue122-capability/stage-b.en.md). C–F, merge and deployment remain unauthorized.
+
 [中文](fix_20261204_issue122_capability_workpackages.md) · [Current issue](https://github.com/ExplodeCode6324/Secretary/issues/122) · [Scope audit](README.md#历史归档)
 
 2026-12-04. **Plan review passed; Master confirmed execution of Stage A (A1 and A2) only. No dataset construction, implementation or model experiments started.** At Master's request, local Claude Code is the independent reviewer. Stage A starts only after Master's final confirmation. This session acceptance is completion of Stage A (A1 and A2); stages B–F are outside this session's execution authority. This English version carries the same contracts as the Chinese plan.
