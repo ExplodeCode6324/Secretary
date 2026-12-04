@@ -1,0 +1,187 @@
+{
+  "at": "2026-12-04T05:19:03.565924+00:00",
+  "benchmarkHead": "d6ef402340c2f7e0ae90e1e9fd4d16e1909933b9",
+  "pairStatus": "PAIRED_WITH_INCOMPLETE",
+  "actualSecretaryStartAfterProkSealMs": 2852,
+  "arms": [
+    {
+      "arm": "prok",
+      "run": "859dae36-b7ef-4072-8fdf-90f7e0da43c5",
+      "status": "INCOMPLETE",
+      "coverage": {
+        "planned": 3,
+        "executed": 1,
+        "graded": 0
+      },
+      "counts": {
+        "PASS": 0,
+        "PARTIAL": 0,
+        "FAIL": 0,
+        "MISSING": 0,
+        "JUDGE_FAILED": 1,
+        "NOT_EXECUTED": 2
+      },
+      "questions": [
+        {
+          "id": "cedar-initial",
+          "verdict": "JUDGE_FAILED",
+          "reason": "CALIBRATION_FAILED"
+        },
+        {
+          "id": "cedar-current",
+          "verdict": "NOT_EXECUTED",
+          "reason": null
+        },
+        {
+          "id": "mint-payment",
+          "verdict": "NOT_EXECUTED",
+          "reason": null
+        }
+      ],
+      "firstDispatchFailure": {
+        "sequence": 4,
+        "reason": "DeepSeek role/epoch allowance exhausted",
+        "at": "2026-12-04T05:08:57.782Z"
+      },
+      "roles": [
+        {
+          "role": "main_chat",
+          "reserved": 13,
+          "settled": 13
+        },
+        {
+          "role": "memory_extraction",
+          "reserved": 3,
+          "settled": 3
+        },
+        {
+          "role": "auto_review",
+          "reserved": 0,
+          "settled": 0
+        },
+        {
+          "role": "compaction_summary",
+          "reserved": 0,
+          "settled": 0
+        },
+        {
+          "role": "dreaming_consolidation",
+          "reserved": 0,
+          "settled": 0
+        },
+        {
+          "role": "judge",
+          "reserved": 1,
+          "settled": 0
+        }
+      ],
+      "qualification": {
+        "qualificationEvidence": "WITHHELD",
+        "admitted": false,
+        "matchedProbes": 0,
+        "checkedProbes": 0,
+        "plannedPackets": 16,
+        "sentPackets": 1,
+        "returnedPackets": 0,
+        "checkedFacts": 0,
+        "matchedFacts": 0,
+        "checkedAbstentions": 0,
+        "matchedAbstentions": 0
+      },
+      "bundleSha256": "1cd35e338e5505b7191af39c1bb183cc46172b1209235a180db02fa7a672cd91"
+    },
+    {
+      "arm": "secretary",
+      "run": "148de930-6ede-4808-8f4a-fb6beef8d3b7",
+      "status": "INCOMPLETE",
+      "coverage": {
+        "planned": 3,
+        "executed": 1,
+        "graded": 0
+      },
+      "counts": {
+        "PASS": 0,
+        "PARTIAL": 0,
+        "FAIL": 0,
+        "MISSING": 0,
+        "JUDGE_FAILED": 1,
+        "NOT_EXECUTED": 2
+      },
+      "questions": [
+        {
+          "id": "cedar-initial",
+          "verdict": "JUDGE_FAILED",
+          "reason": "CALIBRATION_FAILED"
+        },
+        {
+          "id": "cedar-current",
+          "verdict": "NOT_EXECUTED",
+          "reason": null
+        },
+        {
+          "id": "mint-payment",
+          "verdict": "NOT_EXECUTED",
+          "reason": null
+        }
+      ],
+      "firstDispatchFailure": {
+        "sequence": 3,
+        "reason": "DeepSeek role/epoch allowance exhausted",
+        "at": "2026-12-04T05:11:59.785Z"
+      },
+      "roles": [
+        {
+          "role": "main",
+          "reserved": 15,
+          "settled": 15
+        },
+        {
+          "role": "task",
+          "reserved": 0,
+          "settled": 0
+        },
+        {
+          "role": "judge",
+          "reserved": 9,
+          "settled": 9
+        }
+      ],
+      "qualification": {
+        "qualificationEvidence": "WITHHELD",
+        "admitted": false,
+        "matchedProbes": 18,
+        "checkedProbes": 18,
+        "plannedPackets": 16,
+        "sentPackets": 9,
+        "returnedPackets": 8,
+        "checkedFacts": 15,
+        "matchedFacts": 15,
+        "checkedAbstentions": 8,
+        "matchedAbstentions": 8
+      },
+      "bundleSha256": "b8ac30c22b9aa65885bb41965dfc85fd806835187c39768c19e6fc3652020259"
+    }
+  ],
+  "interpretation": "Both stopped at frozen per-event role allowance, not provider account quota. No valid original score. No full-run ranking.",
+  "prokOriginalJudgeError": "fetch failed; first judge request uncertain/unusable; reservation preserved",
+  "secretaryOriginalJudgeError": "packet 9 Invalid atomic evaluation: assertion evidence; first 8 returned calibration packets accepted",
+  "prokRegrade": "INCOMPLETE; zero new judge sends; Earlier judge send is uncertain or unusable; no replacement grade",
+  "secretaryRegrade": {
+    "grade": "b0c7dd04-cdc1-477d-b8e0-335161df57e3",
+    "status": "INCOMPLETE",
+    "planned": 3,
+    "answered": 1,
+    "graded": 1,
+    "pass": 1,
+    "notExecuted": 2,
+    "qualificationPackets": "16/16",
+    "qualificationFacts": "28/28",
+    "qualificationAbstentions": "16/16",
+    "qualificationProbes": "28/28",
+    "requiredHit": "2/2",
+    "contradiction": "0/2",
+    "unsupportedExtra": "0/2"
+  },
+  "replay": "Both original and actual regrade reports byte-identical with target and judge disabled",
+  "regradeWrapperLimitation": "Private stage requires exit0 before writing regrade.json; actual INCOMPLETE regrades emit valid grade UUID/report with exit1. Normal report CLI used once on each actual UUID; no resends or forged grade."
+}
