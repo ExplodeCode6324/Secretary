@@ -11,7 +11,7 @@ Issue #122 · 阶段 C · 工作包 C2（`v2-c2-r2`）· 2026-12-05。
 | 独立校验器 | `.local/issue122-stage-c/c2/validation/validate_c2.py` |
 | 校验结果 JSON | `.local/issue122-stage-c/c2/validation/validation-result.json` |
 | 首轮记录保留（未覆写） | `.local/issue122-stage-c/c2/validation/first-failure.log` |
-| Core 私有 R1 前快照 | `.local/reviews/issue122-stage-c/pre-review-r1-c2-c3.tar.gz` |
+| Core 私有前版快照 | `.local/reviews/issue122-stage-c/pre-review-r1-c2-c3.tar.gz`；`.local/reviews/issue122-stage-c/pre-review-r2-c2-c3.tar.gz` |
 | Core 私有输入哈希回执 | `.local/reviews/issue122-stage-c/c2/input-hashes.json` |
 | Core 私有输出哈希清单 | `.local/reviews/issue122-stage-c/c2/c2-output-hashes.json` |
 | Core 私有运行日志 | `.local/reviews/issue122-stage-c/c2/validation.log` |
@@ -40,8 +40,8 @@ python3 validation/validate_c2.py
 | R1-F4 Guard B（防题面自通过） | 全部 72 条确定性检查均不可由题面直接满足（`PROMPT_SELF_PASS=0`） |
 | R1-F4 Guard C（弱源保护） | `CP-R01-004-Q1` 确定性词面检查数为 0，保护无字面 token 守约与 `M1-02 UNRESOLVED` |
 | R1-F5 Guard E（36 分支与无预热隔离） | 36/36 分支精确划分全部 133 checkpoint 项；`BR-R03-B` 仅含 2 动作/效果项（0 概念探针）；`BR-R03-C` 仅含 4 概念探针；`stops_early`/`reaches_episode_end` 全部一致且移除 `terminal`；`sandbox_fixtures` 全挂齐 |
-| R1-F1/F7 Guard D 与契约守卫 F1–F3 | 35/35 覆盖 F1–F10（含 5 条 R1 硬边界对照）；对齐 C3 沙箱契约、0 旧占位符、0 泄漏入 `items.json`；**守卫 F1**：`rubrics.json` / `coverage.json` G-03 / 公开文档三处严格对齐权威 10 类状态词表（末项 `INFRASTRUCTURE_FAILURE`）；**守卫 F2**：`B2-R-06` 单维护边界（`≥1`、`required_for_item=false`）与 `B2-R-08` C16（`≥2`、`required_for_item=true`）严格区分；**守卫 F3**：全部 35 条控制 `expected_outcome` 均为原子状态，复合场景（含 `CTL-F8-ZERO-MUT`、`CTL-F9-RES-CARRY`、`CTL-F9-UNK-VAL`）均以机读 `expected_item_outcomes` 与 `control_verdict_kind` 显式区分运行态状态 |
-| 135 项追溯与 R1 处置 | 135/135 完整原→新追溯；`r1-dispositions.json` 覆盖 Findings 1–8、Minor 及 pre-R2 契约对齐项 `R1-C3-SYNC` |
+| R1-F1/F7 Guard D 与契约守卫 F1–F4 | 36/36 覆盖 F1–F10（含 6 条 R1/R2 硬边界对照）；对齐 C3 沙箱契约、0 旧占位符、0 泄漏入 `items.json`；**守卫 F1**：`rubrics.json` / `coverage.json` G-03 / 公开文档三处严格对齐权威 10 类状态词表（末项 `INFRASTRUCTURE_FAILURE`）；**守卫 F2**：`B2-R-06` 单维护边界（`≥1`、`required_for_item=false`）与 `B2-R-08` C16（`≥2`、`required_for_item=true`）严格区分；**守卫 F3**：全部 36 条控制 `expected_outcome` 均为原子状态，复合场景以机读 `expected_item_outcomes` 与 `control_verdict_kind` 显式区分运行态状态；**守卫 F4（R2）**：验证 `CP-R04-004-Q3` 可达零启动 `PASS` 规则与新增零启动 `PASS` 控制样例、未适配/无刺激基线控制不含矛盾条件，并确认 `CP-R08-001-Q2` 追溯保留 R2 非阻塞注记 |
+| 135 项追溯与 R1/R2 处置 | 135/135 完整原→新追溯；`r1-dispositions.json` 覆盖 Findings 1–8、Minor、`R1-C3-SYNC` 与 `R2-SYNC` |
 | 隐藏输入与假设泄漏 | 题面 0 隐藏输入 ID、0 连续 ≥8 汉字隐藏文本、0 assumption ID |
 | R/X 分离 | R 轨无外部只读快照；X 轨显式要求只读资源读取 |
 | 确定性重建 | 连续两次运行 `build_c2.py`，全部 11 个生成产物 sha256 逐字节一致 |
@@ -50,23 +50,23 @@ python3 validation/validate_c2.py
 ## 4. 版本演进与首轮记录保留
 
 - **首轮 `v2-c2-r1` 保留记录**：首轮校验原始日志保留于私有 `validation/first-failure.log`（`checks=7536, fails=0`）；`v2-c2-r1` 终版校验为 `checks=7576, fails=0`，对应完整包快照已保存在 Core 私有 `pre-review-r1-c2-c3.tar.gz`。
-- **R1 审查后 `v2-c2-r2` 校验**：升级校验器加入 R1 Guards A–E 后初版为 `checks=7985, fails=0`；随后完成 pre-R2 C2–C3 契约一致性修复（新增契约守卫 F1–F3）并两次确定性重建，最终校验结果为 **`checks=8242, fails=0`**（历次完整日志留存于 Core 私有 `validation.log`）。
+- **R1/R2 审查后 `v2-c2-r2` 校验**：R1 初版 `checks=7985, fails=0`；pre-R2 契约一致性修复后 `checks=8242, fails=0`（快照存于 `pre-review-r2-c2-c3.tar.gz`）；Claude R2 窄范围修正（加入 R2 Guard F4）并两次确定性重建后，最终校验结果为 **`checks=8259, fails=0`**（历次完整日志均留存于 Core 私有 `validation.log`）。
 
 ## 5. C2 核心产物哈希（benchmark 私有包 `v2-c2-r2`）
 
 | 文件 | sha256（前缀） |
 | --- | --- |
-| `items.json` | `cd1f94d4b29fd7da…` |
+| `items.json` | `5a1981a4a26d0ffc…` |
 | `branches.json` | `a6e6c58cb636286a…` |
-| `coverage.json` | `0fc8c744c54f4dbc…` |
-| `rubrics.json` | `1af7cfd42b94d6e3…` |
-| `item-dispositions.json` | `30c0f7161618f5bf…` |
-| `r1-dispositions.json` | `fdcbd67b663b7042…` |
-| `controls/controls.json` | `caf5c4470b6683f3…` |
-| `references.md` | `d722ce082ff8d4b8…` |
-| `item-trace.md` | `b69fc944e52f54ff…` |
-| `findings.md` | `06000d3fdd5c3d32…` |
-| `controls/controls.md` | `9db84fd0ceb29b4d…` |
+| `coverage.json` | `4727ab31447959e4…` |
+| `rubrics.json` | `8146b150ce9fdc3e…` |
+| `item-dispositions.json` | `83cbde657a9992fa…` |
+| `r1-dispositions.json` | `5241d46eae07537c…` |
+| `controls/controls.json` | `653b33b2ed8965d3…` |
+| `references.md` | `4cbbc9d59cfa5f78…` |
+| `item-trace.md` | `28d50092eff2ff56…` |
+| `findings.md` | `d4bdbbb9ece02c63…` |
+| `controls/controls.md` | `9f03ff2f4ee9e5ce…` |
 
 完整 SHA-256 清单（含校验器、构建脚本与公开文档）见 Core 私有 `.local/reviews/issue122-stage-c/c2/c2-output-hashes.json`。
 

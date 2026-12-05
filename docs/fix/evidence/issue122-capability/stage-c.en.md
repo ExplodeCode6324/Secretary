@@ -33,7 +33,7 @@ Core continues codex/issue122-scope-audit from Stage B 001cee9d854559c3a1c9feb2a
 
 12 episodes, 275 inputs, 51 checkpoints; 135 per-episode slots correspond to 109 distinct IDs because load variants share some IDs. Each arm/repeat has 36 branches and 135 observations (127 questions, one action, two effect-only and five mechanism-only), including two cross-episode observations.
 
-Proposed fixed E2: three native arms sharing one work-model group, three fresh-state repeats, 324 branch-runs and 1215 observations (1143 questions, nine actions, 18 effects, 45 mechanisms). Rotate arm order and seal comparison blocks before inspecting scores. E1 is separate: six branches × three arms × one repeat =18 runs/84 observations, excluded from E2. The 35 judge controls are excluded from target denominators.
+Proposed fixed E2: three native arms sharing one work-model group, three fresh-state repeats, 324 branch-runs and 1215 observations (1143 questions, nine actions, 18 effects, 45 mechanisms). Rotate arm order and seal comparison blocks before inspecting scores. E1 is separate: six branches × three arms × one repeat =18 runs/84 observations, excluded from E2. The 36 judge controls are excluded from target denominators.
 
 ## Limitations and boundary
 
@@ -50,3 +50,9 @@ The original Gemini C2 session revised 87 observations (45 prompts), removed 12 
 The original Hermes C3 session consumed final C2 hashes, fixed uniform action interfaces/unadapted states, own-write-bound fault injection, fixtures on replaying branches, per-arm transcript exit and separate lawful resident/cold retrieval evidence. E1 now includes C16 mechanism witnesses. C2 prompts/rules were not modified by C3. Latest reruns: C2 v2-c2-r2 final sync 8242/0; C3 v1-c3-r3 1395/0; R1 regression146/0. Original candidates, failures and intermediate receipts are retained.
 
 Current scale: E2 324 branch-runs/1215 observations; E1 18 runs/84 observations. 35 controls and 72 deterministic checks. Candidate awaits same-session Claude R2; no acceptance is claimed yet.
+
+## Claude R2 focused revision
+
+Claude R2 accepted the R1 grounding, de-characterization, deterministic checks, branch isolation, transcript-exit evidence and E1 corrections. Three action-contract contradictions remained. Original C2/C3 sessions fixed them: exposed tools plus delivered stimulus and zero duplicate starts can PASS, with status reads separate; the probe branch triggers a real timeout through an unscored action while other replay branches explicitly use declared_input; actual writes are applied before timeout and duplicate guards count applied mutations. Scored observations are unchanged; the extra unscored instruction is counted separately.
+
+There are now 36 controls. Scheduler reruns: C2 8259/0; C3 1426/0; targeted regression157/0. E2 remains324 runs/1215 observations; E1 remains18 runs/84 observations. Original candidates, first failures and receipts are retained. Candidate goes to Claude R3; acceptance is not yet claimed.

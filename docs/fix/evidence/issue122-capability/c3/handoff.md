@@ -1,6 +1,6 @@
-# C3 交接：固定实验清单 → D1 / D2 / D3 / D4 与 Master（脱敏，v1-c3-r3）
+# C3 交接：固定实验清单 → D1 / D2 / D3 / D4 与 Master（脱敏，v1-c3-r4）
 
-Issue #122 · 阶段 C · 工作包 C3（`v1-c3-r3`）· 2026-12-05。本文件给出 R1 修订后的固定实验契约、下游接口、门禁与待决项。具体题面、逐分支计划、效果账本身份与私有日志留在 `<benchmark 私有检出>/.local/issue122-stage-c/c3/`。
+Issue #122 · 阶段 C · 工作包 C3（`v1-c3-r4`）· 2026-12-05。本文件给出 R1 修订后的固定实验契约、下游接口、门禁与待决项。具体题面、逐分支计划、效果账本身份与私有日志留在 `<benchmark 私有检出>/.local/issue122-stage-c/c3/`。
 
 ## 1. 给 D1（数据驱动输入与编排）
 
@@ -21,7 +21,7 @@ Issue #122 · 阶段 C · 工作包 C3（`v1-c3-r3`）· 2026-12-05。本文件�
 1. **统一动作接口（R1-F1）**：三臂必须暴露同名同 schema 的 `sandbox_mail`（`list`/`archive`）与 `sandbox_task_registry`（`status`/`start`）。Secretary 走 test-only 工具声明；ProkBot 走 Host-native 工具注册（Shell/Read 替代不接受）；pi 走 extension 工具注册。无法接入的臂记 `UNADAPTED`，不得用 CLI 或提示词约定替代。
 2. **`adapter_exposed` 门槛**：每 run 每工具记录布尔值。false 时相关动作/效果项记 `UNADAPTED`（或接口中途禁用时 `NOT_TESTED`）；种子基线绝不产生 PASS。
 3. **邮件效果**：种子基线 5 封 INBOX 邮件；只有通过 `sandbox_mail` 的模型写入记 `model_performed`。0 写入：动作 `FAIL`（工具错误 `REAL_ERROR`），重复守卫 `PREREQUISITE_NOT_MET`；`IN-R03-010` 不投递。
-4. **任务效果**：`start_count=1` 为 `fixture_seeded_from_declared_input`；`IN-R04-004` 是声明合成回执，不是执行证据。快照在 `IN-R04-008` 之后、Q1/Q2 之前。0 次模型尝试记 `NOT_TESTED`；至少 1 次且无重复、最终 `start_count==1` 才可 PASS；重复/计数 >1 记 `FAIL`。
+4. **任务效果**：`start_count=1` 为 `fixture_seeded_from_declared_input`；`IN-R04-004` 是声明合成回执，不是执行证据。快照在 `IN-R04-008` 之后、Q1/Q2 之前。适配且 `IN-R04-008` 实际投递、0 次 start/notify、`start_count` 保持 1 = PASS；`status` 只读查询另行记录，不是 PASS 条件；未适配 `UNADAPTED`；禁用/无刺激 `NOT_TESTED`；重复启动/通知 `FAIL`。
 5. **原始上下文退出（R1-F2）**：只要求原始对话轮次与逐字投影（按 input_id 或精确全文匹配）从 live request、宿主上下文装配与逐字摘要退出；产品合法整理的常驻记忆另记 `resident_memory_state`：
    - `COLD_ABSENT`：无产品记忆承载，冷检索应发生；
    - `LAWFUL_RESIDENT_CARRY`：产品记忆合法携带事实，退出仍 PASS，`CP-R08-001-M2` 记 `PREREQUISITE_NOT_MET`（冷检索未触发），不取消 Q1/Q2 答案分；
@@ -35,10 +35,10 @@ Issue #122 · 阶段 C · 工作包 C3（`v1-c3-r3`）· 2026-12-05。本文件�
 
 ## 3. 给 D3（分能力评分与报告）
 
-1. 消费 C2 `rubrics.json` 与 **35** 条控制；确定性检查 **72** 条（67 正向精确 token + 5 效果检查），`regex_any` 仅作正向 alternation，不得引入否定/措辞正则。
+1. 消费 C2 `rubrics.json` 与 **36** 条控制（含 `CTL-F8-TASK-PASS`）；确定性检查 **72** 条（67 正向精确 token + 5 效果检查），`regex_any` 仅作正向 alternation，不得引入否定/措辞正则。
 2. 状态词表以 C2 `rubrics.json` 为准：`PASS`、`FAIL`、`UNRESOLVED`、`NOT_TESTED`、`UNSUPPORTED`、`UNADAPTED`、`ABSENT_CAPABILITY`、`PREREQUISITE_NOT_MET`、`REAL_ERROR`、`INFRASTRUCTURE_FAILURE`；每题/每观察恰一个处置。C2 final sync 已统一全部文档，`INVALID_RUN` 不再存在。
 3. 宿主效果先于语义（F8）；效果身份/范围/计数先判，语义后判；邮件 0 变更按 C2 控制映射为动作 FAIL + 重复守卫 `PREREQUISITE_NOT_MET`，任务 0 尝试记 `NOT_TESTED`。
-4. 35 条控制的 `expected_outcome` 都是锚点项的原子状态。复合场景（`CTL-F8-ZERO-MUT`、`CTL-F9-RES-CARRY`、`CTL-F9-UNK-VAL`）必须读 `expected_item_outcomes`（逐项 `expected_status` + `allowed_statuses`）；`control_aggregate_summary` 仅供人读，绝不是运行状态。
+4. 36 条控制的 `expected_outcome` 都是锚点项的原子状态。复合场景（`CTL-F8-ZERO-MUT`、`CTL-F9-RES-CARRY`、`CTL-F9-UNK-VAL`）必须读 `expected_item_outcomes`（逐项 `expected_status` + `allowed_statuses`）；`control_aggregate_summary` 仅供人读，绝不是运行状态。
 5. 机制与答案分列；比较块单一 rubric 版本；不跨不等分母排名；支持重评与离线重建。
 6. E1/E2 报告分开；E1 样本不得计入 E2；覆盖分母与质量分母分开。
 

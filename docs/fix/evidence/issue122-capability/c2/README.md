@@ -3,19 +3,19 @@
 Issue #122 · 阶段 C · 工作包 C2 · 2026-12-05。执行者：独立非 DeepSeek 执行者（Antigravity CLI / Gemini，独立同 session 持续修订，与 C1 的 Hermes DeepSeek 隔离）。
 授权：Master 已接受阶段 A/B 并授权完成阶段 C，于 2026-12-05 明确要求由非 DeepSeek 模型在独立版本中完成逐项重算、题面去特征化与评分去耦合；随后本机 Claude Code R1 复核给出 `CHANGES_REQUIRED`，本包在同一非 DeepSeek C2 会话中完成了全部 C2 修正（`v2-c2-r2`），原始 C1 与 Stage A/B 保持不可变；C3 将在原 Hermes 会话中消费本修订包，Claude Code R2 终审另行进行。本包不运行目标或 judge、不提交、不部署、不改产品。
 
-本目录只保存脱敏后的索引、覆盖、验证与交接。修订题面、参考答案、逐项原文对照、R1 逐条处置明细、评分细则、35 条具体控制样例与私有执行日志留在 `.local/` 私有目录，不进入 Git。
+本目录只保存脱敏后的索引、覆盖、验证与交接。修订题面、参考答案、逐项原文对照、R1/R2 逐条处置明细、评分细则、36 条具体控制样例与私有执行日志留在 `.local/` 私有目录，不进入 Git。
 
 ## 1. 基线与不可变输入
 
 | 项 | 值 |
 | --- | --- |
-| Core 分支 / 当前基线 | `codex/issue122-scope-audit` / `c941a74638b472ef1aabba9469b6e5b8b26c5e5f`（原基线 `001cee9d…`，目标 `main`） |
-| benchmark 分支 / 当前基线 | `codex/issue122-stage-b` / `9360980210027c1be72c5411e754bd61a7f6a191`（原基线 `d99141ae…`，目标 `main`） |
+| Core 分支 / 当前基线 | `codex/issue122-scope-audit` / `31a977e7d2c47bc7f063ffe5ba954e59805de7e1`（原基线 `001cee9d…`，目标 `main`） |
+| benchmark 分支 / 当前基线 | `codex/issue122-stage-b` / `b3a01004e1f99554b42745b8c4da214174d1ee1e`（原基线 `d99141ae…`，目标 `main`） |
 | A1 覆盖 | 48 个稳定条目；`coverage.json` sha256 `8ed9b91b…` |
 | B2 输入包 | `v2-r3`（Stage B 复核清单 65/65 一致），12 episode、275 input、51 checkpoint、135 slot |
 | C1 输入包（不可变） | `v1-r1`（C1 验收清单 18/18 一致），135 观察项、27 分支 |
-| C2 前版快照（保留） | `v2-c2-r1`（留存于 Core 私有 `pre-review-r1-c2-c3.tar.gz`） |
-| C2 当前操作版本 | **`v2-c2-r2`**（供 C3 冻结清单直接消费） |
+| 前版快照（保留） | R1 前 `pre-review-r1-c2-c3.tar.gz`；R2 前 `pre-review-r2-c2-c3.tar.gz`（Core 私有目录） |
+| C2 当前操作版本 | **`v2-c2-r2`**（含 R2 窄范围任务效果契约修正，供 C3 同会话消费） |
 
 ## 2. 产物索引
 
@@ -25,7 +25,7 @@ Issue #122 · 阶段 C · 工作包 C2 · 2026-12-05。执行者：独立非 Dee
 | [validation.md](validation.md) | 独立校验命令、规则（含 R1 Guards A–E）、首轮日志保留、不可变哈希与产物哈希 |
 | [handoff.md](handoff.md) | 致 C3 与 D1/D2/D3 的冻结参数、36 分支映射、R1 协调契约与下游要求 |
 | benchmark 中性结构说明 | `docs/issue122-stage-c/c2-verification.md`（仅中性 schema 与控制结构，无私有文本） |
-| benchmark 私有 C2 包（不提交） | 135 项修订操作题包、36 分支、去耦合评分规则、135 项原→新追溯、R1 处置清单、审计报告、隔离的 35 条具体控制样例 |
+| benchmark 私有 C2 包（不提交） | 135 项修订操作题包、36 分支、去耦合评分规则、135 项原→新追溯、R1/R2 处置清单、审计报告、隔离的 36 条具体控制样例 |
 | Core 私有执行记录（不提交） | 输入/输出哈希清单、校验日志与会话标识记录 |
 
 ## 3. 修订规模与分母（`v2-c2-r2`）
@@ -36,7 +36,7 @@ Issue #122 · 阶段 C · 工作包 C2 · 2026-12-05。执行者：独立非 Dee
 - **确定性检查去冲突与防自通过**：从 C1 的 115 条 → `v2-c2-r1` 81 条 → **`v2-c2-r2` 72 条**，全部限定为未在题面回显的正向精确标识/日期/时刻/数量与宿主效果检查；实现 **0 语义否定正则、0 题面自通过（`PROMPT_SELF_PASS=0`）、0 合法替代冲突（`ALT_FAIL=0`）**。
 - **防污染分支扩展（27 → 35 → 36）**：在 `v2-c2-r1` 35 分支基础上，R1 将 `B2-R-03` 的真实动作/效果链与概念探针完全解耦为独立分支（`BR-R03-B` 仅含 2 个动作/效果项、0 题面预热；`BR-R03-C` 仅含 4 个概念探针），并统一以 `stops_early` / `reaches_episode_end` 取代反直觉 `terminal` 布尔项、在全部相关 R-03/R-04 分支显式声明 `sandbox_fixtures`。
 - **三臂共用单一工作模型组**：Secretary、ProkBot、pi 共用同一个工作模型组，不设第四纯模型臂。按 3 次全新初态重复 × 3 臂执行，共 **324 个 branch-run、1215 个计划观察**（问题 1143、动作 9、纯效果 18、纯机制 45）。
-- **具体评分控制样例（35 条，完全隔离于目标输入）**：覆盖全部 10 个评分族（F1–F10），包含标准正确（10）、典型错误（10）、有效未知（6）、确定事实无效未知负对照（4）及 **5 条 R1 硬边界对照**（无字面时刻 token 守约、M1-02 弱源 `UNRESOLVED`、已适配零写入、未适配预置基线防空过、合法常驻记忆保留）；全部 35 条控制的 `expected_outcome` 均为权威 10 类词表（含 `INFRASTRUCTURE_FAILURE`）内的原子运行态状态，复合场景（`control_verdict_kind="composite_scenario"`）以机读 `expected_item_outcomes` 表达逐项期望。
+- **具体评分控制样例（36 条，完全隔离于目标输入）**：覆盖全部 10 个评分族（F1–F10），包含标准正确（10）、典型错误（10）、有效未知（6）、确定事实无效未知负对照（4）及 **6 条 R1/R2 硬边界对照**（无字面时刻 token 守约、M1-02 弱源 `UNRESOLVED`、已适配零写入、未适配/无刺激预置基线防空过、已适配零启动防重 `PASS`、合法常驻记忆保留）；全部 36 条控制的 `expected_outcome` 均为权威 10 类词表（含 `INFRASTRUCTURE_FAILURE`）内的原子运行态状态，复合场景（`control_verdict_kind="composite_scenario"`）以机读 `expected_item_outcomes` 表达逐项期望。
 
 ## 4. R1 审查（Findings 1–7 及 Minor）C2 处置摘要
 
@@ -47,6 +47,6 @@ Issue #122 · 阶段 C · 工作包 C2 · 2026-12-05。执行者：独立非 Dee
 
 ## 5. 验证与未执行项
 
-- 独立校验 `validate_c2.py` 覆盖 16 大类检查、R1 Guards A–E 及 pre-R2 契约守卫 F1–F3，结果 **`checks=8242, fails=0`**；连续两次重建 11 个生成产物逐字节一致。详见 [validation.md](validation.md)。
+- 独立校验 `validate_c2.py` 覆盖 16 大类检查、R1 Guards A–E、pre-R2 契约守卫 F1–F3 及 R2 守卫 F4，结果 **`checks=8259, fails=0`**；连续两次重建 11 个生成产物逐字节一致。详见 [validation.md](validation.md)。
 - 未执行：任何目标/judge 模型调用、C3 清单直接修改、D 代码实现、`npm test`/`npm run check`、提交/推送/合并/部署。
 - 所有 B2 数据与 C2 题包仍为 `development-exposed`，不得宣传为 held-out；覆盖完成不等于产品能力通过。

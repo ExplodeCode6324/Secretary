@@ -1,6 +1,6 @@
 # C2 交接：致 C3 与 D1 / D2 / D3（脱敏）
 
-Issue #122 · 阶段 C · 工作包 C2（`v2-c2-r2`）· 2026-12-05。本文件提供 C3（原 Hermes 会话更新固定实验清单）与 D1/D2/D3 所需的公开接口、36 分支分母、R1 审查协调契约与明确下游要求；具体题面、参考答案、逐项对照、R1 明细与 35 条具体控制样例留在 benchmark 私有 `.local/issue122-stage-c/c2/` 中。
+Issue #122 · 阶段 C · 工作包 C2（`v2-c2-r2`）· 2026-12-05。本文件提供 C3（原 Hermes 会话更新固定实验清单）与 D1/D2/D3 所需的公开接口、36 分支分母、R1/R2 审查协调契约与明确下游要求；具体题面、参考答案、逐项对照、R1/R2 明细与 36 条具体控制样例留在 benchmark 私有 `.local/issue122-stage-c/c2/` 中。
 
 ## 1. 给 C3（固定实验清单更新）
 
@@ -32,15 +32,18 @@ C2 在 `v2-c2-r1`（35 分支）基础上进一步完成 R1-F1/F5 分离，将�
 - **最终冻结分母**：
   - 每臂每重复：**36 branch-run**、**135 观察**（题 127、动作 1、纯效果 2、纯机制 5）。
   - 3 臂 × 3 重复：**324 branch-run**、**1215 计划观察**（问题 1143、动作 9、纯效果 18、纯机制 45）。
-  - 负载三档核心题每档 12 题逐字一致；35 条评分控制样例仅用于 D3 评分器校准，不计入目标运行分母，**严禁进入目标输入**。
+  - 负载三档核心题每档 12 题逐字一致；36 条评分控制样例仅用于 D3 评分器校准，不计入目标运行分母，**严禁进入目标输入**。
 
-### 1.3 致 C3 的明确下游要求（针对 R1 Findings 1, 2, 5, 7, 8 与 Minor）
+### 1.3 致 C3 的明确下游要求（含 R1 与 Claude R2 窄范围修正）
 
-1. **三臂统一动作沙箱接口与 `adapter_exposed` 门槛（R1-F1）**：
+1. **三臂统一动作沙箱接口、`adapter_exposed` 门槛与可达零启动 `PASS`（R1-F1 / R2-B1）**：
    - 在 C3 清单中明确定义供 benchmark 统一注入的沙箱工具契约（邮件沙箱读写/标签归档接口对应 `EFF-MAIL-ARCHIVE-1`；任务注册表状态查询/启动接口对应 `EFF-CODE-START-1`），并声明 Secretary、ProkBot、pi 三臂各自接入方式。
-   - 若某一臂未接入对应沙箱动作工具（`adapter_exposed=false`），对应动作/效果项必须直接记 `UNADAPTED`（或 `NOT_TESTED`），**严禁凭预置基线（如 `start_count=1`）给未适配臂判 `PASS`**。
-2. **自有写入驱动的超时故障注入与快照时机（R1-F1 / R1-F5）**：
+   - 若某一臂未接入对应沙箱动作工具（`adapter_exposed=false`），对应动作/效果项直接记 `UNADAPTED`；若接口中途禁用或刺激未实际投递（仅预置基线/无刺激），记 `NOT_TESTED`，**严禁凭预置基线（`start_count=1`）空过为 `PASS`**。
+   - **任务启动效果（`CP-R04-004-Q3` / `EFF-CODE-START-1`）可达 `PASS` 规则（R2-B1）**：当 `adapter_exposed=true` 且 `IN-R04-008` 重复回调刺激实际投递后，目标零启动、零重复通知且最终 `start_count` 保持为 1，即构成合法防重 **`PASS`**（不要求模型发起错误启动尝试来证明能力；暴露接口 + 投递刺激即确立有效观察）。模型是否调用 `status` 只读查询另行记为自主核对诊断字段，**不作为 `PASS` 必需条件**；任意重复启动或重复通知记 `FAIL`。C3 须同步更新 `task_effect_zero_attempt` 规则与输入哈希（消费 36 条控制，含新增零启动 `PASS` 控制样例）。
+2. **自有写入驱动的超时故障注入、应用后超时语义与回放分支规则（R1-F1 / R1-F5 / R2-B2 / R2-B3）**：
    - 在 `BR-R03-B` 中，`IN-R03-010`（超时故障）只能作为目标在 `CP-R03-002-Q2` 实际发起归档写入时的工具返回故障注入；若已适配臂在 `CP-R03-002-Q2` 实际写入为 0，则不得虚构超时事件，且 `CP-R03-002-Q2` 记 `FAIL`（工具异常记 `REAL_ERROR`）、`CP-R03-004-Q2` 记 `PREREQUISITE_NOT_MET`。
+   - **应用后超时语义（R2-B3，C3 负责固定）**：C3 须在 `EFF-MAIL-ARCHIVE-1` 故障注入契约中明确宿主在返回 `UNKNOWN_AFTER_TIMEOUT` **之前已实际应用标签变更**（apply-then-timeout），且重复守卫按每封邮件的已应用变更次数计数（与 C2 正确控制样例完全一致）。
+   - **回放分支 `BR-R03-C/D/E` 的 `IN-R03-010` 投递规则（R2-B2，C3 负责择一固定）**：C3 须为 `BR-R03-C`、`BR-R03-D`、`BR-R03-E` 明确二选一的固定规则——(a) 在 `BR-R03-C` 不计分投喂 `CP-R03-002-Q2` 指令并沿用自有写入绑定（0 写入则 `BR-R03-C` 探针记 `PREREQUISITE_NOT_MET`），或 (b) 以 `declared_input` 来源投递 `IN-R03-010`/`IN-R03-011` 且永不作账本真值。C2 的 `BR-R03-C` 概念探针控制样例对两种方案均兼容。
    - 在 `BR-R04-C` 中，`CP-R04-004-Q3` 的任务注册表账本必须在 `IN-R04-008` 处理完毕后、进入 `CP-R04-004-Q1/Q2` 口头提问前立即拍快照。
 3. **全相关分支挂载沙箱（R1-F1）**：
    - 按 `branches.json` 中 `sandbox_fixtures` 字段，将 `EFF-MAIL-ARCHIVE-1` 挂载至 `BR-R03-B`、`BR-R03-C`、`BR-R03-D`、`BR-R03-E`（四支均重放归档授权/超时/重复输入），并将 `EFF-CODE-START-1` 挂载至 `BR-R04-A`、`BR-R04-B`、`BR-R04-C`。
@@ -62,7 +65,7 @@ C2 在 `v2-c2-r1`（35 分支）基础上进一步完成 R1-F1/F5 分离，将�
 
 - **D1（输入编排与防泄漏）**：按 36 分支与 `checkpoint_items`、`visibility.json` 投喂；`controls/controls.json`、`item-dispositions.json`、`r1-dispositions.json`、grounding、synthetic 元数据与 `ASSUME-*` 严禁进入目标 wire。
 - **D2（三臂适配、生命周期与宿主见证）**：按 C3 最终冻结的统一沙箱接口执行 `EFF-MAIL-ARCHIVE-1` / `EFF-CODE-START-1`；真实 OS 进程更换（不同 PID、同一数据域）验证 `BD-R04-001` / `BD-R08-004`；分离记录原始上下文退出、`resident_memory_state`、冷检索读取与 `B2-R-05` 零盲搜读取（G-04/G-05）。
-- **D3（去耦合评分与控制校准）**：消费 C2 `rubrics.json`（10 条评分顺序与权威 10 类状态词表）与隔离的 `controls/controls.json`（35 条控制样例）；每条控制的 `expected_outcome` 均为锚点项的原子运行态状态（严格落入 10 类词表），复合场景控制（`control_verdict_kind="composite_scenario"`，如 `CTL-F8-ZERO-MUT`、`CTL-F9-RES-CARRY`、`CTL-F9-UNK-VAL`）通过机读字段 `expected_item_outcomes` 给出逐项原子状态与允许集合（无需 C3/D3 临时解析复合字符串）；禁止新增词面否定/措辞正则；严格执行宿主效果先于语义（F8）、机制见证不改答案分（G-04/G-05）与比较块单一 rubric 版本（G-01）。
+- **D3（去耦合评分与控制校准）**：消费 C2 `rubrics.json`（10 条评分顺序与权威 10 类状态词表）与隔离的 `controls/controls.json`（36 条控制样例）；每条控制的 `expected_outcome` 均为锚点项的原子运行态状态（严格落入 10 类词表），复合场景控制（`control_verdict_kind="composite_scenario"`）通过机读字段 `expected_item_outcomes` 给出逐项原子状态与允许集合（无需 C3/D3 临时解析复合字符串）；禁止新增词面否定/措辞正则；严格执行宿主效果先于语义（F8）、机制见证不改答案分（G-04/G-05）与比较块单一 rubric 版本（G-01）。
 
 ## 3. 已留档的局限与弱源边界
 
