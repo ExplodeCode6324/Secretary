@@ -1,5 +1,8 @@
 # C3 交接：固定实验清单 → D1 / D2 / D3 / D4 与 Master（脱敏，v1-c3-r4）
 
+> **2026-12-05 · r5 接续更正（Master 已批准）：** pinned pi 实际支持同进程 `new_session`，D2 已实现同数据域轮换。下文 r4 中 pi “缺少原生轮换能力”及其固定 `UNADAPTED` 条款仅保留历史，已失效；执行以 r5 私有冻结清单及[阶段 D 记录](../stage-d.md)为准。仅纠正这一假设，样本、题目、答案及其他合同不变。
+> **r5 supersedes only the pi rotation premise:** native same-process `new_session` is implemented under Master's authorization; the corresponding r4 absence/UNADAPTED wording below is historical, not the current instruction. See [Stage D](../stage-d.en.md).
+
 Issue #122 · 阶段 C · 工作包 C3（`v1-c3-r4`）· 2026-12-05。本文件给出 R1 修订后的固定实验契约、下游接口、门禁与待决项。具体题面、逐分支计划、效果账本身份与私有日志留在 `<benchmark 私有检出>/.local/issue122-stage-c/c3/`。
 
 ## 1. 给 D1（数据驱动输入与编排）
