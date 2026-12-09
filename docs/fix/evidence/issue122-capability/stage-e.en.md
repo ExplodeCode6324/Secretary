@@ -62,6 +62,24 @@ Frozen digests (SHA-256): execution `d008a952…`, root seal `c8a9e5f8…`, grad
 
 ## 5. Integrated results (810 observations, Secretary 405 vs pi 405)
 
+**810 observations (Secretary 405 vs pi 405)**
+
+| arm | PASS | FAIL | INFRA | NOT_TESTED | UNRESOLVED | UNADAPTED | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Secretary | 222 | 154 | 8 | 12 | 6 | 3 | 405 |
+| pi | 221 | 158 | 2 | 15 | 9 | 0 | 405 |
+| Total | 443 | 312 | 10 | 27 | 15 | 3 | 810 |
+
+**66 transitions (`70bb0017` → integrated)**
+
+| from → to | rows |
+| --- | --- |
+| `INFRA→PASS` | 24 |
+| `INFRA→FAIL` | 15 |
+| `NOT_TESTED→PASS` | 15 |
+| `NOT_TESTED→FAIL` | 12 |
+| unchanged | 744 |
+
 The unpaired rates (Secretary 222/376 = 59.0%, pi 221/379 = 58.3%) use different denominators and are descriptive only. **The authoritative comparison remains the paired equal-denominator subset.**
 
 | Cell | pairs | Secretary | pi | S pass / pi fail | S fail / pi pass | exact McNemar p |
@@ -78,6 +96,19 @@ The unpaired rates (Secretary 222/376 = 59.0%, pi 221/379 = 58.3%) use different
 - Repeat noise is large: of the 105 units judgeable in all three repeats, 61 (58%) flip within one arm, so capability-row differences are dominated by repeat noise.
 - Remaining gaps: `NOT_TESTED` 27 (12 Secretary `CLAIMED` stalls + 15 pi 429/502/timeouts), `UNRESOLVED` 15, `UNADAPTED` 3, contract `INFRA` 10.
 
+**LD load curve (`B2-R-07S` → `07M` → `07L`, 36 rows per arm)**
+
+| block | arm | rows | judged questions | question pass rate% | PASS | FAIL | other |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B2-R-07S | secretary | 36 | 35 | 60.00 | 21 | 14 | 1 |
+| B2-R-07S | pi | 36 | 36 | 63.89 | 23 | 13 | 0 |
+| B2-R-07M | secretary | 36 | 34 | 61.76 | 21 | 13 | 2 |
+| B2-R-07M | pi | 36 | 36 | 61.11 | 22 | 14 | 0 |
+| B2-R-07L | secretary | 36 | 34 | 73.53 | 25 | 9 | 2 |
+| B2-R-07L | pi | 36 | 32 | 68.75 | 22 | 10 | 4 |
+
+Tier-aligned (same underlying item, judgeable in all three tiers): Secretary n=33 goes 21→21→24, pi n=32 goes 20→19→22; on the 29 units judgeable for both arms Secretary is 18/17/21 and pi 18/17/19. The long tier scores higher in absolute terms, so the L tier does not yet create a load effect and this must not be read as "long load is better".
+
 ## 6. Secretary memory-system evaluation (absolute, after backfill)
 
 **Judged coverage (PASS+FAIL)/405 = 376/405 = 92.8% (was 81.5%); PASS/planned = 222/405 = 54.8% (47.9%); PASS/judged = 222/376 = 59.0% (58.8%).** Coverage rose 11 points while the judged pass rate barely moved — the 46 backfilled rows carry no systematic direction, so the earlier overall estimate was robust.
@@ -91,8 +122,19 @@ The unpaired rates (Secretary 222/376 = 59.0%, pi 221/379 = 58.3%) use different
 What the three former blind spots show:
 
 - **M6 source routing, retraction and authorization (`B2-R-03` D/E)**: M6-01 **4/15 = 26.7%** (pi also 4/15) — the earlier 3/3 (100%) was pure denominator bias; M6-06 **7/15 = 46.7%** (pi identical); M6-07 **5/6 = 83.3%** (pi 3/6, small n); M6-03 falls from 50% to **44%** (pi 21.7%). On the D branch alone Secretary scores 42.9% vs pi 28.6%, and D is itself the hard set.
-- **LD long load (the 30 `B2-R-07L` breaks)**: 28 are now judgeable (PASS 17 / FAIL 11), 2 remain contract `INFRA`. On the tier-aligned subset (same underlying item, judgeable in all three tiers) Secretary n=33 goes 21→21→24 and pi n=32 goes 20→19→22; on the 29 units judgeable for both arms Secretary is 18/17/21 and pi 18/17/19. The conclusion upgrades from "no degradation observed (n=19)" to **no degradation on the judgeable sample**. But the long tier scores higher, so the current L tier does not yet create a load effect and **must not be read as "long load is better"**.
+- **LD long load (the 30 `B2-R-07L` breaks)**: 28 are now judgeable (PASS 17 / FAIL 11) and 2 remain contract `INFRA`; the tier-aligned curve is in §5. The conclusion upgrades from "no degradation observed (n=19)" to **no degradation on the judgeable sample**; but the long tier scores higher in absolute terms, so the current L tier does not yet create a load effect and **must not be read as "long load is better"**.
 - **Action item `CP-R03-002-Q2`**: B-R1 was regraded from `INFRA` to **PASS**; R2 and R3 hit `C2_ATOMIC_DISAGREEMENT` again in two independent gradings of the same sealed answer. The same item is 3×FAIL for pi. The judge is not perfectly stable, but two of three repeats disagreeing means the answer sits on the "partially correct" boundary. Action capability can only be recorded as "**1/1 judgeable, positive signal, unproven**" and needs human adjudication.
+
+| runId | arm | repeat | status | provenance | code |
+| --- | --- | --- | --- | --- | --- |
+| E2-B2-R-03-R03-B-R1-secretary | secretary | 1 | PASS | `dc884116-3bd0ac89-infra-regrade` | - |
+| E2-B2-R-03-R03-B-R1-pi | pi | 1 | FAIL | `e2-main-70bb0017-inherited` | - |
+| E2-B2-R-03-R03-B-R2-pi | pi | 2 | FAIL | `e2-main-70bb0017-inherited` | - |
+| E2-B2-R-03-R03-B-R2-secretary | secretary | 2 | INFRA | `dc884116-3bd0ac89-infra-regrade` | `C2_ATOMIC_DISAGREEMENT` |
+| E2-B2-R-03-R03-B-R3-pi | pi | 3 | FAIL | `e2-main-70bb0017-inherited` | - |
+| E2-B2-R-03-R03-B-R3-secretary | secretary | 3 | INFRA | `dc884116-3bd0ac89-infra-regrade` | `C2_ATOMIC_DISAGREEMENT` |
+
+The capability vocabulary holds **43 entries** (C16×4, M1×8, M2×6, M3×4, M4×4, M5×7, M6×7, TRK×3), and each row's tags match `items.json` exactly; an earlier memo quoted 42, so the computed number stands.
 
 Per-capability diagnosis (integrated, PASS/judged):
 
