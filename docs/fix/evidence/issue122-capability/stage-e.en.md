@@ -1,6 +1,33 @@
-# Issue #122 Stage E mid-stage sync (E1 frozen, E2-Main integrated)
+# Issue #122 E2 technical-validation close-out and automation-tool acceptance (2026-12-10 scope)
 
-[中文](stage-e.md) · [Review trail and independent evaluation](stage-e-review.md). 2026-12-10. **Stage E is in progress (mid-stage sync)**: E1-r3 is formally frozen; E2-Main has completed execution, sealing, regrading, export and offline reconstruction, and then completed two backfills on the original-grade baseline — regrading 49 judge `INFRA` rows (`3bd0ac89`) and re-running six Secretary `B2-R-03` arms (`cf51f63b` / `7c76bffe`). The integrated set holds 810 observations and 357 pairs and has passed the local Claude Code integrated review. Still outstanding: 108 ProkBot arms, 27 execution-layer `NOT_TESTED` rows and 10 contract `INFRA` rows. Nothing merged, deployed or closed for #122.
+[中文](stage-e.md) · [Review trail and independent evaluation](stage-e-review.md). 2026-12-10. **This round closes #122 on the existing E2-Main sealed results: automation-tool and exploratory technical-validation acceptance passes, and the limited conclusion holds only in the exact wording below.** E1-r3 is frozen; E2-Main completed execution, sealing, regrading, export and offline reconstruction, then completed a zero-optimisation regrade of 49 judge `INFRA` rows (`3bd0ac89`) and a six-arm Secretary `B2-R-03` backfill (`cf51f63b` / `7c76bffe`) on the original-grade baseline, giving 810 observations and 357 pairs; both local Claude Code reviews passed with F1–F7 and G1–G7 disposed. The 108 ProkBot arms and the former F/G phases move to `secretary-benchmark#8`; after the merge the queue goes straight to `#146`.
+
+## #122 acceptance boundary, limited conclusion and hand-off (2026-12-10 scope)
+
+On 2026-12-10 Master re-scoped #122 (master schedule in `#119`): this round uses the existing E2-Main sealed results (including the six-arm backfill and the zero-optimisation regrade of 49 `INFRA` rows) to complete **automation-tool and exploratory technical-validation acceptance**, then close, merge and go straight to `#146`. The six items below are this round's acceptance checklist, each with its evidence; **tool acceptance does not substitute for capability acceptance**.
+
+| # | Acceptance item (automation tool) | Evidence | Verdict |
+| --- | --- | --- | --- |
+| 1 | Normal entry point runs the real item package | the full `npm run benchmark -- measure-v2 all --config …` chain (prepare/run/grade/report/export/stop); E1-r3 (18 arm-runs) and E2-Main (216 arm-runs) were both produced through it | pass (tool) |
+| 2 | Results are collected and sealed | the E2 root seal holds 175,624 members with 0 mismatches; the 12 failed arms are recorded honestly as `INCOMPLETE`, never faked | pass (tool) |
+| 3 | The original-grade first error is preserved | the execution-layer `f519439b` (15/216 runs, run 16, `OWNED_STOP`) and the grading-layer `86d3949f` (admission 32/36, 365 members) are preserved unchanged; the two infra-only attempts `5cf01724`/`3f8eeaeb` and the `B2-R-03` first grade `70917bcc` are also on record | pass (tool) |
+| 4 | Independent grading / regrading | `70bb0017` admitted 36/36 (9,054 members, 0 mismatches); the infra-only `3bd0ac89` inherited 749 rows with zero re-decisions and regraded 49 `INFRA` rows; the backfill `7c76bffe` replaced 27 rows; judge revision identical across three gradings | pass (tool) |
+| 5 | Export | main bundle 184,684 files / 5,177,501,911 bytes with matching key hashes; the two backfill bundles export 1,224 / 703 sealed members with 0 mismatches | pass (tool) |
+| 6 | Offline rebuild with target and judge disabled | with `BENCHMARK_DISABLE_JUDGE=1` and `BENCHMARK_DISABLE_TARGET=1` the rebuild is byte-identical to the online report (`acb2bd88…`; backfills `a62df906…` / `2170c2f4…`), stderr 0 bytes, `ranking=null` | pass (tool) |
+
+**Limited conclusion (exact wording, not to be widened)**: under this round's large-context condition (1M window, per Master's 2026-12-10 acceptance note) and **without established evidence of actual source-text exit or repeated-rollover validity**, Secretary and the original `pi + pi-hermes-memory` score close to each other **on the jointly judgeable sample**: the original E2-Main 306 pairs (an early review noted 308; see §5) give 59.2% vs 59.8% (p=0.92), and the integrated 357 pairs give 58.82% vs 57.98% (p=0.847); neither shows an α=0.05 significant difference. This is **not** evidence that long-term memory is valid after rollover, and **not** statistical equivalence or a formal architecture ranking; "rollover not established" must not be rewritten as "all runs verified not to roll over".
+
+Real `FAIL` (Secretary 154 / pi 158), `UNRESOLVED` (15), missing `NOT_TESTED` (27), `UNADAPTED` (3), facility failures (contract `INFRA` 10) and pauses are each preserved and are not merged or smoothed away by tool acceptance.
+
+**Hand-off**:
+
+| Destination | Scope |
+| --- | --- |
+| `secretary-benchmark#7` (measurement fixes) | bounded effective-window configuration and read-back; maintenance / source-text exit observation; input-route and scoring pre-checks; end-to-end normal-path integration pre-check for the three systems and the existing LongMemEval. The `declared_input` route fix and judge transport retry already landed in #122 (`7fdd392`) are directly reusable |
+| `secretary-benchmark#8` (formal benchmark) | follow-up ProkBot benchmark (**cancelling** the prerequisite of first completing the old #122 108-arm matrix); the former F-phase full formal capability analysis; the former G-phase LongMemEval / private-item-set combined retest |
+| `Secretary#119` (single serial schedule) | after the #122 close-out merge, **go straight to `#146`** (Task `default|strict` and World isolation); then `#123 → #124 → #147 → #144 → #145 → #129 → #127 → benchmark#7 → #125 → benchmark#8 → #126` |
+
+**Data preservation**: the source run roots (including the original-grade first error `86d3949f` and the rest) and the export bundles will be archived together by local packaging + per-member SHA-256 verification + NAS read-back verification, so the first-error chain is not lost by keeping only the bundles.
 
 ## 1. Exact objects and boundaries
 
@@ -14,6 +41,7 @@
 | Planned arms (E2) | 216: 210 main + 6 `B2-R-03` backfill |
 | Observations | E2 branches 798 + backfill 27 + cross 12 = **810** |
 | Deferred arms | ProkBot 108 arms (full 324 runs / 1,215 observations) |
+| benchmark PR | [#9](https://github.com/ExplodeCode6324/secretary-benchmark/pull/9) (`codex/issue122-stage-e` → `main`, head `7fdd392`): opened, remote CI triggered |
 
 E1 observations never enter E2 denominators and are not pooled into a cross-stage ranking; `ranking` is `null` in both stage reports.
 
@@ -189,6 +217,8 @@ Raised by the backfill: long load confirmed non-degrading, M6-07 83%, M5-03 56.3
 | C16 cold-retrieval closure | The SUT has no native context-exit/cold-retrieval capability | Mechanism layer cannot be proven | Product adaptation gap: recorded as `UNADAPTED`/`UNRESOLVED`, no rerun |
 
 The backfill order for this round is complete: regrade the 49 `INFRA` rows (`3bd0ac89`), re-run the six arms (`cf51f63b`), then integrate. Any later backfill keeps SUT `873b66f4`, C2 `v2-c2-r2`, C3 `v1-c3-r5` and the same model group; runner sources must not change after `prepare`.
+
+**2026-12-10 scope change**: the follow-up ProkBot benchmark, the former F-phase full analysis and the former G-phase LongMemEval / private-item-set retest move to `secretary-benchmark#8`, and the "complete the old #122 108-arm matrix first" prerequisite is **cancelled**; source-text exit, maintenance and bounded effective-window observation move to `secretary-benchmark#7`. This table is kept as the original plan of record for the Stage E execution period and is not rewritten.
 
 ## 9. Limits and statements
 
