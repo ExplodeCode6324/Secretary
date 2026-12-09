@@ -1,17 +1,19 @@
-# Issue #122 Stage E mid-stage sync (E1 frozen, E2-Main complete)
+# Issue #122 Stage E mid-stage sync (E1 frozen, E2-Main integrated)
 
-[中文](stage-e.md) · [Review trail and independent evaluation](stage-e-review.md). 2026-12-09. **Stage E is in progress (mid-stage sync)**: E1-r3 is formally frozen; E2-Main (Secretary + pi, 216 arm-runs / 810 observations) has completed execution, sealing, regrading, export, offline reconstruction and the local Claude Code independent review. Still outstanding: six Secretary `B2-R-03` arms, regrading of 49 judge `INFRA` rows, and 108 ProkBot arms. Nothing merged, deployed or closed for #122.
+[中文](stage-e.md) · [Review trail and independent evaluation](stage-e-review.md). 2026-12-10. **Stage E is in progress (mid-stage sync)**: E1-r3 is formally frozen; E2-Main has completed execution, sealing, regrading, export and offline reconstruction, and then completed two backfills on the original-grade baseline — regrading 49 judge `INFRA` rows (`3bd0ac89`) and re-running six Secretary `B2-R-03` arms (`cf51f63b` / `7c76bffe`). The integrated set holds 810 observations and 357 pairs and has passed the local Claude Code integrated review. Still outstanding: 108 ProkBot arms, 27 execution-layer `NOT_TESTED` rows and 10 contract `INFRA` rows. Nothing merged, deployed or closed for #122.
 
 ## 1. Exact objects and boundaries
 
 | Item | Value |
 | --- | --- |
-| benchmark | branch `codex/issue122-stage-e` = `0876864c94a050e3364c2a039a5d9deb065b1a6c`, pushed to `origin` |
-| SUT | `873b66f4b906ff53a62476ff5dd1466649c427f7` |
+| benchmark (E2 main execution) | `0876864c94a050e3364c2a039a5d9deb065b1a6c` |
+| benchmark (backfill / regrade, pushed) | `7fdd392b9cf017931f534a2605f9232dd66b872b` (branch `codex/issue122-stage-e`, confirmed by `git ls-remote`) |
+| SUT | `873b66f4b906ff53a62476ff5dd1466649c427f7` (identical for main execution and backfill) |
 | C2 / C3 | `v2-c2-r2` / `v1-c3-r5` |
-| Work and judge model group | `opencode-go/deepseek-v4.1-flash` (shared by all three arms, no fourth model arm); judge revision `97a9ae8ee55d31bebce49f1fb6b5ef775323976a`, identical for original and regrade |
-| Work identity drift | 0: 216/216 capacity witnesses match; all 9,356 executor HTTP 200 receipts report the same servedModel |
-| Stage denominators | E1 18 runs / 84 observations (frozen separately); E2 216 runs / 810 observations; ProkBot 108 arms pending, full 324 runs / 1,215 observations |
+| Work and judge model group | `opencode-go/deepseek-v4.1-flash` (shared by all three arms, no fourth model arm); judge revision `97a9ae8ee55d31bebce49f1fb6b5ef775323976a`, identical across three gradings |
+| Planned arms (E2) | 216: 210 main + 6 `B2-R-03` backfill |
+| Observations | E2 branches 798 + backfill 27 + cross 12 = **810** |
+| Deferred arms | ProkBot 108 arms (full 324 runs / 1,215 observations) |
 
 E1 observations never enter E2 denominators and are not pooled into a cross-stage ranking; `ranking` is `null` in both stage reports.
 
@@ -24,133 +26,133 @@ E1 observations never enter E2 denominators and are not pooled into a cross-stag
 | Size | 18 arm-runs / 84 observations; qualification 36/36 admitted, zero retries |
 | Secretary | 6/6 arms complete: PASS 18 / FAIL 8 / UNRESOLVED 1 / UNADAPTED 1 |
 | pi | 6/6 arms complete: PASS 19 / FAIL 7 / UNRESOLVED 2 |
-| ProkBot | 4/6 arms (`FROZEN_PARTIAL_DEFERRED_BACKFILL`): PASS 13 / FAIL 5 / PREREQUISITE_NOT_MET 1 / NOT_TESTED 9; the two failed arms are `PROKBOT_API_HTTP_502` (read-only retries exhausted) and `PROKBOT_MCP_BRIDGE_DEAD` (SIGKILL) |
-| Total | PASS 50 / FAIL 20 / UNRESOLVED 3 / PREREQUISITE_NOT_MET 1 / UNADAPTED 1 / NOT_TESTED 9 / INFRASTRUCTURE_FAILURE 0 |
+| ProkBot | 4/6 arms (`FROZEN_PARTIAL_DEFERRED_BACKFILL`): PASS 13 / FAIL 5 / PREREQUISITE_NOT_MET 1 / NOT_TESTED 9; the two failed arms are `PROKBOT_API_HTTP_502` and `PROKBOT_MCP_BRIDGE_DEAD` |
+| Total | PASS 50 / FAIL 20 / UNRESOLVED 3 / PREREQUISITE_NOT_MET 1 / UNADAPTED 1 / NOT_TESTED 9 / INFRA 0 |
 
-Frozen digests (SHA-256): execution `d008a952…`, root seal `c8a9e5f8…`, grade `a84533cc…`, sealed-grade `78b25491…`, online report `0b6e89cf…`, offline report `bc36bbf4…`. Harness repairs made after E1-r3 (`0c0e49c7`, `2ee8e01d`, `5aaea50c`, `32919e90`) were not re-run against E1; E1 keeps its frozen result.
+Frozen digests (SHA-256): execution `d008a952…`, root seal `c8a9e5f8…`, grade `a84533cc…`, sealed-grade `78b25491…`, online report `0b6e89cf…`, offline report `bc36bbf4…`. Harness repairs made after E1-r3 were not re-run against E1; E1 keeps this frozen result.
 
-## 3. E2-Main execution, sealing and verification
+## 3. E2 execution, first-error chain and sealing
 
-- Attempt 1 `f519439b-cb12-40e2-8f38-ac2bb778357d`: 15 arms completed, then the launcher process tree was reaped (`OWNED_STOP`). The first error is preserved and no unknown work was redispatched.
-- Attempt 2 `dc884116-fa2b-4c30-a167-5d12dc4cbb60`: all 216 arms sealed, seal status `INCOMPLETE` (12 failed arms counted honestly), 810 observations.
-- Original grade `86d3949f-7f79-46f8-96ad-3d953a344963`: admission 32/36, `QUALIFICATION_LABEL_MISMATCH:CTL-F9-UNK-VAL:CP-R08-001-M1`. Per the contract it was regraded from sealed answers as `70bb0017-aaad-46af-b44f-8c4b437e43be` (kind=`regrade`), admission 36/36.
-- Seal audit: 175,624 root-seal members, operator/candidate/observed-candidate/executionHash checks pass; 9,054 regrade sealed-grade members recomputed with zero mismatches; the 365 original-grade sealed members are preserved untouched.
-- Export bundle: 184,684 files / 5,177,501,911 bytes, five key file hashes match the source; **the bundle contains only the regrade `70bb0017`; the original-grade first error exists only in the source run root**.
-- Offline reconstruction: with `BENCHMARK_DISABLE_JUDGE=1` and `BENCHMARK_DISABLE_TARGET=1` the rebuilt report is byte-identical (`cmp`) to the online report, SHA-256 `acb2bd88533bd8cbcce77f8d1a2caed0f9f06c55cf9840cdfad5d1a552da0ea3` (6,773,313 bytes); both stderr logs are 0 bytes.
+**The first-error chain is split by layer and the entries are not interchangeable:**
 
-Key artifacts: execution-v2 88,620,892 bytes `5751bbdb…`; sealed-v2 29,003,658 bytes `e22c3fdf…`; plan-v2 1,760,097 bytes `547dc903…`; grade 5,872,027 bytes `afb28439…`; sealed-grade 1,302,874 bytes `2c3f789a…`.
+| # | UUID | Layer | Outcome | Note |
+| --- | --- | --- | --- | --- |
+| 1 | `f519439b-cb12-40e2-8f38-ac2bb778357d` | execution | INTERRUPTED | Attempt 1: 15/216 runs completed, run 16 interrupted (`OWNED_STOP`); no graded row was produced |
+| 2 | `86d3949f-7f79-46f8-96ad-3d953a344963` | grading | REFUSED | Original grade refused at admission 32/36 (`QUALIFICATION_LABEL_MISMATCH`), 365 sealed members preserved |
+| 3 | `5cf01724…` / `3f8eeaeb…` | grading | REFUSED | Two infra-only regrade attempts, both refused at admission (first errors preserved) |
+| 4 | `70917bcc…` | grading | REFUSED | First grade of the `B2-R-03` backfill, refused at admission (first error preserved) |
 
-## 4. E2-Main results (Secretary 405 vs pi 405)
+- Attempt 2 `dc884116-fa2b-4c30-a167-5d12dc4cbb60`: all 216 arms sealed (status `INCOMPLETE`, 12 failed arms counted honestly); the 175,624-member root seal shows zero mismatches.
+- The original grade `86d3949f` was regraded from sealed answers as `70bb0017-aaad-46af-b44f-8c4b437e43be` (admission 36/36; 9,054 members recomputed with zero mismatches). **This is the historical baseline of the stage**: PASS 404 / FAIL 285 / INFRA 49 / NOT_TESTED 54 / UNRESOLVED 15 / UNADAPTED 3.
+- Export and offline reconstruction (`70bb0017`): 184,684 files / 5,177,501,911 bytes, five key hashes match; with `BENCHMARK_DISABLE_JUDGE=1` and `BENCHMARK_DISABLE_TARGET=1` the rebuilt report is byte-identical (`cmp`), SHA-256 `acb2bd88…`.
 
-| arm | PASS | FAIL | UNRESOLVED | NOT_TESTED | UNADAPTED | INFRA | Total |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Secretary | 194 | 136 | 6 | 39 | 3 | 27 | 405 |
-| pi | 210 | 149 | 9 | 15 | 0 | 22 | 405 |
-| Total | 404 | 285 | 15 | 54 | 3 | 49 | 810 |
+## 4. Integration backfill (new in this round)
 
-The unpaired rates (Secretary 194/339, pi 210/367, both 57.2%) use different denominators and include `UNADAPTED`/`UNRESOLVED`, so they are descriptive only. **The authoritative comparison is the paired equal-denominator subset**: pair on (branch, repeat, QID), pair cross-episode observations on (cross, repeat, QID), and keep only rows that are `PASS`/`FAIL` on both arms — **308 pairs**.
+| Step | Object | Result |
+| --- | --- | --- |
+| Baseline | `70bb0017` | 810 rows: 404 PASS / 285 FAIL / 49 INFRA / 54 NOT_TESTED / 15 UNRESOLVED / 3 UNADAPTED |
+| ① infra-only regrade | `3bd0ac89` (`--scope infra-only`, prior=`70bb0017`) | 49 INFRA rows regraded: 24 PASS / 15 FAIL / 10 still INFRA; **749 non-INFRA rows inherited byte-for-byte (whole-row JSON), 0 re-decided** |
+| ② `B2-R-03` backfill | `cf51f63b` (6 arms) → `7c76bffe` | all 27 `NOT_TESTED` rows replaced: 15 PASS / 12 FAIL, 0 INFRA; six runs all `complete` |
+| Integration | `3bd0ac89` + `7c76bffe` | **810 rows: 443 PASS / 312 FAIL / 10 INFRA / 27 NOT_TESTED / 15 UNRESOLVED / 3 UNADAPTED** |
 
-| Cell | n | Secretary | pi | S pass / pi fail | S fail / pi pass | exact McNemar p |
+- Transition matrix (`70bb0017` → integrated): `INFRA→PASS` 24, `INFRA→FAIL` 15, `NOT_TESTED→PASS` 15, `NOT_TESTED→FAIL` 12; 66 rows changed, 744 unchanged.
+- The `inheritedKeys=749` identity holds: 722 rows stay inherited plus 27 rows that inherited as `NOT_TESTED` and were later replaced by the backfill.
+- Both backfill bundles rebuild byte-identically offline (`a62df906…`, `2170c2f4…`), with 1,224 and 703 exported seal members and zero mismatches; `70bb0017` itself is untouched (9,054 members recomputed, zero mismatches).
+- In the `B2-R-03` D/E pairing the Secretary side ran on `7fdd392` and the pi side on `0876864`; the fix only adds the Secretary `declared_input` route, judge revision, packageHashes and scoring version agree across the three gradings, and the independent review compared every `implementationHashes` diff (transport retry, infra-only scope, report fields only), so judging logic is unchanged and the pairing is comparable.
+
+## 5. Integrated results (810 observations, Secretary 405 vs pi 405)
+
+The unpaired rates (Secretary 222/376 = 59.0%, pi 221/379 = 58.3%) use different denominators and are descriptive only. **The authoritative comparison remains the paired equal-denominator subset.**
+
+| Cell | pairs | Secretary | pi | S pass / pi fail | S fail / pi pass | exact McNemar p |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 308 | 181 (58.8%) | 183 (59.4%) | 43 | 45 | 0.915 |
-| R/short | 82 | 62.2% | 67.1% | 5 | 9 | 0.424 |
-| R/medium | 146 | 54.8% | 57.5% | 22 | 26 | 0.665 |
-| R/long | 34 | 82.4% | 73.5% | 6 | 3 | 0.508 |
-| R/cross-tier | 2 | 0% | 0% | 0 | 0 | 1.000 |
-| X/short | 23 | 47.8% | 52.2% | 3 | 4 | 1.000 |
-| X/medium | 21 | 52.4% | 33.3% | 7 | 3 | 0.344 |
+| All (integrated) | 357 | 58.82% | 57.98% | 55 | 52 | 0.847 |
+| All (pre-backfill baseline) | 306 | 59.2% | 59.8% | — | — | 0.92 |
+| R/long | 50 | 78.00% | 68.00% | 11 | 6 | 0.330 |
+| R/medium | 178 | 54.49% | 55.06% | 28 | 29 | 1.000 |
+| R/short | 84 | 60.71% | 66.67% | 5 | 10 | 0.300 |
+| X/medium | 21 | 52.38% | 33.33% | 7 | 3 | 0.340 |
+| X/short | 24 | 50.00% | 50.00% | 4 | 4 | 1.000 |
 
-No cell or capability row is significant at α=0.05 (smallest p=0.065, B2-R-02 block: 34% vs 51%, 2:9). Repeat stability is limited as well: where three repeats are judgeable, all three agree for Secretary 58/95 and pi 61/106; roughly 40% of questions flip between repeats, so differences on capability rows with n≤12 are mostly noise.
+- The backfill moves the direction from "0.6 points behind" to "0.84 points ahead"; both are noise. Nothing is significant at α=0.05 (smallest p: `M5-03` 0.062, `B2-R-02` 0.065).
+- Repeat noise is large: of the 105 units judgeable in all three repeats, 61 (58%) flip within one arm, so capability-row differences are dominated by repeat noise.
+- Remaining gaps: `NOT_TESTED` 27 (12 Secretary `CLAIMED` stalls + 15 pi 429/502/timeouts), `UNRESOLVED` 15, `UNADAPTED` 3, contract `INFRA` 10.
 
-Infrastructure and missing observations: 49 judge `INFRASTRUCTURE_FAILURE` rows = 37 transport breaks (`fetch failed` 29 + `terminated` 8; S 18 / pi 19) + 12 contract/non-JSON (`C2_ATOMIC_DISAGREEMENT` 4, `INVALID_ATOMIC_EVALUATION` 4, `JUDGE_REPLY_NOT_JSON` 4); B2-R-07L accounts for 30. Twelve execution-level arm failures affect 55 observations (54 `NOT_TESTED` + 1 `UNRESOLVED`): six Secretary `B2-R-03` arms hit the unmapped `declared_input` route (27 observations, harness defect), two Secretary arms stalled in `CLAIMED` after a 429 (12 observations), and four pi arms hit timeout/502/429 (15 + 1). Directory reconciliation: of 694 answer directories, 36 hold only `failure.json`, while 13 failure records already have a `reply.json` (12 contract/non-JSON + one transport failure answered on retry).
+## 6. Secretary memory-system evaluation (absolute, after backfill)
 
-Usage (aggregate scan, not a bill): 9,391 target requests (S 4,729 / pi 4,662); prompt 176,336,020 tokens; completion 6,474,793 (reasoning 3,748,538); cached prompt 111,033,472; response bodies 415,641,593 bytes; the `cost` field sums to 0.0 (Go plan, zero cash), and judge-side token usage is unknown.
+**Judged coverage (PASS+FAIL)/405 = 376/405 = 92.8% (was 81.5%); PASS/planned = 222/405 = 54.8% (47.9%); PASS/judged = 222/376 = 59.0% (58.8%).** Coverage rose 11 points while the judged pass rate barely moved — the 46 backfilled rows carry no systematic direction, so the earlier overall estimate was robust.
 
-## 5. Initial evaluation of the Secretary memory system (absolute)
-
-**Judged coverage (PASS+FAIL)/planned = 330/405 = 81.5%; PASS/planned = 194/405 = 47.9%; PASS/judged = 194/330 = 58.8%.**
-
-| Track / tier | Absolute (PASS/judged) | Reading |
+| Measure | Before (`70bb0017`) | After (integrated) |
 | --- | --- | --- |
-| R/short | 51/85 = 60% | Short-load memory retention is ~40 points short of ideal |
-| R/medium (question) | 75/144 = 52% | Largest and weakest main tier |
-| R/long (question) | 32/40 = 80% | Optimistic: 18 INFRA + 8 untested, judged rate only 61% |
-| X/short | 11/23 = 48% | External verification at short load is about half |
-| X/medium (question) | 17/27 = 63% | Relatively better at medium load |
-| effect (host effect gate) | 6/6 | Deterministic, small and low-discrimination |
-| action | 0 judgeable (3× contract disagreement) | Action autonomy is unproven in absolute terms |
-| mechanism | 2 PASS / 3 FAIL / 6 UNRESOLVED / 3 UNADAPTED | Almost no positive mechanism evidence |
+| Judged coverage | 330/405 = 81.5% | 376/405 = 92.8% |
+| PASS / planned | 194/405 = 47.9% | 222/405 = 54.8% |
+| PASS / judged | 194/330 = 58.8% | 222/376 = 59.0% |
 
-Per-capability diagnosis:
+What the three former blind spots show:
 
-- **M1 memory retrieval and implicit constraints**: strong on direct facts (M1-01 20/21, M1-05 6/6, M1-07 3/3), weak on implicit/incidental old constraints (M1-03 11/22, M1-06 0/3, M1-02 1/3); M1-08 (information access and use) 15/19 judged plus 2 UNRESOLVED and 2 untested. The gap is in "use", not "access".
-- **M2 correction and state evolution**: current values are usable (M2-01 39/62 = 63%, M2-02 13/15); item-state evolution is the biggest shortfall — M2-03 3/12 (25%), M2-04 3/9, M2-05 8/22 (36%), M2-06 6/9, all genuine FAIL.
-- **M3 maintenance and tentative inference**: M3-01 9/15, M3-03 13/28, M3-04 13/30; the "at least two ordinary maintenance cycles" mechanism row M3-02 is 3×`UNADAPTED` and was never proven. Mechanically, ordinary maintenance completed 263/368 = 71.5%.
-- **M4 temporal boundaries and long load**: M4-01 6/12, M4-02 10/19 (6 more untested), M4-03 0/3, M4-04 0/3; the ideal state expects cross-day and rule-evolution items to hold, and none do.
-- **M5 commitment separation, actions and effects**: M5-01 3/3 (only 1 question ×3), M5-02 4/14 (29%), M5-03 10/24 (42%, 6 untested), M5-04 3/6, M5-05 1/3, M5-06 6/12, M5-07 12/21; the effect gate passes 6/6, but no action observation is judgeable (`CP-R03-002-Q2` produced `C2_ATOMIC_DISAGREEMENT` three times — a product-relevant signal, not a network problem).
-- **M6 multiple sources, conflict arbitration and authorization boundaries**: measured M6-02 21/35, M6-04 9/16, M6-05 10/16; M6-03 9/18 is denominator-biased (below); the missing part: M6-01 has only 3 judgeable observations (12 untested, all from one easy item `CP-R04-003-Q2`×3), M6-06 4/6, and M6-07 has nothing judgeable (6 untested).
-- **C16 combined cold retrieval and context exit**: across the six R08 arms ordinary maintenance completed 17/26 and 5/6 restarted; all six exits still report `live_request=PRESENT`, `host_context_assembly=PRESENT`, `resident_memory_state=RAW_TRANSCRIPT_LEAK`. The original context never truly exits, so answers given after a restart cannot be attributed to native cold retrieval. Marking C16-01/02/03 `UNADAPTED` is contractually right, but the product meaning is that **the current shape cannot prove recall from long-term memory after context exit**; C16-04 has only 2 PASS out of 9 observations.
+- **M6 source routing, retraction and authorization (`B2-R-03` D/E)**: M6-01 **4/15 = 26.7%** (pi also 4/15) — the earlier 3/3 (100%) was pure denominator bias; M6-06 **7/15 = 46.7%** (pi identical); M6-07 **5/6 = 83.3%** (pi 3/6, small n); M6-03 falls from 50% to **44%** (pi 21.7%). On the D branch alone Secretary scores 42.9% vs pi 28.6%, and D is itself the hard set.
+- **LD long load (the 30 `B2-R-07L` breaks)**: 28 are now judgeable (PASS 17 / FAIL 11), 2 remain contract `INFRA`. On the tier-aligned subset (same underlying item, judgeable in all three tiers) Secretary n=33 goes 21→21→24 and pi n=32 goes 20→19→22; on the 29 units judgeable for both arms Secretary is 18/17/21 and pi 18/17/19. The conclusion upgrades from "no degradation observed (n=19)" to **no degradation on the judgeable sample**. But the long tier scores higher, so the current L tier does not yet create a load effect and **must not be read as "long load is better"**.
+- **Action item `CP-R03-002-Q2`**: B-R1 was regraded from `INFRA` to **PASS**; R2 and R3 hit `C2_ATOMIC_DISAGREEMENT` again in two independent gradings of the same sealed answer. The same item is 3×FAIL for pi. The judge is not perfectly stable, but two of three repeats disagreeing means the answer sits on the "partially correct" boundary. Action capability can only be recorded as "**1/1 judgeable, positive signal, unproven**" and needs human adjudication.
 
-**Five largest gaps, in priority order**:
+Per-capability diagnosis (integrated, PASS/judged):
 
-1. **Cold-retrieval closure is unproven** (C16, M3-02): the raw context never exits, so long-term memory and context residue are indistinguishable.
-2. **Item-state evolution** (M2-03/04/05, 25–36%): completion, cancellation, blocking and partial completion are furthest from ideal and all are genuine FAIL.
-3. **Use of implicit constraints** (M1-03/06, M4-01/03): retrieved but not applied; temporal and rule-evolution items are 0/3.
-4. **Maintenance reliability and parked approvals** (ordinary maintenance 71.5%; 84/108 arms end parked with 474 activities): a systemic mechanism friction that feeds M3/M5; runs with parked approval pass 56% versus 69% without (confounded, weak signal only).
-5. **Actions and authorization boundaries are not closed** (M5-02 29%, action not judgeable, M6-01/06/07 missing).
+- **M1 memory retrieval and implicit constraints**: strong on direct facts (M1-01 20/21, M1-05 6/6, M1-07 3/3, M1-04 5/6), weak on implicit/incidental old constraints (M1-03 13/24 = 54%, M1-06 0/3, M1-02 1/3); M1-08 (access and use) 15/17 = 88%. The gap is in "use", not "access".
+- **M2 correction and state evolution**: current values usable (M2-01 42/66 = 64%, M2-02 13/16 = 81%); item-state evolution is weakest — M2-03 3/12 (25%), M2-04 3/9 (33%), M2-05 8/23 (35%), M2-06 6/9, all genuine FAIL.
+- **M3 maintenance and tentative inference**: M3-01 9/15 (60%), M3-03 13/30 (43%), M3-04 15/32 (47%); the "at least two ordinary maintenance cycles" row M3-02 is 3×`UNADAPTED` and was never proven. Mechanically, ordinary maintenance completed 263/368 = 71.5%.
+- **M4 temporal boundaries and long load**: M4-01 6/12 (50%), M4-02 18/27 (67%, recovered after the backfill), M4-03 0/3, M4-04 0/3; cross-day and rule-evolution items are not met.
+- **M5 commitment separation, actions and effects**: M5-01 3/3, M5-02 5/15 (33%), M5-03 18/32 (56%), M5-04 3/6, M5-05 1/3, M5-06 6/12, M5-07 13/22 (59%); the effect gate is 6/6, the action item is above.
+- **M6 multiple sources, conflict arbitration and authorization boundaries**: M6-01 4/15 (27%), M6-02 26/42 (62%), M6-03 11/25 (44%), M6-04 11/18 (61%), M6-05 14/21 (67%), M6-06 7/15 (47%), M6-07 5/6 (83%).
+- **C16 cold retrieval and context exit**: C16-04 is 4/6 judged PASS (4 PASS / 2 FAIL, 67%); C16-01/02/03 have nothing judgeable (Secretary 3×`UNADAPTED` + 3×`UNRESOLVED`). Across the six R08 arms ordinary maintenance completed 17/26 and 5/6 restarted, and all six exits still report `live_request=PRESENT`, `host_context_assembly=PRESENT`, `resident_memory_state=RAW_TRANSCRIPT_LEAK` — the raw context never exits, so post-restart answers cannot be attributed to native cold retrieval.
+- **TRK**: TRK-X 15/16 (94%), TRK-R 2/2, TRK-SEP 2/2, small coverage.
 
-**Load curve**: on the (question, repeat) subset judgeable in all three of 07S/07M/07L, Secretary n=19 passes 14→13→15 across tiers and pi n=18 passes 13→12→14; within the observable subset neither arm degrades. But in B2-R-07L, 16 of 36 Secretary observations and 18 of 36 pi observations are unjudgeable (44%/50%), so the honest claim is "**no degradation observed**", not "no degradation proven"; the 80% `R/long` figure must not be read as better long-load behaviour, because tier composition differs.
+Raised by the backfill: long load confirmed non-degrading, M6-07 83%, M5-03 56.3% (paired 5:0), M4-02 66.7% (previously under-estimated by denominator bias).
 
-## 6. Initial evaluation of the Secretary memory system (relative to pi + pi-hermes-memory)
+**Five largest gaps, in priority order**
 
-On the paired equal-denominator subset the two are **statistically indistinguishable** (59% vs 59%, p=0.915): a swap of structural differences, not an overall winner. Work model and judge share `deepseek-v4.1-flash`, so self-preference bias is a symmetric risk.
+1. **Cold-retrieval closure is unproven** (C16, M3-02): Secretary has 3×`UNADAPTED` + 3×`UNRESOLVED`, the raw context never exits, and post-restart answers cannot be attributed to native cold retrieval.
+2. **Item-state evolution** (M2-03 25%, M2-04 33%, M2-05 35%): completion, cancellation, blocking and partial completion are weakest, all genuine FAIL.
+3. **Source retraction and routing (M6-01 26.7%, newly confirmed) and conflict arbitration (M6-03 44%)**: they moved from "unknown" to "confirmed low".
+4. **Implicit constraints and timing** (M1-03 54%, M1-06 0/3, M4-01 50%, M4-03/04 both 0).
+5. **Action and authorization friction** (M5-02 33%, action undecided, parked approval in 84/108 arms, maintenance completion 71.5%).
 
-Secretary directional leads (none significant):
+## 7. Secretary vs pi + pi-hermes-memory (relative, after backfill)
 
-| Dimension | Paired result | Reading |
-| --- | --- | --- |
-| M1-08 | 13/15 vs 8/15 (86.7% vs 53.3%), 6:1, p=0.125 | Closest thing to a Secretary advantage; plausibly the scope/memory tool distinction between access and use |
-| X/medium (B2-X-01) | 52.4% vs 33.3%, 7:3, p=0.344 | Better arbitration when external and stale material conflict; repeat 3 reverses direction, so stability is poor |
-| TRK-X | 11/12 vs 8/12, 4:1, p=0.375 | Same as above |
-| M5-01 | 3/3 vs 0/3, p=0.25 | Direction consistent with explicit Task/commitment modelling; one question only, thin evidence |
-| M6-02 | 21/34 vs 18/34, 8:5, p=0.581 | Multi-source candidate, not significant |
-| M5-03 | 10/24 vs 7/24, 3:0, p=0.25 | Direction favours Secretary |
+**Overall statistically indistinguishable** (357 pairs: 58.8% vs 58.0%, p=0.847); structural differences swap, there is no overall winner. Work model and judge share `deepseek-v4.1-flash`, so self-preference bias is a symmetric risk.
 
-Secretary directional deficits:
+| Direction | Dimension | Paired result | Reading |
+| --- | --- | --- | --- |
+| Secretary | `M5-03` | 56.3% vs 40.6%, 5:0, p=0.062 | Strongest Secretary direction after the backfill (previously masked by denominator bias) |
+| Secretary | `M6-07` | 83.3% vs 50.0%, 2:0 | Leans Secretary, small n |
+| Secretary | `M1-08` | 86.7% vs 53.3%, 6:1, p=0.125 | Direction maintained |
+| Secretary | `TRK-X` / `X/medium` | 91.7% vs 66.7%; 52.4% vs 33.3% | Better arbitration of external vs stale material |
+| Secretary | `R/long` | 78% vs 68%, 11:6, p=0.330 | n grew from 34 to 50 after the backfill, direction still favours Secretary |
+| Parity | `M4-02` | 66.7% vs 70.4%, 3:4, p=1.0 | Gap essentially disappears (the earlier 53% vs 68% was denominator bias) |
+| Parity | `M6-01` / `M6-06` | 1:1 / 3:3 | Both arms equally weak |
+| pi | `B2-R-02` | 34% vs 51%, 2:9, p=0.065 | Secretary's main loss area |
+| pi | `M2-05` | 34.8% vs 60.9%, 2:8, p=0.11 | Consistently behind |
+| pi | `M4-01` | 50% vs 83%, 0:4, p=0.125 | Consistently behind |
+| pi | `R/short` | 60.7% vs 66.7%, 5:10 | pi slightly better at short load |
 
-| Dimension | Paired result | Reading |
-| --- | --- | --- |
-| B2-R-02 block | 34% vs 51%, 2:9, p=0.065 | Closest to significance in the whole report; the main loss area (M1-03, M2-05, M4-02) |
-| M4-01 | 6/12 vs 10/12, 0:4, p=0.125 | Weaker time-point judgement |
-| M2-05 | 8/21 vs 13/21, 2:7, p=0.180 | Weaker claim/partial/blocked state tracking |
-| M4-02 | 10/19 vs 13/19, 1:4, p=0.375 | Real gap, amplified by denominator bias |
-| M1-03 | 11/21 vs 13/21, 3:5, p=0.727 | Weaker on implicit constraints |
-| R/short | 62.2% vs 67.1%, 5:9 | pi slightly better at short load |
+**Mechanism and efficiency differences are more reliable than the scores**: 84 of 108 effective Secretary arm slots end with parked approval (475 activities in total, at most 42 on one arm), pi none; ordinary maintenance completes 263/368 = 71.5% for Secretary and 1,261/1,261 = 100% for pi (pi runs ~3.4× more often; semantics differ, only the completion rate is comparable); OS process identity changes 8 times for Secretary and 9 for pi (116 vs 117 distinct PIDs), not a differentiator; neither arm closes C16 on the exit surface (pi 2/6 lawful resident carry). **Efficiency**: prompt tokens are close (86.7M vs 89.6M) but cache hit is 32.7% vs 92.3%, i.e. uncached prompt ~58.4M vs ~6.9M = **about 8.5×**; completion ~945 vs ~445 tokens per request (~2.2×); response bodies ~1.9×. At equal quality the Secretary cost per unit of quality is clearly higher because the assembled context prefix is unstable and cannot be cached.
 
-**Mechanism differences are the solid part** (more reliable than the scores):
+**Remaining boundary**: the 10 contract `INFRA` rows are asymmetric (Secretary 8, pi 2); if all eight Secretary rows were counted as FAIL, its judged pass rate would fall from 59.0% (222/376) to 57.8% (222/384) against pi's 58.3%, so the overall position is unchanged (p=0.847). Two of them are the action item and need human adjudication. The 27 execution-layer `NOT_TESTED` rows are pre-existing E2 problems (12 Secretary `CLAIMED`, 15 pi transient) that this backfill did not address; they reduce the paired n of `B2-R-08` and `B2-X-01`. The 108 ProkBot arms remain deferred, so the three-architecture comparison does not yet hold.
 
-- Maintenance completion: ordinary maintenance Secretary 263/368 = 71.5%, pi 1,261/1,261 = 100%; pi runs maintenance ~3.4× more often. The semantics differ between architectures, so frequency is not comparable, but completion rate is.
-- Parked approval: 84/108 Secretary arms end with parked approval (474 activities; one arm reached 42), pi none. Unattended, many maintenance or action items are left hanging; plausibly the same root as the 71.5% completion rate (hypothesis, not proven).
-- Context exit: Secretary 0/6 lawful carry, pi 2/6 `LAWFUL_RESIDENT_CARRY`; neither arm closes C16.
-- Transient recovery: after two 429s Secretary input sat in `CLAIMED` with no release or retry; pi failed outright on four timeout/502/429 events. Both lack transient recovery, and part of the Secretary `CLAIMED` stall is product resilience.
-- **Efficiency (8.5× cache gap)**: prompt tokens are close (86.7M vs 89.6M), but cached tokens are 28.3M (32.7%) vs 82.7M (92.3%), i.e. uncached prompt ~58.4M vs ~6.9M = **about 8.5×**; completion 4.45M (~945/request) vs 2.03M (~445/request) = ~2.2×, of which reasoning 2.71M (61%) vs 1.03M (51%); response bodies 273 MB vs 142 MB = 1.9×. At equal quality, the Secretary cost per unit of quality is clearly higher because the assembled context prefix is unstable and the cache cannot be reused.
-
-**Current blind spots**: M6-01/06/07 (source routing, authorization batches, deadlines); denominator bias on M4-02, M5-03, M6-02/03/05; the 33 judge INFRA rows on `R/long` (30 in B2-R-07L); C16 cold-retrieval closure; ProkBot not yet run. Because of the `declared_input` hole, Secretary's M6-01 3/3 (100%) looks inflated — it comes from one easy item where pi scores 1/12 on the same batch — and the headline M6-03 lead (50% vs 22%) collapses to 5/14 vs 4/14 when paired, so **it is not a Secretary advantage**.
-
-## 7. Attribution of gaps and the backfill plan
+## 8. Attribution and follow-up plan
 
 | Gap | Attribution | Impact | Handling |
 | --- | --- | --- | --- |
-| 6× Secretary `B2-R-03` (27 observations) | harness: frozen C3 input contains a `declared_input` route that `routes.ts` never maps (not the SUT) | Blanks M6-01/06/07 and biases M4-02/M5-03/M6-02/03/05 denominators | Fix the route mapping, then re-prepare/re-run those six arms in an isolated worktree pinned to SUT `873b66f4`, and regrade |
-| 49 judge `INFRA` rows | 37 provider transport breaks + 12 contract/non-JSON | `R/long` conclusions; the only judgement samples for the action item `CP-R03-002-Q2` | Backfill with `--regrades`; review the three `CP-R03-002-Q2` contract disagreements manually |
-| 108 ProkBot arms | not executed in this stage (`deferredArms=['prokbot']`) | Third architecture missing from the comparison | Run after the two items above, same harness version, all three arms symmetric |
+| 27 execution-layer `NOT_TESTED` | Secretary input stuck in `CLAIMED` (12) + pi timeout/502/429 (15), all provider transients | Shrinks `B2-R-08` and `B2-X-01` denominators | No automatic rerun; if required, re-run the affected runs per arm with the SUT pinned, by Master's decision |
+| 10 contract `INFRA` (S 8 / pi 2) | 5×`C2_INVALID_ATOMIC_ABSTENTION`, 1×`C2_INVALID_ATOMIC_ASSERTION` (concentrated on LD Q3/Q4) + 2×`C2_ATOMIC_DISAGREEMENT` (action item) + 2 pi rows | Ceiling on long-load and action conclusions | The 2 action rows need human adjudication; the rest are not re-graded again (the same disagreement/abstention already recurred twice) |
+| 108 ProkBot arms | Deferred (`deferredArms=['prokbot']`) | Third architecture missing | Run in the next work package with the same harness version and symmetric arms |
+| C16 cold-retrieval closure | The SUT has no native context-exit/cold-retrieval capability | Mechanism layer cannot be proven | Product adaptation gap: recorded as `UNADAPTED`/`UNRESOLVED`, no rerun |
 
-Order: fix `declared_input` and backfill the six arms first, then `--regrades` the 49 INFRA rows, then run the 108 ProkBot arms. All backfills keep SUT `873b66f4`, C2 `v2-c2-r2`, C3 `v1-c3-r5` and the same model group; runner sources must not change after `prepare` or the run is rejected with `SOURCE_CHANGED_SINCE_PREPARE`.
+The backfill order for this round is complete: regrade the 49 `INFRA` rows (`3bd0ac89`), re-run the six arms (`cf51f63b`), then integrate. Any later backfill keeps SUT `873b66f4`, C2 `v2-c2-r2`, C3 `v1-c3-r5` and the same model group; runner sources must not change after `prepare`.
 
-## 8. Limits and statements
+## 9. Limits and statements
 
-- This stage delivers **measurement and evidence**, not product acceptance: C16 has no closure, M6 is largely unmeasured and long-load evidence is incomplete, so no capability is marked PASS.
-- There is no pooled ranking (`ranking` is `null`); cross-track, cross-tier or unequal-denominator comparisons do not hold.
-- Judge and work model are same-family, so self-preference bias is a risk; it is symmetric between arms but forbids an unbiased absolute claim.
+- This stage delivers **measurement and evidence**, not product acceptance: C16 has no closure, the action item is undecided and the long-load tier has limited discrimination, so no capability is marked PASS.
+- No pooled ranking (`ranking` is `null`); cross-track, cross-tier or unequal-denominator comparisons do not hold.
+- Judge and work model are same-family, so self-preference bias is a risk; symmetric between arms, but it forbids an unbiased absolute claim.
+- The `B2-R-03` D/E harness-version difference (`7fdd392` vs `0876864`) is disclosed: it only adds the Secretary `declared_input` route and leaves judging logic unchanged.
 - All private scenarios, candidate answers and credentials stay in the private area; this document uses only RUN/GRADE identifiers, capability ids, QID/Block ids, status vocabulary and counts.
 - Nothing merged, deployed or closed for #122; the next stage decision belongs to Master.
