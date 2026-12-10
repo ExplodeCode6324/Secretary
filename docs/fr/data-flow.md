@@ -14,54 +14,71 @@ sequenceDiagram
   participant H as Host
   participant M as Modèle
   C->>A: messages + request_id
-  A->>S: Committer ensemble ApiCommand, Input, événements
+  A->>S: Valider ApiCommand, Input et événement atomiquement
   A-->>C: 202 + accusé
   H->>S: Lot CLAIMED et MainPromptSnapshot
-  H->>M: Requête validée par budget
+  H->>M: Requête validée par le budget
   M-->>H: Réponse réussie
-  H->>S: Conserver la réponse ModelCall
-  H->>H: Exécuter les outils et conserver les accusés
-  H->>S: Réponse, notification, HANDLED
-  C->>A: Consulter ou synchroniser les changements
+  H->>S: Persister la réponse ModelCall
+  H->>H: Exécuter les outils et enregistrer les reçus
+  H->>S: Réponse, notification, références livrées et HANDLED
+  C->>A: Interroger ou synchroniser
 ```
 
-[ApplicationService](../../src/pi_secretary/src/application-service.ts) lie l’admission au premier changement métier. La [boucle principale](../../src/pi_secretary/src/main-loop.ts) fige les instructions, outils et Scopes du tour ; [durableStream](../../src/pi_secretary/src/transport.ts) persiste la réponse réussie avant de la remettre à Agent pour exécuter les outils. La reprise réutilise les réponses et accusés d’outils enregistrés ; les aperçus temporaires sont liés aux messages finaux par call_id. `MasterInteract` crée des notifications ; les réponses finales ordinaires et les notifications sont conservées séparément dans l’historique.
+[ApplicationService](../../src/pi_secretary/src/application-service.ts) lie l’admission d’une commande et sa première mutation métier dans une même transaction. La [boucle principale](../../src/pi_secretary/src/main-loop.ts) persiste un `MainPromptSnapshot` à la prise de lot (instructions, diagnostics World, déclarations d’outils et Scopes) ; [durableStream](../../src/pi_secretary/src/transport.ts) enregistre la réponse complète du modèle avant d’exécuter les outils. La reprise réutilise les réponses et reçus enregistrés, et les aperçus en flux sont liés au message final par `call_id`.
+
+La session principale prend également en charge trois flux d’entrée spécifiques :
+- **Traitement d’échec Master (`failure_action`)** : Le client soumet `REDO` ou `DISMISS` via `POST /api/v1/messages`, mettant à jour `FailureHandling` atomiquement. Les retours `FAILED`/`CANCELLED` s’exécutent dans un lot Main isolé qui ne peut pas proposer de nouvelles tâches seul.
+- **Références de livraison d’artefacts (`main.delivery`)** : Quand une réponse Main correspond à un retour `RESULT` pris en charge dans ce tour, les identifiants d’artefacts sont validés avec `main.message` pour l’affichage client.
+- **Réveils programmés (`TIMER`) et résultats d’import Scope (`ENVIRONMENT`)** : Conservent leur provenance non-Master et ne sont jamais promus en délégations ou engagements Master.
 
 ## De la proposition de tâche au résultat
 
 ```mermaid
 flowchart LR
-  Proposal[task_propose] --> Plan[TaskPlan / Requête en file]
-  Plan --> Due[Échéances et préconditions]
+  Proposal[task_propose] --> Plan[TaskPlan / Requêtes en file]
+  Plan --> Due[Échéance et préconditions]
   Due --> Execution[Execution / Proposition et racine figées]
-  Execution --> Slot[Obtenir un créneau d’exécution]
-  Slot --> Tool[Outils Agent / Programme enregistré]
-  Tool --> Auth[Préparer Operation / règle ou approbation]
-  Auth --> Effect[Dispatcher et persister les effets]
+  Execution --> Slot[Acquérir un emplacement]
+  Slot --> Tool[Outils agent / Programme enregistré]
+  Tool --> Auth[Préparer Operation / Règle ou approbation]
+  Auth --> Effect[Exécuter et persister l’effet]
   Effect --> Result[submit_result / TaskResult / Artefacts CAS]
-  Effect --> Unknown[RESULT_UNKNOWN / Vérifier ou déterminer]
+  Effect --> Unknown[RESULT_UNKNOWN / Vérifier ou statuer]
   Unknown --> Result
-  Result --> Feedback[Feedback / Entrée de session principale]
+  Result --> Feedback[Feedback / Entrée session principale]
 ```
 
-[task-planning](../../src/pi_secretary/src/task-planning.ts) enregistre l’objectif complet, les contraintes, critères d’acceptation et documents ; [task-triggers](../../src/pi_secretary/src/task-triggers.ts) prend en charge IMMEDIATE, AT et INTERVAL. Les [outils d’exécution](../../src/pi_secretary/src/executor-tools.ts) sont read, write, bash, request_decision et submit_result ; l’exécution se suspend en attente d’approbation ou d’une réponse de travail. write est autorisé par défaut dans la racine liée ; DIRECTORY permet `default_write=ask`. [shell-policy](../../src/pi_secretary/src/shell-policy.ts) convertit les commandes simples en lecture seule en argv fixe ; les autres passent par l’autorisation. Approuver et mémoriser enregistre l’autorisation et la règle dans une même transaction ; règles et ressources sont revérifiées avant dispatch.
+[task-planning](../../src/pi_secretary/src/task-planning.ts) enregistre objectifs, contraintes, critères d’acceptation et matériaux, en attribuant à chaque nouvelle tâche un titre immuable unique et un `execution_round` monotone. [task-triggers](../../src/pi_secretary/src/task-triggers.ts) gère les déclencheurs `IMMEDIATE`, `AT`, `INTERVAL` et les préconditions.
 
-`reuse_task_id + parent_execution_id` crée une continuation immédiate dans la même tâche. Le parent doit être la dernière exécution, terminée et non archivée. goal est l’objectif complet du tour ; contraintes, critères, échéance et exécuteur omis ou null sont hérités ; les tableaux explicites remplacent les champs. Le Scope reste celui de la tâche ; les continuations n’ont ni at ni interval. Chaque nouvelle Execution fige sa proposition et sa racine de travail courante ; les anciens enregistrements restent. L’exécuteur soumet les évaluations par critère avec `verified_by=NOT_VERIFIED` ; les artefacts sont des versions CAS fixes. La rétention HOT est de 48 heures par défaut, prolongeable par viewed ; [retention](../../src/pi_secretary/src/retention.ts) archive ensuite les exécutions admissibles.
+Les outils d’exécuteur ([executor-tools](../../src/pi_secretary/src/executor-tools.ts)) comprennent actuellement 6 outils : `guidance_receipt`, `submit_result`, `read`, `write`, `bash` et `request_decision` :
+- **Règles d’autorisation actuelles** : `write` est autorisé par défaut dans la racine liée (approbation requise si `default_write=ask` sur un Scope `DIRECTORY`) ; les commandes en lecture seule autorisées sont exécutées en argv fixe par [shell-policy](../../src/pi_secretary/src/shell-policy.ts) ; les autres appels `bash` et programmes enregistrés exigent une règle persistante ou une approbation. « Approuver et mémoriser » valide l’autorisation et la règle atomiquement puis revalide avant exécution.
+- **Guidage en cours d’exécution (Guidance)** : Master ou Main (via `task_control(action=guide)`) peut envoyer un guidage ciblé à une exécution AGENT active. L’hôte l’injecte dans la requête modèle suivante ; l’exécuteur répond par `guidance_receipt` ou échoue immédiatement avec `GUIDANCE_NOT_PROCESSED`.
+- **Reprise de tâche** : `reuse_task_id + parent_execution_id` crée une exécution de suite sous le même `TaskPlan`, la parente devant être la plus récente, terminée et non archivée. La nouvelle `Execution` fige sa proposition et la racine courante tout en conservant l’historique.
+- **Résultats et rétention** : Les exécuteurs appellent `submit_result` avec une auto-évaluation par critère (actuellement `verified_by=NOT_VERIFIED`) et des instantanés CAS documentés ; les exécutions restent `HOT` 48 h par défaut avant archivage par [retention](../../src/pi_secretary/src/retention.ts).
+
+**Défauts connus et correctifs prévus** :
+- Le champ `task_mode=default|strict` et l’isolation d’exécution Task–World ne sont pas encore implémentés ; prévus dans [#146](https://github.com/ExplodeCode6324/Secretary/issues/146).
+- Les erreurs de vérification de préconditions dans `task-triggers.ts` retournent actuellement `NOT_MET` sans diagnostic `UNKNOWN` ; correctif prévu dans [#124](https://github.com/ExplodeCode6324/Secretary/issues/124).
+- `TaskResult` ne dispose pas encore de vérification objective par élément (tous restent `NOT_VERIFIED`) ; prévu dans [#129](https://github.com/ExplodeCode6324/Secretary/issues/129).
+- Les exécuteurs Task ne disposent pas encore de recherche ou lecture web (prévu dans [#127](https://github.com/ExplodeCode6324/Secretary/issues/127)) ; l’essai d’intégration PROGRAM d’un agent de codage externe est suivi dans [#128](https://github.com/ExplodeCode6324/Secretary/issues/128).
 
 ## Maintenance de la mémoire et paramètres
 
 ```mermaid
 flowchart LR
-  Source[Sources complètes figées] --> Summary[Résumés par segment / candidats réussis]
-  Summary --> Memory[Consciousness / Point de couverture]
-  Source --> Extract[MemoryExtractionJob / Extraction des engagements]
-  Extract --> Ledger[Fusionner le registre courant d’engagements]
-  Memory --> Projection[Vérifier couverture et progression / projeter les entrées]
+  Source[Source complète figée] --> Summary[Résumé segmenté / Candidat réussi]
+  Summary --> Memory[Consciousness / Niveau de couverture]
+  Source --> Extract[MemoryExtractionJob / Extraction d’engagements]
+  Extract --> Ledger[Fusionner dans le registre d’engagements]
+  Memory --> Projection[Vérification couverture & recherche / Projection d’entrées]
   Draft[Brouillon Settings] --> Source
   Summary --> Applied[Instructions actives + mémoire + Context + APPLIED]
 ```
 
-[Maintenance de la mémoire](../../src/pi_secretary/src/memory-maintenance.ts) enregistre séparément le résumé et l’extraction et réessaie les segments échoués selon les tentatives enregistrées. [Settings](../../src/pi_secretary/src/settings.ts) fige le brouillon et les sources, puis suspend Main et la prise de nouvelles tâches. World edits are rejected by Settings. Settings validates its summary and budget, then atomically activates instructions, memory and Context. Les nouvelles entrées attendent et les tâches en cours peuvent finir. Settings recovery reuses its saved summary and journal records. Historical World applications must finish on old code before genesis. Règles de retrait des entrées et de provenance : [Mémoire et prompts](memory-and-prompts.md).
+[La maintenance mémoire](../../src/pi_secretary/src/memory-maintenance.ts) fait avancer séparément les résumés (`CompactionJob`) et l’extraction d’engagements (`MemoryExtractionJob`), en relançant les segments en échec avec reprise et temporisation. [Settings](../../src/pi_secretary/src/settings.ts) fige le brouillon et les sources, met en pause la session principale et les nouvelles tâches (les nouvelles entrées restent en file et les tâches actives peuvent finir), valide le résumé et le budget, puis active atomiquement `UserInstructions`, `Consciousness` et `Context`.
+
+Les modifications de faits World suivent un chemin indépendant : `memory_propose_change` ou `POST /api/v1/world/changes` valide directement dans une transaction journal **sans passer par Settings, sans reconstruire Consciousness et sans réveiller Main** ; Settings rejette toute édition World héritée non vide. Voir [mémoire et invites](memory-and-prompts.md) et [mémoire World](world-memory.md) pour la sortie des sources, les budgets et les issues mémoire (`#123`, `#124`, `#147`, `#144`, `#145`).
 
 ## Synchronisation, rappels et notifications
 
@@ -70,16 +87,17 @@ flowchart LR
   Timer[WakeTimer échu] --> Input[FIRED + Input TIMER unique]
   Input --> Host[Session principale]
   Host --> Notice[Notification]
-  Notice --> Push[PushDispatch / Acceptation du canal]
+  Notice --> Push[PushDispatch / Accepté par le canal]
   Notice --> Feed[journal ChangeFeed]
-  Feed --> Cache[Le client actualise et conserve la progression]
+  Feed --> Cache[Le client actualise et sauve le curseur]
   Cache --> Presented[presented / Premier affichage]
-  Cache --> Read[read / Lecture globale]
+  Cache --> Read[read / Lu globalement]
 ```
 
-[wakeups](../../src/pi_secretary/src/wakeups.ts) délivre les minuteries échues dans pump et rattrape au démarrage celles arrivées à échéance pendant l’arrêt. TIMER conserve la provenance et le retard ; la session principale décide de notifier. [SyncService](../../src/pi_secretary/src/sync-service.ts) fournit des curseurs durables sur les transactions du journal. Les clients obtiennent un point de progression, chargent les ressources, rattrapent les changements puis ouvrent SSE ; mises à jour record et rafraîchissements invalidate maintiennent les vues agrégées. Le [service de notifications](../../src/pi_secretary/src/notification-service.ts) enregistre séparément le premier affichage par client et la première lecture globale. Le [worker push](../../src/pi_secretary/src/push-service.ts) gère indépendamment l’envoi, les plages de silence et les nouvelles tentatives. Le protocole client figure dans l’[API v1](api/v1/README.md).
+[wakeups](../../src/pi_secretary/src/wakeups.ts) délivre les minuteries échues à chaque pump et rattrape celles manquées hors ligne ; les entrées `TIMER` portent l’heure prévue, l’heure réelle et le retard en ms afin que Main décide d’alerter Master. [SyncService](../../src/pi_secretary/src/sync-service.ts) fournit des curseurs persistants et un flux SSE combinant mises à jour `record` et rafraîchissements `invalidate`. [Le service de notification](../../src/pi_secretary/src/notification-service.ts) enregistre séparément le premier `presented` par client et le premier `read_at` global ; [les workers push](../../src/pi_secretary/src/push-service.ts) gèrent l’envoi, les heures silencieuses et les relances bornées.
 
 ## Limites actuelles
 
-- Les réveils programmés nécessitent un Core actif ; ceux échus pendant la veille système sont délivrés à la reprise.
-- L’envoi push utilise des tentatives bornées et peut produire des doublons ; acceptation du canal et affichage client sont enregistrés séparément.
+- Les réveils programmés dépendent de l’exécution de Core ; les échéances survenues en veille ou à l’arrêt sont rattrapées au redémarrage.
+- Les envois push utilisent au plus 4 tentatives bornées (au moins une fois), en enregistrant l’acceptation canal séparément de l’affichage client.
+- L’observation matérielle en direct, les abonnements génériques Scheduler `EVENT` et les outils distants Touch restent gelés (`#6`, `#11`–`#13`).

@@ -1,5 +1,7 @@
 # 修复计划
 
+主线文档重写（2026-12-10，PR #148 合并后）：[按当前代码重写主线文档计划](fix_20261210_docs_rewrite.md) · [English](fix_20261210_docs_rewrite.en.md) · [计划复核记录](evidence/docs-rewrite-20261210/plan-review.md) · [实施复核记录](evidence/docs-rewrite-20261210/implementation-review.md)。
+
 当前 #122 入口：[能力工作包计划](fix_20261204_issue122_capability_workpackages.md)。Master 已接受阶段 A，授权完成阶段 B；见[阶段 B 候选](evidence/issue122-capability/stage-b.md)及[阶段 A 回执](evidence/issue122-capability/stage-a-review.md)。下文旧状态为历史记录。
 
 本轮 #122 以“原生执行与独立评分简化计划”为唯一实施入口；Master 已批准实施，真实配对已完成，合并待 Master 终审。下列旧 #122 计划及其“继续执行”描述仅作为历史保留。

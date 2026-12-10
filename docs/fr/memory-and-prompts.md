@@ -6,70 +6,93 @@
 
 ## Composition des requêtes
 
-Les [instructions de base](../../src/pi_secretary/src/instructions.ts) de la session principale couvrent l’identité, les Scopes, la délégation des tâches, la mémoire, les retours et la communication. Les UserInstructions actives ajoutent les préférences actuelles de Master, en chinois simplifié par défaut. Settings accepte jusqu’à 2000 caractères Unicode ; un contenu identique conserve sa version, un contenu vide désactive la partie personnalisée. Lorsque Host prend en charge un lot d’entrées, il enregistre MainPromptSnapshot, qui fige les instructions, les déclarations d’outils et les Scopes disponibles ; la reprise réutilise cet instantané.
+L’invite système de la session principale est assemblée par [main-system](../../src/pi_secretary/src/main-system.ts) dans l’ordre suivant :
 
-Les [outils de la session principale](../../src/pi_secretary/src/main-tools.ts) couvrent les tâches (task_propose/query/control), la mémoire (memory_search/read/propose_change), les réveils (schedule_wakeup/cancel_wakeup) et la communication (MasterInteract). Les descriptions des outils précisent les paramètres et leur usage ; les instructions système décrivent les règles de travail. La liste des Scopes est limitée à 64 éléments et 8 KiB ; les notes partagées sont fournies comme documents de tâche, dans une limite de 8 KiB.
+1. [Instructions de base](../../src/pi_secretary/src/instructions.ts) (identité, Scopes, délégation, mémoire, retours et communication).
+2. `UserInstructions` actives (chinois simplifié par défaut ; Settings accepte jusqu’à 2000 caractères Unicode, vide désactive la personnalisation).
+3. Profils de rôles dérivés `<derived-world-profile>` (`SECRETARY_WORLD_PROFILE=on|off`, `on` par défaut).
+4. Liste des Scopes disponibles (au plus 64 entrées / 8 KiB ; les notes partagées sont transmises aux tâches jusqu’à 8 KiB).
+5. Instructions optionnelles `FAILURE_SYSTEM` (injectées lors du traitement des lots `FAILED`/`CANCELLED`).
+6. Rappel World automatique `<world-recall-data>` (`SECRETARY_WORLD_RECALL=off|shadow|on`, `shadow` par défaut ; `shadow` journalise les diagnostics sans injecter le texte).
 
-Le [prompt d’exécution](../../src/pi_secretary/src/task-prompt.ts) utilise un paquet `secretary.agent-task.v1` contenant l’objectif complet du tour, les contraintes, critères d’acceptation, documents, Scope et accusés de reprise. Les exécuteurs soumettent leur résultat via submit_result ; documents, notes partagées et sorties historiques sont transmis comme données de tâche. Les résumés et Settings suivent les procédures de compactage à sources figées de [summary](../../src/pi_secretary/src/summary.ts) et [settings-memory](../../src/pi_secretary/src/settings-memory.ts).
+Host enregistre un `MainPromptSnapshot` à la prise de lot, figeant le texte système, les diagnostics de rappel, les outils et les Scopes pour les suites et reprises.
 
-## Mémoire de travail et provenance
+Les [outils de la session principale](../../src/pi_secretary/src/main-tools.ts) comptent 11 outils :
+- **Scope** : `scope_import`, `scope_query`
+- **Tâches** : `task_propose`, `task_query`, `task_control`
+- **Mémoire** : `memory_search`, `memory_read`, `memory_propose_change`
+- **Réveils** : `schedule_wakeup`, `cancel_wakeup`
+- **Communication** : `MasterInteract`
 
-Consciousness conserve le résumé de travail courant, les engagements et les références de couverture. MemoryExtractionJob conserve les sources complètes, les identités des événements, les segments réussis et les dates de nouvelle tentative. CHECKPOINT enregistre le contexte de reprise ; MODEL_REQUEST, la requête après projection budgétaire. La provenance est reliée par le contexte, les événements et les versions de mémoire.
+Les [invites d’exécution](../../src/pi_secretary/src/task-prompt.ts) utilisent le paquet `secretary.agent-task.v1` (objectifs, contraintes, critères, matériaux, Scope, accusés de reprise) sans copier les profils ni le rappel World. Les outils d’exécuteur sont `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, `request_decision`. Les résumés et Settings partagent le flux à source figée de [summary](../../src/pi_secretary/src/summary.ts) et [settings-memory](../../src/pi_secretary/src/settings-memory.ts).
 
-La [maintenance courante](../../src/pi_secretary/src/memory-maintenance.ts) se déclenche après 8 tours terminés ou lorsque le premier tour non couvert attend depuis 60 secondes, avec un intervalle minimal de 120 secondes ; un retour de tâche peut la déclencher plus tôt. À 60 % de la capacité d’entrée disponible, le contexte est compacté à une frontière sûre ; 80 % est le seuil forcé, 30 % la cible. Les nouvelles entrées restent en file pendant le compactage sur sources figées. La validation d’un candidat vérifie la version de mémoire et sa provenance.
+## Mémoire de travail et maintenance
 
-La maintenance peut aussi fonctionner en état CAPACITY_BLOCKED. Une opération compact peut restaurer l’ancien préfixe, puis rattraper la limite des échanges terminés capturée au départ ; les entrées ultérieures sont exclues. Après STALE ou une absence de progrès, elle attend l’intervalle minimal de maintenance. RECOVERY_BLOCKED refuse un compact explicite.
+`Consciousness` conserve les éléments de mémoire de travail (`WorkItem`), le registre d’engagements et les références de couverture ; `MemoryExtractionJob` conserve les sources figées, identités d’événements, progression par segment et relances. `CHECKPOINT` stocke le contexte de reprise et `MODEL_REQUEST` les requêtes projetées.
 
-Les sources sont divisées en 64 segments au maximum ; les candidats réussis sont réutilisés après redémarrage. Un résumé réussi peut être validé immédiatement tandis que l’extraction des engagements progresse séparément. Les segments en échec conservent leurs sources pour une nouvelle tentative ; la fusion lit le registre d’engagements le plus récent. Settings suit les mêmes règles de provenance et de projection ; voir le [flux de données](data-flow.md#maintenance-de-la-mémoire-et-paramètres) pour l’application.
+[La maintenance ordinaire](../../src/pi_secretary/src/memory-maintenance.ts) se déclenche lorsque l’hôte est inactif (`IDLE` ou `CAPACITY_BLOCKED`) et que l’une des conditions suivantes est remplie :
+- 8 tours terminés cumulés, ou 60 secondes écoulées depuis le plus ancien tour non couvert (intervalle minimal de 120 s par défaut) ;
+- Un événement `feedback.delivered` non couvert existe (déclenche sans attendre l’intervalle minimal) ;
+- L’occupation du contexte atteint 60 % de l’entrée utilisable (seuil forcé 80 %, cible 30 %) ;
+- Un `MemoryExtractionJob` est en attente ou arrivé à échéance de relance.
 
-[MemoryCommitment](../../src/pi_secretary/src/memory.ts) conserve un ID stable, le texte original, l’état, le lot source et les preuves de traitement. Un engagement de compte rendu est rempli par un TaskResult correspondant, suivi d’une preuve réelle `notification.presented` dans la même session ; le lot source, l’ordre des événements et sourceEnd sont vérifiés. Les engagements généraux ou composites sont résolus explicitement via `memory/commitments/{id}/resolve`. Les anciens ExtractionRecovery restent lisibles ; les nouvelles extractions utilisent MemoryExtractionJob.
+Chaque compaction reprend d’abord un préfixe inachevé puis avance jusqu’à la borne terminée capturée au démarrage, pendant que les nouvelles entrées restent en file. Les sources se découpent en 64 segments au plus et les candidats réussis survivent aux redémarrages ; le résumé est validé dès succès tandis que l’extraction d’engagements avance et fusionne séparément. `RECOVERY_BLOCKED` refuse un `compact` explicite.
+
+[MemoryCommitment](../../src/pi_secretary/src/memory.ts) stocke identifiant stable, citation, état, lot source et preuve de résolution. Dans le code actuel, la clôture automatique ne couvre que les engagements de rapport de résultat étayés par un `TaskResult` et un `notification.presented` de la même session ; les engagements généraux exigent `POST /api/v1/memory/commitments/{id}/resolve`.
 
 ## Retrait des entrées originales du contexte et recherche dans l’historique
 
-[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) unifie la sélection des entrées pour le compactage courant, Settings et la reprise après redémarrage. Le retrait exige une identité unique, une couverture complète par un résumé réussi ou des Settings APPLIED, une position hors des zones protégées du tour courant et du protocole d’outils, ainsi qu’un point de progression PostgreSQL rattrapé. La fenêtre des originaux récents est limitée par défaut à 12 éléments, à 15 % du budget disponible et à la cible de compactage restante. Si un élément entier est trop volumineux, la sélection poursuit avec des originaux plus anciens qui tiennent dans le budget.
+[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) unifie la sélection des entrées pour la compaction ordinaire, Settings et les redémarrages. Une ancienne entrée ne peut quitter le contexte que si son identité est unique, qu’elle est couverte par un résumé validé ou un Settings `APPLIED`, hors tour courant et garde outils, et indexée dans PostgreSQL. La fenêtre récente conserve au plus 12 entrées par défaut, bornée à 15 % du budget et par la cible de compaction.
 
-Les accusés de retrait conservent les références figées de couverture et les ID de la fenêtre bornée. Les originaux retirés restent dans journal/CAS ; un budget accru ou une reconstruction Settings préserve les retraits déjà établis. Si l’index est indisponible, le dernier accusé est conservé et les nouveaux retraits sont suspendus ; les entrées non couvertes restent présentes. Un échec d’extraction n’annule pas la couverture d’un résumé réussi.
+Les entrées sorties restent dans journal/CAS tandis que l’accusé fige la couverture et la fenêtre conservée ; si la recherche PostgreSQL est indisponible, les accusés existants sont conservés et les nouvelles sorties sont suspendues.
 
-| Outil | Mode de lecture |
+| Outil | Comportement de lecture actuel |
 | --- | --- |
-| memory_search | [Recherche littérale de sous-chaîne dans PostgreSQL](../../src/pi_secretary/src/memory-search.ts) : entrées de Master, réponses finales, résumés de tâches, corps des notifications ; filtres temporels `[from,to)`, kinds, scope_id, task_id ; 10 par défaut, 20 au maximum ; événements les plus récents d’abord ; renvoie des extraits et event_id |
-| memory_read source=log | [Fragments journal/CAS](../../src/pi_secretary/src/main-tools.ts) : par event_id ; offset/length en points de code Unicode ; 2000 par défaut, 4000 au maximum ; suivre next_offset pour le texte complet et le hash |
-| memory_read source=consciousness | Mémoire de travail courante |
-| memory_read source=world | Rechercher les faits par subject (ID, nom ou alias) et predicate ; renvoyer les candidats en cas d’ambiguïté ; 20 par défaut, 100 au maximum ; pagination par cursor |
-| memory_propose_change | One changes array with 1–20 entity/fact edits and evidence; exact approval commits atomically without Settings. Read world_batch before claiming COMMITTED. |
+| `memory_search` | Pour les journaux, [recherche littérale PostgreSQL](../../src/pi_secretary/src/memory-search.ts) (`pg_trgm` + `ILIKE` mono-chaîne) sur entrées Master, réponses finales, résumés de tâches et notifications, triée par date décroissante (10 par défaut, 20 max) ; `kinds: ["fact"]` interroge les faits World |
+| `memory_read source=log` | Lit par tranches le journal/CAS via `event_id` (décalages en points de code Unicode, 2000 par défaut, 4000 max, avec `next_offset` et `body_hash`) ; sans `event_id`, renvoie les 20 derniers en-têtes |
+| `memory_read source=consciousness` | Lit la mémoire de travail courante |
+| `memory_read source=world` | Interroge les faits World par `subject` (ID, nom, alias, `role:master`/`role:secretary`), `predicate`, `topic`, `fact_id`, `history` ou `catalog` (20 par défaut, 100 max, pagination par curseur) |
+| `memory_read source=world_batch` | Consulte l’état d’approbation et de validation d’un lot World proposé par `batch_id` |
+| `memory_propose_change` | Soumet 1 à 20 modifications d’entités/faits avec preuves de la session courante ; validation atomique au journal après approbation exacte unique (voir [mémoire World](world-memory.md)) |
 
-L’état de recherche distingue not_configured, absence de migration, reconstruction, panne et expiration du délai ; les résultats en retard incluent partial et un point de progression. Les retours d’outils respectent le budget restant du tour ; les résultats raccourcis incluent truncated et un décalage de continuation. Le source_note de World est explicatif ; l’identité des preuves vient des événements sources.
+Les réponses de recherche distinguent `not_configured`, non migré, reconstruction, erreur et expiration, et marquent `partial` en cas de retard. Les sorties d’outils respectent le budget restant et indiquent `truncated` avec le décalage suivant.
 
 ## Nouvelles tentatives des appels au modèle et de la maintenance
 
-[durableStream](../../src/pi_secretary/src/transport.ts) effectue au maximum trois envois par appel logique, espacés de 2 puis 10 secondes ; un Retry-After plus long est prioritaire. Les erreurs réseau, délais dépassés, 408/409/429/5xx et surcharges sont réessayés ; les erreurs d’authentification, de paramètres, de capacité et les annulations terminent séparément l’appel. Les compteurs, l’identité de requête et les réponses réussies sont persistés ; la reprise réutilise les réponses réussies enregistrées.
+[durableStream](../../src/pi_secretary/src/transport.ts) effectue au plus 3 envois par appel logique (temporisation de 2 s puis 10 s, ou `Retry-After` plus long). Erreurs réseau, délais, 408/409/429/5xx et surcharge déclenchent une relance ; authentification, paramètres, capacité et annulation arrêtent l’appel.
 
-Le [recul de maintenance](../../src/pi_secretary/src/model-retry.ts) autorise jusqu’à trois nouvelles tentatives après l’échec initial du résumé ou de l’extraction, après 5 minutes, 30 minutes et 2 heures. Les erreurs d’authentification, de capacité et de source arrêtent les tentatives automatiques. `session/compact` peut remettre les résumés en file ; `memory/extraction/retry` remet en file les extractions en échec lors de l’admission. `GET memory` indique la progression ; `memory/summary` et `memory/commitments` donnent accès au contenu paginé.
+[La temporisation de maintenance](../../src/pi_secretary/src/model-retry.ts) relance automatiquement jusqu’à 3 fois après échec (5 min, 30 min, 2 h) ; les erreurs d’authentification, de capacité ou de provenance arrêtent les relances. Utilisez `POST /api/v1/session/compact`, `POST /api/v1/memory/extraction/retry`, et `GET /api/v1/memory`, `memory/summary`, `memory/commitments`.
 
 ## Capacité et configuration
 
-[budget](../../src/pi_secretary/src/budget.ts) estime l’entrée à partir de la borne supérieure en octets UTF-8 du texte/JSON normalisé, augmentée du coût d’enveloppe. L’entrée disponible est `U = C − O − T − S` (fenêtre moins sortie, réserve de croissance des outils et marge de sécurité). Avant l’envoi, il vérifie `I ≤ U` ; l’usage réel des tokens est enregistré avec chaque appel.
+[budget](../../src/pi_secretary/src/budget.ts) utilise actuellement `utf8_bytes_upper_estimate_v1` (taille UTF-8 du JSON sérialisé + 256). L’entrée utilisable vaut `U = C − O − T − S` (fenêtre moins sortie, réserve outils et marge de sécurité ; Main réserve en plus 6144 octets pour le profil et le rappel World). Chaque envoi vérifie `I ≤ U` et passe en `CAPACITY_BLOCKED` en cas de dépassement.
 
 | Variable d’environnement | Valeur par défaut ou rôle |
 | --- | --- |
-| SECRETARY_MAIN_CONTEXT_WINDOW / SECRETARY_MAIN_INPUT_TOKENS / SECRETARY_MAIN_OUTPUT_TOKENS | Limites de capacité du modèle principal |
-| SECRETARY_TASK_CONTEXT_WINDOW / SECRETARY_TASK_INPUT_TOKENS / SECRETARY_TASK_OUTPUT_TOKENS | Limites de capacité du modèle de tâches |
-| SECRETARY_MAX_OUTPUT_TOKENS | 4096, cible de sortie normale |
-| SECRETARY_COMPACTION_OUTPUT_TOKENS / SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS | 16384 / 32768, cibles des résumés initiaux et suivants |
-| SECRETARY_TOOL_GROWTH_RESERVE | 4096 |
-| SECRETARY_CONTEXT_SAFETY_TOKENS / SECRETARY_CONTEXT_SAFETY_RATIO | max(2048, 5% × C) |
-| SECRETARY_COMPACTION_TARGET / SECRETARY_COMPACTION_THRESHOLD / SECRETARY_COMPACTION_FORCED_THRESHOLD | 0.30 / 0.60 / 0.80 |
-| SECRETARY_RECENT_INPUT_MAX_COUNT / SECRETARY_RECENT_INPUT_BUDGET_RATIO | 12 / 0.15, plages 0–100 / 0–0.25 |
-| SECRETARY_MEMORY_UPDATE_TURNS / SECRETARY_MEMORY_UPDATE_SECONDS / SECRETARY_MEMORY_MIN_INTERVAL_SECONDS | 8 / 60 / 120 |
+| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | Surcharges des limites de capacité du modèle Main |
+| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | Surcharges des limites de capacité du modèle Task |
+| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`, cible de sortie ordinaire |
+| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`, cibles de sortie pour résumé initial et relance |
+| `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`, réserve de croissance des résultats d’outils |
+| `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
+| `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
+| `SECRETARY_RECENT_INPUT_MAX_COUNT` / `SECRETARY_RECENT_INPUT_BUDGET_RATIO` | `12` / `0.15` (plages valides `0–100` / `0–0.25`) |
+| `SECRETARY_MEMORY_UPDATE_TURNS` / `SECRETARY_MEMORY_UPDATE_SECONDS` / `SECRETARY_MEMORY_MIN_INTERVAL_SECONDS` | `8` / `60` / `120` |
+| `SECRETARY_WORLD_PROFILE` / `SECRETARY_WORLD_RECALL` | `on` (`on\|off`) / `shadow` (`off\|shadow\|on`) ; n’altère pas l’empreinte Settings |
 
-Ces paramètres font partie de l’[empreinte de configuration d’exécution Settings](../../src/pi_secretary/src/settings.ts) ; les contextes existants basculent par compactage et reconstruction. Les requêtes principales et de tâches vérifient la capacité ; un dépassement sauvegarde le contexte et passe à CAPACITY_BLOCKED.
+Ces paramètres de budget et maintenance (hors commutateurs World) font partie de l’[empreinte d’exécution Settings](../../src/pi_secretary/src/settings.ts) et s’appliquent par reconstruction Settings.
 
 ## Entrées de réveil
 
-[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) accepte une date future avec fuseau explicite et jusqu’à 4 KiB d’instructions, dans une limite de 100 minuteries PENDING. À échéance, il enregistre une Input avec producer=TIMER contenant les dates prévue et réelle, late_by_ms et les instructions. TIMER conserve son identité dans les files, la relecture et les reconstructions Settings ; les résumés et l’extraction distinguent Master de TIMER selon l’identité réelle des entrées. La reprise des outils utilise des accusés stables ; la session principale décide de notifier Master selon la situation.
+[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) accepte un horodatage futur avec fuseau explicite et jusqu’à 4 KiB de note (100 `PENDING` max). À l’échéance, il crée un Input `producer=TIMER` (heure prévue, réelle, `late_by_ms`, note) qui conserve sa provenance non-Master.
 
-## Limites actuelles
+## Défauts connus et correctifs prévus
 
-- Sans PostgreSQL ou tant que la recherche est en retard, les nouveaux retraits d’entrées originales sont suspendus ; les longues conversations peuvent atteindre CAPACITY_BLOCKED.
-- Les contrôles de capacité prennent actuellement en charge openai-completions et openai-responses ; le payload réel est revérifié avant l’envoi.
-- Les réveils programmés sont des minuteries à usage unique ; l’historique FIRED/CANCELLED n’est pas encore purgé.
+Les défauts ci-dessous reflètent le code actuel et sont planifiés dans la file sérielle [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) :
+
+- **Comptabilité de capacité imprécise (correctif dans [#123](https://github.com/ExplodeCode6324/Secretary/issues/123))** : Le budget repose uniquement sur une borne supérieure en octets UTF-8 sans calibrage sur l’usage réel ni séparation entre fenêtre catalogue et fenêtre effective par rôle.
+- **Dérive d’identité, horodatage d’activité et clôture d’engagements (correctif dans [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))** : [summary.ts](../../src/pi_secretary/src/summary.ts) régénère un `item_id` et écrase `last_activity_at` à chaque résumé ; les engagements généraux ne se clôturent pas via une confirmation/annulation Master ou un accusé de tâche, et des sujets clos risquent de réapparaître.
+- **Fiabilité de la maintenance ordinaire et sortie des sources (correctif dans [#147](https://github.com/ExplodeCode6324/Secretary/issues/147))** : Des blocages subsistent sur la validation des résumés, la fusion des extractions, l’avancement de couverture, la reprise STALE/relance et la sortie des entrées éligibles.
+- **Rappel de journaux limité et maintenance sans double source (correctif dans [#144](https://github.com/ExplodeCode6324/Secretary/issues/144))** : `memory_search` sur journaux se limite à un `ILIKE` mono-chaîne trié par date, sans classement multi-termes, expansion des sources ni pagination par plage ; le rappel World est en `shadow` par défaut ; la maintenance ordinaire ne lit pas encore World et les journaux bruts.
+- **Absence de réconciliation périodique bidirectionnelle (correctif dans [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))** : La maintenance ne s’exécute actuellement qu’incrémentalement sur nouvelles entrées, retours ou pression mémoire, sans audit périodique fixe face à World et aux journaux bruts.
+- **Autres limites** : Les nouvelles sorties d’entrées brutes s’arrêtent sans PostgreSQL ou en cas de retard d’indexation ; la vérification de charge couvre `openai-completions` et `openai-responses` ; l’historique `FIRED`/`CANCELLED` des réveils n’est pas purgé ; le rappel vectoriel et la gouvernance étendue sont dans [#130](https://github.com/ExplodeCode6324/Secretary/issues/130).

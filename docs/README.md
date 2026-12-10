@@ -1,24 +1,25 @@
 # 文档
 
-原生客户端见[终端运行与验证](tui/run-and-test.md)，范围与后续依赖见 [TUI 临时实施参考](tui/implementation-reference.md)。本分支实现 #82 基础能力及 #91 Main 历史、CoT、文本粘贴；产品验收独立记录。Core 运维见[运行手册](operations.md)，旧客户端见[退役记录](frontend/README.md)。
-
-从运行手册开始使用 Core；架构与数据流解释模块如何协作，不变量提供实现和测试证据。
+本目录维护 Secretary Core 与原生 TUI 的现行技术文档。开始部署或开发请先阅读[运行手册](operations.md)与[终端运行与验证](tui/run-and-test.md)；基准评测设施位于独立仓库 [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark)，当前串行修复队列见 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)。
 
 | 文档 | 内容 |
 | --- | --- |
-| [TUI 临时实施参考](tui/implementation-reference.md) | 已确认需求、34 项操作验收、七个实施/终验 issue 与依赖；完成后吸收进正式文档再清理 |
-| [旧 TUI 需求与后端改造依据](tui/requirements-and-backend-plan.md) | 2026-10-23 需求及 #79–#81 改造历史；当前重建以临时参考中的已定条款为准 |
-| [TUI API 使用清单](tui/api-coverage.md) | 每项 Issue 完成后记录已用及仍未使用的 Core API |
-| [运行手册](operations.md) | 安装、启停、模型与数据库配置、备份、排障和验证 |
-| [架构](architecture.md) | 模块职责、进程、并发和存储 |
-| [数据流](data-flow.md) | 对话、任务、记忆、设置与通知 |
-| [系统不变量](invariants.md) | 持久化、授权、恢复及来源约束，附代码与测试 |
-| [记忆与提示词](memory-and-prompts.md) | 请求组成、检索、输入退出、重试和预算 |
-| [Core API v1](api/v1/README.md) | 客户端合同、命令回执、分页与同步 |
-| [服务端推送](api/v1/push.md) | 目标、凭据、免打扰与发送状态 |
+| [运行手册](operations.md) | 安装、启停、真实模型与数据库配置、备份、排障和开发验证 |
+| [架构](architecture.md) | 模块职责、启动顺序、并发模型、存储提交与已知限制 |
+| [数据流](data-flow.md) | 对话、任务执行、记忆维护、设置生效与通知同步 |
+| [系统不变量](invariants.md) | 持久化、授权、恢复与来源约束及对应测试入口 |
+| [记忆与提示词](memory-and-prompts.md) | 主/任务提示词、工作记忆、原文退出、容量预算与待修缺陷 |
+| [World 记忆](world-memory.md) | World 事实存储、审批提交、画像与自动召回、升级恢复 |
+| [数据库参考](database.md) | PostgreSQL `mem` 日志检索表与归档 `wm` 历史表定义 |
+| [Core API v1](api/v1/README.md) | 本机认证、命令回执、分页查询、增量同步、指导与 Scope 导入 |
+| [服务端推送](api/v1/push.md) | 推送目标、凭据配置、免打扰、重试与状态查询 |
+| [本地图片附件](api/v1/attachments.md) | 图片导入、视觉预算、驻留规则与撤回流程 |
+| [终端运行与验证](tui/run-and-test.md) | 原生 macOS TUI 的启动、命令、阅读交互与测试入口 |
+| [敏捷实例说明](agile-attention/README.md) | 唯一持久敏捷实例的目录约定与启停入口 |
 
-## 源码与参考
+## 源码、参考与历史资料
 
-[src/pi_secretary](../src/pi_secretary/src/app.ts) 保存 Core 实现，[src/pi_resource](../src/pi_resource/README.md) 为固定 Pi 子模块。[内部字段](data/README.md)和[数据库参考](database.md)由 schema/SQL 生成，API 的 [schema](api/v1/schema.json)、[操作表](api/v1/operations.json)和 [OpenAPI](api/v1/openapi.json)单独维护公开合同。[离线测试](../test_case/offline/README.md)、[在线测试](../test_case/online/README.md)及[报告](../test_case/reports/README.md)分别组织验证。
-
-[修复计划](fix/README.md)与[历史计划](fix/archive/index.md)全量保留；[API 验证](api/v1/verification.md)和[同步验收](api/v1/issue9-verification.md)保留对应版本的证据边界。后续构建以本目录的现行合同、源码和测试为依据；[BrainStorm](BrainStorm_Baseline_v3.md)只记录产品起点。产品路线见[项目 README](../README.md#开发路线)。
+- **运行源码**：Core 与 TUI 实现位于 [src/pi_secretary](../src/pi_secretary/src/app.ts)，固定 Pi 子模块位于 [src/pi_resource](../src/pi_resource/README.md)。
+- **生成参考与公开合同**：[内部字段索引](data/README.md)由运行时 JSON Schema 自动生成；公开接口合同见 [schema](api/v1/schema.json)、[操作表](api/v1/operations.json) 与 [OpenAPI](api/v1/openapi.json)。
+- **测试目录**：[测试总览](../test_case/README.md)、[离线回归](../test_case/offline/README.md)、[真实模型验证](../test_case/online/README.md) 与 [历史报告](../test_case/reports/README.md)。
+- **历史设计、验收与修复记录**：[修复计划](fix/README.md)、[历史计划归档](fix/archive/index.md)、[旧客户端退役记录](frontend/README.md)、[TUI 临时实施参考](tui/implementation-reference.md)、[TUI 需求与后端改造依据](tui/requirements-and-backend-plan.md)、[TUI API 使用清单](tui/api-coverage.md)、[API 验证](api/v1/verification.md)、[同步验收](api/v1/issue9-verification.md) 与 [BrainStorm](BrainStorm_Baseline_v3.md)。产品后续规划见[项目 README](../README.md#开发路线)。

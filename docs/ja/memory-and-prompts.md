@@ -6,70 +6,93 @@
 
 ## リクエストの構成
 
-メインセッションの[基本指示](../../src/pi_secretary/src/instructions.ts)は、役割、Scope、タスク委任、メモリ、フィードバック、コミュニケーションに分かれています。有効な UserInstructions に Master の現在の好みを追加し、デフォルトは簡体字中国語です。Settings は最大 2000 Unicode 文字を受け付け、同じ内容ならバージョンを維持し、空ならカスタム部分を無効にします。Host は入力バッチを取得すると MainPromptSnapshot を保存し、指示、ツール宣言、利用可能な Scope を固定します。復旧時もこのスナップショットを使います。
+メインセッションのシステムプロンプトは [main-system](../../src/pi_secretary/src/main-system.ts) により次の順序で組み立てられます：
 
-[メインセッションのツール](../../src/pi_secretary/src/main-tools.ts)は、タスク（task_propose/query/control）、メモリ（memory_search/read/propose_change）、ウェイクアップ（schedule_wakeup/cancel_wakeup）、コミュニケーション（MasterInteract）に分かれています。ツールの説明には引数と使い方を、システム指示には作業ルールを記載します。Scope 一覧は最大 64 件・8 KiB、共有ノートは最大 8 KiB のタスク資料として渡します。
+1. [基本指示](../../src/pi_secretary/src/instructions.ts)（アイデンティティ、Scope、タスク委任、メモリ、フィードバック、対話ルール）。
+2. 有効な `UserInstructions`（既定は簡体字中国語。Settings は最大 2000 Unicode 文字を受理し、空文字列で無効化）。
+3. 派生ロールプロファイル `<derived-world-profile>`（`SECRETARY_WORLD_PROFILE=on|off`、既定 `on`）。
+4. 利用可能 Scope 一覧（最大 64 件・8 KiB。共有ノートは最大 8 KiB でタスク資料として渡されます）。
+5. 任意の失敗処置指示 `FAILURE_SYSTEM`（`FAILED`/`CANCELLED` フィードバックバッチ処理時に注入）。
+6. 自動 World リコール `<world-recall-data>`（`SECRETARY_WORLD_RECALL=off|shadow|on`、既定 `shadow`、`shadow` は診断記録のみで本文注入なし）。
 
-[実行プロンプト](../../src/pi_secretary/src/task-prompt.ts)は `secretary.agent-task.v1` パッケージを使い、今回の完全な目標、制約、受け入れ条件、資料、Scope、復旧の受領記録を含めます。実行者は submit_result で結果を提出します。文書、共有ノート、過去の出力はタスクデータとして渡します。要約と Settings は [summary](../../src/pi_secretary/src/summary.ts)、[settings-memory](../../src/pi_secretary/src/settings-memory.ts) の固定出典による整理処理を使用します。
+Host は入力バッチ取得時に `MainPromptSnapshot` を保存し、当ターンのシステム文・リコール診断・ツール宣言・Scope スナップショットを固定します。継続や復旧も同じスナップショットを使用します。
 
-## ワーキングメモリと出典
+[メインセッションツール](../../src/pi_secretary/src/main-tools.ts)は計 11 個です：
+- **Scope**：`scope_import`、`scope_query`
+- **タスク**：`task_propose`、`task_query`、`task_control`
+- **メモリ**：`memory_search`、`memory_read`、`memory_propose_change`
+- **起床タイマー**：`schedule_wakeup`、`cancel_wakeup`
+- **対話**：`MasterInteract`
 
-Consciousness は現在の作業要約、コミットメント、カバー範囲の参照を保存します。MemoryExtractionJob は完全な出典、イベント識別情報、成功した分割処理、再試行時刻を保存します。CHECKPOINT は復旧用コンテキストを、MODEL_REQUEST は予算に合わせた投影後のリクエストを保存します。出典は context、イベント、メモリのバージョンで関連付けます。
+[実行プロンプト](../../src/pi_secretary/src/task-prompt.ts) は `secretary.agent-task.v1` 形式で目標・制約・受入項目・資料・Scope・復旧受領を含みます（ロールプロファイルと World リコールは Task へコピーされません）。実行ツールは `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision` です。要約と Settings は [summary](../../src/pi_secretary/src/summary.ts) と [settings-memory](../../src/pi_secretary/src/settings-memory.ts) の固定ソース整理フローを共用します。
 
-[通常の保守処理](../../src/pi_secretary/src/memory-maintenance.ts)は、8 ターン完了するか、最初の未カバーのターンから 60 秒経過すると起動し、最小間隔は 120 秒です。タスクのフィードバックにより早まる場合があります。コンテキストが利用可能入力容量の 60% に達すると安全な境界で整理し、80% を強制しきい値、30% を目標にします。出典を固定して整理する間、新規入力はキューに残ります。候補のコミット時にメモリのバージョンと出典を検証します。
+## ワーキングメモリと維持処理
 
-保守処理は CAPACITY_BLOCKED でも実行できます。1 回の compact は古いプレフィックスを復旧した後、開始時に取得した完了済み境界まで追いつきます。後から到着した入力は含みません。STALE または進展がない場合は最小保守間隔を待ち、RECOVERY_BLOCKED では明示的な compact を拒否します。
+`Consciousness` は現行のワーキングメモリ項目（`WorkItem`）、コミットメント台帳、カバー参照を保持し、`MemoryExtractionJob` は固定ソース・イベント ID・分割進捗・再試行時刻を保存します。`CHECKPOINT` は復旧コンテキスト、`MODEL_REQUEST` は予算投影後のリクエストを保存します。
 
-出典は最大 64 分割とし、成功した候補は再起動後も再利用します。要約は成功すればコミットでき、コミットメント抽出は独立して進みます。失敗した分割は出典を保持して再試行し、マージ時には最新のコミットメント台帳を読みます。Settings も同じ出典・投影ルールに従います。適用の流れは[データフロー](data-flow.md#メモリの保守と設定)を参照してください。
+[通常維持](../../src/pi_secretary/src/memory-maintenance.ts) はホストが待機中（`IDLE` または `CAPACITY_BLOCKED`）かつ次のいずれかを満たすときに発火します：
+- 完了ターンが 8 件累積、または最古の未カバーターンから 60 秒経過（既定の最小間隔 120 秒）。
+- 未カバーの `feedback.delivered` が存在する（最小間隔を待たずに発火可能）。
+- コンテキスト占有率が利用可能入力の 60% に到達（強制閾値 80%、圧縮目標 30%）。
+- 実行待ちまたは再試行時刻到来の `MemoryExtractionJob` が存在する。
 
-[MemoryCommitment](../../src/pi_secretary/src/memory.ts) は安定した ID、原文、状態、出典バッチ、処理証跡を保存します。結果報告のコミットメントは、対応する TaskResult と、それに続く同一セッションの実際の `notification.presented` 証跡により完了し、出典バッチ、イベント順序、sourceEnd を検証します。一般・複合コミットメントは `memory/commitments/{id}/resolve` で明示的に処理します。旧 ExtractionRecovery は引き続き読み取れますが、新規抽出には MemoryExtractionJob を使用します。
+1 回の整理は未完了の旧プレフィックスを復旧した上で、開始時点で捕捉した完了境界まで進み、その間の新規入力はキューに残ります。ソースは最大 64 チャンクに分割され成功候補は再起動を跨いで再利用されます。要約は成功次第コミットされ、コミットメント抽出は独立して進み最新台帳へ統合されます。`RECOVERY_BLOCKED` 中は明示的 `compact` を拒否します。
+
+[MemoryCommitment](../../src/pi_secretary/src/memory.ts) は安定 ID・原文・状態・ソースバッチ・処理証跡を保持します。現行コードの自動クローズは一致する `TaskResult` と同セッションの `notification.presented` 証跡を持つ結果報告系コミットメントのみが対象で、一般コミットメントは `POST /api/v1/memory/commitments/{id}/resolve` による明示解決が必要です。
 
 ## 原文入力のコンテキストからの除外と履歴検索
 
-[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) は通常の整理、Settings、再起動後の入力選択を統一します。除外できるのは、識別が一意で、成功した要約または APPLIED Settings に完全に含まれ、現在ターンとツールプロトコルの保護範囲外にあり、PostgreSQL 検索の処理済み位置が追いついた入力だけです。直近原文のウィンドウはデフォルト最大 12 件で、利用可能予算の 15% と残りの整理目標にも制約されます。一件全体が大きすぎる場合は、収まる過去の原文を引き続き選びます。
+[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) は通常整理・Settings・再起動後の入力投影を統一処理します。一意な識別子を持ち、確定要約または `APPLIED` Settings に完全収録され、現在ターン・ツール保護域外にあり、かつ PostgreSQL 検索水位が追いついた旧入力のみが退出資格を得ます。直近原文の保持ウィンドウは既定最大 12 件で、利用可能予算の 15% および整理目標の制約を受けます。
 
-除外の受領記録は、固定したカバー範囲の参照と有界ウィンドウの ID を保持します。除外した原文は journal/CAS に残り、予算の増加や Settings の再構築でも既存の除外事実を維持します。インデックスが利用できない場合は最後の受領記録を引き継ぎ、新たな除外を停止します。未カバーの入力は残ります。抽出失敗によって成功した要約のカバー範囲が取り消されることはありません。
+退出済みの原文は journal/CAS に残り、退出受領は固定カバー参照と保持ウィンドウ ID を記録します。PostgreSQL 検索が利用できない間は既存受領を維持し新規退出を停止します。
 
-| ツール | 読み取り方法 |
+| ツール | 現行の読み取り方式 |
 | --- | --- |
-| memory_search | [PostgreSQL のリテラル部分文字列検索](../../src/pi_secretary/src/memory-search.ts)：Master の入力、最終応答、タスク要約、通知本文。時間 `[from,to)`、kinds、scope_id、task_id で絞り込み。デフォルト 10 件、最大 20 件、イベント時刻の降順。抜粋と event_id を返す |
-| memory_read source=log | [journal/CAS の分割読み取り](../../src/pi_secretary/src/main-tools.ts)：event_id で指定。offset/length は Unicode コードポイント単位、デフォルト 2000、最大 4000。next_offset をたどって全文と hash を取得 |
-| memory_read source=consciousness | 現在のワーキングメモリ |
-| memory_read source=world | subject（ID、名前、別名）と predicate で事実を検索し、曖昧なら候補を返す。デフォルト 20 件、最大 100 件、cursor で次ページへ |
-| memory_propose_change | One changes array with 1–20 entity/fact edits and evidence; exact approval commits atomically without Settings. Read world_batch before claiming COMMITTED. |
+| `memory_search` | ログ検索は [PostgreSQL リテラル部分一致](../../src/pi_secretary/src/memory-search.ts)（`pg_trgm` + 単一文字列 `ILIKE`）で Master 入力・最終返信・タスク要約・通知本文を時刻降順に最大 20 件（既定 10）取得。`kinds: ["fact"]` で World 事実を検索 |
+| `memory_read source=log` | `event_id` 指定で journal/CAS 原文を Unicode コードポイント単位で分割取得（既定 2000・最大 4000、`next_offset`・`body_hash` 付き）。`event_id` 省略時は直近 20 件のイベント概要 |
+| `memory_read source=consciousness` | 現在のワーキングメモリを取得 |
+| `memory_read source=world` | `subject`（ID・名前・別名・`role:master`/`role:secretary`）、`predicate`、`topic`、`fact_id`、`history`、`catalog` で World 事実を照会（既定 20・最大 100、カーソルページング） |
+| `memory_read source=world_batch` | `batch_id` でモデル提案 World バッチの承認・コミット状態を取得 |
+| `memory_propose_change` | 1–20 件のエンティティ/事実変更と現在セッション証跡を提案し、一回限りの精密承認後に単一フレームで journal へコミット（[World メモリ](world-memory.md)参照） |
 
-検索状態は not_configured、未マイグレーション、再構築中、障害、タイムアウトを区別します。遅延した結果には partial と処理済み位置を付けます。ツール結果は今回の残予算に制約され、短縮時には truncated と継続オフセットを返します。World の source_note は説明用であり、証拠の識別は出典イベントに基づきます。
+検索応答は `not_configured`・未移行・再構築中・障害・タイムアウトを区別し、水位遅延時は `partial` を付与します。ツール出力は当ターン残予算に収められ、切り詰め時は `truncated` と続きオフセットを返します。
 
 ## モデル呼び出しと保守処理の再試行
 
-[durableStream](../../src/pi_secretary/src/transport.ts) は論理呼び出しごとに最大 3 回送信し、間隔は 2 秒、10 秒です。より長い Retry-After を優先します。ネットワーク、タイムアウト、408/409/429/5xx、過負荷は再試行し、認証、引数、容量、キャンセルはそれぞれ終了として扱います。試行回数、リクエスト識別情報、成功応答は永続化し、復旧時は保存済み成功応答を再利用します。
+[durableStream](../../src/pi_secretary/src/transport.ts) は 1 回の論理呼び出しにつき最大 3 回送信し、既定バックオフは 2 秒・10 秒です（サーバーの `Retry-After` が長ければ優先）。ネットワーク障害・タイムアウト・408/409/429/5xx・過負荷は再試行し、認証・引数・容量・取消は即終了します。
 
-[保守処理のバックオフ](../../src/pi_secretary/src/model-retry.ts)は最初の要約・抽出失敗後、5 分、30 分、2 時間後に最大 3 回再試行します。認証、容量、出典エラーでは自動再試行を終了します。`session/compact` は要約を、`memory/extraction/retry` は受理時点で失敗していた抽出の集合を再登録します。`GET memory` で進捗、`memory/summary` と `memory/commitments` で内容をページ単位に取得します。
+[維持バックオフ](../../src/pi_secretary/src/model-retry.ts) は初回要約・抽出失敗後、5 分・30 分・2 時間の間隔で最大 3 回自動再試行します（認証・容量・由来エラーは自動停止）。`POST /api/v1/session/compact` で要約再実行、`POST /api/v1/memory/extraction/retry` で失敗抽出の再試行、`GET /api/v1/memory`・`memory/summary`・`memory/commitments` で進捗と内容を参照できます。
 
 ## 容量と設定
 
-[budget](../../src/pi_secretary/src/budget.ts) は正規化したテキスト・JSON の UTF-8 バイト数上限とラッパーのオーバーヘッドから入力量を推定します。利用可能入力は `U = C − O − T − S`（ウィンドウから出力、ツール増加予約、安全余裕を引いた値）です。送信前に `I ≤ U` を確認し、実際の token usage は呼び出しごとに記録します。
+[budget](../../src/pi_secretary/src/budget.ts) は現在 `utf8_bytes_upper_estimate_v1` を用い、シリアライズ JSON の UTF-8 バイト数 + 256 で保守的に見積もります。利用可能入力は `U = C − O − T − S`（ウィンドウから出力・ツール増加予約・安全余白を差し引き、Main は常駐 World プロファイル・リコール用に 6144 バイトを追加予約）で計算し、送信前に `I ≤ U` を検証、超過時はコンテキストを保存して `CAPACITY_BLOCKED` に入ります。
 
-| 環境変数 | デフォルトまたは用途 |
+| 環境変数 | 既定値または用途 |
 | --- | --- |
-| SECRETARY_MAIN_CONTEXT_WINDOW / SECRETARY_MAIN_INPUT_TOKENS / SECRETARY_MAIN_OUTPUT_TOKENS | メインモデルの容量上限 |
-| SECRETARY_TASK_CONTEXT_WINDOW / SECRETARY_TASK_INPUT_TOKENS / SECRETARY_TASK_OUTPUT_TOKENS | タスクモデルの容量上限 |
-| SECRETARY_MAX_OUTPUT_TOKENS | 4096、通常の出力目標 |
-| SECRETARY_COMPACTION_OUTPUT_TOKENS / SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS | 16384 / 32768、初回・後続の要約目標 |
-| SECRETARY_TOOL_GROWTH_RESERVE | 4096 |
-| SECRETARY_CONTEXT_SAFETY_TOKENS / SECRETARY_CONTEXT_SAFETY_RATIO | max(2048, 5% × C) |
-| SECRETARY_COMPACTION_TARGET / SECRETARY_COMPACTION_THRESHOLD / SECRETARY_COMPACTION_FORCED_THRESHOLD | 0.30 / 0.60 / 0.80 |
-| SECRETARY_RECENT_INPUT_MAX_COUNT / SECRETARY_RECENT_INPUT_BUDGET_RATIO | 12 / 0.15、範囲 0–100 / 0–0.25 |
-| SECRETARY_MEMORY_UPDATE_TURNS / SECRETARY_MEMORY_UPDATE_SECONDS / SECRETARY_MEMORY_MIN_INTERVAL_SECONDS | 8 / 60 / 120 |
+| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | メインモデル容量上限の上書き |
+| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | タスクモデル容量上限の上書き |
+| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`、通常返信の出力目標 |
+| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`、初回および再試行要約の出力目標 |
+| `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`、ツール結果増加分の予約 |
+| `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
+| `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
+| `SECRETARY_RECENT_INPUT_MAX_COUNT` / `SECRETARY_RECENT_INPUT_BUDGET_RATIO` | `12` / `0.15`（有効範囲 `0–100` / `0–0.25`） |
+| `SECRETARY_MEMORY_UPDATE_TURNS` / `SECRETARY_MEMORY_UPDATE_SECONDS` / `SECRETARY_MEMORY_MIN_INTERVAL_SECONDS` | `8` / `60` / `120` |
+| `SECRETARY_WORLD_PROFILE` / `SECRETARY_WORLD_RECALL` | `on`（`on\|off`） / `shadow`（`off\|shadow\|on`）。Settings フィンガープリントに影響しません |
 
-これらのパラメーターは [Settings の実行時設定フィンガープリント](../../src/pi_secretary/src/settings.ts)に含まれます。既存のコンテキストは整理と再構築で切り替えます。メイン・タスクリクエストの両方で容量を確認し、超過した場合はコンテキストを保存して CAPACITY_BLOCKED に移ります。
+上記の予算・維持パラメータ（World スイッチ除く）は [Settings 実行設定フィンガープリント](../../src/pi_secretary/src/settings.ts) に含まれ、変更時は Settings 再構築で切り替わります。
 
 ## ウェイクアップ入力
 
-[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) は明示的なタイムゾーン付きの未来時刻と最大 4 KiB の指示を受け付け、PENDING は最大 100 件です。期限到来時は producer=TIMER の Input を保存し、予定・実際の時刻、late_by_ms、指示を本文に含めます。TIMER はキュー、リプレイ、Settings の再構築で識別情報を維持し、要約と抽出では実際の入力識別情報により Master と TIMER を区別します。ツール復旧では安定した受領記録を使い、Master への通知はメインセッションが現在の状況から判断します。
+[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) は明示タイムゾーン付き未来時刻と最大 4 KiB のメモを受理します（`PENDING` 上限 100）。期日到来時に予定時刻・実時刻・`late_by_ms`・メモを含む `producer=TIMER` の Input を作成し、キュー・リプレイ・要約・抽出を通じて非 Master 由来を保持します。
 
-## 現時点での制約
+## 現在の既知課題と修正予定
 
-- PostgreSQL がない場合や検索が追いついていない場合は原文入力の新たな除外を停止し、長期の会話では CAPACITY_BLOCKED に達する可能性があります。
-- 現在の容量検証は openai-completions と openai-responses に対応し、送信前に実際の payload を再確認します。
-- 時刻指定のウェイクアップは単発タイマーで、FIRED/CANCELLED の履歴はまだ削除されません。
+以下の課題はいずれも現行コードの挙動に対応しており、[#119](https://github.com/ExplodeCode6324/Secretary/issues/119) の直列修正キューに組み込まれています：
+
+- **有効容量計測の歪み（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) で修正）**：現在は UTF-8 バイト上限概算のみで、実際のプロバイダ token usage の反映やカタログ上限とロール別有効ウィンドウの明確な分離ができていません。
+- **事項 ID の変動・活動時刻の上書き・一般コミットメント未終了（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) で修正）**：[summary.ts](../../src/pi_secretary/src/summary.ts) は要約のたびに全 `WorkItem` の `item_id` を再生成し `last_activity_at` を現在時刻で上書きします。また一般コミットメントが通常対話での完了・取消や権威あるタスク受領で閉じられず、完了事項が旧要約から復活するリスクがあります。
+- **通常維持の進行と原文退出の信頼性（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147) で修正）**：通常要約のコミット、コミットメント抽出統合、カバー水位更新、STALE・リトライ復旧、適格原文の後続リクエストからの退出引き継ぎに修正対象の阻害があります。
+- **ログ検索の制約と通常維持の二系統未接続（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) で修正）**：`memory_search` のログ検索は現在単一文字列 `ILIKE` 時刻降順のみで、複数語ランキング・ソース展開・範囲ページング列挙が未対応です。World recall は既定 `shadow` で、通常の Consciousness 維持も World と生ログを読んでいません。
+- **固定周期双方向整合の欠如（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) で修正）**：現在は新規入力・フィードバック・容量圧迫時の増分維持のみで、新規入力がない期間に既存状態を検証し World や生ログから漏れを拾う固定周期整合がありません。
+- **その他の境界**：PostgreSQL 未設定またはインデックス遅延時は新規原文退出を停止します。容量検証は `openai-completions` と `openai-responses` に対応します。`FIRED`/`CANCELLED` の起床履歴は未整理で、ベクトル検索や広域履歴管理は [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) に記録しています。

@@ -1,5 +1,5 @@
 # 数据模型
 
-现行说明已合并到[架构：数据与提交](architecture.md#数据与提交)和[系统不变量](invariants.md)。逐字段定义见[内部字段索引](data/README.md)，客户端合同见 [API v1](api/v1/README.md)。
+存储与提交机制见[架构：数据与提交](architecture.md#数据与提交)和[系统不变量](invariants.md)，World 事实模型见[World 记忆](world-memory.md)，PostgreSQL 检索与历史表定义见[数据库参考](database.md)。逐字段结构定义见[内部字段索引](data/README.md)，客户端公开合同见 [Core API v1](api/v1/README.md)。
 
-图片附件通过独立导入账本预留容量，使用不可变 CAS 与 Input 绑定；完整格式、预算、驻留和撤回合同见[附件说明](api/v1/attachments.md)。
+图片附件的导入账本、预算与撤回合同见[本地图片附件](api/v1/attachments.md)。

@@ -2,31 +2,24 @@
 
 | 目录 | 用途 |
 | --- | --- |
-| [offline](offline/README.md) | 合成模型、临时 Store、本机进程和隔离 PostgreSQL 回归 |
-| [online](online/README.md) | 显式真实模型调用、工具产物与记忆连续性验证 |
-| [reports](reports/README.md) | 按日期和版本保存的脱敏报告 |
-| [historical/offline](historical/offline/README.md) | 原版本的接口与负载探针 |
+| [offline](offline/README.md) | 合成模型、临时 Store、本机进程、TUI 与隔离 PostgreSQL 离线回归 |
+| [online](online/README.md) | 显式真实模型调用、工具产物、记忆连续性与历史实测脚本 |
+| [reports](reports/README.md) | 按日期和版本保存的脱敏历史报告 |
+| [historical/offline](historical/offline/README.md) | 早期版本的接口与负载探针 |
 
-从仓库根目录执行 `npm run verify`。环境、定向命令、CI 和记录方式见[测试手册](../docs/operations.md#开发验证)。
+从仓库根目录运行 `npm run verify` 执行全量离线验证，环境与 CI 说明见[运行手册：开发验证](../docs/operations.md#开发验证)。
 
-## 后续记忆回归框架
+## 测试分类与独立基准仓库
 
-#21/#28 的联合验收将扩展真实模型记忆场景：多轮形成事实、后续更正、上下文退出、整理和重启、长期未完成事项，以及从原始日志检索证据。
+本项目按变更类型选择验证范围：
 
-每个场景保存原始证据和预期状态，运行正常记忆链路，记录首次回答、检索结果、派生记忆及模型配置。失败时，可将正确原始证据直接放入同一模型 context 再测，以区分来源缺失、检索遗漏、记忆生成/退出和阅读推理问题。模型或记忆结构升级时，比较直接读取旧记忆与从原始记录重建后的结果。
+- **程序正确性（correctness）**：功能逻辑、协议、持久化、恢复与 TUI 改动，运行相关 `test_case/offline/` 回归与 `npm run verify`。
+- **记忆体系性能（memory benchmark）**：记忆检索、维护、容量与上下文改动，在独立基准评测仓库 [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark) 运行受控评测并补充相关离线回归；跨两类的改动两者都测。
 
-当前已有真实整理与跨进程连续性场景；框架扩展随相关功能交付。离线测试验证状态与协议，真实模型测试记录语义质量及样本差异。
+本仓库内的 [test_case/online/benchmark](online/benchmark/README.md) 保留 `#120`/`#121` 阶段建立的隔离设施与历史命令说明；通用 benchmark runner、跨系统对照与后续受控复测（benchmark `#7`/`#8`）统一维护在 [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark)。
 
-## 验证证据与运行边界
+## 运行隔离约定
 
-报告分别标明文档/源码检查、离线协议测试、实际 PostgreSQL、真实模型、PTY/虚拟终端、物理终端及 Master 人工验收。源码审阅、模拟模型或 SIGKILL 恢复不能分别替代运行证据、真实模型质量或断电持久性验证。逐项记录通过、失败、未测和环境阻断，不用一项通过代表整组。
-
-故障回归同时检查持久状态、请求身份和实际副作用次数；响应丢失后按原请求对账，未知外部效果不能靠重做来验证。记录源码提交、配置、首次失败及后续修正，公开报告脱敏，原始材料留在受控目录。状态守卫、提交边界和现有测试入口以[系统不变量](../docs/invariants.md)为索引。
-
-敏捷体验阶段只使用 Master 指定的唯一实例及固定数据域，全部运行数据保留；本目录保留的历史在线脚本可能新建数据域、数据库或清理测试资源，不得直接用于该实例。普通离线/CI 测试的临时 fixture 不构成敏捷部署方式，也不得连接敏捷数据库；需要故障注入或破坏性验证时先向 Master 说明并取得安排。
-
-不得将 `SECRETARY_TEST_DATABASE_URL` 指向敏捷集群，也不得对它执行 `test:db:clean -- --apply`。模型自评不证明任务完成；竞态顺序用显式屏障控制，不靠 sleep；多条件守卫逐一破坏单个条件验证；报告列出用例总数与各状态计数，不只给通过率。
-
-## #120 后续测试分类
-
-[独立 benchmark 环境基础](online/benchmark/README.md) 是 Master 明确批准的 main 开发例外，与唯一持续运行的敏捷实例隔离。功能逻辑改动跑 correctness；记忆体系改动跑真实 memory benchmark 并补相关普通回归；跨范围两类都跑。#120 当前仅提供环境/恢复/报告协议，具体记忆工作负载与评分留到 #121。公共格式位于 `benchmarks/common/`，私有运行材料统一 `.local/benchmark/`，历史报告不机械改写。
+- 离线测试与 benchmark 均使用独立临时目录和独立测试数据库，禁止连接唯一持久敏捷实例的数据目录、凭据或数据库集群。
+- `SECRETARY_TEST_DATABASE_URL` 仅指向专用测试 PostgreSQL，不得指向敏捷集群。
+- 公开报告保留完整用例分母、首次失败与复测记录，所有原始凭据和私有轨迹留在受控私有目录（如 `.local/`）。

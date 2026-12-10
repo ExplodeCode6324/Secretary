@@ -6,31 +6,24 @@
 
 | Directory | Purpose |
 | --- | --- |
-| [offline](offline/README.md) | Regression tests with synthetic models, temporary Stores, local processes, and isolated PostgreSQL |
-| [online](online/README.md) | Explicit live-model calls, tool artifacts, and memory continuity checks |
-| [reports](../../../test_case/reports/README.md) | Redacted reports organized by date and version |
-| [historical/offline](../../../test_case/historical/offline/README.md) | Interface and load probes for earlier versions |
+| [offline](offline/README.md) | Offline regressions using fixture models, temp Stores, local processes, TUI, and isolated PostgreSQL |
+| [online](online/README.md) | Explicit live-model checks, tool artifacts, memory continuity, and historical acceptance scripts |
+| [reports](../../../test_case/reports/README.md) | Sanitized historical reports organized by date and version |
+| [historical/offline](../../../test_case/historical/offline/README.md) | Early-version API and load probes |
 
-Run `npm run verify` from the repository root. See the [test guide](../operations.md#development-checks) for environment setup, targeted commands, CI, and recording conventions.
+Run `npm run verify` from the repository root for full offline validation; see [operations: development checks](../operations.md#development-checks) for environment and CI details.
 
-## Future memory regression framework
+## Test categories and standalone benchmark repository
 
-Joint acceptance for #21/#28 will extend live-model memory scenarios: facts developed over multiple turns, later corrections, removal from context, compaction and restart, long-unfinished items, and evidence retrieval from original logs.
+Verification scope is chosen by change category:
 
-Each scenario preserves original evidence and expected state, exercises the normal memory pipeline, and records the first answer, search results, derived memory, and model configuration. On failure, the correct original evidence can be inserted directly into the same model’s context for a second check, distinguishing missing sources, retrieval omissions, memory generation/removal, and reading/reasoning errors. Model or memory-structure upgrades compare direct reads of old memory with rebuilding from original records.
+- **Correctness**: For logic, protocol, persistence, recovery, and TUI changes, run targeted `test_case/offline/` suites and `npm run verify`.
+- **Memory performance (memory benchmark)**: For recall, maintenance, capacity, and context changes, run controlled evaluations in [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark) alongside relevant offline regressions; cross-cutting changes run both.
 
-Live compaction and cross-process continuity scenarios already exist; framework extensions ship with the related features. Offline tests verify state and protocols; live-model tests record semantic quality and sample variation.
+[test_case/online/benchmark](../../../test_case/online/benchmark/README.md) in this repo preserves the `#120`/`#121` isolated facility and CLI reference; the shared benchmark runner, cross-system comparisons, and upcoming controlled reruns (benchmark `#7`/`#8`) live in [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark).
 
-## Verification evidence and runtime boundaries
+## Runtime isolation rules
 
-Reports distinguish documentation/source review, offline protocol tests, actual PostgreSQL, real models, PTY/virtual terminals, physical terminals and Master acceptance. Source review, simulated models and SIGKILL recovery do not replace runtime evidence, real-model quality or power-loss durability checks, respectively. Record pass, failure, untested cases and environment blockers per case; one passing case does not prove a whole group.
-
-Fault regressions check durable state, request identity and actual side-effect counts together. Reconcile a lost response with the original request; do not repeat an unknown external effect to verify it. Record the source commit, configuration, first failure and subsequent correction. Publish redacted reports and keep raw evidence in controlled storage. Use [system invariants](../invariants.md) to locate state guards, commit boundaries and existing tests.
-
-Agile experience work uses only the single instance and fixed data domain designated by Master, retaining all runtime data. Historical online scripts kept here may create domains/databases or clean test resources and must not be used directly for that instance. Temporary fixtures in ordinary offline/CI tests do not define agile deployment and must never connect to its database. Explain any required fault injection or destructive validation to Master and obtain an arrangement first.
-
-Never point `SECRETARY_TEST_DATABASE_URL` at the agile cluster or run `test:db:clean -- --apply` against it. A model’s self-assessment does not prove task completion. Control race ordering with explicit barriers rather than sleeps; test multi-condition guards by breaking one condition at a time; report total cases and counts per status, not just pass rates.
-
-## Test categories from #120 onward
-
-The [isolated benchmark environment foundation](../../../test_case/online/benchmark/README.md) is an exception explicitly approved by Master for main development and is isolated from the sole continuously running agile instance. Run correctness tests for functional-logic changes; run real memory benchmarks plus relevant ordinary regressions for memory-system changes; run both for changes spanning these scopes. #120 currently supplies only environment, recovery and reporting protocols; concrete memory workloads and scoring belong to #121. Shared formats live in `benchmarks/common/`, and private run materials live in `.local/benchmark/`; historical reports are not mechanically rewritten.
+- Offline tests and benchmarks use isolated temp directories and databases and must never connect to the persistent agile instance’s data directory, credentials, or PostgreSQL cluster.
+- Point `SECRETARY_TEST_DATABASE_URL` strictly to a dedicated test PostgreSQL server, never the agile cluster.
+- Public reports keep full denominators, first failures, and reruns; raw credentials and private traces stay in git-ignored private directories (such as `.local/`).

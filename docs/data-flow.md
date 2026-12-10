@@ -17,11 +17,16 @@ sequenceDiagram
   M-->>H: 成功响应
   H->>S: 保存 ModelCall 响应
   H->>H: 执行工具并保存回执
-  H->>S: 回复、通知及 HANDLED
+  H->>S: 回复、通知、交付引用及 HANDLED
   C->>A: 查询或同步变更
 ```
 
-[ApplicationService](../src/pi_secretary/src/application-service.ts) 将受理与首次领域变更绑定。[主循环](../src/pi_secretary/src/main-loop.ts) 固定本轮说明、工具和 Scope 快照，经 [durableStream](../src/pi_secretary/src/transport.ts) 保存成功响应后才交给 Agent 执行工具。恢复复用已有成功响应与工具回执；临时预览按 call_id 与最终消息关联。`MasterInteract` 创建通知，普通最终回复与通知各自保留在历史中。
+[ApplicationService](../src/pi_secretary/src/application-service.ts) 将命令受理与首次领域变更绑定在同笔事务中。[主循环](../src/pi_secretary/src/main-loop.ts) 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统说明、World 画像/召回诊断、工具声明与可用 Scope 快照；模型调用经 [durableStream](../src/pi_secretary/src/transport.ts) 保存完整成功响应后，才交给 Agent 执行工具。崩溃恢复复用已保存响应与工具回执；流式预览通过 `call_id` 与最终消息关联。
+
+主会话支持三类特殊输入流：
+- **Master 待办失败处置（`failure_action`）**：客户端通过 `POST /api/v1/messages` 提交 `REDO` 或 `DISMISS`，原子更新 `FailureHandling` 并进入主会话。`FAILED`/`CANCELLED` 的任务结果反馈独占主循环批次，不允许自行发起新任务提案。
+- **产物交付引用（`main.delivery`）**：当主回复关联本轮领取的 `RESULT` 反馈时，与 `main.message` 同事务写入产物 ID 列表，供客户端展示当前路径与说明。
+- **定时唤醒（`TIMER`）与 Scope 导入结果（`ENVIRONMENT`）**：保留各自来源身份，不升级为 Master 委托或承诺。
 
 ## 任务从提案到结果
 
@@ -40,9 +45,19 @@ flowchart LR
   Result --> Feedback[Feedback / 主会话输入]
 ```
 
-[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项和材料；[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 IMMEDIATE、AT、INTERVAL。[执行器](../src/pi_secretary/src/executor-tools.ts) 提供 read、write、bash、request_decision、submit_result；等待审批或工作回答时暂停。write 默认在绑定根内放行，DIRECTORY 可设 `default_write=ask`；简单只读命令由 [shell-policy](../src/pi_secretary/src/shell-policy.ts) 解析为固定 argv，其他 shell 走授权。批准并记住在同一事务保存授权与规则，派发前重新检查规则和资源。
+[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查。
 
-`reuse_task_id + parent_execution_id` 在同一任务创建即时接续，parent 须为最新、已结束、未归档 的执行。goal 是本轮完整目标；省略/null 的约束、验收、期限与执行器继承，显式数组替换原字段，Scope 沿用任务；接续不带 at/interval。新 Execution 固定新提案及当时工作根，旧记录保留。结果中的逐项评估由执行者提交，`verified_by=NOT_VERIFIED`；产物保存为固定 CAS 版本。执行默认 HOT 留存 48 小时，viewed 可续留，满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
+执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）当前包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`：
+- **当前授权规则**：`write` 默认在绑定根内直接放行（`DIRECTORY` Scope 设为 `default_write=ask` 时需审批）；只读白名单命令由 [shell-policy](../src/pi_secretary/src/shell-policy.ts) 解析为固定 argv 执行；其余 `bash` 与登记程序调用需匹配持久规则或人工审批。“批准并记住”在同一事务提交授权与规则，实际派发前重新校验规则与资源。
+- **执行中指导（Guidance）**：Master 或 Main（经 `task_control(action=guide)`）可向未结束的 AGENT Execution 提交精确指导。宿主注入后进入下一次模型请求，执行器通过 `guidance_receipt` 返回采纳或冲突结论，未处理即触发 `GUIDANCE_NOT_PROCESSED` 失败。
+- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。
+- **结果与留存**：执行器调用 `submit_result` 提交逐项自评（当前固定 `verified_by=NOT_VERIFIED`）及带说明的 CAS 产物快照；执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
+
+**当前已知缺陷与修复计划**：
+- 尚未实现 `task_mode=default|strict` 字段及生产级 Task–World 运行时隔离，将在 [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) 交付。
+- `task-triggers.ts` 的前置条件检查异常目前统一返回 `NOT_MET`、未区分 `UNKNOWN` 与具体故障原因，将在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复。
+- `TaskResult` 尚无逐项客观核验机制（均为 `NOT_VERIFIED`），将在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 交付。
+- Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
 
 ## 记忆维护与设置
 
@@ -57,7 +72,9 @@ flowchart LR
   Summary --> Applied[有效说明 + 记忆 + Context + APPLIED]
 ```
 
-[记忆维护](../src/pi_secretary/src/memory-maintenance.ts) 独立提交摘要和提取进度，失败分段按保存的次数补试。[Settings](../src/pi_secretary/src/settings.ts) 固定草稿与来源、暂停主会话和新任务领取，World edits are rejected by Settings. Settings validates its summary and budget, then atomically activates instructions, memory and Context. 期间新输入继续排队，已运行任务可完成。Settings recovery reuses its saved summary and journal records. Historical World applications must finish on old code before genesis. 输入退出和来源规则见[记忆与提示词](memory-and-prompts.md)。
+[记忆维护](../src/pi_secretary/src/memory-maintenance.ts) 分别推进工作记忆摘要（`CompactionJob`）与承诺提取（`MemoryExtractionJob`），失败分段按保存的进度与退避策略补试。[Settings](../src/pi_secretary/src/settings.ts) 生效时会固定草稿与来源、暂停主会话与新任务领取（新输入继续排队、运行中任务可自然完成），在校验摘要与预算后原子激活新的 `UserInstructions`、`Consciousness` 与 `Context`。
+
+World 事实变更是独立路径：通过 `memory_propose_change` 或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。
 
 ## 同步、提醒与通知
 
@@ -73,9 +90,10 @@ flowchart LR
   Cache --> Read[read / 全局已读]
 ```
 
-[wakeups](../src/pi_secretary/src/wakeups.ts) 在 pump 中交付到期定时器，启动后补交停机期间到期项；TIMER 保留来源和迟到时间，由主会话判断是否通知。[SyncService](../src/pi_secretary/src/sync-service.ts) 按 journal 事务提供持久游标，客户端先取水位、加载资源，再追赶变更并连接 SSE；record 更新和 invalidate 刷新共同处理聚合视图。[通知服务](../src/pi_secretary/src/notification-service.ts) 分别保存每客户端首次展示和全局首次已读；[推送 worker](../src/pi_secretary/src/push-service.ts) 独立处理渠道发送、免打扰和重试。客户端协议见 [API v1](api/v1/README.md)。
+[wakeups](../src/pi_secretary/src/wakeups.ts) 在每次 pump 中交付到期定时器，启动后补交停机期间到期项；`TIMER` Input 携带原定时间、实际时间与迟到毫秒数，由主会话决定是否通知 Master。[SyncService](../src/pi_secretary/src/sync-service.ts) 基于 journal 事务提供持久游标与 SSE 推送，结合 `record` 增量更新与 `invalidate` 聚合刷新维护客户端视图。[通知服务](../src/pi_secretary/src/notification-service.ts) 分别记录每客户端首次展示与全局首次已读；[推送 worker](../src/pi_secretary/src/push-service.ts) 独立处理渠道派发、免打扰窗口与有界重试。
 
 ## 当前限制
 
-- 定时唤醒依赖 Core 运行，整机睡眠期间到期项在恢复后交付。
-- 推送采用有界重试并可能重复发送，渠道接受与客户端展示分别记录。
+- 定时唤醒依赖 Core 运行，整机睡眠或停机期间的到期项在恢复后补交。
+- 推送采用最多 4 次的有界重试（at-least-once），渠道接受与客户端展示分开记录。
+- 设备端实时观测、通用 Scheduler `EVENT` 订阅与远程 Touch 工具处于冻结状态（`#6`、`#11`–`#13`）。
