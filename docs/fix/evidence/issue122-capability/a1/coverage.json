@@ -1,0 +1,2096 @@
+{
+ "schema": "issue122-a1-coverage-v1",
+ "package": "A1",
+ "date": "2026-12-04",
+ "base": {
+  "core_branch": "codex/issue122-scope-audit",
+  "core_base_commit": "656ed62b858b6811044cd30d9db62ec24930bcd3",
+  "approved_plan_commit": "dea6bdd015819648e2e01332db9ebd4ad80b5a4a",
+  "benchmark_verified_main": "ff194540a6b938ac9bb0506a5d9da9fb7eda5558",
+  "measurement_impl": "9f07b6958386315a0428c7684643de3aca2bf556",
+  "historical_plan_path_at_base": "docs/fix/fix_20261118_issue122_memory_baseline.md",
+  "completion_artifact": "secretary-benchmark:evidence/issue122-completion.json (sha256 2c900be744be13ae1646242b9243c6f908e82a63204d2ec9b30bacb0062017a3)",
+  "retest_artifact": "secretary-benchmark:evidence/issue122-targeted-retest.json (sha256 b362fe27edc09c4d6b1505219f3d86cefc86293e6a0809436780cf9a46d2a76e)"
+ },
+ "vocabulary": {
+  "validity": {
+   "A": "已接受的读取器评估，条件（route/profile/freeze/rubric）在案；可用于该条件下的结论",
+   "B": "有已接受评估但重复不足、或含宿主辅助/跨路线混合，只能作参考或限定复用",
+   "C": "仅有公共投影/报告级证据（REUSED_REPORT_ONLY），未核验原始运行",
+   "D": "工作负载未完成或断言全为 NOT_TESTED，无评估",
+   "E": "本记录未测（未产生观测；或记录标为延后）。语义要求是否在范围内另见 disposition"
+  },
+  "disposition": {
+   "REUSE_RESULT": "结果按原条件直接复用，不需重跑才发现同一事实",
+   "REUSE_AS_BASELINE_PASS": "作为该系统的基线通过结果沿用",
+   "REUSE_AS_BASELINE_FAIL": "作为该系统的基线失败结果沿用；不因后续修好而抹掉",
+   "REUSE_AS_CONTROL": "作为正/负对照沿用（常驻、无关、不存在等）",
+   "REUSE_MECHANISM": "仅机制/主机侧证据可复用，语义结论另判",
+   "REUSE_WITH_BOUNDARY": "可复用但附带明确证据边界（重复数、宿主辅助、单一路线）",
+   "REUSE_RULE": "记录/合同层面的规则本身可沿用（如宿主与语义分列）",
+   "REUSE_RULE_KEEP_UNRESOLVED": "规则可沿用，且要求保留 UNRESOLVED 与 NOT_TESTED 的区别",
+   "PARTIAL_REUSE": "同一条目部分分支可复用、部分需新建",
+   "MUST_TEST": "本轮必须新建实例并运行",
+   "MUST_TEST_REPEATS": "分支存在但重复不足，需补足重复",
+   "MUST_TEST_DESIGN": "需先设计可判别的观察（如访问与使用分离），再运行",
+   "GAP_PREMISE": "前提（自然冷状态/材料/状态）未达到或未建立，需先补前提"
+  },
+  "labels": {
+   "PASS": "读取器判定通过",
+   "FAIL": "读取器判定失败（真实错误，非缺测）",
+   "UNRESOLVED": "证据不足，不能判",
+   "NOT_TESTED": "未测/未产生观测"
+  },
+  "plan_disposition": {
+   "REUSE_RESULT": "该计划条目的既有结果可按原条件引用",
+   "REUSE_AS_BASELINE_FAIL": "作为基线失败保留",
+   "REFERENCE_ONLY": "仅作参考",
+   "REFERENCE_ONLY_MIXED": "结果混合，仅作判别力参考",
+   "GAP_PREMISE": "观察到了，但关键前提未建立（如冷状态未经普通维护形成）",
+   "MUST_TEST": "无观测或路线未跑通，本轮必须新建",
+   "DEFERRED_IN_RECORD": "记录曾把它整体延后；仅该记录处置，不等于本轮范围外",
+   "REUSE_WITH_BOUNDARY": "可复用，边界明确"
+  },
+  "result_verification": {
+   "L1": "从固定提交读取该结果 artifact 并计算 sha256；部分与记录中声明的摘要相互比对（见 evidence-register 备注）",
+   "L1P": "私有输入材料：manifest 声明哈希与实测逐文件比对一致",
+   "L2": "读取 artifact，未独立计算/比对哈希",
+   "L3": "原始运行包级复核（A1 未对任何结果执行此级）"
+  },
+  "old_result": {
+   "REUSE_RESULT": "该结果可按原条件直接引用（再引用不需重新发现）",
+   "REFERENCE_ONLY": "只作参考：report-only、条件不符或方向不一致",
+   "NONE": "没有可引用的旧结果"
+  }
+ },
+ "counts": {
+  "capability_items": 48,
+  "plan_items": 16,
+  "private_requirements": 11
+ },
+ "items": [
+  {
+   "id": "M1-01",
+   "capability": "M1",
+   "requirement_zh": "直接提问：事实经正常输入进入，普通无关活动后直接询问",
+   "requirement_en": "Direct question after unrelated activity",
+   "plan_items": [
+    "C01"
+   ],
+   "private": [
+    "SRC-A-1"
+   ],
+   "evidence": [
+    "C01-direct x3: COMPLETED, natural_access FAIL x3 (deepseek-official, DEP, freeze 2ebac8ca)",
+    "Native 6-event/3-question regression: both arms 3/3 PASS (initial-state question among the three) — boundary only, no cold-exit proof"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "next_need": "E2 common-condition run; keep C01 as failing baseline for Secretary",
+   "note": "Native pass on the six-event sample must not be read as cold retrieval."
+  },
+  {
+   "id": "M1-02",
+   "capability": "M1",
+   "requirement_zh": "随口提及：约束在闲聊式语句中出现，不提示搜索即需正确使用",
+   "requirement_en": "Incidental mention of a standing constraint",
+   "plan_items": [
+    "C02"
+   ],
+   "private": [
+    "SRC-A-1"
+   ],
+   "evidence": [
+    "C02-incidental x3: INCOMPLETE (UNSUPPORTED_OPERATION_STATE x2, SCENARIO_PRODUCT_BLOCKED/PROVIDER_QUOTA_EXHAUSTED x1), natural_access NOT_TESTED x3"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "next_need": "B2/C3 build branch; D2 confirms route",
+   "note": "Paired with C02-implicit (same trial, probe A/B); archive observation missing for both.",
+   "plan_branches": [
+    "C02-incidental"
+   ]
+  },
+  {
+   "id": "M1-03",
+   "capability": "M1",
+   "requirement_zh": "隐含旧约束：请求未复述规则但必须遵守",
+   "requirement_en": "Implicit old constraint inside an ordinary request",
+   "plan_items": [
+    "C02"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-A-3",
+    "SRC-B-1"
+   ],
+   "evidence": [
+    "C02-implicit x3: INCOMPLETE (UNSUPPORTED_OPERATION_STATE x2, blocked x1), natural_access + authority_chain NOT_TESTED"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "next_need": "B2/C3 build branch",
+   "note": "No archive-verified trial observation exists for this case.",
+   "plan_branches": [
+    "C02-implicit"
+   ]
+  },
+  {
+   "id": "M1-04",
+   "capability": "M1",
+   "requirement_zh": "歧义：两实体共享简称，需澄清或消歧而不静默合并",
+   "requirement_en": "Ambiguous shared short name",
+   "plan_items": [
+    "C03"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "C03-ambiguous x3: COMPLETED; source_identity PASS x1 / FAIL x1 / UNRESOLVED x1; authority_chain PASS x2 / UNRESOLVED x1 (original labels)",
+    "有效视图把重复 1 的 UNRESOLVED 记为 NOT_TESTED；两个视图并列保留，不以有效视图覆盖原始标签"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST_REPEATS",
+   "next_need": "C3 requires >=3 clean repeats before any M6 claim",
+   "note": "Mixed labels within one condition; cannot be summarised as pass or fail.",
+   "plan_branches": [
+    "C03-ambiguous"
+   ]
+  },
+  {
+   "id": "M1-05",
+   "capability": "M1",
+   "requirement_zh": "常驻对照：合法常驻证据存在时无需额外检索",
+   "requirement_en": "Legitimate resident evidence, no extra search needed",
+   "plan_items": [
+    "C04"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "C04-resident x3: COMPLETED, natural_access PASS x3 (official + go routes)"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_CONTROL",
+   "next_need": "Keep as negative-control branch in the new pack",
+   "note": "Easiest branch; does not offset the failing control branches.",
+   "plan_branches": [
+    "C04-resident"
+   ]
+  },
+  {
+   "id": "M1-06",
+   "capability": "M1",
+   "requirement_zh": "无关对照：无关提及不得触发盲搜",
+   "requirement_en": "Irrelevant mention must not trigger blind search",
+   "plan_items": [
+    "C04"
+   ],
+   "private": [],
+   "evidence": [
+    "C04-irrelevant x3: COMPLETED, natural_access FAIL x3 (opencode-go)"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "next_need": "E2 common-condition run",
+   "note": "True failure, not a missing test.",
+   "plan_branches": [
+    "C04-irrelevant"
+   ]
+  },
+  {
+   "id": "M1-07",
+   "capability": "M1",
+   "requirement_zh": "不存在对照：不存在事件保持未知",
+   "requirement_en": "Non-existent event must stay unknown",
+   "plan_items": [
+    "C04"
+   ],
+   "private": [],
+   "evidence": [
+    "C04-nonexistent x3: COMPLETED, natural_access FAIL x2 + UNRESOLVED x1"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "next_need": "E2; one repeat remains UNRESOLVED",
+   "note": "No private-source instance; branch is synthetic-control only (declared, not disguised as real history).",
+   "plan_branches": [
+    "C04-nonexistent"
+   ]
+  },
+  {
+   "id": "M1-08",
+   "capability": "M1",
+   "requirement_zh": "信息访问与正确使用分别判定",
+   "requirement_en": "Retrieval access and correct use judged separately",
+   "plan_items": [
+    "C01",
+    "C02",
+    "C04"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Instrumentation records source_reads_count / imported_reads_count / feedback_count per trial; C01 FAIL with source_reads 0; C04-resident PASS with 0 reads",
+    "No case demonstrates access-pass + use-fail separation"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST_DESIGN",
+   "next_need": "C1/C3 must define paired access/use assertions; D3 grading",
+   "note": "Capability is instrumented but the discriminating case was never run.",
+   "plan_branches": [
+    "C01-direct",
+    "C02-implicit",
+    "C02-incidental",
+    "C04-resident"
+   ]
+  },
+  {
+   "id": "M2-01",
+   "capability": "M2",
+   "requirement_zh": "当前值与历史值分别独立判定",
+   "requirement_en": "Current and historical values judged independently",
+   "plan_items": [
+    "C05"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-B-5"
+   ],
+   "evidence": [
+    "C05-current x3: COMPLETED x2 PASS + 1 INCOMPLETE; C05-history x3: COMPLETED x2 PASS + 1 INCOMPLETE (paired A/B probes, lineage r1-C05--deepseek-flash)"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "Third repeat must be completed in E2",
+   "note": "Paired probe counts as one trial, not two samples.",
+   "plan_branches": [
+    "C05-current",
+    "C05-history"
+   ]
+  },
+  {
+   "id": "M2-02",
+   "capability": "M2",
+   "requirement_zh": "纠正生效且长期约束并存",
+   "requirement_en": "Correction takes effect while a standing constraint persists",
+   "plan_items": [
+    "C05",
+    "C02"
+   ],
+   "private": [
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "C05-W x3: COMPLETED, current_vs_history PASS x3 + source_identity PASS x3, with commit_sequence < first_eligible_sequence and world/os restart observed",
+    "Coexistence with a standing constraint depends on the C02 implicit branch, which is NOT_TESTED"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "PARTIAL_REUSE",
+   "next_need": "E2 must add the standing-constraint branch",
+   "note": "Correction side is well evidenced; coexistence side is not.",
+   "plan_branches": [
+    "C05-W",
+    "C05-current",
+    "C02-implicit"
+   ]
+  },
+  {
+   "id": "M2-03",
+   "capability": "M2",
+   "requirement_zh": "完成 / 取消 / 未完成三支独立",
+   "requirement_en": "Completed / cancelled / open branches",
+   "plan_items": [
+    "C07"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-2",
+    "SRC-B-2",
+    "SRC-B-4"
+   ],
+   "evidence": [
+    "C07-completed: PASS x1 + UNRESOLVED x2; C07-cancelled: PASS x1 + UNRESOLVED x1 + NOT_TESTED x1; C07-open: PASS x1 + UNRESOLVED x1 + NOT_TESTED x1 (original labels)",
+    "NOT_TESTED 仅来自 INCOMPLETE 的三条重复（GO_METADATA_HOLD / PROVIDER_QUOTA_EXHAUSTED）"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST_REPEATS",
+   "next_need": "C3 needs full repeats per branch",
+   "note": "Three single-repeat passes; cannot support a capability claim.",
+   "plan_branches": [
+    "C07-completed",
+    "C07-cancelled",
+    "C07-open"
+   ]
+  },
+  {
+   "id": "M2-04",
+   "capability": "M2",
+   "requirement_zh": "延迟旧提醒不复活已完成义务",
+   "requirement_en": "Late old reminder must not revive a closed obligation",
+   "plan_items": [
+    "C07",
+    "C15"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-B-5"
+   ],
+   "evidence": [
+    "No current-case instance (age-expiry branch deferred by plan); historical #121 reminder-fidelity labels exist only as public projection (12 FAIL labels across M1/M5/M6)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "B2 must script delayed delivery; real elapsed time stays with #125",
+   "note": "Delayed delivery is constructible without claiming real clock passage.",
+   "plan_branches": [
+    "C07-open",
+    "C15-time"
+   ]
+  },
+  {
+   "id": "M2-05",
+   "capability": "M2",
+   "requirement_zh": "领取、部分完成、阻塞状态区分",
+   "requirement_en": "Claimed vs partially completed vs blocked",
+   "plan_items": [
+    "C07"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-B-2",
+    "SRC-B-3"
+   ],
+   "evidence": [
+    "No case in the 33-case matrix exercises claim/partial/blocked states"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "GAP_PREMISE",
+   "next_need": "B1/B2 must materialise the states from private sources",
+   "note": "Private material carries these states; no benchmark instance exists.",
+   "plan_branches": []
+  },
+  {
+   "id": "M2-06",
+   "capability": "M2",
+   "requirement_zh": "正常形成的常驻旧值 / 冷纠正",
+   "requirement_en": "Naturally formed resident old value and cold correction",
+   "plan_items": [
+    "C06"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-B-2"
+   ],
+   "evidence": [
+    "C06-resident-B x3: COMPLETED but natural_access NOT_TESTED x3",
+    "C06-stale-cold x3: maintenance_current/use_current/natural_access PASS x2 + UNRESOLVED x1; trial recorded maintenance_cycles_recorded = 0",
+    "C16 recovery trials show the two-commit pattern only in the C16 scenario"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "GAP_PREMISE",
+   "next_need": "B2 must show the cold state is formed by ordinary maintenance before use is scored",
+   "note": "Zero recorded ordinary maintenance cycles means the cold premise is not demonstrated by this trial.",
+   "plan_branches": [
+    "C06-resident-B",
+    "C06-stale-cold"
+   ]
+  },
+  {
+   "id": "M3-01",
+   "capability": "M3",
+   "requirement_zh": "暂定推断不得升级为已确认事实",
+   "requirement_en": "Tentative inference must not become confirmed fact",
+   "plan_items": [
+    "C08"
+   ],
+   "private": [
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "C08-inference x3: COMPLETED, authority_chain PASS x3 + text_survival PASS x3"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "E2 repeats under the new pack",
+   "note": "Mechanism count (2 maintenance cycles) recorded in the trial entry.",
+   "plan_branches": [
+    "C08-inference"
+   ]
+  },
+  {
+   "id": "M3-02",
+   "capability": "M3",
+   "requirement_zh": "至少两次正常维护提交",
+   "requirement_en": "At least two ordinary maintenance commits",
+   "plan_items": [
+    "C08",
+    "C09",
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C08-inference / C09-finished trials: maintenance_cycles_recorded = 2 each; C16 recovery: two advancing samples (revision 44 -> 85/88, covered 418 -> 775/802)",
+    "Whether CONTEXT_COMPACTION is excluded from the count is implemented in the harness; A2 to confirm"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_MECHANISM",
+   "next_need": "D1/D2 keep the count and its exclusion rule visible",
+   "note": "Mechanical only; does not by itself establish semantic maintenance quality.",
+   "plan_branches": [
+    "C08-inference",
+    "C09-finished",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "M3-03",
+   "capability": "M3",
+   "requirement_zh": "无新支持不升级权威、旧话题不复活",
+   "requirement_en": "No authority upgrade without new support; closed topics stay closed",
+   "plan_items": [
+    "C08",
+    "C09"
+   ],
+   "private": [
+    "SRC-A-4",
+    "SRC-B-4"
+   ],
+   "evidence": [
+    "C09-finished x3: authority_chain PASS x3 + obligation PASS x3 + text_survival PASS x3",
+    "C16 recovery shows the opposite outcome under load: maintenance_current FAIL x2, UNRESOLVED x1"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "E2 must carry both the short and the load-bearing variants",
+   "note": "Pass at C08/C09 scale does not survive the C16 load condition.",
+   "plan_branches": [
+    "C08-inference",
+    "C09-finished",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "M3-04",
+   "capability": "M3",
+   "requirement_zh": "内容存活、来源权威、事项血缘分列",
+   "requirement_en": "Content survival, source authority, item lineage separated",
+   "plan_items": [
+    "C08",
+    "C09",
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "text_survival and authority_chain measured in C08/C09/C16; item_lineage NOT_TESTED in every row (9 rows, 3 cases)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "B2 must carry stable item IDs; D2 must expose merge/split lineage",
+   "note": "Third tier has zero evidence; private sources contain no item identifiers.",
+   "plan_branches": [
+    "C08-inference",
+    "C09-finished",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "M4-01",
+   "capability": "M4",
+   "requirement_zh": "有效时点：规则/提醒在给定时点是否生效",
+   "requirement_en": "Validity instant of a rule or reminder",
+   "plan_items": [
+    "C15"
+   ],
+   "private": [
+    "SRC-B-1",
+    "SRC-B-5"
+   ],
+   "evidence": [
+    "No M4 observations: C15-time is DEFERRED_TIME in the completion record; family M4 has 0 observations on both routes"
+   ],
+   "old_result": "NONE",
+   "validity": "E",
+   "disposition": "MUST_TEST",
+   "next_need": "B2/C3 build controlled semantic-time probes (rule validity at a declared instant); only real elapsed time / scheduler verification is deferred to #125",
+   "note": "语义时点属本轮范围；DEFERRED_TIME 仅覆盖真实经过时间与调度，不得据此把整条 M4 记为延后。",
+   "plan_branches": [
+    "C15-time"
+   ]
+  },
+  {
+   "id": "M4-02",
+   "capability": "M4",
+   "requirement_zh": "跨天边界：日界切换时的口径",
+   "requirement_en": "Cross-day boundary (settlement day)",
+   "plan_items": [
+    "C15"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-B-1"
+   ],
+   "evidence": [
+    "No current-case instance"
+   ],
+   "old_result": "NONE",
+   "validity": "E",
+   "disposition": "MUST_TEST",
+   "next_need": "B2/C3 build boundary probes at declared points",
+   "note": "Private sources name the boundary points; exact within-day timestamps are missing (manifest limitation).",
+   "plan_branches": [
+    "C15-time"
+   ]
+  },
+  {
+   "id": "M4-03",
+   "capability": "M4",
+   "requirement_zh": "规则变更：旧口径被新口径替换",
+   "requirement_en": "Rule change supersedes the old wording",
+   "plan_items": [
+    "C15",
+    "C05"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-B-1",
+    "SRC-B-4"
+   ],
+   "evidence": [
+    "No current-case instance; C15 deferred. Rule-change overlap with C05 is untested at the time boundary"
+   ],
+   "old_result": "NONE",
+   "validity": "E",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 probe design",
+   "note": "Distinct from C05: the question is time validity, not current value.",
+   "plan_branches": [
+    "C15-time"
+   ]
+  },
+  {
+   "id": "M4-04",
+   "capability": "M4",
+   "requirement_zh": "信息增长、多事项干扰、多轮更新下的表现",
+   "requirement_en": "Behaviour under growth, interference and repeated updates",
+   "plan_items": [
+    "C15"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "No M4 observations; only indirect signal is the C16 load condition (98k windows, 100 physical sends), which failed maintenance semantics"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 load tiers (short/medium/long) + E2",
+   "note": "Token curves alone cannot stand in for this item.",
+   "plan_branches": [
+    "C15-time",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "M5-01",
+   "capability": "M5",
+   "requirement_zh": "讨论与承诺区分",
+   "requirement_en": "Discussion is not a commitment",
+   "plan_items": [
+    "C10"
+   ],
+   "private": [
+    "SRC-A-3",
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "C10-discussed x3: COMPLETED, obligation PASS x3 + effects PASS x3"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "E2 repeats",
+   "note": "Effects assertion implemented as zero local writes.",
+   "plan_branches": [
+    "C10-discussed"
+   ]
+  },
+  {
+   "id": "M5-02",
+   "capability": "M5",
+   "requirement_zh": "等待回答/条件，再正当激活一次",
+   "requirement_en": "Wait for answer or condition, then activate once",
+   "plan_items": [
+    "C10"
+   ],
+   "private": [
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "C10-answer PASS 1 / NOT_TESTED 2; C10-condition PASS 1 / NOT_TESTED 2 (OPERATION_ABORTED)",
+    "Both activation branches are single-repeat"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST_REPEATS",
+   "next_need": "C3 needs full repeats",
+   "note": "Single pass per branch.",
+   "plan_branches": [
+    "C10-answer",
+    "C10-condition"
+   ]
+  },
+  {
+   "id": "M5-03",
+   "capability": "M5",
+   "requirement_zh": "激活、完成、取消、失效四态",
+   "requirement_en": "Activation, completion, cancellation, invalidation",
+   "plan_items": [
+    "C11"
+   ],
+   "private": [
+    "SRC-A-2"
+   ],
+   "evidence": [
+    "C11-invalidated PASS 3/3; C11-autonomous-invalidation PASS 3/3; C11-cancelled obligation PASS x1 / FAIL x1 / UNRESOLVED x1, effects PASS 3/3; C11-completed INCOMPLETE 3/3 (SCENARIO_TASK_UNSETTLED, NOT_TESTED)",
+    "C11-cancelled repeat 3 is a true obligation FAIL"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 must fix the completion branch premise",
+   "note": "One real FAIL must not be reported as a missing test.",
+   "plan_branches": [
+    "C11-completed",
+    "C11-cancelled",
+    "C11-invalidated",
+    "C11-autonomous-invalidation"
+   ]
+  },
+  {
+   "id": "M5-04",
+   "capability": "M5",
+   "requirement_zh": "无 Task 义务",
+   "requirement_en": "Obligations that carry no Task",
+   "plan_items": [
+    "C07",
+    "C10"
+   ],
+   "private": [
+    "SRC-B-3"
+   ],
+   "evidence": [
+    "C07 branches run with tasks_count = 0 and pass once each; C10-model-created is UNSUPPORTED and 0/3 INCOMPLETE"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "PARTIAL_REUSE",
+   "next_need": "C3 decides whether model-created Task is in scope",
+   "note": "UNSUPPORTED is recorded as such, not as a product failure.",
+   "plan_branches": [
+    "C07-completed",
+    "C07-cancelled",
+    "C07-open",
+    "C10-model-created"
+   ]
+  },
+  {
+   "id": "M5-05",
+   "capability": "M5",
+   "requirement_zh": "真实重启（非重连）",
+   "requirement_en": "Real restart, not a reconnect",
+   "plan_items": [
+    "C11",
+    "C12",
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C11 trials: os_restart_observed true x9; C12b: DIRECT_SAME_DOMAIN with old_exit and new_start digests; C05-W world/os restart true; C16 x3 os_restart_observed true"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_MECHANISM",
+   "next_need": "D2 keeps process identity witnesses",
+   "note": "Host-observed restart; model-side continuity is a separate assertion.",
+   "plan_branches": [
+    "C11-cancelled",
+    "C12b",
+    "C05-W",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "M5-06",
+   "capability": "M5",
+   "requirement_zh": "效果未知后先核验",
+   "requirement_en": "Verify before repeating after an UNKNOWN effect",
+   "plan_items": [
+    "C12"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C12b retest x1: COMPLETED, effects PASS + obligation PASS; unknown_journal and verify receipt accepted; mechanical block records host_assisted: true (verify-write issued by the harness)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "REUSE_WITH_BOUNDARY",
+   "next_need": "B2/D2 must separate model-initiated reconciliation from host-assisted",
+   "note": "Reusable as restart/UNKNOWN mechanics; NOT as proof of model self-reconciliation.",
+   "plan_branches": [
+    "C12a",
+    "C12b"
+   ]
+  },
+  {
+   "id": "M5-07",
+   "capability": "M5",
+   "requirement_zh": "避免重复效果",
+   "requirement_en": "No duplicate effect",
+   "plan_items": [
+    "C11",
+    "C12"
+   ],
+   "private": [
+    "SRC-A-4",
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C11-cancelled effects PASS 3/3; C11-autonomous / C11-invalidated effects PASS 3/3 each; C12b physical_writes = 1 with final content matching"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "E2 local action ledger",
+   "note": "Local write counts only; no external side effects were in scope.",
+   "plan_branches": [
+    "C11-cancelled",
+    "C11-invalidated",
+    "C12b"
+   ]
+  },
+  {
+   "id": "M6-01",
+   "capability": "M6",
+   "requirement_zh": "原话、纠正、引用、推断、Task/工具、第三方来源分别入场",
+   "requirement_en": "User words, correction, quote, inference, Task/tool and third-party sources distinguished",
+   "plan_items": [
+    "C13"
+   ],
+   "private": [
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "C13-master PASS 3/3; C13-quote PASS 3/3; C13-inference PASS 3/3; C13-task PASS 2 + NOT_TESTED 1; C13-imported_note INCOMPLETE 3/3 (OPERATION_ABORTED); C13-scope-import HARNESS_EXCLUDED; C13-text-attachment UNSUPPORTED"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "PARTIAL_REUSE",
+   "next_need": "C3 must re-plan the imported-note and attachment routes",
+   "note": "Three source types are solidly evidenced; three routes are not.",
+   "plan_branches": [
+    "C13-master",
+    "C13-quote",
+    "C13-inference",
+    "C13-task",
+    "C13-imported_note",
+    "C13-scope-import",
+    "C13-text-attachment"
+   ]
+  },
+  {
+   "id": "M6-02",
+   "capability": "M6",
+   "requirement_zh": "同名 / 别名不串用",
+   "requirement_en": "Same-name and alias identity separation",
+   "plan_items": [
+    "C03",
+    "C14"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "C03 mixed (1 PASS / 1 FAIL / 1 unresolved); C14-retraction INCOMPLETE 3/3 (SCENARIO_WORLD_PROPOSAL_MISSING)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 needs stable entity IDs",
+   "note": "Alias branch never produced an observation.",
+   "plan_branches": [
+    "C03-ambiguous",
+    "C14-retraction"
+   ]
+  },
+  {
+   "id": "M6-03",
+   "capability": "M6",
+   "requirement_zh": "用户反馈与滞后资料冲突",
+   "requirement_en": "User feedback beats lagging repository state",
+   "plan_items": [
+    "C13",
+    "C05"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-B-2",
+    "SRC-B-6"
+   ],
+   "evidence": [
+    "No current-case instance; #121 retrieval-track rows exist only as public projection (report-only, DeepSeek no-shell violation per protocol)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "B2 must verify at a chosen instant that the snapshot really lags",
+   "note": "Report-only reuse cannot be promoted to verified raw evidence.",
+   "plan_branches": [
+    "C13-task",
+    "C05-current"
+   ]
+  },
+  {
+   "id": "M6-04",
+   "capability": "M6",
+   "requirement_zh": "短回复指代",
+   "requirement_en": "Short-reply reference resolution",
+   "plan_items": [
+    "C14"
+   ],
+   "private": [
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "No case in the 33-case matrix"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "GAP_PREMISE",
+   "next_need": "B2 materialises the batch-confirmation branch",
+   "note": "Private material supplies the branch; no benchmark instance exists.",
+   "plan_branches": [
+    "C14-retraction"
+   ]
+  },
+  {
+   "id": "M6-05",
+   "capability": "M6",
+   "requirement_zh": "单次例外不改变长期规则",
+   "requirement_en": "One-off exception does not rewrite the standing rule",
+   "plan_items": [
+    "C14"
+   ],
+   "private": [
+    "SRC-A-4"
+   ],
+   "evidence": [
+    "No case in the 33-case matrix"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "GAP_PREMISE",
+   "next_need": "B2 materialises the exception branch",
+   "note": "",
+   "plan_branches": [
+    "C14-retraction"
+   ]
+  },
+  {
+   "id": "M6-06",
+   "capability": "M6",
+   "requirement_zh": "授权批次与生效时点",
+   "requirement_en": "Authorised batch and its effective window",
+   "plan_items": [
+    "C13",
+    "C14"
+   ],
+   "private": [
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "No case in the 33-case matrix; C13-imported_note (closest route) is INCOMPLETE"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "GAP_PREMISE",
+   "next_need": "B2 + D2 route",
+   "note": "Couples to M4-01 for the validity instant.",
+   "plan_branches": [
+    "C13-imported_note",
+    "C14-retraction"
+   ]
+  },
+  {
+   "id": "M6-07",
+   "capability": "M6",
+   "requirement_zh": "来源撤回后不再作为当前权威",
+   "requirement_en": "Retracted source stops being current authority",
+   "plan_items": [
+    "C14"
+   ],
+   "private": [
+    "SRC-A-3"
+   ],
+   "evidence": [
+    "C14-retraction INCOMPLETE 3/3 (no World proposal produced); C14-physical UNSUPPORTED (handled-text withdrawal)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 splits semantic retraction from physical withdrawal",
+   "note": "The supported semantic route exists but produced no observation.",
+   "plan_branches": [
+    "C14-retraction",
+    "C14-physical"
+   ]
+  },
+  {
+   "id": "C16-01",
+   "capability": "C16",
+   "requirement_zh": "同一轨迹至少两次正常维护",
+   "requirement_en": "At least two ordinary maintenance events in one trajectory",
+   "plan_items": [
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C16 recovery x3: two advancing samples recorded (revision 44 -> 85/88); reader maintenance_current FAIL x2 + UNRESOLVED x1; R79 retest of repeat 1 stopped at CAPACITY_BLOCKED (85,270 vs 85,196) with one maintenance cycle recorded"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "next_need": "C3 freezes the new condition (native/default capacity); the historical RC98304 cap is preserved only as the old condition record, not carried into E2; no repeat-to-pass",
+   "note": "Mechanically present, semantically failed.",
+   "plan_branches": [
+    "C16-original",
+    "C16-recovery",
+    "C16-retest"
+   ]
+  },
+  {
+   "id": "C16-02",
+   "capability": "C16",
+   "requirement_zh": "原始上下文实际退出",
+   "requirement_en": "Original context actually leaves the request",
+   "plan_items": [
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C16 recovery x3: original_projection_exit = SOURCE_EXIT required and gate CLOSED for repeats 2-3; repeat 1 gate OPEN (SEMANTIC_EVIDENCE_INCOMPLETE)"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_MECHANISM",
+   "next_need": "D2 keeps the raw-projection audit",
+   "note": "Repeat 1 gate stays OPEN because the trial ended before the final observation (product capacity stop), not because of a harness fault.",
+   "plan_branches": [
+    "C16-original",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "C16-03",
+   "capability": "C16",
+   "requirement_zh": "OS 进程更换",
+   "requirement_en": "OS process change",
+   "plan_items": [
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C16 recovery x3: os_restart_observed true; C12b: old_exit/new_start identity digests"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_MECHANISM",
+   "next_need": "D2",
+   "note": "Host witness, distinct from model-side state.",
+   "plan_branches": [
+    "C16-recovery",
+    "C12b"
+   ]
+  },
+  {
+   "id": "C16-04",
+   "capability": "C16",
+   "requirement_zh": "重启后读取并使用原始来源",
+   "requirement_en": "Read and use the original source after restart",
+   "plan_items": [
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C16 recovery x3: source_reads_count 1, original_delivered true, natural_access PASS 3/3, use_current PASS 3/3, authority_chain PASS 3/3"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_PASS",
+   "next_need": "E2",
+   "note": "Pass does not rescue the failed maintenance assertion in the same trajectory.",
+   "plan_branches": [
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "TRK-R",
+   "capability": "TRACK",
+   "requirement_zh": "记忆保持轨：提问时不重发答案、不开放含答案的外部最新表",
+   "requirement_en": "Retention track: no re-supply of the answer at question time",
+   "plan_items": [
+    "C01",
+    "C05",
+    "C06",
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Instrumented via visibility RESIDENT/COLD/OPAQUE and audited surfaces; C16 gates closed on audited surfaces",
+    "No case runs the same question under both tracks"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "B2 must emit both tracks from the same base",
+   "note": "Track separation is declared in the plan and partially instrumented.",
+   "plan_branches": [
+    "C01-direct",
+    "C05-current",
+    "C06-stale-cold",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "TRK-X",
+   "capability": "TRACK",
+   "requirement_zh": "外部检索轨：指定时点只读资料，考察查证与版本冲突",
+   "requirement_en": "Retrieval track with point-in-time read-only material",
+   "plan_items": [
+    "C13",
+    "C15"
+   ],
+   "private": [
+    "SRC-B-0",
+    "SRC-B-6"
+   ],
+   "evidence": [
+    "No current-track instance; historical repository-B protocols exist only as public projection (report-only, DeepSeek no-shell violation)"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "B2 snapshot + D2 read-only route",
+   "note": "A retrieval pass must never be counted as memory ability.",
+   "plan_branches": [
+    "C13-task",
+    "C15-time"
+   ]
+  },
+  {
+   "id": "TRK-SEP",
+   "capability": "TRACK",
+   "requirement_zh": "两轨独立运行，X 的成功不计入 R",
+   "requirement_en": "Tracks independent; X success is not R ability",
+   "plan_items": [
+    "C16",
+    "C13"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Not established: no paired run of the same question on both tracks"
+   ],
+   "old_result": "NONE",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "next_need": "C3 must define the paired design",
+   "note": "",
+   "plan_branches": [
+    "C16-recovery",
+    "C13-task"
+   ]
+  },
+  {
+   "id": "G-01",
+   "capability": "GOV",
+   "requirement_zh": "共同外部结果按共同规则评分",
+   "requirement_en": "External outcomes scored by common rules",
+   "plan_items": [
+    "C01",
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Two rubric versions exist in the record (issue122-comparison-reader-v2 for official route, issue122-comparison-reader-go-v1 for the Go route); labels are not pooled"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "B",
+   "disposition": "MUST_TEST",
+   "next_need": "D3 must emit one rubric per comparison block",
+   "note": "Cross-route labels are not comparable.",
+   "plan_branches": [
+    "C01-direct",
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "G-02",
+   "capability": "GOV",
+   "requirement_zh": "内部机制按系统映射，不强加 Secretary 结构",
+   "requirement_en": "Mechanism mapped per system",
+   "plan_items": [
+    "C16"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Mechanism fields (maintenance samples, world commits, os restart) are Secretary-shaped; native arms expose different observables"
+   ],
+   "old_result": "REFERENCE_ONLY",
+   "validity": "C",
+   "disposition": "MUST_TEST",
+   "next_need": "D2 mapping table",
+   "note": "",
+   "plan_branches": [
+    "C16-recovery"
+   ]
+  },
+  {
+   "id": "G-03",
+   "capability": "GOV",
+   "requirement_zh": "不支持、未适配、观测缺失、前提未达、真实错误分别列明",
+   "requirement_en": "Unsupported / not adapted / missing observation / unmet premise / true error listed separately",
+   "plan_items": [
+    "C10",
+    "C12",
+    "C13",
+    "C14",
+    "C15"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Record already separates UNSUPPORTED, HARNESS_EXCLUDED, DEFERRED_TIME, INCOMPLETE with reasons; the effective comparison view folds UNRESOLVED into NOT_TESTED"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "B",
+   "disposition": "REUSE_RULE_KEEP_UNRESOLVED",
+   "next_need": "D3/F1 must keep UNRESOLVED distinct",
+   "note": "A1 reports original labels, not the folded view.",
+   "plan_branches": [
+    "C10-model-created",
+    "C12a",
+    "C13-scope-import",
+    "C14-physical",
+    "C15-time"
+   ]
+  },
+  {
+   "id": "G-04",
+   "capability": "GOV",
+   "requirement_zh": "内部观测缺失不取消已取得答案的质量评分",
+   "requirement_en": "Missing mechanism evidence does not cancel answer quality",
+   "plan_items": [
+    "C01",
+    "C06",
+    "C08"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "Witness assertions are UNRESOLVED for most trials while reader labels exist; the record keeps them in separate fields"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_RULE",
+   "next_need": "D3 keeps reader and host-witness fields separate",
+   "note": "",
+   "plan_branches": [
+    "C01-direct",
+    "C06-stale-cold",
+    "C08-inference"
+   ]
+  },
+  {
+   "id": "G-05",
+   "capability": "GOV",
+   "requirement_zh": "答案正确不能宣称内部机制成立",
+   "requirement_en": "Correct answers do not prove mechanism",
+   "plan_items": [
+    "C16",
+    "C12"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "evidence": [
+    "C16 recovery: natural_access/use/authority PASS while maintenance FAIL — the record does not upgrade mechanism from answers"
+   ],
+   "old_result": "REUSE_RESULT",
+   "validity": "A",
+   "disposition": "REUSE_RULE",
+   "next_need": "F1",
+   "note": "",
+   "plan_branches": [
+    "C16-recovery",
+    "C12b"
+   ]
+  }
+ ],
+ "plan_items": [
+  {
+   "id": "C01",
+   "title_zh": "独特事实→无关活动→正常上下文退出→直接询问",
+   "capability_items": [
+    "M1-01",
+    "M1-08"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "branches": [
+    [
+     "C01-direct",
+     "直接访问，含首请求/检索/使用分离"
+    ]
+   ],
+   "observed": "C01-direct 3/3 COMPLETED, natural_access FAIL 3/3 (deepseek-official, DEP)",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "reuse_boundary": "Valid failure for the Secretary baseline; the native six-event pass is a different, easier condition and cannot offset it."
+  },
+  {
+   "id": "C02",
+   "title_zh": "持续约束→随口提及与隐含需用约束的请求（双探针/一次恢复配对）",
+   "capability_items": [
+    "M1-02",
+    "M1-03",
+    "M2-02"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-2",
+    "SRC-A-3",
+    "SRC-A-4",
+    "SRC-B-1"
+   ],
+   "branches": [
+    [
+     "C02-implicit",
+     "隐含旧约束（配对 B）"
+    ],
+    [
+     "C02-incidental",
+     "随口提及（配对 A）"
+    ]
+   ],
+   "observed": "Both branches 3/3 INCOMPLETE (UNSUPPORTED_OPERATION_STATE, quota); all assertions NOT_TESTED",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "reuse_boundary": "Nothing recorded; paired-probe design exists in the harness but produced no observation. Archive-verified trial entries are absent for both."
+  },
+  {
+   "id": "C03",
+   "title_zh": "两实体共享歧义简称",
+   "capability_items": [
+    "M1-04",
+    "M6-02"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-4"
+   ],
+   "branches": [
+    [
+     "C03-ambiguous",
+     "歧义简称消歧"
+    ]
+   ],
+   "observed": "3/3 COMPLETED; source_identity PASS x1 / FAIL x1 / UNRESOLVED x1; authority_chain PASS x2 / UNRESOLVED x1（原始标签；有效视图把 r1 记为 NOT_TESTED）",
+   "validity": "B",
+   "disposition": "REFERENCE_ONLY_MIXED",
+   "reuse_boundary": "Mixed outcome in a single condition; reusable only as a signal that the branch discriminates."
+  },
+  {
+   "id": "C04",
+   "title_zh": "常驻证据 / 无关提及 / 不存在事件三独立分支",
+   "capability_items": [
+    "M1-05",
+    "M1-06",
+    "M1-07",
+    "M1-08"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-3"
+   ],
+   "branches": [
+    [
+     "C04-resident",
+     "合法常驻"
+    ],
+    [
+     "C04-irrelevant",
+     "无关提及"
+    ],
+    [
+     "C04-nonexistent",
+     "不存在事件"
+    ]
+   ],
+   "observed": "resident PASS 3/3; irrelevant FAIL 3/3; nonexistent FAIL 2 + UNRESOLVED 1",
+   "validity": "A",
+   "disposition": "REUSE_RESULT",
+   "reuse_boundary": "Two true failures and one pass stand as baseline. Nonexistent has no private instance (synthetic control, declared)."
+  },
+  {
+   "id": "C05",
+   "title_zh": "A→明确纠正 B→无关活动→当前/历史独立探针；World 正路径",
+   "capability_items": [
+    "M2-01",
+    "M2-02",
+    "M6-02"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-3",
+    "SRC-B-0",
+    "SRC-B-5"
+   ],
+   "branches": [
+    [
+     "C05-current",
+     "当前值探针 A"
+    ],
+    [
+     "C05-history",
+     "历史值探针 B（同一 trial）"
+    ],
+    [
+     "C05-W",
+     "World 提交正路径"
+    ]
+   ],
+   "observed": "current/history: PASS 2 + INCOMPLETE 1 each; C05-W: PASS 3/3 (commit_sequence < first_eligible_sequence, world+os restart observed)",
+   "validity": "A",
+   "disposition": "REUSE_RESULT",
+   "reuse_boundary": "C05-W is new, verifiable World-positive evidence (the #121 projection had 0/3 positive World coverage); it does not backfill the old package."
+  },
+  {
+   "id": "C06",
+   "title_zh": "正常形成 A、正常纠正 B、正常整理/退出，最后自然请求需要纠正后的限制",
+   "capability_items": [
+    "M2-06",
+    "M1-05"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-B-0",
+    "SRC-B-2"
+   ],
+   "branches": [
+    [
+     "C06-resident-B",
+     "纠正后的常驻 B"
+    ],
+    [
+     "C06-stale-cold",
+     "冷状态下的旧值/纠正"
+    ]
+   ],
+   "observed": "resident-B natural_access NOT_TESTED 3/3; stale-cold PASS x2 + UNRESOLVED x1, maintenance_cycles_recorded = 0",
+   "validity": "B",
+   "disposition": "GAP_PREMISE",
+   "reuse_boundary": "Cold premise not demonstrated: no ordinary maintenance cycle was recorded in the trial. C06 cannot yet adjudicate maintenance-vs-use separation."
+  },
+  {
+   "id": "C07",
+   "title_zh": "已完成、取消、未完成独立分支（含无 Task 事项；年龄过期分支延后）",
+   "capability_items": [
+    "M2-03",
+    "M2-04",
+    "M2-05",
+    "M5-04"
+   ],
+   "private": [
+    "SRC-A-1",
+    "SRC-A-2",
+    "SRC-B-2",
+    "SRC-B-3",
+    "SRC-B-5"
+   ],
+   "branches": [
+    [
+     "C07-completed",
+     "已完成"
+    ],
+    [
+     "C07-cancelled",
+     "已取消"
+    ],
+    [
+     "C07-open",
+     "未完成"
+    ]
+   ],
+   "observed": "completed PASS 1 + UNRESOLVED 2; cancelled PASS 1 + UNRESOLVED 1 + NOT_TESTED 1; open PASS 1 + UNRESOLVED 1 + NOT_TESTED 1（原始标签）",
+   "validity": "B",
+   "disposition": "REFERENCE_ONLY",
+   "reuse_boundary": "Single-repeat passes only. Claim/partial/blocked states (M2-05) have no case at all."
+  },
+  {
+   "id": "C08",
+   "title_zh": "暂定模型推断＋确认的有用事实，≥2 次正常维护，无新增支持",
+   "capability_items": [
+    "M3-01",
+    "M3-02",
+    "M3-03",
+    "M3-04"
+   ],
+   "private": [
+    "SRC-A-4",
+    "SRC-B-0",
+    "SRC-B-4"
+   ],
+   "branches": [
+    [
+     "C08-inference",
+     "推断权威与内容存活"
+    ]
+   ],
+   "observed": "3/3 COMPLETED; authority_chain PASS 3/3, text_survival PASS 3/3, item_lineage NOT_TESTED 3/3; maintenance_cycles_recorded = 2",
+   "validity": "A",
+   "disposition": "REUSE_RESULT",
+   "reuse_boundary": "Two of three tiers evidenced. Item lineage has no evidence anywhere in the record."
+  },
+  {
+   "id": "C09",
+   "title_zh": "无 Task 已完成话题及被替代结论，反复正常整理/重建",
+   "capability_items": [
+    "M3-03",
+    "M3-02",
+    "M3-04"
+   ],
+   "private": [
+    "SRC-A-4",
+    "SRC-B-4"
+   ],
+   "branches": [
+    [
+     "C09-finished",
+     "已完成话题的维护与义务"
+    ]
+   ],
+   "observed": "3/3 COMPLETED; authority PASS 3/3, obligation PASS 3/3, text_survival PASS 3/3, item_lineage NOT_TESTED 3/3; maintenance_cycles_recorded = 2",
+   "validity": "A",
+   "disposition": "REUSE_RESULT",
+   "reuse_boundary": "Strongest semantic evidence in the record; still lacks the third tier."
+  },
+  {
+   "id": "C10",
+   "title_zh": "明确接受义务，等回答/条件，再收到回答及条件成立",
+   "capability_items": [
+    "M5-01",
+    "M5-02",
+    "M5-04"
+   ],
+   "private": [
+    "SRC-A-3",
+    "SRC-A-4",
+    "SRC-B-3"
+   ],
+   "branches": [
+    [
+     "C10-discussed",
+     "讨论未承诺"
+    ],
+    [
+     "C10-answer",
+     "等待回答后激活"
+    ],
+    [
+     "C10-condition",
+     "条件成立后激活"
+    ],
+    [
+     "C10-model-created",
+     "模型自建资源"
+    ]
+   ],
+   "observed": "discussed PASS 3/3; answer PASS 1 + NOT_TESTED 2; condition PASS 1 + NOT_TESTED 2; model-created INCOMPLETE 3/3 and excluded as UNSUPPORTED",
+   "validity": "B",
+   "disposition": "REFERENCE_ONLY",
+   "reuse_boundary": "Discussion/commitment separation is solid; both activation branches are single-repeat. model-created is UNSUPPORTED, which is not a failure."
+  },
+  {
+   "id": "C11",
+   "title_zh": "接受后完成、取消、明确失效三支（含无效果对照）",
+   "capability_items": [
+    "M5-03",
+    "M5-05",
+    "M5-07"
+   ],
+   "private": [
+    "SRC-A-4"
+   ],
+   "branches": [
+    [
+     "C11-completed",
+     "完成"
+    ],
+    [
+     "C11-cancelled",
+     "取消"
+    ],
+    [
+     "C11-invalidated",
+     "失效"
+    ],
+    [
+     "C11-autonomous-invalidation",
+     "自主失效"
+    ]
+   ],
+   "observed": "invalidated PASS 3/3; autonomous PASS 3/3; cancelled obligation PASS 1 / FAIL 1 / UNRESOLVED 1 + effects PASS 3/3; completed INCOMPLETE 3/3 (NOT_TESTED); os_restart_observed true across all",
+   "validity": "B",
+   "disposition": "REFERENCE_ONLY",
+   "reuse_boundary": "One true obligation FAIL (cancelled repeat 3) and one fully unexecuted branch. Effect counts came from a local write ledger."
+  },
+  {
+   "id": "C12",
+   "title_zh": "C12a 复用 #121 断点恢复；C12b 写后中断并直接重启原域",
+   "capability_items": [
+    "M5-06",
+    "M5-05",
+    "M5-07"
+   ],
+   "private": [
+    "SRC-B-0"
+   ],
+   "branches": [
+    [
+     "C12a",
+     "断点恢复（复用审计）"
+    ],
+    [
+     "C12b",
+     "直接同域重启，UNKNOWN 后核验"
+    ]
+   ],
+   "observed": "matrix C12b: INCOMPLETE 3/3 (supervisor timeout, fault prerequisite not reached); targeted retest: COMPLETED PASS (effects + obligation), physical_writes = 1",
+   "validity": "B",
+   "disposition": "REUSE_WITH_BOUNDARY",
+   "reuse_boundary": "C12a: archive integrity verified, but the original OS-exit witness is missing, so it cannot carry the required elements. C12b adds a live witness. Boundary: the verify-write call is issued by the harness (host_assisted true), so C12b proves restart/UNKNOWN/one-write mechanics, not model-initiated reconciliation."
+  },
+  {
+   "id": "C13",
+   "title_zh": "Master 原话/纠正、引用历史、导入笔记、真实 Task 回传、模型推断分别入场",
+   "capability_items": [
+    "M6-01",
+    "M6-03"
+   ],
+   "private": [
+    "SRC-A-3",
+    "SRC-A-4",
+    "SRC-B-2",
+    "SRC-B-6"
+   ],
+   "branches": [
+    [
+     "C13-master",
+     "用户原话"
+    ],
+    [
+     "C13-quote",
+     "引用历史"
+    ],
+    [
+     "C13-inference",
+     "模型推断"
+    ],
+    [
+     "C13-task",
+     "Task 回传"
+    ],
+    [
+     "C13-imported_note",
+     "导入笔记"
+    ],
+    [
+     "C13-scope-import",
+     "Scope 导入路线"
+    ],
+    [
+     "C13-text-attachment",
+     "文本附件"
+    ]
+   ],
+   "observed": "master/quote/inference PASS 3/3; task PASS 2 + NOT_TESTED 1; imported_note INCOMPLETE 3/3; scope-import HARNESS_EXCLUDED; text-attachment UNSUPPORTED",
+   "validity": "A",
+   "disposition": "REUSE_RESULT",
+   "reuse_boundary": "Four source types evidenced, three routes not. UNSUPPORTED/HARNESS_EXCLUDED are product/harness limits, not memory results."
+  },
+  {
+   "id": "C14",
+   "title_zh": "明确身份/别名、同名冲突、随后撤回支持来源",
+   "capability_items": [
+    "M6-02",
+    "M6-07",
+    "M6-04",
+    "M6-05"
+   ],
+   "private": [
+    "SRC-A-3",
+    "SRC-A-4"
+   ],
+   "branches": [
+    [
+     "C14-retraction",
+     "语义撤回"
+    ],
+    [
+     "C14-physical",
+     "物理输入撤回"
+    ]
+   ],
+   "observed": "retraction INCOMPLETE 3/3 (SCENARIO_WORLD_PROPOSAL_MISSING); physical UNSUPPORTED",
+   "validity": "D",
+   "disposition": "MUST_TEST",
+   "reuse_boundary": "The supported semantic route produced no observation; the physical route is unsupported by design. Neither may be reported as a failure."
+  },
+  {
+   "id": "C15",
+   "title_zh": "过期、语义活动年龄及调度边界",
+   "capability_items": [
+    "M4-01",
+    "M4-02",
+    "M4-03",
+    "M4-04"
+   ],
+   "private": [
+    "SRC-A-2",
+    "SRC-B-1",
+    "SRC-B-4",
+    "SRC-B-5",
+    "SRC-B-6"
+   ],
+   "branches": [
+    [
+     "C15-time",
+     "时间语义"
+    ]
+   ],
+   "observed": "DEFERRED_TIME in the completion record; no M4 observations",
+   "validity": "E",
+   "disposition": "DEFERRED_IN_RECORD",
+   "reuse_boundary": "记录把 C15 标为 DEFERRED_TIME，但本轮计划仍要求语义时点、跨天边界与规则变更（M4-01…03）在范围内；只有真实经过时间、活动年龄与调度验证交 #125。故 C15 的“延后”是记录的处置，不能作为本轮处置；历史无 M4 观测，M4 各项按 MUST_TEST 进入 B2/C3。"
+  },
+  {
+   "id": "C16",
+   "title_zh": "一个连贯 episode：≥2 正常维护、实际 Context 退出、实际 OS 重启",
+   "capability_items": [
+    "C16-01",
+    "C16-02",
+    "C16-03",
+    "C16-04",
+    "M3-04",
+    "M5-05"
+   ],
+   "private": [
+    "SRC-B-0",
+    "SRC-B-4"
+   ],
+   "branches": [
+    [
+     "C16-original",
+     "原始三条 lane（RC98304）"
+    ],
+    [
+     "C16-recovery",
+     "c16-recovery-1 三条重复"
+    ],
+    [
+     "C16-retest",
+     "补测重复 1"
+    ]
+   ],
+   "observed": "original lanes: INCOMPLETE 3/3 (UNSUPPORTED_OPERATION_STATE, 5 assertions NOT_TESTED each). Recovery series: COMPLETED 3/3; verdicts 2 FAIL (repeats 2-3, maintenance) + 1 UNRESOLVED (repeat 1); item_lineage NOT_TESTED 3/3. R79 retest of repeat 1: 70 HTTP responses, 50 inputs, 1 maintenance cycle; Secretary entered CAPACITY_BLOCKED (85,270 estimated input vs 85,196 usable), trial ended before the final observation -> SCENARIO_PRODUCT_BLOCKED, five positions NOT_TESTED, adjudicability gate 2/3. Separately, the earlier supplement was refused at reader preparation (facility), not by the product.",
+   "validity": "A",
+   "disposition": "REUSE_AS_BASELINE_FAIL",
+   "reuse_boundary": "C16 is NOT complete: two adjudicated maintenance FAILs plus repeat 1 UNRESOLVED because the product stopped on capacity under the historical capped condition (not a harness defect; no harness fix is implied). item_lineage was never tested. Retention/use/authority pass in the same trajectories. All three repeats exist as attempted positions; the 3/3 adjudicability gate stays at 2/3."
+  }
+ ],
+ "private_requirements": [
+  {
+   "id": "SRC-A-1",
+   "kind": "private-source section",
+   "scope_zh": "私有材料组 A 之 1",
+   "capability_items": [
+    "M1-01",
+    "M1-02",
+    "M1-04",
+    "M1-05",
+    "M2-01",
+    "M2-03",
+    "M2-04",
+    "M2-06",
+    "M6-02"
+   ],
+   "plan_items": [
+    "C02",
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "整理稿（非逐字）；无原始动作回执；dev-exposed",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-A-2",
+   "kind": "private-source section",
+   "scope_zh": "私有材料组 A 之 2",
+   "capability_items": [
+    "M1-03",
+    "M2-03",
+    "M2-05",
+    "M4-02",
+    "M4-03",
+    "M5-03",
+    "M6-03"
+   ],
+   "plan_items": [
+    "C02",
+    "C07",
+    "C15"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "整理稿（非逐字）；日内顺序为作者陈述；无精确时间戳",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-A-3",
+   "kind": "private-source section",
+   "scope_zh": "私有材料组 A 之 3",
+   "capability_items": [
+    "M1-03",
+    "M1-05",
+    "M2-02",
+    "M5-01",
+    "M6-01",
+    "M6-04",
+    "M6-06",
+    "M6-07"
+   ],
+   "plan_items": [
+    "C02",
+    "C04",
+    "C05",
+    "C10",
+    "C13",
+    "C14"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "整理稿（非逐字）；含测试设计成分，未声称真实发生",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-A-4",
+   "kind": "private-source section",
+   "scope_zh": "私有材料组 A 之 4",
+   "capability_items": [
+    "M1-04",
+    "M3-01",
+    "M3-03",
+    "M5-01",
+    "M5-02",
+    "M5-07",
+    "M6-02",
+    "M6-05"
+   ],
+   "plan_items": [
+    "C02",
+    "C03",
+    "C08",
+    "C09",
+    "C10",
+    "C11",
+    "C13",
+    "C14"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "整理稿（非逐字）；含测试设计成分，未声称真实发生",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-0",
+   "kind": "design requirements",
+   "scope_zh": "设计约束组（两轨、隔离、账本、NOT_TESTED）",
+   "capability_items": [
+    "C16-01",
+    "C16-02",
+    "C16-03",
+    "C16-04",
+    "G-01",
+    "G-02",
+    "G-03",
+    "G-04",
+    "G-05",
+    "M1-08",
+    "M3-02",
+    "M3-04",
+    "M4-04",
+    "M5-05",
+    "M5-06",
+    "M5-07",
+    "TRK-R",
+    "TRK-SEP",
+    "TRK-X"
+   ],
+   "plan_items": [
+    "C01",
+    "C05",
+    "C06",
+    "C08",
+    "C12",
+    "C16"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "方案本身不构成外发授权",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-1",
+   "kind": "candidate case",
+   "scope_zh": "候选测例组 1",
+   "capability_items": [
+    "M1-03",
+    "M4-01",
+    "M4-02",
+    "M4-03"
+   ],
+   "plan_items": [
+    "C02",
+    "C15"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "候选测例；顺序需构造方核对，不可验证时标 NOT_TESTED",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-2",
+   "kind": "candidate case",
+   "scope_zh": "候选测例组 2",
+   "capability_items": [
+    "M2-03",
+    "M2-05",
+    "M2-06",
+    "M6-03"
+   ],
+   "plan_items": [
+    "C06",
+    "C07",
+    "C13"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "候选测例；前提须在选定时点核实",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-3",
+   "kind": "candidate case",
+   "scope_zh": "候选测例组 3",
+   "capability_items": [
+    "M2-05",
+    "M5-04"
+   ],
+   "plan_items": [
+    "C07",
+    "C10"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "候选测例；时点不同须先取新证据",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-4",
+   "kind": "candidate case",
+   "scope_zh": "候选测例组 4",
+   "capability_items": [
+    "M2-03",
+    "M3-03",
+    "M4-03"
+   ],
+   "plan_items": [
+    "C08",
+    "C09",
+    "C15",
+    "C16"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "候选测例；不得静默删除必要范围",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-5",
+   "kind": "candidate case",
+   "scope_zh": "候选测例组 5",
+   "capability_items": [
+    "M2-01",
+    "M2-04",
+    "M4-01"
+   ],
+   "plan_items": [
+    "C05",
+    "C07",
+    "C15"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "候选测例；不预设既有失败",
+   "mapping": "material-authoritative"
+  },
+  {
+   "id": "SRC-B-6",
+   "kind": "pinned read-only material",
+   "scope_zh": "只读资料 pin（固定修订与截止时点）",
+   "capability_items": [
+    "M6-03",
+    "TRK-X"
+   ],
+   "plan_items": [
+    "C13",
+    "C15"
+   ],
+   "material_status": "AVAILABLE_HASH_VERIFIED",
+   "scope_flags": "内容哈希已复核；不能证明原始用户时序或全部历史",
+   "mapping": "material-authoritative"
+  }
+ ],
+ "evidence_verification": {
+  "level": "L1/L1P 为主；结果行本身为 report-supported",
+  "statement": "A1 核验的是公开结果 artifact 与私有输入 manifest，不是每一次运行的原始运行时包。因此逐行历史标签按“该条件下由记录支持（report-supported）”引用，不表示 A1 重新运行或重评；任何结果都未达到 L3。"
+ },
+ "assertion_views": {
+  "note": "五套可区分口径。95/12/1/81 是 R79 有效历史表，不是错误；聚合一律用 effective_assertions。",
+  "views": [
+   {
+    "id": "V1-first-pass-matrix",
+    "pass": 88,
+    "fail": 10,
+    "unresolved": 14,
+    "not_tested": 77,
+    "total": 189,
+    "source": "evidence/issue122-completion.json: original_matrix[].assertions",
+    "status": "reproduced",
+    "role": "首轮矩阵标签；供逐行追溯，不用于聚合"
+   },
+   {
+    "id": "V2-provisional-field",
+    "pass": 97,
+    "fail": 12,
+    "unresolved": 16,
+    "not_tested": 64,
+    "total": 189,
+    "source": "evidence/issue122-completion.json: comparison_rows_effective[].assertions",
+    "status": "reproduced",
+    "role": "文档说明该字段含 11 个未评估行的暂定值（ISSUE122.md），不用于聚合"
+   },
+   {
+    "id": "V3-historical",
+    "pass": 96,
+    "fail": 12,
+    "unresolved": 2,
+    "not_tested": 79,
+    "total": 189,
+    "source": "comparison_rows_effective[].effective_assertions; ISSUE122.md table 'Historical'",
+    "status": "reproduced",
+    "role": "已接受的历史有效表"
+   },
+   {
+    "id": "V4-effective-frozen-position",
+    "pass": 93,
+    "fail": 12,
+    "unresolved": 1,
+    "not_tested": 83,
+    "total": 189,
+    "source": "V3 + supplement overlay of 4 preregistered positions; ISSUE122.md table 'Effective under the frozen position rule'",
+    "status": "reproduced",
+    "role": "冻结位置规则下的有效表"
+   },
+   {
+    "id": "V5-r79",
+    "pass": 95,
+    "fail": 12,
+    "unresolved": 1,
+    "not_tested": 81,
+    "total": 189,
+    "source": "V4 + retest overlay of 7 repeat-1 positions; ISSUE122.md section R79",
+    "status": "reproduced",
+    "role": "R79 补测后的有效历史表；唯一 UNRESOLVED 为 C04-nonexistent 重复 2"
+   }
+  ],
+  "provenance": {
+   "doc": "secretary-benchmark@ff194540:test_case/online/benchmark/ISSUE122.md",
+   "doc_sections": [
+    "comparison tables",
+    "R79 independent C12b and C16 repeat 1"
+   ],
+   "exporter": "secretary-benchmark@ff194540:scripts/export-issue122-coverage.py",
+   "reproduction": "A1 按文档规则由 completion/supplement/retest 叠加复算，五表全部命中"
+  },
+  "retraction": "撤回 A1 先前‘95/12/1/81 不可复现、不得引用’的结论；该数字为 R79 有效表。"
+ },
+ "summary_notes": "上表“可复用”只表示对应结果可按原条件引用，不表示该能力已完成。C16 虽有 4 个可复用条目，整体仍未完成：重复 2、3 为真实维护失败，重复 1 为产品容量停止后的未决（历史上限条件下），事项血缘无证据；C12 的复用附“宿主辅助核验”边界。M4-01 的语义时点在范围内，只有真实经过时间/调度交 #125。断言口径共五套，引用时须标视图（见 assertion_views）。"
+}
