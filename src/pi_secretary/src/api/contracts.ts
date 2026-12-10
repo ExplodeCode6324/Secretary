@@ -58,6 +58,35 @@ export type SyncChange =
 export type Revision = string;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskMode".
+ */
+export type TaskMode = "default" | "strict";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskModeSource".
+ */
+export type TaskModeSource =
+  | "DEFAULT_NORMALIZED"
+  | "MASTER_EXPLICIT"
+  | "MAIN_DERIVED"
+  | "LEGACY_NORMALIZED";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DecisionKind".
+ */
+export type DecisionKind =
+  | "INFO_REQUIRED"
+  | "EXTERNAL_CONDITION"
+  | "GUIDANCE_CONFLICT"
+  | "MASTER_DECISION";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WaitingKind".
+ */
+export type WaitingKind =
+  "NONE" | "DECISION" | "AUTHORIZATION" | "UNKNOWN_EFFECT";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "MessageCommand".
  */
 export type MessageCommand = {
@@ -173,6 +202,17 @@ export type TaskBrowserRow =
  * via the `definition` "AttentionResponse".
  */
 export type AttentionResponse = Attention | MasterAttention;
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldClaimKind".
+ */
+export type WorldClaimKind =
+  | "DIRECT_STATEMENT"
+  | "EXPLICIT_CORRECTION"
+  | "EXPLICIT_RETRACTION"
+  | "INFERENCE"
+  | "THIRD_PARTY_REPORT"
+  | "AUTHORIZED_THIRD_PARTY";
 
 export interface ApiV1Definitions {}
 /**
@@ -420,6 +460,17 @@ export interface GuidancePage {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "ExternalSession".
+ */
+export interface ExternalSession {
+  adapter: string;
+  session_id: string;
+  resume_command?: string | null;
+  cwd?: string | null;
+  resumable: boolean;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "EmptyCommand".
  */
 export interface EmptyCommand {
@@ -486,6 +537,17 @@ export interface TaskCommand {
   }[];
   scope_id?: string | null;
   title_candidate?: string | null;
+  task_mode?: TaskMode | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskModeCommand".
+ */
+export interface TaskModeCommand {
+  request_id: string;
+  task_mode: TaskMode;
+  expected_revision: Revision | number;
+  reason?: string | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -615,6 +677,9 @@ export interface TaskSummary {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -657,6 +722,9 @@ export interface Proposal {
   constraints: string[];
   acceptance_criteria: string[];
   scope_id?: string | null;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -690,6 +758,11 @@ export interface TaskDetail {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**
@@ -737,6 +810,11 @@ export interface Execution {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**
@@ -948,6 +1026,7 @@ export interface Decision {
   answered_by: string | null;
   answer_request_id: string | null;
   required_answerer?: "MASTER";
+  kind?: DecisionKind;
   /**
    * @maxItems 64
    */
@@ -1360,6 +1439,21 @@ export interface AuthorizationRule {
     | {
         kind: "program";
         program_id: string;
+      }
+    | {
+        kind: "world-third-party";
+        /**
+         * @minItems 1
+         */
+        source_kinds: ("TASK_REPORT" | "OBSERVATION")[];
+        /**
+         * @minItems 1
+         */
+        predicates?: string[];
+        /**
+         * @minItems 1
+         */
+        subject_ids?: string[];
       };
   match_count: number;
   last_matched_at: string | null;
@@ -1374,7 +1468,11 @@ export interface RulePage {
   version: string;
   next_cursor: string | null;
   builtin_policies: {
-    id: "builtin:workspace-write" | "builtin:readonly-shell";
+    id:
+      | "builtin:workspace-write"
+      | "builtin:readonly-shell"
+      | "builtin:task-default-shell"
+      | "builtin:task-default-program";
     revision: number;
     description: string;
     match_count: number;
@@ -1651,6 +1749,11 @@ export interface TaskBrowserExecution {
   ordering_source: string;
   history_availability: string;
   execution_round: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1686,6 +1789,9 @@ export interface TaskBrowserTask {
   title: string;
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1791,6 +1897,11 @@ export interface TaskBrowserDetail {
   withdrawn?: boolean;
   task: TaskBrowserTask;
   executions: TaskBrowserExecution[];
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**
@@ -2001,6 +2112,7 @@ export interface WorldBatchCommand {
     valid_to?: string | null;
     fresh_until?: string | null;
     source_note?: string;
+    expected_target_revision?: number;
   }[];
 }
 /**
@@ -2023,6 +2135,29 @@ export interface WorldRecallPreview {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldAdmissionView".
+ */
+export interface WorldAdmissionView {
+  mode: "AUTO_POLICY" | "MANUAL_APPROVAL";
+  policy_version: "world-admission-v1";
+  basis:
+    | "MASTER_EXPLICIT_FACT"
+    | "MASTER_EXPLICIT_CORRECTION"
+    | "MASTER_EXPLICIT_RETRACTION"
+    | "MASTER_AUTHORIZED_THIRD_PARTY"
+    | "MASTER_UI_APPROVAL";
+  claim_kinds: WorldClaimKind[];
+  source_event_ids: string[];
+  target_revisions: {
+    [k: string]: number;
+  };
+  undo_window_until: string | null;
+  authorized_grant_id?: string | null;
+  semantic_fingerprint?: string | null;
+  auto_eligible_indices?: number[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "WorldBatchResult".
  */
 export interface WorldBatchResult {
@@ -2033,4 +2168,85 @@ export interface WorldBatchResult {
     "PENDING" | "APPROVED" | "COMMITTED" | "FAILED" | "EXPIRED" | "REJECTED";
   error: string | null;
   result: unknown;
+  admission?: WorldAdmissionView | null;
+  deduplicated?: boolean;
+  auto_eligible_indices?: number[];
+  undo_window_until?: string | null;
+  undo_available?: boolean;
+  undone_by_batch_id?: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldPendingItem".
+ */
+export interface WorldPendingItem {
+  id: string;
+  batch_id: string;
+  operation_id: string;
+  authorization_id: string;
+  session_id: string | null;
+  status: "PENDING";
+  changes: {
+    [k: string]: unknown;
+  }[];
+  source_event_ids: string[];
+  claim_kinds: WorldClaimKind[];
+  auto_eligible_indices: number[];
+  semantic_fingerprint: string | null;
+  created_at: string;
+  expires_at: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldPendingPage".
+ */
+export interface WorldPendingPage {
+  items: WorldPendingItem[];
+  next_cursor: string | null;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldBatchSummary".
+ */
+export interface WorldBatchSummary {
+  id: string;
+  batch_id: string;
+  operation_id: string | null;
+  authorization_id: string | null;
+  session_id: string | null;
+  status:
+    "PENDING" | "APPROVED" | "COMMITTED" | "FAILED" | "EXPIRED" | "REJECTED";
+  admission_mode: "AUTO_POLICY" | "MANUAL_APPROVAL" | "OWNER_DIRECT" | null;
+  policy_version: string | null;
+  basis: string | null;
+  admission: WorldAdmissionView | null;
+  auto_eligible_indices: number[];
+  undo_window_until: string | null;
+  undo_available: boolean;
+  undone_by_batch_id: string | null;
+  created_at: string;
+  updated_at: string;
+  error: string | null;
+  result: unknown;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldBatchPage".
+ */
+export interface WorldBatchPage {
+  items: WorldBatchSummary[];
+  next_cursor: string | null;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WorldUndoCommand".
+ */
+export interface WorldUndoCommand {
+  request_id: string;
+  reason?: string | null;
+  expected_revisions?: {
+    [k: string]: number;
+  };
 }

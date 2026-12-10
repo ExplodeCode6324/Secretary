@@ -30,6 +30,11 @@ id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 di
 | `title` | string | 否 | Core 数据域唯一且永久保留的标题；旧记录由启动迁移补齐。 {"minLength": 1, "maxLength": 64} |
 | `identity_version` | 1 | 否 | 标题与固定轮次迁移完成版本。 |
 | `execution_round_high_water` | integer | 否 | 永久轮次高水位，不随退役或窗口变化降低。 {"minimum": 0, "maximum": 9007199254740991} |
+| `task_mode` | TaskMode | 否 |  关联：[TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | 否 |  关联：[TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | 否 |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE 或 null | 否 |  |
 
 ## 组合约束
 

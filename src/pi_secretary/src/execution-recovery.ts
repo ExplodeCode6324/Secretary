@@ -53,17 +53,26 @@ export function settleUnknownExecution(
   if (JSON.stringify(unknown) !== JSON.stringify(e.unknown_operation_ids))
     this.store.commit([revise(e, { unknown_operation_ids: unknown })]);
   if (unknown.length || !this.processStopped(eid)) return;
+  const resolutions = operations
+    .filter((o) => o.receipt)
+    .map((o) => ({
+      operation_id: o.id,
+      state: o.state,
+      effect: o.effect,
+      receipt: this.store.read(o.receipt!),
+    }));
+  if (e.cancel_requested) {
+    this.finish(eid, "CANCELLED", {
+      reason:
+        "Cancellation completed after restart; all operations resolved or verified.",
+      resolutions,
+    });
+    return;
+  }
   this.finish(eid, "FAILED", {
     reason:
       "Execution interrupted; results resolved or verified. Continue with a follow-up task.",
-    resolutions: operations
-      .filter((o) => o.receipt)
-      .map((o) => ({
-        operation_id: o.id,
-        state: o.state,
-        effect: o.effect,
-        receipt: this.store.read(o.receipt!),
-      })),
+    resolutions,
   });
 }
 
@@ -262,6 +271,16 @@ export async function recover(this: ExecutionRecoveryContext) {
         .filter((c) => c.scope.execution_id === e.id)
         .at(-1);
       if (
+        (e.state === "CANCEL_REQUESTED" || e.cancel_requested) &&
+        !unknown.length &&
+        this.processStopped(e.id)
+      ) {
+        if (e.state === "DISPATCHING" || e.state === "RUNNING")
+          this.setState(e.id, "CANCEL_REQUESTED", { cancel_requested: true });
+        this.finish(e.id, "CANCELLED", {
+          reason: "Cancelled before restart; no unresolved effects",
+        });
+      } else if (
         e.state !== "RESULT_UNKNOWN" &&
         !e.cancel_requested &&
         !unknown.length &&

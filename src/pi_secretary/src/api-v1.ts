@@ -7,6 +7,7 @@ import type { App } from "./app.ts";
 import { ApplicationService } from "./application-service.ts";
 import { ApiError, errorOf } from "./api/protocol.ts";
 import { SyncStreams } from "./sync-stream.ts";
+import { registerCorePort, unregisterCorePort } from "./task-sandbox.ts";
 export type CoreEndpoint = {
   api_version: "1";
   url: string;
@@ -214,9 +215,11 @@ export async function serveCore(
     server.once("error", reject);
     server.listen(port, "127.0.0.1", resolve);
   });
+  const boundPort = (server.address() as import("node:net").AddressInfo).port;
+  registerCorePort(app.store, boundPort);
   const endpoint: CoreEndpoint = {
     api_version: "1",
-    url: `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`,
+    url: `http://127.0.0.1:${boundPort}`,
     token,
     pid: process.pid,
     instance_id: service.instanceID,
@@ -225,6 +228,7 @@ export async function serveCore(
   let closing: Promise<void> | undefined;
   close = () =>
     (closing ??= (async () => {
+      unregisterCorePort(app.store, boundPort);
       if (timer) clearInterval(timer);
       streams.close();
       server.closeAllConnections();

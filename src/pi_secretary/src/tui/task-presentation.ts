@@ -65,6 +65,24 @@ const triggers: Record<string, string> = {
   INTERVAL: "周期触发",
   EVENT: "事件触发",
 };
+const waitingKinds: Record<string, string> = {
+  DECISION: "等待决策",
+  AUTHORIZATION: "等待授权",
+  UNKNOWN_EFFECT: "未知效果",
+};
+const modeBadge = (mode?: string) =>
+  mode === "strict" ? amber("mode: strict") : muted("mode: default");
+const waitingLabel = (kind?: string) =>
+  kind && kind !== "NONE" ? ` · ${waitingKinds[kind] ?? kind}` : "";
+const externalSessionHint = (
+  session?: TaskBrowserExecution["external_session"],
+) => {
+  if (!session) return "";
+  const base = `${session.adapter}:${session.session_id}`;
+  if (session.resume_command)
+    return `${base} · 恢复: ${safeText(session.resume_command)}`;
+  return session.resumable ? `${base}（可续跑）` : base;
+};
 const oneLine = (value: string, limit: number) => {
   const chars = Array.from(safeText(value).replace(/\s+/g, " ").trim());
   return {
@@ -111,11 +129,11 @@ export function taskCardText(
     ...(!t.current
       ? [muted("  Scope  " + safeText(t.scope_name).replace(/\s+/g, " "))]
       : []),
-    `  ${muted("计划")}  ${tone(t.state)(name(t.state))} ${muted(`· ${t.executor === "AGENT" ? "Agent" : "程序"} · ${triggers[t.trigger] ?? t.trigger}${t.current ? "" : " · 历史任务"}`)}`,
+    `  ${muted("计划")}  ${tone(t.state)(name(t.state))} ${muted(`· ${t.executor === "AGENT" ? "Agent" : "程序"} · ${triggers[t.trigger] ?? t.trigger}`)} ${muted("·")} ${modeBadge(t.task_mode)}${t.current ? "" : muted(" · 历史任务")}`,
   ];
   for (const e of t.active_executions)
     lines.push(
-      `  ${muted(`执行 · 第 ${e.execution_round} 次`)}  ${tone(e.state)(name(e.state))} ${muted("· " + invocation(e))}`,
+      `  ${muted(`执行 · 第 ${e.execution_round} 次`)}  ${tone(e.state)(name(e.state))} ${muted("· " + invocation(e) + waitingLabel(e.waiting_kind))}`,
     );
   if (!t.active_executions.length)
     lines.push(
@@ -159,11 +177,17 @@ export function taskCardText(
   const latest = t.latest_execution;
   if (latest && !t.active_executions.some((e) => e.id === latest.id)) {
     lines.push(
-      `  ${muted(`最近 · 第 ${latest.execution_round} 次`)}  ${tone(latest.state)(name(latest.state))} ${muted("· " + invocation(latest))}`,
+      `  ${muted(`最近 · 第 ${latest.execution_round} 次`)}  ${tone(latest.state)(name(latest.state))} ${muted("· " + invocation(latest) + waitingLabel(latest.waiting_kind))}`,
     );
     if (latest.ended_at)
       lines.push(`  ${muted("      结束: " + latest.ended_at)}`);
   }
+  const session =
+    t.active_executions.find((e) => e.external_session)?.external_session ??
+    latest?.external_session ??
+    null;
+  if (session)
+    lines.push(`  ${muted("会话")}  ${blue(externalSessionHint(session))}`);
   if (t.latest_result) {
     const result = t.latest_result.replace(
       /^([A-Z_]+):\s*/,
@@ -189,7 +213,10 @@ export function taskExecutionText(
     heading(
       `── 第 ${e.execution_round} 次执行 · ${e.kind === "AGENT" ? "Agent" : "程序"}`,
     ),
-    `  ${tone(e.state)(name(e.state))} ${muted("· " + invocation(e))}`,
+    `  ${tone(e.state)(name(e.state))} ${muted("· " + invocation(e) + waitingLabel(e.waiting_kind))} ${muted("·")} ${modeBadge(e.task_mode)}`,
+    ...(e.external_session
+      ? [`  ${muted("原生恢复")}  ${blue(externalSessionHint(e.external_session))}`]
+      : []),
     ...(e.ended_at ? [muted("  结束: " + e.ended_at)] : []),
     muted(
       `  ID    ${e.id} · ${e.retention_state === "RETIRED" ? "已退役" : e.retention_state === "ARCHIVE_PENDING" ? "等待归档" : "保留中"}`,

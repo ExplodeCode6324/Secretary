@@ -16,6 +16,7 @@ import { base, hash, revise, type Store } from "./store.ts";
 import { stableID, terminal } from "./execution-utils.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { sourceRefs } from "./task-planning.ts";
+import { effectiveTaskMode, parseTaskMode, type TaskMode } from "./task-mode.ts";
 
 export type FailureProposal = {
   title_candidate?: string | null;
@@ -31,6 +32,7 @@ export type FailureProposal = {
   constraints?: string[] | null;
   acceptance_criteria?: string[] | null;
   deadline?: string | null;
+  task_mode?: TaskMode | null;
 };
 type Target = {
   key: string;
@@ -163,6 +165,7 @@ export class Failures {
         ],
         scope_id: p.scope_id ?? null,
         safety: p.safety_rule_id,
+        task_mode: effectiveTaskMode(p).task_mode,
       }),
     );
   }
@@ -540,6 +543,7 @@ export class Failures {
       const original = this.proposal(
         target.execution.proposal_ref ?? target.task.proposal_ref,
       );
+      if (args.task_mode !== undefined) parseTaskMode(args.task_mode);
       const required: Record<string, unknown> = {
         goal: original.goal,
         scope_id: original.scope_id ?? null,
@@ -547,6 +551,7 @@ export class Failures {
         constraints: original.constraints,
         acceptance_criteria: original.acceptance_criteria,
         deadline: original.deadline,
+        task_mode: effectiveTaskMode(target.task, original).task_mode,
       };
       for (const [k, v] of Object.entries(args)) {
         if (

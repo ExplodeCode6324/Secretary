@@ -1,6 +1,6 @@
 # Core API v1
 
-Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 100 个端点（63 GET / 37 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
+Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 104 个端点（65 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
 
 ## 连接与认证
 
@@ -42,15 +42,15 @@ POST 使用 `application/json`（上限 1 MiB）并携带 UUID `request_id`。`o
 | 资源组 | 覆盖端点与用途 |
 | --- | --- |
 | 会话与消息 | `assistant`、`assistant/profile`、`messages`、`session`、`session/compact`、`session/resume`、`inputs/{id}/withdraw` |
-| 任务与浏览 | `tasks`、`task-requests`、`executions`、`task-browser`（列表、locate、suggestions、resolve、详情与消息末尾读取） |
-| 范围、授权与裁定 | `scopes`、`authorizations`、`authorization-rules`、`decisions`、`operations`（含 `verify-write` 与 `resolve`） |
+| 任务与浏览 | `tasks`（含 `POST tasks/{id}/mode`）、`task-requests`、`executions`、`task-browser`（列表、locate、suggestions、resolve、详情与消息末尾读取） |
+| 范围、授权与裁定 | `scopes`、`authorizations`、`authorization-rules`、`decisions`（含 `kind` 分类）、`operations`（含 `verify-write` 与 `resolve`） |
 | 记忆与设置 | `settings`、`memory`、`memory/summary`、`memory/commitments`、`memory/extraction/retry` |
-| World 记忆 | `world/catalog`、`world/facts`、`world/batches/{id}`、`world/changes`、`world/preview` |
+| World 记忆 | `world/catalog`、`world/facts`、`world/pending`、`world/batches`、`world/batches/{id}`、`POST world/batches/{id}/undo`、`world/changes`、`world/preview` |
 | 待办与关联 | `attention`、`failures/{id}`、`related`、`activities/{id}` |
 | 通知、唤醒与推送 | `notifications`、`wakeups`、`push-targets`、`push-dispatches` |
 | 系统与附件 | `requests/{id}`、`clients`、`core`、`core/stop`、`admin/programs`、`admin/authorization-rules`、`admin/world/migrate`、`attachments` |
 
-`Settings` 仅处理 `UserInstructions` 草稿与应用（校验 `expected_revision`），拒绝任何非空旧 World 编辑。World 变更通过 `POST world/changes`（1–20 条变更）直接单帧提交；`POST world/preview` 仅接收 `{text}` 返回只读召回预览。
+`Settings` 仅处理 `UserInstructions` 草稿与应用（校验 `expected_revision`），拒绝任何非空旧 World 编辑。World 变更通过 `POST world/changes`（1–20 条变更）直接单帧提交；`GET world/pending` 与 `GET world/batches` 查询活动待审与近期批次，`POST world/batches/{id}/undo` 执行版本安全补偿撤销；`POST world/preview` 仅接收 `{text}` 返回只读召回预览。任务、执行与任务浏览 DTO 统一暴露持久 `task_mode`（`default`/`strict`、`task_mode_source`、`task_mode_revision`）、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与可选 `external_session`（外部会话续跑与原生 `resume_command` 交接句柄）。
 
 ## 回复终态、推理预览与产物交付
 
@@ -103,6 +103,6 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 ## 后续合同演进与当前限制
 
 - 通知正文仅提供有界内联文本，暂无独立正文分页端点；`wakeups` 暂无公开创建端点。
-- 后续计划在 [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) 为任务与执行 DTO 增加持久 `task_mode=default|strict` 字段，在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 细化 `ConditionResult` 的 `UNKNOWN` 诊断与承诺终态语义，在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 扩展 `TaskResult` 逐项客观核验字段。
+- 后续计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 细化 `ConditionResult` 的 `UNKNOWN` 诊断与承诺终态语义，在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 扩展 `TaskResult` 逐项客观核验字段。
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。

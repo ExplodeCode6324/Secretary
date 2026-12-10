@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Readable, Writable } from "node:stream";
 import { Store, id, revise } from "./store.ts";
 import type { Operation } from "./contracts.ts";
+import type { TaskSandboxSpec } from "./task-sandbox.ts";
 
 const runner = fileURLToPath(new URL("./process-runner.py", import.meta.url));
 type Process = NonNullable<Operation["process"]>;
@@ -73,6 +74,7 @@ export async function launchProcess(
   argv: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
+  sandbox: TaskSandboxSpec,
 ) {
   const op = store.get<Operation>("Operation", operationID);
   if (op.process) throw Error("PROCESS_ALREADY_STARTED");
@@ -91,6 +93,7 @@ export async function launchProcess(
     exit_code: number | null;
     signal: number | string | null;
     not_started?: true;
+    error?: string;
   };
   let outcome: Result | undefined;
   let readyResolve: () => void, readyReject: (e: Error) => void;
@@ -147,7 +150,14 @@ export async function launchProcess(
           if (message.result && !outcome) {
             const result = message.result;
             if (result.not_started === true)
-              outcome = { not_started: true, exit_code: null, signal: null };
+              outcome = {
+                not_started: true,
+                exit_code: null,
+                signal: null,
+                ...(typeof result.error === "string"
+                  ? { error: result.error }
+                  : {}),
+              };
             else if (
               (result.exit_code === null ||
                 (Number.isInteger(result.exit_code) &&
@@ -180,6 +190,6 @@ export async function launchProcess(
   return {
     child,
     closed,
-    start: () => control.write(JSON.stringify({ argv }) + "\n"),
+    start: () => control.write(JSON.stringify({ argv, sandbox }) + "\n"),
   };
 }

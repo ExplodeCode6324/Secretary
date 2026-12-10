@@ -135,6 +135,18 @@ export type ExecutorSpec = {
   };
 };
 /**
+ * Task 执行模式：仅支持 default 或 strict。
+ */
+export type TaskMode = "default" | "strict";
+/**
+ * Task 执行模式的来源。
+ */
+export type TaskModeSource =
+  | "DEFAULT_NORMALIZED"
+  | "MASTER_EXPLICIT"
+  | "MAIN_DERIVED"
+  | "LEGACY_NORMALIZED";
+/**
  * Plan 状态由领域模块推进，见 docs/state-machines.md
  */
 export type PlanState =
@@ -204,6 +216,12 @@ export type Execution = {
    * Task 内永久创建轮次；恢复保留，旧记录启动补齐。
    */
   execution_round?: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
+  external_session?: ExternalSession | null;
 };
 /**
  * 状态枚举对应 src/state_machine/catalog.json 的 Execution
@@ -269,6 +287,14 @@ export type FeedbackState = "QUEUED" | "DELIVERED" | "HANDLED" | "SUPPRESSED";
  */
 export type DecisionState = "OPEN" | "ANSWERED" | "OBSOLETE" | "EXPIRED";
 /**
+ * 决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。
+ */
+export type DecisionKind =
+  | "INFO_REQUIRED"
+  | "EXTERNAL_CONDITION"
+  | "GUIDANCE_CONFLICT"
+  | "MASTER_DECISION";
+/**
  * 最终 gate 的单位；权限、取消、对象版本在此核验。
  */
 export type Operation = {
@@ -286,7 +312,16 @@ export type Operation = {
   state: OperationState;
   action: ActionScope;
   authorization_id: ID | null;
-  rule_id: ID | null | ("builtin:workspace-write" | "builtin:readonly-shell");
+  rule_id:
+    | ID
+    | null
+    | (
+        | "builtin:workspace-write"
+        | "builtin:readonly-shell"
+        | "builtin:task-default-shell"
+        | "builtin:task-default-program"
+        | "builtin:world-auto-v1"
+      );
   rule_revision: number | null;
   owner_epoch: number;
   attempt_id: ID | null;
@@ -313,6 +348,7 @@ export type Operation = {
     at: Time;
     evidence: ObjectRef;
   };
+  world_admission?: WorldAdmission;
 };
 /**
  * 状态枚举对应 src/state_machine/catalog.json 的 Operation
@@ -326,6 +362,16 @@ export type OperationState =
   | "FAILED"
   | "RESULT_UNKNOWN"
   | "CANCELLED";
+/**
+ * Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。
+ */
+export type WorldClaimKind =
+  | "DIRECT_STATEMENT"
+  | "EXPLICIT_CORRECTION"
+  | "EXPLICIT_RETRACTION"
+  | "INFERENCE"
+  | "THIRD_PARTY_REPORT"
+  | "AUTHORIZED_THIRD_PARTY";
 /**
  * host/scheduler 私有记录，模型不可提交批准状态。
  */
@@ -833,6 +879,11 @@ export interface TaskProposal {
    * 仅新建任务的建议标题；Core 规范化分配，非身份。
    */
   title_candidate?: string;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 /**
  * 运行前提只引用已登记检查器，禁止运行模型提交的表达式。
@@ -916,6 +967,11 @@ export interface TaskPlan {
    * 永久轮次高水位，不随退役或窗口变化降低。
    */
   execution_round_high_water?: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 export interface ConditionResult {
   condition_id: ID;
@@ -941,6 +997,16 @@ export interface ObjectRef3 {
    * 如 application/json；不得用摘要代替原件。
    */
   media_type: string;
+}
+/**
+ * 外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。
+ */
+export interface ExternalSession {
+  adapter: string;
+  session_id: string;
+  resume_command?: string | null;
+  cwd?: string | null;
+  resumable: boolean;
 }
 /**
  * Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重新起进程。
@@ -970,6 +1036,11 @@ export interface Dispatch {
    */
   operation_ids: ID[];
   issued_at: Time;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 /**
  * PID 仅线索；核对 worker_instance/attempt，不能凭 PID 判断同一进程。
@@ -1110,6 +1181,7 @@ export interface DecisionRequest {
   answered_by: ("MAIN" | "MASTER") | null;
   answer_request_id: ID | null;
   required_answerer?: "MASTER";
+  kind?: DecisionKind;
   /**
    * @maxItems 64
    */
@@ -1146,6 +1218,28 @@ export interface ObjectRef4 {
    * 如 application/json；不得用摘要代替原件。
    */
   media_type: string;
+}
+/**
+ * World 变更准入结构化审计记录。
+ */
+export interface WorldAdmission {
+  mode: "AUTO_POLICY" | "MANUAL_APPROVAL";
+  policy_version: "world-admission-v1";
+  basis:
+    | "MASTER_EXPLICIT_FACT"
+    | "MASTER_EXPLICIT_CORRECTION"
+    | "MASTER_EXPLICIT_RETRACTION"
+    | "MASTER_AUTHORIZED_THIRD_PARTY"
+    | "MASTER_UI_APPROVAL";
+  claim_kinds: WorldClaimKind[];
+  source_event_ids: ID[];
+  target_revisions: {
+    [k: string]: number;
+  };
+  undo_window_until: Time | null;
+  authorized_grant_id?: ID | null;
+  semantic_fingerprint?: string | null;
+  auto_eligible_indices?: number[];
 }
 /**
  * 不可变对象引用；必须校验内容散列。
@@ -1283,6 +1377,14 @@ export interface ProgramRegistration {
   supports_resume: boolean;
   maintained_by: "HUMAN";
   validation_ref: ObjectRef;
+  /**
+   * 外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。
+   */
+  supports_task_mode_strict?: boolean;
+  /**
+   * 外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。
+   */
+  supports_world_isolation?: boolean;
 }
 /**
  * 主会话普通通知；独立于授权 UI 展示。

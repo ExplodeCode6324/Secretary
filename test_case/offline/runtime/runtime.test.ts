@@ -185,7 +185,7 @@ test("program launch waits for approval, captures real process output", () =>
       "Run registered program",
       id(),
       app.host.sessionID,
-      { programID: registered.id },
+      { programID: registered.id, task_mode: "strict" },
     );
     app.scheduler.tick();
     await app.scheduler.idle();
@@ -345,6 +345,7 @@ test("declined grant cannot launch a program or be consumed", () =>
     const p = app.scheduler.registerProgram(file, "denied");
     app.scheduler.propose("denied program", id(), app.host.sessionID, {
       programID: p.id,
+      task_mode: "strict",
     });
     app.scheduler.tick();
     await app.scheduler.idle();
@@ -368,6 +369,7 @@ test("program with an invalid result stops as RESULT_UNKNOWN instead of repeatin
     const p = app.scheduler.registerProgram(file, "unknown");
     app.scheduler.propose("unknown program", id(), app.host.sessionID, {
       programID: p.id,
+      task_mode: "strict",
     });
     app.scheduler.tick();
     await app.scheduler.idle();

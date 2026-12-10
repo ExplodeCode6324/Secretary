@@ -193,6 +193,195 @@
       ],
       "description": "Program 状态由领域模块推进，见 docs/state-machines.md"
     },
+    "TaskMode": {
+      "type": "string",
+      "enum": [
+        "default",
+        "strict"
+      ],
+      "description": "Task 执行模式：仅支持 default 或 strict。"
+    },
+    "TaskModeSource": {
+      "type": "string",
+      "enum": [
+        "DEFAULT_NORMALIZED",
+        "MASTER_EXPLICIT",
+        "MAIN_DERIVED",
+        "LEGACY_NORMALIZED"
+      ],
+      "description": "Task 执行模式的来源。"
+    },
+    "DecisionKind": {
+      "type": "string",
+      "enum": [
+        "INFO_REQUIRED",
+        "EXTERNAL_CONDITION",
+        "GUIDANCE_CONFLICT",
+        "MASTER_DECISION"
+      ],
+      "description": "决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。"
+    },
+    "WaitingKind": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "DECISION",
+        "AUTHORIZATION",
+        "UNKNOWN_EFFECT"
+      ],
+      "description": "执行当前等待分类，明确区分普通决策、权限授权与未知效果。"
+    },
+    "ExternalSession": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resume_command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "adapter",
+        "session_id",
+        "resumable"
+      ],
+      "description": "外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。"
+    },
+    "WorldClaimKind": {
+      "type": "string",
+      "enum": [
+        "DIRECT_STATEMENT",
+        "EXPLICIT_CORRECTION",
+        "EXPLICIT_RETRACTION",
+        "INFERENCE",
+        "THIRD_PARTY_REPORT",
+        "AUTHORIZED_THIRD_PARTY"
+      ],
+      "description": "Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。"
+    },
+    "WorldAdmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "AUTO_POLICY",
+            "MANUAL_APPROVAL"
+          ]
+        },
+        "policy_version": {
+          "const": "world-admission-v1"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "MASTER_EXPLICIT_FACT",
+            "MASTER_EXPLICIT_CORRECTION",
+            "MASTER_EXPLICIT_RETRACTION",
+            "MASTER_AUTHORIZED_THIRD_PARTY",
+            "MASTER_UI_APPROVAL"
+          ]
+        },
+        "claim_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldClaimKind"
+          }
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "target_revisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "undo_window_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authorized_grant_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "semantic_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "policy_version",
+        "basis",
+        "claim_kinds",
+        "source_event_ids",
+        "target_revisions",
+        "undo_window_until"
+      ],
+      "description": "World 变更准入结构化审计记录。"
+    },
     "ObjectRef": {
       "type": "object",
       "properties": {
@@ -2021,6 +2210,42 @@
         "title_candidate": {
           "type": "string",
           "description": "仅新建任务的建议标题；Core 规范化分配，非身份。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2202,6 +2427,42 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "永久轮次高水位，不随退役或窗口变化降低。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2429,6 +2690,52 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Task 内永久创建轮次；恢复保留，旧记录启动补齐。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2556,6 +2863,42 @@
         },
         "issued_at": {
           "$ref": "#/$defs/Time"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3250,6 +3593,9 @@
         "required_answerer": {
           "const": "MASTER"
         },
+        "kind": {
+          "$ref": "#/$defs/DecisionKind"
+        },
         "guidance_ids": {
           "type": "array",
           "items": {
@@ -3378,7 +3724,10 @@
             {
               "enum": [
                 "builtin:workspace-write",
-                "builtin:readonly-shell"
+                "builtin:readonly-shell",
+                "builtin:task-default-shell",
+                "builtin:task-default-program",
+                "builtin:world-auto-v1"
               ]
             }
           ]
@@ -3523,6 +3872,9 @@
             "at",
             "evidence"
           ]
+        },
+        "world_admission": {
+          "$ref": "#/$defs/WorldAdmission"
         }
       },
       "required": [
@@ -4059,6 +4411,14 @@
         },
         "validation_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "supports_task_mode_strict": {
+          "type": "boolean",
+          "description": "外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。"
+        },
+        "supports_world_isolation": {
+          "type": "boolean",
+          "description": "外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。"
         }
       },
       "required": [

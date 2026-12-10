@@ -14,6 +14,7 @@ import type {
 import { terminal } from "./execution-utils.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, now, revise, type Stored } from "./store.ts";
+import { effectiveTaskMode } from "./task-mode.ts";
 
 type TaskTriggersContext = Pick<
   SchedulerContext,
@@ -357,6 +358,7 @@ export function tick(this: TaskTriggersContext, at = Date.now()) {
       continue;
     }
     const round = nextExecutionRound(p);
+    const mode = effectiveTaskMode(p);
     const e: Execution = {
       schema_version: 1,
       record_type: "Execution",
@@ -368,6 +370,11 @@ export function tick(this: TaskTriggersContext, at = Date.now()) {
       ),
       task_id: p.id,
       execution_round: round,
+      task_mode: mode.task_mode,
+      task_mode_source: mode.task_mode_source,
+      task_mode_revision: mode.task_mode_revision,
+      task_mode_updated_at: mode.task_mode_updated_at,
+      task_mode_updated_by: mode.task_mode_updated_by,
       state: "CREATED",
       retention_state: "HOT",
       occurrence_key: key,

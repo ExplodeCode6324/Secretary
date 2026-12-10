@@ -26,13 +26,18 @@ import type {
   TaskResult,
 } from "../../../src/pi_secretary/src/contracts.ts";
 
-async function pending(f: Fixture, writesAsk = false) {
+async function pending(
+  f: Fixture,
+  writesAsk = false,
+  taskMode?: "default" | "strict",
+) {
   const p = f.app.scheduler.propose(
     "Read evidence and report",
     id(),
     f.app.host.sessionID,
     {
       ...(writesAsk ? approvalScope(f.app) : {}),
+      ...(taskMode ? { task_mode: taskMode } : {}),
       acceptance: ["report evidence"],
       preconditions: [
         {
@@ -307,7 +312,7 @@ function decide(f: Fixture, decision: "APPROVE" | "REJECT" = "APPROVE") {
 for (const decision of ["APPROVE", "REJECT"] as const)
   test(`WAIT_AUTH guidance preserves pending; ${decision} follows approved semantics`, () =>
     fixture(async (f) => {
-      const e = await pending(f);
+      const e = await pending(f, false, "strict");
       let calls = 0;
       const stream: StreamFn = () =>
         ++calls === 1
@@ -626,7 +631,7 @@ test("sequential tools recheck guidance admitted after the first tool, before an
 
 test("between approved resume-loop shells, later obsolete operation retires instead of running or failing", () =>
   fixture(async (f) => {
-    const e = await pending(f);
+    const e = await pending(f, false, "strict");
     let calls = 0;
     const ended = await run(f, e, () =>
       ++calls === 1
@@ -676,7 +681,7 @@ test("between approved resume-loop shells, later obsolete operation retires inst
 
 test("guidance during shell launcher preparation uses proven NOT_APPLIED, not UNKNOWN or cancellation", () =>
   fixture(async (f) => {
-    const e = await pending(f);
+    const e = await pending(f, false, "strict");
     let calls = 0;
     await run(f, e, () =>
       ++calls === 1
@@ -1112,8 +1117,11 @@ test("restart returns a previously applied tool result before gating unexecuted 
 
 test("launcher stop retires all remaining obsolete shells and does not swallow a newly adopted write", () =>
   fixture(async (f) => {
-    const e = await pending(f),
+    const e = await pending(f, false, "strict"),
       root = f.app.scheduler.rootFor(e);
+    f.app.authorization.rule("file.write", root, undefined, {
+      kind: "file-prefix",
+    });
     let calls = 0;
     await run(f, e, () => {
       if (++calls === 1)

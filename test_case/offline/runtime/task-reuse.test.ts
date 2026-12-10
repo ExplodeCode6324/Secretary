@@ -539,7 +539,7 @@ test("A05/A15: PROGRAM stays PROGRAM, updates goal parameter, and requires a fre
       "first program goal",
       id(),
       app.host.sessionID,
-      { programID: program.id },
+      { programID: program.id, task_mode: "strict" },
     );
     app.scheduler.tick();
     await app.scheduler.idle();

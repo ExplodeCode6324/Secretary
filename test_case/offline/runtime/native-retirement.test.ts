@@ -135,6 +135,7 @@ test("API replacement: program approval creates output, rejection creates none, 
     await post(c, "task-requests", {
       goal: "first synthetic program",
       program_id: programID,
+      task_mode: "strict",
     });
     app.scheduler.tick();
     await app.scheduler.idle();
@@ -155,6 +156,7 @@ test("API replacement: program approval creates output, rejection creates none, 
     await post(c, "task-requests", {
       goal: "second synthetic program",
       program_id: programID,
+      task_mode: "strict",
     });
     app.scheduler.tick();
     await app.scheduler.idle();

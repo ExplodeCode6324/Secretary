@@ -2,7 +2,7 @@ import { worldSnapshot } from "./world-recall.ts";
 import { Pool } from "pg";
 import fs from "node:fs";
 import path from "node:path";
-import { Store, base, now, revise, hash, root } from "./store.ts";
+import { Store, base, id, now, revise, hash, root } from "./store.ts";
 import { Authorization } from "./authorization.ts";
 import { MemorySearch } from "./memory-search.ts";
 import type {
@@ -21,6 +21,17 @@ import {
   type WorldBatch,
   type WorldEdit,
 } from "./world-accept.ts";
+import {
+  WORLD_AUTO_RULE_ID,
+  evaluateWorldAdmission,
+  semanticFingerprint,
+} from "./world-admission.ts";
+import {
+  prepareWorldUndo,
+  undoneByBatchID,
+  type WorldUndoResult,
+} from "./world-undo.ts";
+import { assertActiveSourceEvents } from "./attachment-form.ts";
 import { coreIdentity, assistantProfile } from "./core-identity.ts";
 import { stableID } from "./execution-utils.ts";
 import { PREDICATES, predicate } from "./world-catalog.ts";
@@ -167,22 +178,295 @@ export class World {
     if (old) {
       if (old.action.parameters_hash !== this.store.put(batch).sha256)
         throw Error("INTENT_CONFLICT");
-      return this.batch(batch.batch_id, scope.session_id);
+      return this.batchView(old, false);
     }
-    acceptWorldChange(
+    const at = now();
+    const prepared = acceptWorldChange(
       this.store,
       batch,
       { kind: "MODEL", scope, owner_epoch: this.store.epoch },
-      now(),
+      at,
     );
-    this.auth.prepare(
-      scope,
-      "world.change",
-      "world/batch/" + batch.batch_id,
+    const evaluated = evaluateWorldAdmission(
+      this.store,
       batch,
-      batch.batch_id,
+      prepared,
+      scope,
+      at,
     );
-    return this.batch(batch.batch_id, scope.session_id);
+    if (evaluated.admission.mode === "MANUAL_APPROVAL") {
+      const duplicate = this.findActivePendingByFingerprint(
+        evaluated.admission.semantic_fingerprint!,
+        at,
+      );
+      if (duplicate) {
+        return this.batchView(duplicate, true);
+      }
+    }
+    const op = this.auth.prepareWorld(scope, batch, evaluated.admission);
+    if (op.state === "AUTHORIZED" && op.rule_id === WORLD_AUTO_RULE_ID) {
+      this.applyAutoOperation(op);
+      return this.batchView(
+        this.store.get<Operation>("Operation", op.id),
+        false,
+      );
+    }
+    return this.batchView(op, false);
+  }
+  private pendingBatchActive(op: Operation, batch: WorldBatch): boolean {
+    if (op.owner_epoch !== this.store.epoch) return false;
+    const sourceIDs = [
+      ...new Set([
+        ...(op.world_admission?.source_event_ids ?? []),
+        ...batch.changes.flatMap((c) => c.source_event_ids ?? []),
+      ]),
+    ];
+    if (sourceIDs.length) {
+      try {
+        assertActiveSourceEvents(this.store, sourceIDs);
+      } catch {
+        return false;
+      }
+    }
+    for (const c of batch.changes) {
+      if (c.target_fact_id) {
+        const target = this.store.find<WorldAssertion>(
+          "WorldAssertion",
+          c.target_fact_id,
+        );
+        if (
+          !target ||
+          target.status !== "LIVE" ||
+          (c.expected_target_revision !== undefined &&
+            target.revision !== c.expected_target_revision)
+        )
+          return false;
+      }
+      if (
+        (c.intent === "EDIT_ENTITY" || c.intent === "RETIRE_ENTITY") &&
+        c.subject &&
+        !c.subject.startsWith("$")
+      ) {
+        try {
+          const resolved = this.resolve(c.subject);
+          if (
+            resolved.status !== "resolved" ||
+            (c.expected_target_revision !== undefined &&
+              resolved.entity.revision !== c.expected_target_revision)
+          )
+            return false;
+        } catch {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  private findActivePendingByFingerprint(fingerprint: string, at: string) {
+    const nowMs = Date.parse(at);
+    const waiting = this.store
+      .indexed<Operation>("Operation", "state", ["WAIT_AUTH"])
+      .filter((o) => o.action.action === "world.change" && o.authorization_id);
+    for (const op of waiting) {
+      const grant = this.store.find<AuthorizationRequest>(
+        "AuthorizationRequest",
+        op.authorization_id!,
+      );
+      if (
+        !grant ||
+        grant.state !== "PENDING" ||
+        (grant.expires_at && Date.parse(grant.expires_at) <= nowMs)
+      )
+        continue;
+      const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
+      if (!this.pendingBatchActive(op, batch)) continue;
+      const existingFP =
+        op.world_admission?.semantic_fingerprint ??
+        semanticFingerprint(this.store, batch);
+      if (existingFP === fingerprint) return op;
+    }
+    return undefined;
+  }
+  private applyAutoOperation(op: Operation) {
+    const at = now();
+    const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
+    const prepared = acceptWorldChange(
+      this.store,
+      batch,
+      { kind: "MODEL", scope: op.scope, owner_epoch: op.owner_epoch },
+      at,
+    );
+    const evaluated = evaluateWorldAdmission(
+      this.store,
+      batch,
+      prepared,
+      op.scope,
+      at,
+    );
+    if (evaluated.admission.mode !== "AUTO_POLICY") {
+      throw Error("WORLD_AUTO_POLICY_NO_LONGER_ELIGIBLE");
+    }
+    const result = {
+      batch_id: batch.batch_id,
+      status: "COMMITTED",
+      result_ids: prepared.result_ids,
+      conflicts: prepared.conflicts,
+      applied_at: at,
+      admission: evaluated.admission,
+    };
+    const done = revise(op, {
+      state: "SUCCEEDED",
+      effect: "APPLIED",
+      receipt: this.store.put(result),
+      updated_at: at,
+      world_admission: evaluated.admission,
+    });
+    this.store.commit(
+      [...prepared.records, done],
+      [
+        this.store.event("world.changed", result, op.scope),
+        this.store.event("operation.journal_applied", done, op.scope),
+      ],
+    );
+  }
+  undoBatch(
+    batchID: string,
+    scope: Scope,
+    options: {
+      request_id?: string;
+      reason?: string | null;
+      expected_revisions?: Record<string, number>;
+      actor?: "MASTER_UI" | "MAIN";
+      source_event_ids?: string[];
+      onPrepared?: (res: WorldUndoResult) => void;
+    } = {},
+  ): WorldUndoResult {
+    this.requireReady();
+    const actor = options.actor ?? "MASTER_UI";
+    const digest = hash(
+      JSON.stringify({
+        batch_id: batchID,
+        reason: options.reason ?? null,
+        expected_revisions: options.expected_revisions ?? null,
+      }),
+    );
+    if (options.request_id) {
+      const priorUndoID = this.store.receipt<string>(
+        options.request_id,
+        digest,
+      );
+      if (priorUndoID) {
+        const ev = this.store
+          .events("world.undone")
+          .find(
+            (e) =>
+              this.store.read<{ undo_batch_id?: string }>(e.payload)
+                ?.undo_batch_id === priorUndoID,
+          );
+        if (ev) {
+          const { actor: _actor, ...saved } = this.store.read<
+            Extract<WorldUndoResult, { status: "UNDONE" }> & { actor?: string }
+          >(ev.payload);
+          return saved;
+        }
+      }
+    }
+    const at = now();
+    const undoBatchID = stableID(
+      (options.request_id ?? id()) + ":world-undo:" + batchID,
+    );
+    const prepared = prepareWorldUndo(
+      this.store,
+      batchID,
+      {
+        undoBatchID,
+        reason: options.reason ?? null,
+        expected_revisions: options.expected_revisions,
+        actor,
+        scope,
+        source_event_ids: options.source_event_ids,
+      },
+      at,
+    );
+    if (prepared.status === "CONFLICT") {
+      return prepared.result;
+    }
+    options.onPrepared?.(prepared.result);
+    this.store.commit(
+      prepared.records,
+      [
+        this.store.event(
+          "world.undo_requested",
+          {
+            batch_id: batchID,
+            undo_batch_id: undoBatchID,
+            reason: options.reason ?? null,
+            ...(options.expected_revisions
+              ? { expected_revisions: options.expected_revisions }
+              : {}),
+            ...(prepared.validated_source_event_ids?.length
+              ? { source_event_ids: prepared.validated_source_event_ids }
+              : {}),
+            actor,
+          },
+          scope,
+          actor,
+        ),
+        this.store.event(
+          "world.undone",
+          { ...prepared.result, actor },
+          scope,
+          "HOST",
+        ),
+        this.store.event(
+          "world.changed",
+          {
+            batch_id: undoBatchID,
+            undo_of_batch_id: batchID,
+            status: "COMMITTED",
+            result_ids: prepared.result.result_ids,
+            conflicts: [],
+            applied_at: at,
+          },
+          scope,
+          "HOST",
+        ),
+      ],
+      options.request_id
+        ? { request: options.request_id, hash: digest, value: undoBatchID }
+        : undefined,
+    );
+    return prepared.result;
+  }
+  recoveredUndo(
+    callID: string,
+    args: {
+      batch_id: string;
+      reason?: string | null;
+      expected_revisions?: Record<string, number>;
+    },
+  ): WorldUndoResult | undefined {
+    const digest = hash(
+      JSON.stringify({
+        batch_id: args.batch_id,
+        reason: args.reason ?? null,
+        expected_revisions: args.expected_revisions ?? null,
+      }),
+    );
+    const priorUndoID = this.store.receipt<string>(callID, digest);
+    if (!priorUndoID) return undefined;
+    const ev = this.store
+      .events("world.undone")
+      .find(
+        (e) =>
+          this.store.read<{ undo_batch_id?: string }>(e.payload)
+            ?.undo_batch_id === priorUndoID,
+      );
+    if (!ev) return undefined;
+    const { actor: _actor, ...saved } = this.store.read<
+      Extract<WorldUndoResult, { status: "UNDONE" }> & { actor?: string }
+    >(ev.payload);
+    return saved;
   }
   ownerChange(batch: WorldBatch, scope: Scope) {
     this.requireReady();
@@ -270,9 +554,12 @@ export class World {
         (o) =>
           o.action.action === "world.change" &&
           o.action.intent_id === batchID &&
-          o.scope.session_id === sessionID,
+          (sessionID === null || o.scope.session_id === sessionID),
       );
     if (!op) throw Error("WORLD_BATCH_NOT_FOUND");
+    return this.batchView(op, false);
+  }
+  private batchView(op: Operation, deduplicated: boolean) {
     const grant = op.authorization_id
       ? this.store.get<AuthorizationRequest>(
           "AuthorizationRequest",
@@ -291,6 +578,8 @@ export class World {
               : op.error
                 ? "FAILED"
                 : "REJECTED";
+    const batchID = op.action.intent_id;
+    const undoneBy = undoneByBatchID(this.store, batchID);
     return {
       batch_id: batchID,
       operation_id: op.id,
@@ -298,7 +587,149 @@ export class World {
       status,
       error: op.error,
       result: op.receipt ? this.store.read(op.receipt) : null,
+      admission: op.world_admission ?? null,
+      deduplicated,
+      auto_eligible_indices: op.world_admission?.auto_eligible_indices ?? [],
+      undo_window_until: op.world_admission?.undo_window_until ?? null,
+      undo_available: status === "COMMITTED" && !undoneBy,
+      undone_by_batch_id: undoneBy,
     };
+  }
+  allPendingBatches() {
+    this.requireReady();
+    const at = now();
+    const nowMs = Date.parse(at);
+    return this.store
+      .indexed<Operation>("Operation", "state", ["WAIT_AUTH"])
+      .filter((o) => o.action.action === "world.change" && o.authorization_id)
+      .flatMap((op) => {
+        const grant = this.store.find<AuthorizationRequest>(
+          "AuthorizationRequest",
+          op.authorization_id!,
+        );
+        if (
+          !grant ||
+          grant.state !== "PENDING" ||
+          (grant.expires_at && Date.parse(grant.expires_at) <= nowMs)
+        )
+          return [];
+        const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
+        if (!this.pendingBatchActive(op, batch)) return [];
+        const sourceIDs =
+          op.world_admission?.source_event_ids ?? [
+            ...new Set(batch.changes.flatMap((c) => c.source_event_ids ?? [])),
+          ];
+        return [
+          {
+            id: op.action.intent_id,
+            batch_id: op.action.intent_id,
+            operation_id: op.id,
+            authorization_id: grant.id,
+            session_id: op.scope.session_id,
+            status: "PENDING" as const,
+            changes: batch.changes.map((c) => ({
+              intent: c.intent,
+              subject: c.subject ?? c.local_ref ?? null,
+              display_name: c.display_name ?? null,
+              predicate: c.predicate ?? null,
+              topic: c.topic ?? null,
+              value: c.value ?? null,
+              target_fact_id: c.target_fact_id ?? null,
+              claim_kind: c.claim_kind ?? "INFERENCE",
+            })),
+            source_event_ids: sourceIDs,
+            claim_kinds:
+              op.world_admission?.claim_kinds ??
+              batch.changes.map((c) => c.claim_kind ?? "INFERENCE"),
+            auto_eligible_indices:
+              op.world_admission?.auto_eligible_indices ?? [],
+            semantic_fingerprint:
+              op.world_admission?.semantic_fingerprint ??
+              semanticFingerprint(this.store, batch),
+            created_at: op.updated_at,
+            expires_at: grant.expires_at,
+          },
+        ];
+      });
+  }
+  pendingBatches(options: { cursor?: string; limit?: number } = {}) {
+    const items = this.allPendingBatches();
+    const page = keyset(
+      items,
+      options.cursor,
+      options.limit ?? 30,
+      "world_pending",
+    );
+    return {
+      items: page.rows,
+      next_cursor: page.next_cursor,
+    };
+  }
+  listBatches() {
+    this.requireReady();
+    const opBatches = this.store
+      .all<Operation>("Operation")
+      .filter((o) => o.action.action === "world.change")
+      .map((op) => {
+        const view = this.batchView(op, false);
+        const mode =
+          op.world_admission?.mode ??
+          (op.rule_id === WORLD_AUTO_RULE_ID
+            ? "AUTO_POLICY"
+            : "MANUAL_APPROVAL");
+        return {
+          id: view.batch_id,
+          batch_id: view.batch_id,
+          operation_id: view.operation_id,
+          authorization_id: view.authorization_id,
+          session_id: op.scope.session_id,
+          status: view.status,
+          admission_mode: mode,
+          policy_version: op.world_admission?.policy_version ?? null,
+          basis: op.world_admission?.basis ?? null,
+          admission: view.admission,
+          auto_eligible_indices: view.auto_eligible_indices,
+          undo_window_until: view.undo_window_until,
+          undo_available: view.undo_available,
+          undone_by_batch_id: view.undone_by_batch_id,
+          created_at: op.updated_at,
+          updated_at: op.updated_at,
+          error: view.error,
+          result: view.result,
+        };
+      });
+    const seen = new Set(opBatches.map((b) => b.batch_id));
+    const ownerBatches = this.store
+      .events("world.owner_requested")
+      .flatMap((ev) => {
+        const b = this.store.read<WorldBatch>(ev.payload);
+        if (!b?.batch_id || seen.has(b.batch_id)) return [];
+        seen.add(b.batch_id);
+        const undoneBy = undoneByBatchID(this.store, b.batch_id);
+        return [
+          {
+            id: b.batch_id,
+            batch_id: b.batch_id,
+            operation_id: null,
+            authorization_id: null,
+            session_id: ev.scope.session_id,
+            status: "COMMITTED" as const,
+            admission_mode: "OWNER_DIRECT" as const,
+            policy_version: null,
+            basis: "MASTER_UI_APPROVAL" as const,
+            admission: null,
+            auto_eligible_indices: [] as number[],
+            undo_window_until: null,
+            undo_available: !undoneBy,
+            undone_by_batch_id: undoneBy,
+            created_at: ev.occurred_at,
+            updated_at: ev.occurred_at,
+            error: null,
+            result: null,
+          },
+        ];
+      });
+    return [...opBatches, ...ownerBatches];
   }
   async drain() {
     if (!this.ready) {
@@ -313,8 +744,23 @@ export class World {
           ["WAIT_AUTH", "AUTHORIZED"].includes(o.state),
       );
     if (!operations.length) return;
+    const autoOps = operations.filter(
+      (o) =>
+        o.state === "AUTHORIZED" &&
+        o.rule_id === WORLD_AUTO_RULE_ID &&
+        !o.authorization_id,
+    );
+    for (const op of autoOps) {
+      try {
+        this.applyAutoOperation(op);
+      } catch (error) {
+        this.failAuto(op, String(error));
+      }
+    }
+    const manualOps = operations.filter((o) => !!o.authorization_id);
+    if (!manualOps.length) return;
     const order = new Map(
-      operations.map((o) => {
+      manualOps.map((o) => {
         const grant = this.store.get<AuthorizationRequest>(
           "AuthorizationRequest",
           o.authorization_id!,
@@ -327,12 +773,12 @@ export class World {
         ];
       }),
     );
-    operations.sort(
+    manualOps.sort(
       (a, b) =>
         (order.get(a.authorization_id!) ?? Infinity) -
         (order.get(b.authorization_id!) ?? Infinity),
     );
-    for (const op of operations) {
+    for (const op of manualOps) {
       const a = this.store.get<AuthorizationRequest>(
         "AuthorizationRequest",
         op.authorization_id!,
@@ -384,6 +830,34 @@ export class World {
         this.fail(op, a, "REVOKED", String(error));
       }
     }
+  }
+  private failAuto(op: Operation, error: string) {
+    this.store.commit(
+      [
+        revise(op, {
+          state: "CANCELLED",
+          effect: "NOT_STARTED",
+          error,
+          receipt: this.store.put({
+            status: "FAILED",
+            reason: error,
+            actor: "HOST",
+          }),
+        }),
+      ],
+      [
+        this.store.event(
+          "world.batch_failed",
+          {
+            batch_id: op.action.intent_id,
+            error,
+            reason: "AUTO_APPLY_FAILED",
+            actor: "HOST",
+          },
+          op.scope,
+        ),
+      ],
+    );
   }
   private fail(
     op: Operation,
@@ -463,6 +937,7 @@ export class World {
           (options.history ||
             options.fact_id ||
             (f.status === "LIVE" &&
+              f.evidence_status !== "EVIDENCE_WITHDRAWN" &&
               !predicate(f.predicate_key)?.retired &&
               Date.parse(f.valid_from) <= Date.parse(at) &&
               (!f.valid_to || Date.parse(at) < Date.parse(f.valid_to)))),

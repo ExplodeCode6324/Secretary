@@ -58,6 +58,108 @@ export type TerminalAppOptions = {
   /** Animate the activity indicator. false = static glyph, no timer. */
   motion?: boolean;
 };
+
+type WorldBatchSummaryItem = {
+  batch_id: string;
+  status: string;
+  admission_mode?: string;
+  undo_window_until?: string | null;
+  undo_available?: boolean;
+  undone_by_batch_id?: string | null;
+};
+
+type WorldPendingSummaryItem = {
+  batch_id: string;
+  claim_kinds?: string[];
+  changes?: unknown[];
+};
+
+type WorldUndoResult = {
+  status?: string;
+  batch_id?: string;
+  undo_batch_id?: string | null;
+  retracted_fact_ids?: string[];
+  restored_fact_ids?: string[];
+  conflicts?: Array<{
+    fact_id?: string;
+    entity_id?: string;
+    reason?: string;
+    current_live_facts?: Array<{ id?: string; predicate?: string; value?: unknown }>;
+  }>;
+  current_live_facts?: Array<{ id?: string; predicate?: string; value?: unknown }>;
+};
+
+export function formatWorldOverview(
+  batches: WorldBatchSummaryItem[],
+  pending: WorldPendingSummaryItem[],
+): string {
+  const autoCommitted = batches
+    .filter(
+      (b) =>
+        b.status === "COMMITTED" &&
+        (b.admission_mode === "AUTO_POLICY" || b.undo_available),
+    )
+    .slice(0, 5);
+  const autoPart = autoCommitted.length
+    ? autoCommitted
+        .map((b) => {
+          const tag = b.undone_by_batch_id
+            ? "已撤销"
+            : b.undo_window_until
+              ? `撤销窗口至 ${b.undo_window_until}`
+              : b.undo_available
+                ? "可撤销"
+                : "已提交";
+          return `${b.batch_id} (${tag})`;
+        })
+        .join("; ")
+    : "无";
+  const pendingPart = pending.length
+    ? pending
+        .slice(0, 5)
+        .map(
+          (p) =>
+            `${p.batch_id} (${p.changes?.length ?? 0} 项${p.claim_kinds?.length ? ` · ${p.claim_kinds.join(",")}` : ""})`,
+        )
+        .join("; ")
+    : "无";
+  return safeText(
+    `World 近期自动提交(${autoCommitted.length}): ${autoPart} | 待审候选(${pending.length}): ${pendingPart} | 撤销: /undo-world <batch_id> [原因]`,
+  );
+}
+
+export function formatWorldUndoOutcome(
+  batchId: string,
+  result: WorldUndoResult | undefined,
+): string {
+  if (!result) return safeText(`World 撤销已受理：${batchId}`);
+  if (result.status === "UNDONE") {
+    const retracted = result.retracted_fact_ids?.length ?? 0;
+    const restored = result.restored_fact_ids?.length ?? 0;
+    return safeText(
+      `World 批次已撤销：${batchId}（undo_batch_id=${result.undo_batch_id ?? "unknown"}；撤回 ${retracted} / 恢复 ${restored}）`,
+    );
+  }
+  if (result.status === "CONFLICT") {
+    const conflicts = (result.conflicts ?? [])
+      .slice(0, 3)
+      .map((c) => `${c.fact_id ?? c.entity_id ?? "item"}:${c.reason ?? "CONFLICT"}`)
+      .join(", ");
+    const live = (result.current_live_facts ?? [])
+      .slice(0, 3)
+      .map(
+        (f) =>
+          `${f.id ?? ""}(${f.predicate ?? ""}=${JSON.stringify(f.value)})`,
+      )
+      .join(", ");
+    return safeText(
+      `World 撤销冲突（未覆盖新事实）：${batchId}${conflicts ? ` · 冲突: ${conflicts}` : ""}${live ? ` · 当前有效: ${live}` : ""} · 请定向修正/撤回`,
+    );
+  }
+  return safeText(
+    `World 撤销状态：${batchId} -> ${result.status ?? "ACCEPTED"}`,
+  );
+}
 // Keys, paste, IME text, clicks and wheel count as "Master did something".
 // Mouse motion, focus reports and terminal query replies do not.
 function isUserInput(data: string) {
@@ -1192,10 +1294,62 @@ export class TerminalApp {
         this.draw();
       });
     }
+    if (action.kind === "world") void this.inspectWorldBatches();
+    if (action.kind === "undo_world")
+      void this.undoWorldBatch(action.batchId, action.reason);
     if (action.kind === "help")
       this.uiHint =
-        "/m /t /back /help · Main: /open <路径> /paste（剪贴板） Ctrl+V 图片 · Tab 图片行/Delete 移除 · /resume（继续原批次及排队输入） /send <正文> /rawmessage <正文> /cotvisible /cotv · Task: /guide <精确标题> <执行轮次> <正文> · F6（Mac 可用 Fn+F6）引导回执/重试 · /follow [Execution ID|off] /search_task <标题|ID> /taskdetail <标题|ID>（带空格标题加双引号；--id 强制 ID） /show <事项完整ID> /cancel --request <完整ID> 或 --execution <完整ID> · Ctrl+C 有内容清空/空输入退出 · Ctrl+- 撤销";
+        "/m /t /back /help · Main: /open <路径> /paste（剪贴板） Ctrl+V 图片 · Tab 图片行/Delete 移除 · /resume（继续原批次及排队输入） /world（查看 World 自动提交与待审） /undo-world <batch_id> [原因] /send <正文> /rawmessage <正文> /cotvisible /cotv · Task: /guide <精确标题> <执行轮次> <正文> · F6（Mac 可用 Fn+F6）引导回执/重试 · /follow [Execution ID|off] /search_task <标题|ID> /taskdetail <标题|ID>（带空格标题加双引号；--id 强制 ID） /show <事项完整ID> /cancel --request <完整ID> 或 --execution <完整ID> · Ctrl+C 有内容清空/空输入退出 · Ctrl+- 撤销";
     this.draw();
+  }
+  private async inspectWorldBatches() {
+    const client = this.delivery?.client;
+    if (!client) {
+      this.uiHint = "当前未连接到 Core，无法查询 World 批次";
+      this.draw();
+      return;
+    }
+    try {
+      const [batchesPage, pendingPage] = await Promise.all([
+        client.query<{ items: WorldBatchSummaryItem[] }>("world/batches?limit=10"),
+        client.query<{ items: WorldPendingSummaryItem[] }>("world/pending?limit=10"),
+      ]);
+      clearTimeout(this.localNoticeTimer);
+      this.localNoticeTimer = undefined;
+      this.uiHint = formatWorldOverview(
+        batchesPage.items ?? [],
+        pendingPage.items ?? [],
+      );
+      this.draw();
+    } catch (error) {
+      this.uiHint = "查询 World 批次失败：" + String(error);
+      this.draw();
+    }
+  }
+  private async undoWorldBatch(batchId: string, reason?: string) {
+    const client = this.delivery?.client;
+    if (!client) {
+      this.uiHint = "当前未连接到 Core，无法撤销 World 批次";
+      this.draw();
+      return;
+    }
+    try {
+      const requestId = randomUUID();
+      await client.command(`world/batches/${batchId}/undo`, {
+        request_id: requestId,
+        ...(reason ? { reason } : {}),
+      });
+      const req = await client.query<{ result?: WorldUndoResult }>(
+        `requests/${requestId}`,
+      );
+      clearTimeout(this.localNoticeTimer);
+      this.localNoticeTimer = undefined;
+      this.uiHint = formatWorldUndoOutcome(batchId, req.result);
+      this.draw();
+    } catch (error) {
+      this.uiHint = "撤销 World 批次失败：" + String(error);
+      this.draw();
+    }
   }
   private localNotice(message: string) {
     const token = ++this.localNoticeToken;

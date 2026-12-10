@@ -332,7 +332,9 @@ test("idle and loaded-range polling read no old bodies; task children and author
     }
     assert.equal(reads, 0);
     app.store.read = read;
-    app.scheduler.propose("synthetic approval", id(), session);
+    app.scheduler.propose("synthetic approval", id(), session, {
+      task_mode: "strict",
+    });
     app.scheduler.tick();
     await app.scheduler.idle();
     history.sync();

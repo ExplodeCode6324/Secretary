@@ -60,11 +60,11 @@ export type ShellExecution = {
   policy_version: 1;
 };
 const toolDirs = ["/usr/bin", "/bin", "/opt/homebrew/bin", "/usr/local/bin"];
-export function shellEnvironment() {
+export function shellEnvironment(isolated?: { home: string; tmp: string }) {
   return {
     PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    TMPDIR: process.env.TMPDIR,
+    HOME: isolated ? isolated.home : process.env.HOME,
+    TMPDIR: isolated ? isolated.tmp : process.env.TMPDIR,
     LANG: "en_US.UTF-8",
   };
 }
@@ -106,8 +106,19 @@ const options: Record<
 function operand(root: string, value: string, fileOnly = false) {
   if (value === "-") throw Error("INVALID_PATH");
   const target = relativePath(root, value, true);
-  if (fileOnly && !fs.statSync(target).isFile())
-    throw Error("INVALID_RESOURCE");
+  try {
+    const stat = fs.lstatSync(target);
+    if (stat.isSymbolicLink()) throw Error("SYMLINK_REJECTED");
+    if (stat.isFile() && stat.nlink > 1) throw Error("HARDLINK_REJECTED");
+    if (fileOnly && !stat.isFile()) throw Error("INVALID_RESOURCE");
+  } catch (error) {
+    if (
+      !fileOnly &&
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+    )
+      return;
+    throw error;
+  }
 }
 function ordinary(root: string, words: string[]) {
   const [name, ...args] = words,

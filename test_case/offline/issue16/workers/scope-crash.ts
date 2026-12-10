@@ -29,6 +29,7 @@ for (const goal of ["first", "second"])
   app.scheduler.propose(goal, id(), app.host.sessionID, {
     scopeID: scope.id,
     programID: p.id,
+    task_mode: "strict",
   });
 app.scheduler.tick();
 await app.scheduler.idle();

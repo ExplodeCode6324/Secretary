@@ -26,6 +26,10 @@ import { scopeOf, stableID, terminal } from "./execution-utils.ts";
 import { Agent, type AgentMessage, type StreamFn } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, id, now, revise, type Stored } from "./store.ts";
+import {
+  assertProgramAdapterCapabilities,
+  effectiveTaskMode,
+} from "./task-mode.ts";
 import { EXECUTOR_SYSTEM, executionPrompt } from "./task-prompt.ts";
 import { durableStream } from "./transport.ts";
 
@@ -239,6 +243,8 @@ export async function execute(
         continue;
       const applied = await this.applyWrite(o);
       if (applied && "guidance_deferred" in applied) continue;
+      if (this.store.get<Execution>("Execution", eid).state === "WAIT_AUTH")
+        return;
     }
     for (const o of ops.filter(
       (o) => o.state === "AUTHORIZED" && o.action.action === "shell.run",
@@ -249,7 +255,9 @@ export async function execute(
       const applied = await this.applyShell(o, entry);
       if (applied && "guidance_deferred" in applied) continue;
       if (
-        this.store.get<Execution>("Execution", eid).state === "RESULT_UNKNOWN"
+        ["RESULT_UNKNOWN", "WAIT_AUTH"].includes(
+          this.store.get<Execution>("Execution", eid).state,
+        )
       )
         return;
     }
@@ -261,6 +269,7 @@ export async function execute(
     return;
   }
   const attempt = id();
+  const mode = effectiveTaskMode(baseline, e);
   const dispatch: Dispatch = {
     schema_version: 1,
     record_type: "Dispatch",
@@ -275,12 +284,18 @@ export async function execute(
     resume_checkpoint_id: e.checkpoint_id,
     operation_ids: [],
     issued_at: now(),
+    task_mode: mode.task_mode,
+    task_mode_source: mode.task_mode_source,
+    task_mode_revision: mode.task_mode_revision,
+    task_mode_updated_at: mode.task_mode_updated_at,
+    task_mode_updated_by: mode.task_mode_updated_by,
   };
   if (p.executor.kind === "PROGRAM") {
     const pr = this.store.get<ProgramRegistration>(
       "ProgramRegistration",
       p.executor.program_id!,
     );
+    assertProgramAdapterCapabilities(pr, mode.task_mode);
     if (
       pr.state !== "ENABLED" ||
       pr.revision !== p.executor.program_revision ||
@@ -316,14 +331,27 @@ export async function execute(
       return;
     }
     if (op.state !== "AUTHORIZED") throw Error("PROGRAM_NOT_DISPATCHABLE");
-    this.auth.dispatch(op.id, [
-      dispatch,
-      revise(e, {
-        state: "DISPATCHING",
-        attempt_id: attempt,
-        started_at: e.started_at ?? now(),
-      }),
-    ]);
+    try {
+      this.auth.dispatch(op.id, [
+        dispatch,
+        revise(e, {
+          state: "DISPATCHING",
+          attempt_id: attempt,
+          started_at: e.started_at ?? now(),
+        }),
+      ]);
+    } catch (error) {
+      if (error instanceof Error && error.message === "TASK_MODE_CHANGED") {
+        const updated = this.store.get<Operation>("Operation", op.id);
+        this.setState(eid, "WAIT_AUTH", {
+          waiting_request_ids: updated.authorization_id
+            ? [updated.authorization_id]
+            : [],
+        });
+        return;
+      }
+      throw error;
+    }
     this.setState(eid, "RUNNING");
     await this.program(eid, pr, p.executor.parameters, op.id, entry);
     return;

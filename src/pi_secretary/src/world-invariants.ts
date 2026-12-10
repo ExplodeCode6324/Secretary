@@ -8,8 +8,23 @@ import type {
   AssistantProfile,
   Operation,
   AuthorizationRequest,
+  AuthorizationRule,
+  Input,
+  ApiCommand,
 } from "./contracts.ts";
 import { roleID, acceptWorldChange, type WorldBatch } from "./world-accept.ts";
+import {
+  WORLD_ADMISSION_POLICY,
+  WORLD_AUTO_RULE_ID,
+  WORLD_THIRD_PARTY_ACTION,
+  evaluateWorldAdmission,
+} from "./world-admission.ts";
+import {
+  findBatchCommitFrame,
+  prepareWorldUndo,
+  undoneByBatchID,
+  verifyMainUndoAuthority,
+} from "./world-undo.ts";
 import { validateWorldLabel } from "./world-catalog.ts";
 /** Runs on live commit and historical replay; legacy record decoding is deliberately retained. */
 export function validateWorldFrame(
@@ -18,14 +33,18 @@ export function validateWorldFrame(
   staged: Stored[],
   replay = false,
 ) {
-  const relevant = staged.some(
-    (r) =>
-      r.record_type.startsWith("World") ||
-      r.record_type === "AssistantProfile" ||
-      (r.record_type === "Operation" &&
-        r.state === "SUCCEEDED" &&
-        store.find<Operation>("Operation", r.id)?.state === "AUTHORIZED"),
-  );
+  const relevant =
+    staged.some(
+      (r) =>
+        r.record_type.startsWith("World") ||
+        r.record_type === "AssistantProfile" ||
+        (r.record_type === "Operation" &&
+          r.state === "SUCCEEDED" &&
+          store.find<Operation>("Operation", r.id)?.state === "AUTHORIZED"),
+    ) ||
+    txn.log_records.some((e) =>
+      ["world.undo_requested", "world.undone"].includes(e.event_type),
+    );
   if (!relevant) return;
   const candidate = new Map(staged.map((r) => [r.record_type + ":" + r.id, r]));
   const get = (type: Stored["record_type"], id: string) =>
@@ -55,6 +74,16 @@ export function validateWorldFrame(
   const ownerEvent = txn.log_records.find(
     (e) => e.event_type === "world.owner_requested",
   );
+  const undoEvent = txn.log_records.find(
+    (e) => e.event_type === "world.undo_requested",
+  );
+  const undoneEvent = txn.log_records.find(
+    (e) => e.event_type === "world.undone",
+  );
+  if (Boolean(undoEvent) !== Boolean(undoneEvent))
+    throw Error("WORLD_UNDO_NOT_ATOMIC");
+  if (undoEvent && !worldMutations.length)
+    throw Error("WORLD_UNDO_NOT_ATOMIC");
   if (genesis?.record_type === "WorldGenesis") {
     if (
       store.all("WorldGenesis").length ||
@@ -114,6 +143,83 @@ export function validateWorldFrame(
         );
         if (!isDeepStrictEqual(expected.records, worldMutations))
           throw Error("WORLD_OWNER_MUTATIONS_MISMATCH");
+      }
+    } else if (undoEvent && undoneEvent) {
+      if (!["MASTER_UI", "MAIN"].includes(undoEvent.actor))
+        throw Error("WORLD_UNDO_AUTHORITY_REQUIRED");
+      const req = store.read<{
+        batch_id: string;
+        undo_batch_id: string;
+        reason?: string | null;
+        expected_revisions?: Record<string, number>;
+        source_event_ids?: string[];
+      }>(undoEvent.payload);
+      const undone = store.read<{
+        batch_id: string;
+        undo_batch_id: string;
+        undone_at: string;
+      }>(undoneEvent.payload);
+      const changedEvent = txn.log_records.find(
+        (e) => e.event_type === "world.changed",
+      );
+      const apiCmds = staged.filter(
+        (r): r is ApiCommand => r.record_type === "ApiCommand",
+      );
+      if (
+        !req.batch_id ||
+        !req.undo_batch_id ||
+        req.batch_id !== undone.batch_id ||
+        req.undo_batch_id !== undone.undo_batch_id ||
+        !changedEvent ||
+        store.read<{ batch_id?: string; undo_of_batch_id?: string }>(
+          changedEvent.payload,
+        ).batch_id !== req.undo_batch_id ||
+        store.read<{ undo_of_batch_id?: string }>(changedEvent.payload)
+          .undo_of_batch_id !== req.batch_id ||
+        apiCmds.length > 1 ||
+        staged.length !== worldMutations.length + apiCmds.length ||
+        staged.some(
+          (r) =>
+            !["WorldEntity", "WorldAssertion", "ApiCommand"].includes(
+              r.record_type,
+            ),
+        ) ||
+        (apiCmds.length === 1 &&
+          apiCmds[0].command !== `world/batches/${req.batch_id}/undo`) ||
+        !findBatchCommitFrame(store, req.batch_id)
+      )
+        throw Error("WORLD_UNDO_NOT_ATOMIC");
+      if (undoneByBatchID(store, req.batch_id))
+        throw Error("WORLD_BATCH_ALREADY_UNDONE");
+      if (undoEvent.actor === "MAIN") {
+        if (apiCmds.length > 0) throw Error("WORLD_UNDO_NOT_ATOMIC");
+        verifyMainUndoAuthority(
+          store,
+          req.batch_id,
+          undoEvent.scope,
+          req.source_event_ids,
+          replay,
+        );
+      }
+      if (!replay) {
+        const expected = prepareWorldUndo(
+          store,
+          req.batch_id,
+          {
+            undoBatchID: req.undo_batch_id,
+            reason: req.reason ?? null,
+            expected_revisions: req.expected_revisions,
+            actor: undoEvent.actor as "MASTER_UI" | "MAIN",
+            scope: undoEvent.scope,
+            source_event_ids: req.source_event_ids,
+          },
+          worldMutations[0].updated_at,
+        );
+        if (
+          expected.status !== "READY" ||
+          !isDeepStrictEqual(expected.records, worldMutations)
+        )
+          throw Error("WORLD_UNDO_MUTATIONS_MISMATCH");
       }
     } else throw Error("WORLD_ACCEPTOR_REQUIRED");
   }
@@ -197,13 +303,159 @@ export function validateWorldFrame(
     if (old?.state !== "AUTHORIZED" || r.state !== "SUCCEEDED") continue;
     // Scope imports have their own strict whole-frame validator.
     if (r.action.action === "scope.import") {
-      if (worldMutations.length || genesis || ownerEvent)
+      if (
+        r.rule_id === WORLD_AUTO_RULE_ID ||
+        old.rule_id === WORLD_AUTO_RULE_ID
+      )
+        throw Error("WORLD_AUTO_ACTION_FORBIDDEN");
+      if (worldMutations.length || genesis || ownerEvent || undoEvent)
         throw Error("WORLD_FRAME_UNEXPECTED_MUTATION");
       continue;
     }
     if (r.action.action !== "world.change")
       throw Error("JOURNAL_APPLY_ACTION_FORBIDDEN");
     if (old.owner_epoch !== txn.owner_epoch) throw Error("STALE_OWNER");
+    const isAuto =
+      old.rule_id === WORLD_AUTO_RULE_ID || r.rule_id === WORLD_AUTO_RULE_ID;
+    if (isAuto) {
+      const admission = r.world_admission;
+      if (
+        old.rule_id !== WORLD_AUTO_RULE_ID ||
+        r.rule_id !== WORLD_AUTO_RULE_ID ||
+        old.rule_revision !== 1 ||
+        r.rule_revision !== 1 ||
+        old.authorization_id !== null ||
+        r.authorization_id !== null ||
+        !isDeepStrictEqual(old.action, r.action) ||
+        !isDeepStrictEqual(old.scope, r.scope) ||
+        old.action.parameters_hash !== old.action.parameters_ref.sha256 ||
+        r.effect !== "APPLIED" ||
+        !r.receipt ||
+        !admission ||
+        admission.mode !== "AUTO_POLICY" ||
+        admission.policy_version !== WORLD_ADMISSION_POLICY ||
+        ![
+          "MASTER_EXPLICIT_FACT",
+          "MASTER_EXPLICIT_CORRECTION",
+          "MASTER_EXPLICIT_RETRACTION",
+          "MASTER_AUTHORIZED_THIRD_PARTY",
+        ].includes(admission.basis) ||
+        !admission.source_event_ids.length
+      )
+        throw Error("WORLD_AUTO_GRANT_NOT_ATOMIC");
+      if (
+        staged.length !== worldMutations.length + 1 ||
+        staged.some(
+          (x) =>
+            !["WorldEntity", "WorldAssertion", "Operation"].includes(
+              x.record_type,
+            ),
+        ) ||
+        applying.length !== 1
+      )
+        throw Error("WORLD_FRAME_UNEXPECTED_MUTATION");
+      const receipt = store.read<any>(r.receipt);
+      if (
+        !txn.log_records.some(
+          (e) =>
+            e.event_type === "operation.journal_applied" &&
+            isDeepStrictEqual(store.read(e.payload), r),
+        ) ||
+        !txn.log_records.some(
+          (e) =>
+            e.event_type === "world.changed" &&
+            isDeepStrictEqual(store.read(e.payload), receipt),
+        )
+      )
+        throw Error("WORLD_RESULT_NOT_ATOMIC");
+      const batch = store.read<WorldBatch>(old.action.parameters_ref);
+      if (
+        batch.changes.some((c) => c.intent === "RETIRE_ENTITY") ||
+        worldMutations.some(
+          (m) => m.record_type === "WorldEntity" && m.retired_at !== null,
+        )
+      )
+        throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+      const isMasterTextEvent = (eventID: string) => {
+        const e = store.eventById(eventID);
+        if (!e || e.actor !== "MASTER_UI") return false;
+        if (e.event_type === "world.owner_requested") return true;
+        if (e.event_type === "input.accepted") {
+          const inp = store.read<Input>(e.payload);
+          return inp.producer === "MASTER" && !inp.attachments?.length;
+        }
+        return false;
+      };
+      for (const evID of admission.source_event_ids) {
+        if (!store.eventById(evID))
+          throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+      }
+      if (admission.basis === "MASTER_AUTHORIZED_THIRD_PARTY") {
+        const grant = admission.authorized_grant_id
+          ? store.find<AuthorizationRule>(
+              "AuthorizationRule",
+              admission.authorized_grant_id,
+            )
+          : undefined;
+        if (
+          !grant ||
+          grant.created_by !== "MASTER_UI" ||
+          !grant.actions.includes(WORLD_THIRD_PARTY_ACTION)
+        )
+          throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+        for (const m of worldMutations) {
+          if (m.record_type !== "WorldAssertion") continue;
+          if (m.source_kind === "MASTER") {
+            if (!m.evidence_event_ids.every(isMasterTextEvent))
+              throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+          } else if (
+            m.source_kind !== "TASK_REPORT" &&
+            m.source_kind !== "OBSERVATION"
+          ) {
+            throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+          }
+        }
+      } else {
+        if (!admission.source_event_ids.every(isMasterTextEvent))
+          throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+      }
+      if (replay) continue;
+      const expected = acceptWorldChange(
+        store,
+        batch,
+        { kind: "MODEL", scope: old.scope, owner_epoch: txn.owner_epoch },
+        receipt.applied_at,
+      );
+      const evaluated = evaluateWorldAdmission(
+        store,
+        batch,
+        expected,
+        old.scope,
+        receipt.applied_at,
+      );
+      const actual = staged.filter((x) =>
+        ["WorldEntity", "WorldAssertion"].includes(x.record_type),
+      );
+      if (
+        evaluated.admission.mode !== "AUTO_POLICY" ||
+        evaluated.admission.basis !== admission.basis ||
+        (evaluated.admission.authorized_grant_id ?? null) !==
+          (admission.authorized_grant_id ?? null) ||
+        !isDeepStrictEqual(
+          evaluated.admission.source_event_ids,
+          admission.source_event_ids,
+        ) ||
+        !isDeepStrictEqual(
+          evaluated.admission.target_revisions,
+          admission.target_revisions,
+        ) ||
+        !isDeepStrictEqual(expected.records, actual) ||
+        !isDeepStrictEqual(expected.result_ids, receipt.result_ids) ||
+        !isDeepStrictEqual(expected.conflicts, receipt.conflicts)
+      )
+        throw Error("WORLD_AUTO_ADMISSION_MISMATCH");
+      continue;
+    }
     const a = old.authorization_id
       ? store.find<AuthorizationRequest>(
           "AuthorizationRequest",

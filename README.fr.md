@@ -19,26 +19,26 @@ node --import tsx src/pi_secretary/src/tui-cli.ts
 node --import tsx src/pi_secretary/src/core-cli.ts stop
 ```
 
-Ces commandes lancent Core en arrière-plan avec le modèle fixture et `.demo-data` par défaut, puis connectent le TUI natif. À la racine, `npm start`, `npm stop`, `npm run core` et `npm run tui` sont routés via `scripts/agile.mjs` vers l’instance agile persistante (`data/core`) ; voir le [guide de l’instance agile](docs/agile-attention/README.md). Pour les modèles réels, PostgreSQL, les sauvegardes et l’administration, voir le [guide d’exploitation](docs/fr/operations.md) ; lancez `npm run verify` pour les contrôles de développement (configuration PostgreSQL dans [vérifications de développement](docs/fr/operations.md#vérifications-de-développement)).
+Ces commandes lancent Core en arrière-plan avec le modèle fixture et `.demo-data` par défaut, puis connectent le TUI natif. À la racine, `npm start`, `npm stop`, `npm run core` et `npm run tui` sont routés via `scripts/agile.mjs` vers l’instance agile persistante (`data/core`) ; voir le [guide de l’instance agile](docs/agile-attention/README.md). Pour les modèles réels, PostgreSQL, les sauvegardes et l’administration, voir le [guide d’exploitation](docs/en/operations.md) ; lancez `npm run verify` pour les contrôles de développement (configuration PostgreSQL dans [vérifications de développement](docs/en/operations.md#development-checks)).
 
 ## Documentation
 
-- [Architecture](docs/fr/architecture.md) : Responsabilités des modules, ordre de démarrage, concurrence et limites de stockage.
-- [Flux de données](docs/fr/data-flow.md) : Chemins principaux des entrées, tâches, maintenance mémoire, paramètres et notifications.
-- [Invariants du système](docs/fr/invariants.md) : Contraintes appliquées par le code hôte et vérifiées par les tests.
-- [Mémoire et invites](docs/fr/memory-and-prompts.md) : Assemblage des requêtes, mémoire de travail, sortie des sources brutes, budgets et défauts suivis.
-- [Mémoire World](docs/fr/world-memory.md) : Stockage des faits journal+CAS, validation atomique, profils de rôles et rappel automatique.
-- [Core API v1](docs/fr/api/v1/README.md) : Commandes client, requêtes, synchronisation incrémentale, guidage et pièces jointes.
+- [Architecture](docs/en/architecture.md) : Responsabilités des modules, ordre de démarrage, concurrence et limites de stockage.
+- [Flux de données](docs/en/data-flow.md) : Chemins principaux des entrées, tâches, maintenance mémoire, paramètres et notifications.
+- [Invariants du système](docs/en/invariants.md) : Contraintes appliquées par le code hôte et vérifiées par les tests.
+- [Mémoire et invites](docs/en/memory-and-prompts.md) : Assemblage des requêtes, mémoire de travail, sortie des sources brutes, budgets et défauts suivis.
+- [Mémoire World](docs/en/world-memory.md) : Stockage des faits journal+CAS, validation atomique, profils de rôles et rappel automatique.
+- [Core API v1](docs/en/api/v1/README.md) : Commandes client, requêtes, synchronisation incrémentale, guidage et pièces jointes.
 - [Exécution et vérification du terminal](docs/tui/run-and-test.md) : Démarrage, interactions et vérifications du TUI natif macOS (conception historique dans [Exigences TUI](docs/tui/requirements-and-backend-plan.md)).
-- [Index de la documentation](docs/fr/README.md) : Référence des champs, schéma de base de données, suites de tests et archives.
+- [Index de la documentation](docs/en/README.md) : Référence des champs, schéma de base de données, suites de tests et archives.
 
 ## Feuille de route
 
-Core fournit déjà un cycle de vie indépendant, la Core API v1, la synchronisation incrémentale fiable, l’import de Scope et les espaces Shared, l’autorisation exacte et la résolution des résultats inconnus, les relances modèle, la recherche dans les journaux et la sortie des entrées brutes, la mémoire World sur journal+CAS, le guidage en cours d’exécution, les réveils programmés, le push proactif et le TUI natif ; la validation exploratoire `#122` est clôturée.
+Core fournit la gestion de cycle de vie autonome, Core API v1, la synchronisation incrémentale durable, l'import de Scope et les espaces Shared, les modes Task `default|strict` avec isolation World par bac à sable OS, l'admission hiérarchisée de la mémoire World avec provenance et annulation sûre par version, l'autorisation exacte et la résolution des effets inconnus, les nouvelles tentatives de modèle, la recherche de journaux et la sortie des entrées brutes, le guidage en cours d'exécution, les réveils planifiés, le push actif et la TUI native ; la validation exploratoire `#122` et `#146` sont terminées.
 
 La feuille de route se déroule en quatre étapes :
 
-1. **Finaliser le système de mémoire** : Suivre la file sérielle [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) pour les modes Task autonomes et l’isolation World (`#146`), la comptabilité de capacité effective et les points chauds (`#123`), le diagnostic de conditions et les états finaux des engagements (`#124`), la fiabilité de la maintenance ordinaire et de la sortie des sources (`#147`), le rappel unifié World + journaux bruts (`#144`), la réconciliation périodique bidirectionnelle de Consciousness (`#145`), la vérification objective des résultats Task (`#129`) et la recherche web sourcée (`#127`), avant l’intégration `#125` et l’acceptation G0–G4 `#126`.
+1. **Finaliser le système de mémoire** : livrer en série selon [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) la mesure de capacité contextuelle effective et l'optimisation des chemins chauds (`#123`), les diagnostics de conditions et la correction des états terminaux des sujets/engagements (`#124`), la fiabilité de la maintenance ordinaire et de la sortie des entrées brutes (`#147`), le rappel double source World + journaux bruts (`#144`), l'alignement bidirectionnel périodique de Consciousness (`#145`), la vérification objective critère par critère des Tasks (`#129`) et la boucle de recherche sourcée (`#127`), pour conclure par l'intégration `#125` et l'acceptation G0–G4 `#126`.
 2. **Développer l’échafaudage externe (intégration d’agents externes)** : Intégrer des agents de codage externes via PROGRAM avec reprise de session native (`#128`) et étendre à la demande les adaptateurs d’exécuteurs gérés sous `#130`.
 3. **Benchmarks et optimisation ciblée** : Mener les campagnes d’évaluation (corrections de mesure et retests contrôlés) dans [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark) et optimiser à partir des résultats. Ce chantier est de long terme et peut avancer en parallèle des autres tâches une fois les prérequis terminés.
 4. **Construire les appareils Portable** : Une fois les étapes précédentes abouties, dégeler la branche matérielle (`#6`, `#11`–`#13`) pour livrer l’identité des appareils Portable, l’observation fiable, la consommation d’événements et l’exécution d’outils à distance.

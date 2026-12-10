@@ -19,26 +19,26 @@ node --import tsx src/pi_secretary/src/tui-cli.ts
 node --import tsx src/pi_secretary/src/core-cli.ts stop
 ```
 
-上記のコマンドはデフォルトで fixture モデルと `.demo-data` ディレクトリを使ってローカル Core をバックグラウンド起動し、ネイティブ TUI で接続します。ルートの `npm start`、`npm stop`、`npm run core`、`npm run tui` は `scripts/agile.mjs` 経由で常駐アジャイル live インスタンス（`data/core`）に固定ルーティングされます（[アジャイルインスタンス案内](docs/agile-attention/README.md)参照）。実モデル、PostgreSQL 設定、バックアップ、管理は[運用ガイド](docs/ja/operations.md)、開発チェックは `npm run verify`（PostgreSQL 設定は[開発時の検証](docs/ja/operations.md#開発時の検証)）を参照してください。
+上記のコマンドはデフォルトで fixture モデルと `.demo-data` ディレクトリを使ってローカル Core をバックグラウンド起動し、ネイティブ TUI で接続します。ルートの `npm start`、`npm stop`、`npm run core`、`npm run tui` は `scripts/agile.mjs` 経由で常駐アジャイル live インスタンス（`data/core`）に固定ルーティングされます（[アジャイルインスタンス案内](docs/agile-attention/README.md)参照）。実モデル、PostgreSQL 設定、バックアップ、管理は[運用ガイド](docs/en/operations.md)、開発チェックは `npm run verify`（PostgreSQL 設定は[開発時の検証](docs/en/operations.md#development-checks)）を参照してください。
 
 ## ドキュメント
 
-- [アーキテクチャ](docs/ja/architecture.md)：モジュール責務、起動順序、並行性とストレージ境界。
-- [データフロー](docs/ja/data-flow.md)：入力、タスク、メモリ維持、設定、通知の主要経路。
-- [システムの不変条件](docs/ja/invariants.md)：ホストコードとテストで強制される制約。
-- [メモリとプロンプト](docs/ja/memory-and-prompts.md)：プロンプト構築、ワーキングメモリ、原文退出、容量設定と既知の課題。
-- [World メモリ](docs/ja/world-memory.md)：journal+CAS 事実ストレージ、承認コミット、ロールプロファイルと自動リコール。
-- [Core API v1](docs/ja/api/v1/README.md)：クライアントコマンド、クエリ、差分同期、ガイダンス、添付ファイル契約。
+- [アーキテクチャ](docs/en/architecture.md)：モジュール責務、起動順序、並行性とストレージ境界。
+- [データフロー](docs/en/data-flow.md)：入力、タスク、メモリ維持、設定、通知の主要経路。
+- [システムの不変条件](docs/en/invariants.md)：ホストコードとテストで強制される制約。
+- [メモリとプロンプト](docs/en/memory-and-prompts.md)：プロンプト構築、ワーキングメモリ、原文退出、容量設定と既知の課題。
+- [World メモリ](docs/en/world-memory.md)：journal+CAS 事実ストレージ、承認コミット、ロールプロファイルと自動リコール。
+- [Core API v1](docs/en/api/v1/README.md)：クライアントコマンド、クエリ、差分同期、ガイダンス、添付ファイル契約。
 - [端末の実行と検証](docs/tui/run-and-test.md)：ネイティブ macOS TUI の起動、操作、検証（履歴設計は [TUI 要件](docs/tui/requirements-and-backend-plan.md)）。
-- [ドキュメント一覧](docs/ja/README.md)：フィールドリファレンス、データベース定義、テストスイート、アーカイブ。
+- [ドキュメント一覧](docs/en/README.md)：フィールドリファレンス、データベース定義、テストスイート、アーカイブ。
 
 ## 開発ロードマップ
 
-Core は独立ライフサイクル、Core API v1、信頼性の高い差分同期、Scope インポートと Shared ワークスペース、精密承認と未知結果裁定、モデルリトライ、ログ検索と原文退出、journal+CAS ベースの World メモリ、実行中ガイダンス、タイマー起床、能動プッシュ、ネイティブ TUI を実装済みであり、`#122` 探索的ベンチマーク検証も完了しています。
+Core は独立ライフサイクル管理、Core API v1、永続的な差分同期、Scope インポートと Shared ワークスペース、Task の `default|strict` モードと OS サンドボックスによる World 隔離、階層的なソース付き World メモリ承認とバージョン安全な取り消し、厳密な認可と不明結果の裁定、モデル再試行、ログ検索と原文退出、実行中ガイダンス、定時ウェイクアップ、プッシュ通知、ネイティブ TUI を提供します。`#122` 探索的ベンチマーク検証および `#146` は完了しています。
 
 今後の計画は次の 4 段階で進めます：
 
-1. **メモリ体系の完成**：[#119](https://github.com/ExplodeCode6324/Secretary/issues/119) の直列キューに従い、自律 Task モードと World 隔離（`#146`）、有効コンテキスト容量計測とホットパス最適化（`#123`）、条件診断と事項・コミットメント終端状態修正（`#124`）、通常維持と原文退出の信頼性（`#147`）、World と生ログの統合リコール（`#144`）、Consciousness 固定周期双方向整合（`#145`）、Task 項目別結果検証（`#129`）、出典付きリサーチ閉ループ（`#127`）を実装し、`#125` 結合検証と `#126` G0–G4 初版受入で収束します。
+1. **メモリ体系の完成**：[#119](https://github.com/ExplodeCode6324/Secretary/issues/119) に従い、有効コンテキスト容量計測とホットパス最適化（`#123`）、条件診断と案件・約束の終端状態修正（`#124`）、通常メンテナンスと原文退出の信頼性（`#147`）、World と生ログの二源リコール（`#144`）、Consciousness の固定周期双方向整列（`#145`）、Task の項目別客観検証（`#129`）、ソース付き調査クローズ（`#127`）を順次完了し、`#125` 結合試験および `#126` G0–G4 初版受入で締めくくります。
 2. **周辺スキャフォールディングの整備（外部エージェント接続）**：PROGRAM 経由の外部コーディングエージェント接続とネイティブセッション継続（`#128`）、および `#130` のマネージド実行アダプタ拡張を必要に応じて進めます。
 3. **ベンチマーク評価と結果に基づく最適化**：独立リポジトリ [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark) で計測修正と統制再測定を実施し、結果に基づいて継続的に最適化します。本タスクは長期的な取り組みであり、前提タスク完了後は他タスクと並行して進められます。
 4. **Portable デバイス構築の開始**：前段階の完了後にデバイスライン（`#6`、`#11`–`#13`）の凍結を解除し、Portable デバイス認証、高信頼観測パイプライン、イベント消費、リモートツール実行を構築します。

@@ -8,23 +8,28 @@ import type {
   TaskResult,
   TaskPlan,
 } from "./contracts.ts";
-import { scopeOf, terminal } from "./execution-utils.ts";
+import { scopeOf, terminal, waitingKindOf } from "./execution-utils.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, now, revise } from "./store.ts";
+import { effectiveTaskMode } from "./task-mode.ts";
 
 type RetentionContext = Pick<SchedulerContext, "store">;
 
 export function detail(this: RetentionContext, eid: string) {
   const e = this.store.get<Execution>("Execution", eid);
+  const plan = this.store.get<TaskPlan>("TaskPlan", e.task_id);
+  const mode = effectiveTaskMode(e, plan);
   const identity = {
-    ...new Scopes(this.store).workspaceView(
-      this.store.get<TaskPlan>("TaskPlan", e.task_id),
-      e,
-    ),
+    ...new Scopes(this.store).workspaceView(plan, e),
     task_id: e.task_id,
-    title: this.store.get<TaskPlan>("TaskPlan", e.task_id).title!,
+    title: plan.title!,
     execution_id: e.id,
     execution_round: e.execution_round!,
+    task_mode: mode.task_mode,
+    task_mode_source: mode.task_mode_source,
+    task_mode_revision: mode.task_mode_revision,
+    waiting_kind: waitingKindOf(e),
+    external_session: e.external_session ?? null,
   };
   if (e.retention_state === "RETIRED")
     return {

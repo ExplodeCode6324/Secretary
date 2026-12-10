@@ -13,14 +13,14 @@
 
 Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本、召回诊断、工具声明与 Scope 快照；续跑与恢复沿用该快照。
 
-[主会话工具](../src/pi_secretary/src/main-tools.ts)共 11 项：
+[主会话工具](../src/pi_secretary/src/main-tools.ts)共 12 项：
 - **Scope**：`scope_import`、`scope_query`
 - **任务**：`task_propose`、`task_query`、`task_control`
-- **记忆**：`memory_search`、`memory_read`、`memory_propose_change`
+- **记忆**：`memory_search`、`memory_read`、`memory_propose_change`、`memory_undo_change`
 - **唤醒**：`schedule_wakeup`、`cancel_wakeup`
 - **沟通**：`MasterInteract`
 
-[执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 结构，包含本轮目标、约束、验收项、任务材料、Scope 与恢复回执；角色画像和 World 召回不会复制到 Task 提示包中。执行器工具包含 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`。摘要与 Settings 复用 [summary](../src/pi_secretary/src/summary.ts) 和 [settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。
+[执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 结构，包含本轮目标、约束、验收项、`task_mode`（`default` / `strict`）、OS 沙箱隔离声明（`isolation.world_access=false`）、任务材料、Scope 与恢复回执；角色画像和 World 召回不会复制到 Task 提示包中，Task 如需额外背景材料由 Main 通过自身读取后显式传入。执行器工具包含 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`（支持 `kind` 分类）。摘要与 Settings 复用 [summary](../src/pi_secretary/src/summary.ts) 和 [settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。
 
 ## 工作记忆与维护
 
@@ -48,8 +48,10 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 | `memory_read source=log` | 按 `event_id` 分片读取 journal/CAS 原文（Unicode 码点偏移，默认 2000、最多 4000，带 `next_offset` 与 `body_hash`）；不传 `event_id` 返回最近 20 条事件摘要 |
 | `memory_read source=consciousness` | 读取当前工作记忆 |
 | `memory_read source=world` | 按 `subject`（ID、名称、别名、`role:master`/`role:secretary`）、`predicate`、`topic`、`fact_id`、`history` 或 `catalog` 查询 World 事实，默认 20、最多 100，支持游标翻页 |
-| `memory_read source=world_batch` | 按 `batch_id` 查询模型提案 World 批次的审批与提交状态 |
-| `memory_propose_change` | 提交 1–20 条实体/事实变更及当前会话证据，经一次性精确审批后单帧提交至 journal，见[World 记忆](world-memory.md) |
+| `memory_read source=world_batch` | 按 `batch_id` 查询模型提案 World 批次的准入模式、审批、提交与撤销窗口状态 |
+| `memory_read source=world_pending` | 列出全部活动未过期的待审 World 候选批次（供 Main 去重与核查，不进入有效视图） |
+| `memory_propose_change` | 提交 1–20 条实体/事实变更、显式 `claim_kind` 及当前会话证据；按 `world-admission-v1` 分层自动提交或转入非阻塞待审，见[World 记忆](world-memory.md) |
+| `memory_undo_change` | 凭真实有效 Master 文本证据对同会话已提交的 `AUTO_POLICY` World 批次执行版本安全补偿撤销（不撤销人工审批或 owner 直写批次）；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实 |
 
 检索响应明确区分 `not_configured`、未迁移、重建中、故障与超时，水位落后时标记 `partial`。工具输出受本轮剩余预算约束，截断时返回 `truncated` 与续读偏移。
 

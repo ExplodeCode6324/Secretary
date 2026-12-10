@@ -1,6 +1,6 @@
 # 运行手册
 
-从仓库根目录执行命令，环境需要 Node.js ≥22.19、npm、Python 3 与固定 Pi 子模块。World 事实持久化在本地 journal 与 CAS，PostgreSQL 用于历史日志检索与旧库一次性导入。
+从仓库根目录执行命令，环境需要 Node.js ≥22.19、npm、Python 3 与固定 Pi 子模块。Task 子进程（`bash` 与登记 `PROGRAM`）由 Core 强制启用 OS 沙箱隔离 World/Store、宿主凭据与本机服务：macOS 使用 `/usr/bin/sandbox-exec`（Seatbelt），Linux 使用内核 Landlock LSM（ABI ≥ v1），不支持的平台或沙箱缺失时 fail-closed 返回 `TASK_SANDBOX_UNAVAILABLE`。World 事实持久化在本地 journal 与 CAS，PostgreSQL 用于历史日志检索与旧库一次性导入。
 
 - **本机开发 / 通用实例**：直接调用 `core-cli.ts`、`tui-cli.ts` 与 `start-live.ts`（下文示例）。
 - **唯一持久敏捷实例**：根目录 `npm start`、`npm stop`、`npm run core`、`npm run tui` 均路由至 `scripts/agile.mjs`（锁定 `data/core` 敏捷域），操作见[敏捷实例说明](agile-attention/README.md)。
@@ -56,10 +56,10 @@ wrapper 默认读取 `.demo-data/deepseek-credentials.json` 与 `.demo-data/inte
 | --- | --- |
 | 对话与恢复 | `POST messages`、`session/resume`、`inputs/{id}/withdraw`；`GET timeline`、`requests/{id}` |
 | 工作范围 | `GET/POST scopes`；`POST scopes/{id}`、`scopes/{id}/archive` |
-| 任务与决定 | `POST task-requests`、`decisions/{id}/answer`；`GET tasks/{id}`、`executions/{id}`、`task-browser` |
+| 任务与决定 | `POST task-requests`、`tasks/{id}/mode`、`decisions/{id}/answer`；`GET tasks/{id}`、`executions/{id}`、`task-browser` |
 | 审批与规则 | `POST authorizations/{id}/decision`；`GET authorization-rules`；`POST admin/authorization-rules/{id}/disable` |
 | 设置 | `GET settings`；`POST settings/draft`、`settings/apply`、`settings/applications/{id}/retry`、`restore-draft` |
-| 记忆与 World | `POST session/compact`、`memory/extraction/retry`、`memory/commitments/{id}/resolve`、`world/changes`、`world/preview` |
+| 记忆与 World | `POST session/compact`、`memory/extraction/retry`、`memory/commitments/{id}/resolve`、`world/changes`、`world/batches/{id}/undo`、`world/preview`；`GET world/pending`、`world/batches` |
 | 未知效果 | `POST operations/{id}/verify-write`、`operations/{id}/resolve` |
 | 提醒与推送 | `GET wakeups`；`POST wakeups/{id}/cancel`；推送配置见[服务端推送](api/v1/push.md) |
 | 程序与管理 | `POST admin/programs`、`admin/world/migrate`、`core/stop` |
@@ -89,7 +89,7 @@ JS
 npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 ```
 
-升级前先在隔离副本验证重放与启动。写入新版 World 记录、新提示词快照或任务身份迁移事件后，旧版二进制无法重放新版 journal，后续升级或修复须向前推进，切勿用旧备份覆盖较新写入。存储细节见[架构：数据与提交](architecture.md#数据与提交)。
+升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。存储细节见[架构：数据与提交](architecture.md#数据与提交)。
 
 ## 故障排查
 
@@ -127,4 +127,4 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 
 - 当前正式客户端为原生 macOS TUI 与 Core CLI/API；Tauri/Svelte 与 SwiftUI 客户端均已退役（历史记录见[旧客户端退役记录](frontend/README.md)）。
 - 手机端真实推送送达归冻结中的设备线 [#11](https://github.com/ExplodeCode6324/Secretary/issues/11)，系统级通知展示取决于本地权限。
-- 当前代码中的 Task 工作模式、容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。
+- 当前代码中的容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。

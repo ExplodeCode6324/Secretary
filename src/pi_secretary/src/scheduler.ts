@@ -53,20 +53,7 @@ export class Scheduler {
     goal: string,
     requestID = id(),
     sessionID: string,
-    options: {
-      title_candidate?: string | null;
-      scopeID?: string | null;
-      reuse?: string | null;
-      programID?: string | null;
-      at?: string | null;
-      interval?: number | null;
-      parent?: string | null;
-      materials?: string[] | null;
-      constraints?: string[] | null;
-      acceptance?: string[] | null;
-      deadline?: string | null;
-      preconditions?: Precondition[] | null;
-    } = {},
+    options: Parameters<typeof taskPlanning.propose>[3] = {},
   ): TaskPlan {
     return taskPlanning.propose.call(
       this.context,
@@ -74,6 +61,22 @@ export class Scheduler {
       requestID,
       sessionID,
       options,
+    );
+  }
+  setTaskMode(
+    taskID: string,
+    taskMode: unknown,
+    expectedRevision: number,
+    reason: string | null = null,
+    sessionID: string,
+  ): TaskPlan {
+    return taskPlanning.setTaskMode.call(
+      this.context,
+      taskID,
+      taskMode,
+      expectedRevision,
+      reason,
+      sessionID,
     );
   }
   proposalFor(e: Execution): TaskProposal {
@@ -228,8 +231,12 @@ export class Scheduler {
   private processNotice(op: Operation) {
     return executionRecovery.processNotice.call(this.context, op);
   }
-  registerProgram(entrypoint: string, name: string) {
-    return effects.registerProgram.call(this.context, entrypoint, name);
+  registerProgram(
+    entrypoint: string,
+    name: string,
+    options?: Parameters<typeof effects.registerProgram>[2],
+  ) {
+    return effects.registerProgram.call(this.context, entrypoint, name, options);
   }
   private program(
     eid: string,

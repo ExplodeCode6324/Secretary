@@ -45,7 +45,7 @@ const plan = app.scheduler.propose(
   "Synthetic process test",
   id(),
   app.host.sessionID,
-  { programID },
+  { programID, task_mode: "strict" },
 );
 app.scheduler.tick();
 await app.scheduler.idle();

@@ -57,11 +57,20 @@ export function proposeTask(
       ),
     );
   if (!args.goal) throw Error("TASK_GOAL_REQUIRED");
+  const claimed = this.store
+    .all<Input>("Input")
+    .filter((i) => i.loop_id === loopID);
+  const masterInputPresent = claimed.some(
+    (i) => i.producer === "MASTER" && i.state !== "WITHDRAWN",
+  );
   return result({
     ...this.scheduler.propose(args.goal, call, this.sessionID, {
       ...(args.title_candidate != null
         ? { title_candidate: args.title_candidate }
         : {}),
+      ...(args.task_mode !== undefined ? { task_mode: args.task_mode } : {}),
+      task_mode_actor: "MAIN",
+      master_input_present: masterInputPresent,
       scopeID: args.scope_id,
       reuse: args.reuse_task_id ?? undefined,
       programID: args.program_id ?? undefined,
@@ -249,7 +258,7 @@ export function tools(
       name: "task_propose",
       label: "Propose task",
       description:
-        "New: title_candidate required, AGENT default, PROGRAM needs registered program_id. scope_id: omit/null=Shared; explicit must be available; scope_import needs owner approval. Reuse: reuse_task_id + latest ended parent_execution_id (query if unsure), no title/at/interval; complete revised goal, omitted/null requirements inherit, arrays replace. Failure REDO: query IDs, no title/goal/overrides. Separate tasks per deliverable; none for chat. Include materials/constraints; never invent IDs/dates/deadlines.",
+        "New: title_candidate required, AGENT default, PROGRAM needs program_id, scope_id omit=Shared. Reuse: reuse_task_id + latest ended parent_execution_id, no title/at/interval; arrays replace. REDO: query IDs, no overrides. Never invent IDs/dates.",
       parameters: Type.Object({
         title_candidate: Type.Optional(
           Type.Union([Type.String(), Type.Null()]),
@@ -279,6 +288,13 @@ export function tools(
           Type.Union([Type.Array(Type.String()), Type.Null()]),
         ),
         deadline: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+        task_mode: Type.Optional(
+          Type.Union([
+            Type.Literal("default"),
+            Type.Literal("strict"),
+            Type.Null(),
+          ]),
+        ),
       }),
       execute: async (call, args) => this.proposeTask(args, call, loopID),
     }),
@@ -354,7 +370,7 @@ export function tools(
       name: "memory_search",
       label: "Search historical memory",
       description:
-        "Search durable historical input, final replies, task summaries and notifications. Use it when past details are absent from context; cite event_id and read source slices as needed. Filters are optional; default searches all history. Unavailable/partial/timeout is not evidence of absence.",
+        "Search durable historical inputs, replies, task summaries, notifications, and (kinds=['fact']) World facts. Cite event_id; unavailable/partial is not proof of absence.",
       parameters: Type.Object({
         query: Type.String({ minLength: 1, maxLength: 256 }),
         from: Type.Optional(Type.String()),
@@ -399,11 +415,12 @@ export function tools(
       name: "memory_read",
       label: "Read memory",
       description:
-        "Read working memory, original event text slices, or paginated World facts. For allowed predicates/topics use source='world', catalog='predicates'. For a proposed batch's actual status use source='world_batch' and its returned batch_id. Log offsets/lengths are Unicode code points; follow next_offset for full text. World subject accepts ID, name or alias; ambiguity returns candidates. Provide only one non-null subject or legacy subject_id selector. Use predicate and cursor to reach facts beyond the first page.",
+        "Read consciousness, log event slices (Unicode code-point offset/length), world facts/catalogs (subject=ID/name/alias/role:*, catalog='predicates'), world_batch by batch_id, or active world_pending candidates.",
       parameters: Type.Object({
         source: Type.Union([
           Type.Literal("world"),
           Type.Literal("world_batch"),
+          Type.Literal("world_pending"),
           Type.Literal("consciousness"),
           Type.Literal("log"),
         ]),
@@ -422,6 +439,16 @@ export function tools(
         length: Type.Optional(Type.Integer({ minimum: 1, maximum: 4000 })),
       }),
       execute: async (_call, args) => {
+        if (args.source === "world_pending") {
+          if (!this.world)
+            throw Error("WORLD_UNAVAILABLE: World service is not initialized");
+          return this.memoryToolResult(
+            this.world.pendingBatches({
+              cursor: args.cursor,
+              limit: args.limit,
+            }),
+          );
+        }
         if (args.source === "world_batch") {
           if (!this.world || !args.batch_id)
             throw Error("WORLD_BATCH_REQUIRED");
@@ -464,7 +491,7 @@ export function tools(
       name: "memory_propose_change",
       label: "Propose World Model change",
       description:
-        "Propose one mixed entity/fact batch; exact owner approval required. Omit source_event_ids only for non-guideline facts explicitly stated in the current Master message. entity.guideline needs explicit Master evidence IDs. Cite execution.finished/feedback.delivered (TASK_REPORT) or main.message (MODEL_INFERENCE); never relabel inference as MASTER. Discover predicates/topics via memory_read world catalog=predicates. CREATE_ENTITY local_ref='$iris' can be referenced by ASSERT subject='$iris' in this batch. Entities accept ID/name/alias/role:master/role:secretary. ASSERT preserves facts; CORRECT/RETRACT require target_fact_id. source_note is not evidence. Query world_batch for COMMITTED; proposal/approval is not recording.",
+        "Propose 1-20 World changes with claim_kind. Verified Master direct changes or authorized grants auto-commit; inferences/reports/RETIRE_ENTITY/mixed stay PENDING (with auto_eligible_indices). Omit source_event_ids only for current non-guideline Master text; local_ref='$x'; CORRECT/RETRACT need target_fact_id.",
       parameters: Type.Object(
         {
           changes: Type.Array(
@@ -480,12 +507,23 @@ export function tools(
                     "RETRACT",
                   ].map((x) => Type.Literal(x)),
                 ),
-                local_ref: Type.Optional(
-                  Type.String({
-                    description:
-                      "CREATE_ENTITY batch-local name including the dollar prefix, e.g. $iris. Later changes use this exact string as subject.",
-                  }),
+                claim_kind: Type.Optional(
+                  Type.Union(
+                    [
+                      "DIRECT_STATEMENT",
+                      "EXPLICIT_CORRECTION",
+                      "EXPLICIT_RETRACTION",
+                      "INFERENCE",
+                      "THIRD_PARTY_REPORT",
+                      "AUTHORIZED_THIRD_PARTY",
+                    ].map((x) => Type.Literal(x)),
+                  ),
                 ),
+                expected_target_revision: Type.Optional(
+                  Type.Integer({ minimum: 1 }),
+                ),
+                authorized_grant_id: Type.Optional(Type.String()),
+                local_ref: Type.Optional(Type.String()),
                 subject: Type.Optional(Type.String()),
                 entity_kind: Type.Optional(
                   Type.Union(
@@ -524,11 +562,7 @@ export function tools(
                 ),
                 target_fact_id: Type.Optional(Type.String()),
                 source_event_ids: Type.Optional(
-                  Type.Array(Type.String(), {
-                    maxItems: 20,
-                    description:
-                      "Omit only for non-guideline information explicitly stated by Master now. Guidelines require explicit Master event IDs. Cite task-result or main.message events for reports/inferences; never guess IDs or omit them to promote an inference to MASTER.",
-                  }),
+                  Type.Array(Type.String(), { maxItems: 20 }),
                 ),
                 valid_from: Type.Optional(Type.String()),
                 valid_to: Type.Optional(
@@ -574,6 +608,73 @@ export function tools(
             args as import("./world-memory.ts").ProposalIntent,
             call,
             events,
+          ),
+        );
+      },
+    }),
+    tool({
+      name: "memory_undo_change",
+      label: "Undo World Model batch",
+      description:
+        "Undo same-session AUTO_POLICY World batch (omit source_event_ids for current Master text). Returns UNDONE or CONFLICT.",
+      parameters: Type.Object(
+        {
+          batch_id: Type.String(),
+          reason: Type.Optional(
+            Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
+          ),
+          target_revisions: Type.Optional(
+            Type.Record(Type.String(), Type.Integer({ minimum: 1 })),
+          ),
+          source_event_ids: Type.Optional(
+            Type.Array(Type.String(), { maxItems: 20 }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      execute: async (call, args) => {
+        if (!this.world) throw Error("WORLD_UNAVAILABLE");
+        const claimed = this.store
+          .all<Input>("Input")
+          .filter((i) => i.loop_id === loopID);
+        const inputs = new Set(
+          claimed
+            .filter(
+              (i) =>
+                i.producer === "MASTER" &&
+                !i.attachments?.length &&
+                i.state !== "WITHDRAWN",
+            )
+            .map((i) => i.id),
+        );
+        const currentMasterEvents = this.store.logs
+          .filter(
+            (e) =>
+              e.event_type === "input.accepted" &&
+              inputs.has(this.store.read<Input>(e.payload).id),
+          )
+          .map((e) => e.event_id);
+        if (claimed.length > 0 && !currentMasterEvents.length) {
+          throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+        }
+        const sourceEventIDs =
+          args.source_event_ids !== undefined
+            ? args.source_event_ids
+            : currentMasterEvents;
+        if (!sourceEventIDs.length) {
+          throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+        }
+        return result(
+          this.world.undoBatch(
+            args.batch_id,
+            { session_id: this.sessionID, task_id: null, execution_id: null },
+            {
+              request_id: call,
+              reason: args.reason ?? null,
+              expected_revisions: args.target_revisions,
+              actor: "MAIN",
+              source_event_ids: sourceEventIDs,
+            },
           ),
         );
       },

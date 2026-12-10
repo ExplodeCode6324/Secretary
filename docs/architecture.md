@@ -34,11 +34,11 @@ flowchart TD
 | --- | --- |
 | [core-cli](../src/pi_secretary/src/core-cli.ts)、[core-client](../src/pi_secretary/src/core-client.ts)、[backend](../src/pi_secretary/src/backend.ts) | 后台 Core 的启动、端点发现、连接与停止 |
 | [api-v1](../src/pi_secretary/src/api-v1.ts)、[application-service](../src/pi_secretary/src/application-service.ts) | HTTP 认证、命令幂等受理与公开 DTO 投影；`api/` 保存合同与投影逻辑 |
-| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、11 个主会话工具及会话恢复 |
+| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、12 个主会话工具及会话恢复 |
 | [memory-maintenance](../src/pi_secretary/src/memory-maintenance.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)、[input-projection](../src/pi_secretary/src/input-projection.ts)、[budget](../src/pi_secretary/src/budget.ts) | 工作记忆摘要、承诺提取合并、旧原文退出与上下文容量估算 |
-| [world](../src/pi_secretary/src/world.ts)、[world-recall](../src/pi_secretary/src/world-recall.ts)、[world-memory](../src/pi_secretary/src/world-memory.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[world-import](../src/pi_secretary/src/world-import.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts) | journal+CAS World 事实管理、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索 |
-| [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
-| [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[effects](../src/pi_secretary/src/effects.ts)、[execution-recovery](../src/pi_secretary/src/execution-recovery.ts)、[guidance](../src/pi_secretary/src/guidance.ts)、[retention](../src/pi_secretary/src/retention.ts) | 执行器工具（含文件与进程作用）、执行中指导、崩溃恢复与归档退役 |
+| [world](../src/pi_secretary/src/world.ts)、[world-admission](../src/pi_secretary/src/world-admission.ts)、[world-undo](../src/pi_secretary/src/world-undo.ts)、[world-recall](../src/pi_secretary/src/world-recall.ts)、[world-memory](../src/pi_secretary/src/world-memory.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[world-import](../src/pi_secretary/src/world-import.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts) | journal+CAS World 事实管理、分层有来源准入与版本安全撤销、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索 |
+| [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-mode](../src/pi_secretary/src/task-mode.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、模式治理（`default\|strict`）、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
+| [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[task-sandbox](../src/pi_secretary/src/task-sandbox.ts)、[effects](../src/pi_secretary/src/effects.ts)、[execution-recovery](../src/pi_secretary/src/execution-recovery.ts)、[guidance](../src/pi_secretary/src/guidance.ts)、[retention](../src/pi_secretary/src/retention.ts) | 执行器工具、OS 沙箱 World 隔离、外部会话交接（`external_session`）、执行中指导、崩溃恢复与归档退役 |
 | [authorization](../src/pi_secretary/src/authorization.ts)、[scopes](../src/pi_secretary/src/scopes.ts)、[scope-import](../src/pi_secretary/src/scope-import.ts) | 操作审批、持久授权规则、未知效果裁定、工作目录绑定与 Scope 导入事务 |
 | [settings](../src/pi_secretary/src/settings.ts)、[attachments](../src/pi_secretary/src/attachments.ts)、[master-attention](../src/pi_secretary/src/master-attention.ts) | 设置生效、本地图片附件导入/撤回、Master 待办事项与失败处置聚合 |
 | [sync-service](../src/pi_secretary/src/sync-service.ts)、[notification-service](../src/pi_secretary/src/notification-service.ts)、[push-service](../src/pi_secretary/src/push-service.ts)、[wakeups](../src/pi_secretary/src/wakeups.ts) | 增量同步游标与 SSE、展示/已读状态、独立推送通道与定时唤醒 |
@@ -62,7 +62,7 @@ Pi Agent 与模型适配固定为上游指定版本，见 [UPSTREAM.json](../src
 
 HTTP 服务每 300 ms 触发一次 `app.pump()`，依次推进 Scope 导入结果修复、推送、日志索引追平、World、Settings、Scheduler 调度与归档、反馈投递、定时唤醒和主会话处理。停止时依次中止模型调用，关闭推送、Settings、Host、Scheduler、World 数据库连接与 Store writer。
 
-shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径校验；登记程序校验入口 revision 与 SHA-256，通过 stdin/stdout 交换 `ProgramInvocation`/`ProgramResult`。
+shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 与 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：在 macOS Seatbelt 或 Linux Landlock LSM 沙箱与独立 `HOME`/`TMPDIR` 下先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径、`O_NOFOLLOW` 与硬链接校验；登记程序校验入口 revision、SHA-256 与适配器能力声明，通过 stdin/stdout 交换 `ProgramInvocation`（含支持续跑时的 `resume_session_id`）与 `ProgramResult`（可选持久化 `Execution.external_session`）。执行查询统一暴露 `task_mode`、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与 `external_session`。
 
 ## 数据与提交
 
@@ -96,7 +96,6 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 
 以下限制反映当前代码现状，对应修复计划已登记在 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列或 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) 条件清单：
 
-- **Task 工作模式与运行时 World 隔离缺失（计划在 [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) 修复）**：当前没有 `task_mode=default|strict` 字段；Task 工具列表虽不含 World 工具，但 `bash`/`program` 直接以本机用户权限运行，缺少生产级运行时隔离，防止子进程旁路访问 Core 数据与 World 文件。
 - **上下文容量估算与历史访问热点（计划在 [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前 `budget.ts` 按 UTF-8 字节上界估算 token，尚未结合真实 provider usage 区分目录上限与按角色生效窗口；部分历史访问路径存在待优化的重复扫描。
 - **条件诊断与事项/承诺语义缺陷（计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：前置条件检查异常当前统一折叠为 `NOT_MET`；每次摘要都会重新生成 `WorkItem.item_id` 并刷新 `last_activity_at`；一般承诺尚不能通过普通对话完成/取消或权威任务回执自动关闭。
 - **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。

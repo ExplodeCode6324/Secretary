@@ -36,6 +36,8 @@ export const commandRegistry = [
   { name: "rawmessage", pages: ["Main"] },
   { name: "cotvisible", pages: ["Main"] },
   { name: "cotv", pages: ["Main"] },
+  { name: "world", pages: ["Main"] },
+  { name: "undo-world", pages: ["Main"] },
   { name: "search_task", pages: ["Task"] },
   { name: "taskdetail", pages: ["Task"] },
   { name: "guide", pages: ["Task"] },
@@ -47,7 +49,8 @@ export const commands = commandRegistry.map((c) => c.name);
 export type Action =
   | ({ kind: "guide" } & GuideCommand)
   | { kind: "navigate"; page: Page }
-  | { kind: "help" | "back" | "noop" | "draft" | "cot" | "resume" }
+  | { kind: "help" | "back" | "noop" | "draft" | "cot" | "resume" | "world" }
+  | { kind: "undo_world"; batchId: string; reason?: string }
   | {
       kind: "search_task" | "taskdetail" | "show";
       id: string;
@@ -67,7 +70,7 @@ export function parseInput(
 ): Action {
   if (!raw.startsWith("/"))
     return page === "Task" ? { kind: "draft" } : payload(raw, images);
-  const match = /^\/([A-Za-z_]+)([\s\S]*)$/.exec(raw);
+  const match = /^\/([A-Za-z_-]+)([\s\S]*)$/.exec(raw);
   if (!match)
     return {
       kind: "error",
@@ -160,6 +163,32 @@ export function parseInput(
       ? { kind: "open", path: rest.slice(1) }
       : { kind: "error", message: "/open <完整路径或登记的相对路径>" };
   }
+  if (command === "world") {
+    if (page !== "Main")
+      return { kind: "error", message: "/world 仅在 Main 普通输入可用" };
+    return /^[ \t]*$/.test(rest)
+      ? { kind: "world" }
+      : { kind: "error", message: "/world 不接受参数或换行" };
+  }
+  if (command === "undo-world") {
+    if (page !== "Main")
+      return { kind: "error", message: "/undo-world 仅在 Main 普通输入可用" };
+    const target =
+      /^ ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?: ([^\r\n]+))?[ \t]*$/.exec(
+        rest,
+      );
+    if (!target || target[0] !== rest)
+      return {
+        kind: "error",
+        message: "/undo-world <完整 batch_id> [原因]",
+      };
+    const reason = target[2]?.trim();
+    return {
+      kind: "undo_world",
+      batchId: target[1],
+      ...(reason ? { reason } : {}),
+    };
+  }
   if (command === "send" || command === "rawmessage") {
     if (page !== "Main")
       return { kind: "error", message: "此命令仅在 Main 可用；Task 草稿保留" };
@@ -235,10 +264,10 @@ function isCompleteLocalCommand(raw: string) {
         /^\/(?:search_task|taskdetail)([\s\S]*)$/i.exec(raw)![1],
       )
     ) ||
-      /^\/(?:m|t|back|help|cotvisible|cotv|resume|paste|follow)[ \t]*$/i.test(
+      /^\/(?:m|t|back|help|cotvisible|cotv|resume|paste|follow|world)[ \t]*$/i.test(
         raw,
       ) ||
-      /^\/(?:search_task|taskdetail|show|follow) [0-9A-Za-z-]+[ \t]*$/i.test(
+      /^\/(?:search_task|taskdetail|show|follow|undo-world) [0-9A-Za-z-]+[ \t]*$/i.test(
         raw,
       ))
   );
@@ -330,7 +359,7 @@ export function commandCompletion(
       }
       if (
         isCompleteLocalCommand(text) ||
-        !/^\/[a-z_]*$/i.test(head) ||
+        !/^\/[a-z_-]*$/i.test(head) ||
         /\s/.test(text)
       )
         return null;

@@ -13,6 +13,7 @@ import {
   inspectProcess,
   persistStop,
 } from "../../../src/pi_secretary/src/process-control.ts";
+import { prepareTaskSandbox } from "../../../src/pi_secretary/src/task-sandbox.ts";
 import { revise } from "../../../src/pi_secretary/src/store.ts";
 import { interrupted } from "./helpers.ts";
 import type { Operation } from "../../../src/pi_secretary/src/contracts.ts";
@@ -28,6 +29,11 @@ test("unexpected wrapper death returns an unknown result without waiting forever
     const { e, op } = interrupted(app);
     const { process: _, ...legacy } = op;
     app.store.commit([revise(legacy, {})]);
+    const taskRoot = app.scheduler.rootFor(e);
+    const sandbox = prepareTaskSandbox(app.store, e, {
+      operationID: op.id,
+      taskRoot,
+    });
     const launched = await launchProcess(
       app.store,
       op.id,
@@ -36,8 +42,9 @@ test("unexpected wrapper death returns an unknown result without waiting forever
         "-e",
         "require('fs').writeFileSync('child-pid',String(process.pid));setInterval(()=>{},25)",
       ],
-      root,
-      { PATH: process.env.PATH },
+      taskRoot,
+      { PATH: process.env.PATH, HOME: sandbox.home, TMPDIR: sandbox.tmp },
+      sandbox.sandbox,
     );
     const record = app.store.get<Operation>("Operation", op.id).process!;
     group = record.pgid;
@@ -47,11 +54,14 @@ test("unexpected wrapper death returns an unknown result without waiting forever
     launched.start();
     for (
       let i = 0;
-      i < 100 && !fs.existsSync(path.join(root, "child-pid"));
+      i < 100 && !fs.existsSync(path.join(taskRoot, "child-pid"));
       i++
     )
       await pause(20);
-    payload = Number(fs.readFileSync(path.join(root, "child-pid"), "utf8"));
+    payload = Number(
+      fs.readFileSync(path.join(taskRoot, "child-pid"), "utf8"),
+    );
+    sandbox.cleanup();
     assert.equal(inspectProcess(record), "RUNNING");
     launched.child.kill("SIGKILL");
     const closed = await Promise.race([

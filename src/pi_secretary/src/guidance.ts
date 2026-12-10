@@ -690,6 +690,7 @@ export class GuidanceService {
       answer: null,
       answered_by: null,
       answer_request_id: null,
+      kind: "GUIDANCE_CONFLICT",
       ...(needsMaster ? { required_answerer: "MASTER" as const } : {}),
       guidance_ids: conflicts.map((g) => g.id),
     };

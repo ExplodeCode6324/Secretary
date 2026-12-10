@@ -28,6 +28,13 @@
 | [NotificationState](NotificationState.md) | 0 | Notification 状态由领域模块推进，见 docs/state-machines.md |
 | [WorldCommandState](WorldCommandState.md) | 0 | WorldCommand 状态由领域模块推进，见 docs/state-machines.md |
 | [ProgramState](ProgramState.md) | 0 | Program 状态由领域模块推进，见 docs/state-machines.md |
+| [TaskMode](TaskMode.md) | 0 | Task 执行模式：仅支持 default 或 strict。 |
+| [TaskModeSource](TaskModeSource.md) | 0 | Task 执行模式的来源。 |
+| [DecisionKind](DecisionKind.md) | 0 | 决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。 |
+| [WaitingKind](WaitingKind.md) | 0 | 执行当前等待分类，明确区分普通决策、权限授权与未知效果。 |
+| [ExternalSession](ExternalSession.md) | 5 | 外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。 |
+| [WorldClaimKind](WorldClaimKind.md) | 0 | Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。 |
+| [WorldAdmission](WorldAdmission.md) | 10 | World 变更准入结构化审计记录。 |
 | [ObjectRef](ObjectRef.md) | 4 | 不可变对象引用；必须校验内容散列。 |
 | [Scope](Scope.md) | 3 | 日志定位：main 至少 session；task 必须 task 与 execution；跨域见语义校验。 |
 | [Message](Message.md) | 5 | 逻辑消息；provider 扩展块由原始 context 对象保留。 |
@@ -45,23 +52,23 @@
 | [WorkItem](WorkItem.md) | 12 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 19 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 24 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
-| [TaskProposal](TaskProposal.md) | 21 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
-| [TaskPlan](TaskPlan.md) | 24 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |
-| [Execution](Execution.md) | 29 | 执行生命周期与短期留存是独立维度；终结历史不可回到 RUNNING。 |
-| [Dispatch](Dispatch.md) | 15 | Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重新起进程。 |
+| [TaskProposal](TaskProposal.md) | 26 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
+| [TaskPlan](TaskPlan.md) | 29 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |
+| [Execution](Execution.md) | 35 | 执行生命周期与短期留存是独立维度；终结历史不可回到 RUNNING。 |
+| [Dispatch](Dispatch.md) | 20 | Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重新起进程。 |
 | [WorkerReceipt](WorkerReceipt.md) | 15 | PID 仅线索；核对 worker_instance/attempt，不能凭 PID 判断同一进程。 |
 | [Checkpoint](Checkpoint.md) | 18 | 宿主保存原 context + 接续说明；恢复不执行历史工具。 |
 | [Artifact](Artifact.md) | 6 |  |
 | [TaskResult](TaskResult.md) | 17 | 完整结果先可查询，再反馈简要结论；PARTIAL/UNKNOWN 不意味着执行已结束。 |
 | [Feedback](Feedback.md) | 19 | 短结论与执行引用；主会话读到时详情已保存。 |
-| [DecisionRequest](DecisionRequest.md) | 18 | 普通决定通过 TaskControl；授权走独立接口。 |
+| [DecisionRequest](DecisionRequest.md) | 19 | 普通决定通过 TaskControl；授权走独立接口。 |
 | [ActionScope](ActionScope.md) | 6 |  |
-| [Operation](Operation.md) | 20 | 最终 gate 的单位；权限、取消、对象版本在此核验。 |
+| [Operation](Operation.md) | 21 | 最终 gate 的单位；权限、取消、对象版本在此核验。 |
 | [AuthorizationRequest](AuthorizationRequest.md) | 17 | host/scheduler 私有记录，模型不可提交批准状态。 |
 | [ApprovalCommand](ApprovalCommand.md) | 8 | 仅已认证 Master UI 可调用；身份取服务端 session，不能从 body 信任。 |
 | [AuthorizationRule](AuthorizationRule.md) | 13 | 手工确认的持续规则，主会话无写入口；每次操作匹配当前 revision。 |
 | [SafetyRule](SafetyRule.md) | 11 | 只能收紧执行条件；不能生成授权或改变未知停止要求。 |
-| [ProgramRegistration](ProgramRegistration.md) | 17 | 人工登记；dispatch 固定 revision+code digest，更新不改历史。 |
+| [ProgramRegistration](ProgramRegistration.md) | 19 | 人工登记；dispatch 固定 revision+code digest，更新不改历史。 |
 | [Notification](Notification.md) | 13 | 主会话普通通知；独立于授权 UI 展示。 |
 | [OperationLogRecord](OperationLogRecord.md) | 14 | 逻辑原始日志；MAIN/TASK 并列，不替代任务查询状态。 |
 | [ArchiveManifest](ArchiveManifest.md) | 11 | 退出 Scheduler 前完整性检查；归档不删除长期历史。 |

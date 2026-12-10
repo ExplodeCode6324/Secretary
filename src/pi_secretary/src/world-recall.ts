@@ -1,5 +1,7 @@
 import type { WorldEntity, WorldAssertion, Input } from "./contracts.ts";
+import type { AgentMessage } from "./model.ts";
 import type { Store } from "./store.ts";
+import { attachmentTag } from "./attachment-form.ts";
 import {
   normalize,
   predicate,
@@ -44,6 +46,14 @@ export function worldSnapshot(store: Store, asOf: string): WorldSnapshot {
         const i = store.read<Input>(e.payload);
         return store.find<Input>("Input", i.id)?.state !== "WITHDRAWN";
       }
+      if (e.event_type === "main.message") {
+        const tag = attachmentTag(store.read<AgentMessage>(e.payload));
+        if (tag) {
+          return (
+            store.find<Input>("Input", tag.input_id)?.state !== "WITHDRAWN"
+          );
+        }
+      }
       return true;
     }).length;
     return {
@@ -86,6 +96,9 @@ function clip(text: string, bytes: number) {
     result += c;
   }
   return result;
+}
+export function liveFacts(snapshot: WorldSnapshot, at: string) {
+  return live(snapshot, at);
 }
 function live(snapshot: WorldSnapshot, at: string) {
   const entities = new Map(

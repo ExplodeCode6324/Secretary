@@ -1,4 +1,8 @@
-import { stableID } from "./execution-utils.ts";
+import {
+  decisionKindOf,
+  stableID,
+  waitingKindOf,
+} from "./execution-utils.ts";
 import { recall, worldSnapshot } from "./world-recall.ts";
 import { validateWorldLabel } from "./world-catalog.ts";
 import { guidanceFor } from "./guidance.ts";
@@ -69,6 +73,12 @@ import {
   type OperationPart,
 } from "./operation-display.ts";
 import { currentArtifactPath, canonicalArtifactPath } from "./artifact-path.ts";
+import {
+  assertTaskMode,
+  parseTaskMode,
+  taskModeApiView,
+  type TaskMode,
+} from "./task-mode.ts";
 export type OwnerPrincipal = Readonly<{
   kind: "local-owner";
   owner_id: string;
@@ -236,13 +246,28 @@ export class ApplicationService {
     if (this.closed) throw new ApiError("CORE_STOPPING", 503);
     const route = commandRoute(path);
     if (!route) throw new ApiError("NOT_FOUND", 404);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const candidate = body as Record<string, unknown>;
+      if (route.route === "tasks/:id/mode" && "task_mode" in candidate) {
+        assertTaskMode(candidate.task_mode);
+      } else if (route.route === "task-requests" && "task_mode" in candidate) {
+        parseTaskMode(candidate.task_mode);
+      }
+    }
     validate(route.schema, body);
     const requestID = body.request_id as string;
     // This new advisory field treats null as omission, including old API receipts.
     const fingerprintBody =
-      route.route === "task-requests" && body.title_candidate === null
+      route.route === "task-requests" &&
+      (body.title_candidate === null || body.task_mode === null)
         ? Object.fromEntries(
-            Object.entries(body).filter(([key]) => key !== "title_candidate"),
+            Object.entries(body).filter(
+              ([key, val]) =>
+                !(
+                  (key === "title_candidate" || key === "task_mode") &&
+                  val === null
+                ),
+            ),
           )
         : body;
     const digest = fingerprint({
@@ -324,6 +349,7 @@ export class ApplicationService {
     // Later domain progress is independently recoverable (e.g. task initialization).
     let accepted = false;
     let result: unknown;
+    let preparedResult: unknown;
     try {
       store.withAdmission(
         (records) => {
@@ -331,11 +357,16 @@ export class ApplicationService {
             request.resource_ids = records
               .filter((r) => !["SafetyRule", "Session"].includes(r.record_type))
               .map((r) => ({ type: r.record_type, id: r.id }));
+          if (preparedResult !== undefined) {
+            request.result_ref = store.put(preparedResult);
+          }
           accepted = true;
           return request;
         },
         () => {
-          result = this.dispatch(path, body);
+          result = this.dispatch(path, body, (res) => {
+            preparedResult = res;
+          });
         },
       );
     } catch (error) {
@@ -382,7 +413,11 @@ export class ApplicationService {
       .finally(() => this.running.delete(job));
     this.running.add(job);
   }
-  private dispatch(path: string, b: Record<string, unknown>): unknown {
+  private dispatch(
+    path: string,
+    b: Record<string, unknown>,
+    onPrepared?: (res: unknown) => void,
+  ): unknown {
     const { route, target } = commandRoute(path)!;
     const { host, scheduler, settings, authorization, store } = this.app;
     const requestID = b.request_id as string;
@@ -442,6 +477,21 @@ export class ApplicationService {
           },
           { session_id: host.sessionID, task_id: null, execution_id: null },
         );
+      case "world/batches/:id/undo":
+        if (!this.app.world) throw new ApiError("WORLD_UNAVAILABLE", 503);
+        return this.app.world.undoBatch(
+          target!,
+          { session_id: host.sessionID, task_id: null, execution_id: null },
+          {
+            request_id: requestID,
+            reason: (b.reason as string | null | undefined) ?? null,
+            expected_revisions: b.expected_revisions as
+              | Record<string, number>
+              | undefined,
+            actor: "MASTER_UI",
+            onPrepared,
+          },
+        );
       case "assistant/profile": {
         const p = store.get<AssistantProfile>("AssistantProfile", PROFILE);
         if (p.revision !== revision(b.expected_revision))
@@ -499,6 +549,11 @@ export class ApplicationService {
           ...(b.title_candidate != null
             ? { title_candidate: b.title_candidate as string }
             : {}),
+          ...(b.task_mode !== undefined
+            ? { task_mode: b.task_mode as TaskMode | null }
+            : {}),
+          task_mode_actor: "MASTER_UI",
+          master_input_present: true,
           scopeID: b.scope_id as string | null | undefined,
           reuse: b.reuse_task_id as string | undefined,
           parent: b.parent_execution_id as string | undefined,
@@ -513,6 +568,20 @@ export class ApplicationService {
             Parameters<typeof scheduler.propose>[3]
           >["preconditions"],
         });
+      case "tasks/:id/mode": {
+        this.task(target!);
+        const expectedRev =
+          typeof b.expected_revision === "number"
+            ? b.expected_revision
+            : revision(b.expected_revision);
+        return scheduler.setTaskMode(
+          target!,
+          b.task_mode,
+          expectedRev,
+          (b.reason as string | null | undefined) ?? null,
+          host.sessionID,
+        );
+      }
       case "task-requests/:id/cancel":
         return scheduler.cancelRequest(target!, host.sessionID);
       case "executions/:id/cancel":
@@ -1047,6 +1116,7 @@ export class ApplicationService {
             id: p.id,
             title: p.title!,
             ...scheduler.scopes.label(p.scope_id),
+            ...taskModeApiView(p),
             revision: String(p.revision),
             state: p.state,
             goal: store.read<TaskProposal>(p.proposal_ref).goal,
@@ -1078,6 +1148,7 @@ export class ApplicationService {
         id: p.id,
         title: p.title!,
         ...scheduler.scopes.workspaceView(p, e),
+        ...taskModeApiView(p),
         revision: p.revision,
         state: p.state,
         goal: baseline.goal,
@@ -1085,17 +1156,21 @@ export class ApplicationService {
           goal: baseline.goal,
           constraints: baseline.constraints,
           acceptance_criteria: baseline.acceptance_criteria,
+          ...taskModeApiView(baseline, p),
         },
         effective_proposal: effective
           ? {
               goal: effective.goal,
               constraints: effective.constraints,
               acceptance_criteria: effective.acceptance_criteria,
+              ...taskModeApiView(effective, p),
             }
           : null,
         latest_execution_id: latest ?? null,
         latest_state: e?.state ?? null,
         latest_execution_round: e?.execution_round ?? null,
+        waiting_kind: waitingKindOf(e),
+        external_session: e?.external_session ?? null,
         continuation: scheduler.continuationStatus(p.id, latest, sid),
         pending_requests: (p.pending_requests ?? [])
           .slice(0, 100)
@@ -1163,11 +1238,13 @@ export class ApplicationService {
               return false;
             }
           })
-          .map((d) => project(d)),
+          .map((d) => project({ ...d, kind: decisionKindOf(d) })),
         q,
       );
-    if (parts[0] === "decisions" && parts.length === 2)
-      return project(this.decision(target));
+    if (parts[0] === "decisions" && parts.length === 2) {
+      const d = this.decision(target);
+      return project({ ...d, kind: decisionKindOf(d) });
+    }
     if (path === "authorizations")
       return this.page(
         path,
@@ -1445,6 +1522,20 @@ export class ApplicationService {
     if (parts[0] === "world") {
       const world = this.app.world;
       if (!world) throw new ApiError("WORLD_UNAVAILABLE", 503);
+      if (path === "world/pending")
+        return this.page(
+          path,
+          world.allPendingBatches(),
+          q,
+          (item) => [item.batch_id],
+        );
+      if (path === "world/batches")
+        return this.page(
+          path,
+          world.listBatches(),
+          q,
+          (item) => [item.created_at, item.batch_id],
+        );
       if (parts[1] === "batches" && parts.length === 3)
         return this.app.world!.batch(parts[2], sid);
       if (path === "world/catalog") {
@@ -1610,15 +1701,19 @@ export class ApplicationService {
   }
   private executionView(executionID: string) {
     const e = this.execution(executionID);
+    const plan = this.task(e.task_id);
     return project({
       id: e.id,
       revision: e.revision,
       task_id: e.task_id,
-      title: this.task(e.task_id).title!,
+      title: plan.title!,
       execution_round: e.execution_round!,
-      ...this.app.scheduler.scopes.workspaceView(this.task(e.task_id), e),
+      ...this.app.scheduler.scopes.workspaceView(plan, e),
+      ...taskModeApiView(e, plan),
       condition_results: e.condition_results,
       state: e.state,
+      waiting_kind: waitingKindOf(e),
+      external_session: e.external_session ?? null,
       retention_state: e.retention_state,
       failure: e.state === "FAILED" ? this.masterAttention.failure(e) : null,
       last_activity_at: e.last_activity_at,

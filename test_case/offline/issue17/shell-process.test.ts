@@ -89,7 +89,9 @@ test("PROC-02: one-shot and remembered shell use identical bash environment and 
     return fixtureStream(m, c, o);
   };
   return fixture(async (a) => {
-    a.scheduler.propose("synthetic shell", id(), a.host.sessionID);
+    a.scheduler.propose("synthetic shell", id(), a.host.sessionID, {
+      task_mode: "strict",
+    });
     a.scheduler.tick();
     await a.scheduler.idle();
     const q = a.store.all<AuthorizationRequest>("AuthorizationRequest")[0];

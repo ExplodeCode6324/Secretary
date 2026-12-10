@@ -12,7 +12,12 @@ import type {
 } from "../../../src/pi_secretary/src/contracts.ts";
 import { validate } from "../../../src/pi_secretary/src/api/protocol.ts";
 
-async function setup(a: App, root: string, ask = false) {
+async function setup(
+  a: App,
+  root: string,
+  ask = false,
+  taskMode?: "default" | "strict",
+) {
   const dir = directory(root);
   const scope = a.scheduler.scopes.save({
     name: "Synthetic scope",
@@ -22,6 +27,7 @@ async function setup(a: App, root: string, ask = false) {
   });
   a.scheduler.propose("Synthetic blocked task", id(), a.host.sessionID, {
     scopeID: scope.id,
+    ...(taskMode ? { task_mode: taskMode } : {}),
     preconditions: [
       {
         condition_id: id(),
@@ -113,7 +119,7 @@ test("AUTH-06: rejected operation is not regenerated", () =>
   }));
 test("REM-01/03/04: approve and remember is atomic, replayable, prefix constrained and disables at dispatch", () =>
   fixture(async (a, api, root) => {
-    const { dir, callScope } = await setup(a, root, true);
+    const { dir, callScope } = await setup(a, root, true, "strict");
     const prep = (command: string) =>
       a.authorization.prepare(
         callScope,
@@ -176,7 +182,7 @@ test("REM-02: write remember covers only the selected directory under ask", () =
     assert.equal(prep("src-other/b").state, "WAIT_AUTH");
     const view = await api.query(api.principal, "authorization-rules");
     validate("RulePage", view);
-    assert.equal((view as any).builtin_policies.length, 2);
+    assert.equal((view as any).builtin_policies.length, 4);
     const detail = await api.query(
       api.principal,
       `authorizations/${op.authorization_id}`,
@@ -374,6 +380,17 @@ test("AUTH-03 shell successor recomputes execution mode without changing origina
     assert.equal(first.rule_id, "builtin:readonly-shell");
     fs.unlinkSync(path.join(dir, "x"));
     assert.throws(() => a.authorization.dispatch(first.id), /RULE_CHANGED/);
+    const plan = a.store.get<import("../../../src/pi_secretary/src/contracts.ts").TaskPlan>(
+      "TaskPlan",
+      callScope.task_id,
+    );
+    a.scheduler.setTaskMode(
+      plan.id,
+      "strict",
+      plan.revision,
+      null,
+      a.host.sessionID,
+    );
     const next = prepare();
     assert.equal(next.state, "WAIT_AUTH");
     assert.equal(

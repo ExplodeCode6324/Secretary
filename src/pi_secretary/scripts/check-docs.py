@@ -15,6 +15,9 @@ for p in files:
   if not (p.parent/target).exists():errors.append(f'{p.relative_to(ROOT)}: {value}')
 for old,new in json.loads((ROOT/'docs/migration-map.json').read_text()).items():
  if new and not (ROOT/new).exists():errors.append(f'missing migration destination: {old} -> {new}')
+for forbidden in ('docs/ja','docs/fr'):
+ if (ROOT/forbidden).exists() or any(name==forbidden or name.startswith(forbidden+'/') for name in tracked):
+  errors.append(f'forbidden localized directory exists: {forbidden}')
 # TUI requirements are the current client route; Core usage remains independent.
 for name in ('docs/tui/requirements-and-backend-plan.md','docs/tui/api-coverage.md'):
  if not (ROOT/name).is_file():errors.append(f'missing current TUI document: {name}')

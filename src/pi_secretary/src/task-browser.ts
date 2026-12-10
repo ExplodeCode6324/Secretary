@@ -31,7 +31,8 @@ import type {
   TaskBrowserMessages,
 } from "./api/contracts.ts";
 import { ApiError, Cursors, fingerprint, limitOf } from "./api/protocol.ts";
-import { terminal } from "./execution-utils.ts";
+import { terminal, waitingKindOf } from "./execution-utils.ts";
+import { taskModeApiView } from "./task-mode.ts";
 import {
   visibleThinking,
   thinkingPreview,
@@ -295,7 +296,10 @@ export class TaskBrowser {
     return {
       id: e.id,
       execution_round: e.execution_round!,
+      ...taskModeApiView(e, p),
       state: e.state,
+      waiting_kind: waitingKindOf(e),
+      external_session: e.external_session ?? null,
       kind,
       retention_state: e.retention_state,
       created_at: created.at,
@@ -358,6 +362,7 @@ export class TaskBrowser {
       id: p.id,
       title: p.title!,
       ...this.app.scheduler.scopes.label(p.scope_id),
+      ...taskModeApiView(p),
       revision: String(p.revision),
       goal: fragment(goal),
       goal_truncated: fragment(goal).length < goal.length,
@@ -856,12 +861,15 @@ export class TaskBrowser {
         q,
         "detail:" + p.id,
       );
+      const recentRounds = this.rounds(p).slice(0, 3);
+      const latestExecution = recentRounds[0] ?? null;
       return {
         ...message,
+        ...taskModeApiView(p),
+        waiting_kind: waitingKindOf(latestExecution),
+        external_session: latestExecution?.external_session ?? null,
         task,
-        executions: this.rounds(p)
-          .slice(0, 3)
-          .map((e) => this.executionView(p, e)),
+        executions: recentRounds.map((e) => this.executionView(p, e)),
       };
     }
     if (parts[2] !== "executions" || parts[4] !== "messages")
