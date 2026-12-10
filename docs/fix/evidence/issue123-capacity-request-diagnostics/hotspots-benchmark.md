@@ -14,3 +14,11 @@ The index retains only earliest committed event references and advances a per-ty
 Selected paths: tool result recovery, earliest model context recovery, repeated Input identity lookup, and targeted event/Execution indexes. Small configuration tables and maintenance-job inventories remain direct reads; this change does not introduce a generic persistent query engine. Request-evidence lookup uses an incremental role/scope reference map and never reads the preceding full wire body. Prefix bytes are a verified 4096-byte-chunk lower bound, not an exact provider cache prefix.
 
 Validation: `test_case/offline/issue123/hotspots.test.ts` covers actual failed append, uncommitted events, earliest result, warm zero-read behavior and restart equivalence. Existing runtime/UNKNOWN/authorization/retry suites exercise affected callers. Raw measurement output is retained privately with first-failure logs.
+
+## Tokenizer cost follow-up
+
+The initial synthetic 900,000-codepoint unbroken random-CJK probe was interrupted after prolonged synchronous tokenization; its partial log was retained. The fixed maximal-run detector uses a linear scan and byte fallback for >=256 UTF-16 code units of consecutive Unicode letters/numbers/marks. The same 200-message probe then took 3.821 ms cold; 100 crop candidates took 207.783 ms total (2.078 ms each), with estimate 2,706,090.
+
+A separate near-catalog-window probe uses 100 messages / 300,000 deterministic random CJK codepoints separated every 64 characters, estimate 877,574 tokens. With message hash/count caching, cold counting took 12,804.426 ms; 90 changed crop candidates took 433.828 ms total (4.820 ms each). Reproduce with `npx tsx test_case/offline/issue123/helpers/tokenizer-timing.ts`. This intentionally difficult fresh input still blocks the Node event loop while cold tokenization runs; caching fixes repeated-candidate cost, not first-request latency at nearly a million tokens. No latency SLO is claimed. Ordinary live integration requests were much smaller; these measurements are kept distinct.
+
+The cache stores at most 4096 segment hashes/counts and 128 complete-request hashes/counts, not raw message text. Segment boundaries add conservative separator allowance; the calibrated 1.25 envelope and 256-token cushion remain. Checkpoints continue to use inexpensive bytes.

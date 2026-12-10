@@ -24,11 +24,13 @@ GET /api/v1/diagnostics/executions/:id
 
 ## 稳定前缀与来源
 
-静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。
+静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部、当前真实输入批次之前的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。
 
 证据块按实际序列化属性与消息顺序记录，不宣称 provider 内部缓存布局。缓存仅是观察指标，无统一命中率门槛。`exited_input_ids` 只说明相邻真实请求中的来源差异，不能单独证明维护提交、来源覆盖或永久退出。
 
 `prefix_match_bytes` 是相同 4096 字节分块 hash 验证出的前缀下界，不能解释为 provider 缓存长度。`usage.validation` 区分 `provider_prompt_checked`、`sdk_only` 和 `unavailable`；SDK-only 历史记录不能验证 SDK 已归一化掉的原始计数错误。
+
+维护概览分别返回最近 50 项摘要和提取任务及总数。旧调用若没有显式角色，报告 `unknown`，不会出现在 `role=main` 结果中；消费者可取消角色过滤读取历史。
 
 ## 后继扩充与升级
 

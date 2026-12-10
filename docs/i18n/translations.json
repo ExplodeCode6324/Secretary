@@ -2254,5 +2254,11 @@
   ],
   "`prefix_match_bytes` 是相同 4096 字节分块 hash 验证出的前缀下界，不能解释为 provider 缓存长度。`usage.validation` 区分 `provider_prompt_checked`、`sdk_only` 和 `unavailable`；SDK-only 历史记录不能验证 SDK 已归一化掉的原始计数错误。": [
     "`prefix_match_bytes` is a prefix lower bound verified by matching 4096-byte chunk hashes, not the provider’s cache length. `usage.validation` distinguishes `provider_prompt_checked`, `sdk_only`, and `unavailable`; SDK-only historical records cannot detect original count errors already normalized by the SDK."
+  ],
+  "静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部、当前真实输入批次之前的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。": [
+    "Static system content retains instructions, stable profile and scopes. Current source IDs, dynamic recall and failure actions live in the protected host carrier immediately before the current real input batch. Its body and hash freeze in the same snapshot commit, recovery verifies identity, and completed carriers are removed across turns. Summary, extraction and input identity exclude only snapshot-verified carriers; forged matching text remains ordinary input. Working-memory header v2 omits bookkeeping revision from visible text while the host marker retains its version; v1 remains supported."
+  ],
+  "维护概览分别返回最近 50 项摘要和提取任务及总数。旧调用若没有显式角色，报告 `unknown`，不会出现在 `role=main` 结果中；消费者可取消角色过滤读取历史。": [
+    "The maintenance overview returns the latest 50 summary and extraction jobs separately, with total counts. Historical calls without an explicit role report `unknown` and are absent from `role=main` results; consumers can remove the role filter to inspect them."
   ]
 }

@@ -4,7 +4,11 @@ export async function providerPromptTokens(
   response: Response,
   onPrompt?: (value: number) => void,
 ): Promise<number | undefined> {
-  if (!response.body || !response.ok) return undefined;
+  if (!response.body) return undefined;
+  if (!response.ok) {
+    await response.body.cancel().catch(() => {});
+    return undefined;
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "",

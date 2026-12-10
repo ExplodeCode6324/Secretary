@@ -4,6 +4,8 @@
 
 > **Estimator implementation revision:** Character-class estimates undercounted adversarial ASCII in local `cl100k_base`/`o200k_base` calibration (2134 vs 2802 tokens); first results are retained. Use pinned `js-tiktoken@1.0.21`, sum of maximum vocabulary counts in 512-codepoint chunks ×1.25 +256, with UTF-8 byte fallback for unsupported providers and ASCII letter runs of at least 1024 characters. No remote counting service is added. DeepSeek still requires live calibration; the envelope is not a provider-exact count.
 
+> **Implementation refinement / 实施修订:** Host carrier precedes the current input batch inside the protected tail, preserving the real input as the latest user message. Token counts cache stable message parts (hash/count only); unbroken Unicode letter/number/mark runs of 256 characters use the UTF-8 byte ceiling to bound pathological tokenizer work. This supersedes the earlier ASCII-only fallback description.
+
 - **Issue**: [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) (Parent roadmap [#119](https://github.com/ExplodeCode6324/Secretary/issues/119))
 - **Chinese Plan**: [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md)
 - **Evidence Directory**: [evidence/issue123-capacity-request-diagnostics/](evidence/issue123-capacity-request-diagnostics/) (including [Plan Review Record](evidence/issue123-capacity-request-diagnostics/plan-review.md), [WP0 Receipt](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md), and subsequent build/verification/implementation-review receipts)

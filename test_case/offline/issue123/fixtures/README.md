@@ -1,0 +1,5 @@
+# Issue123 synthetic fixtures
+
+`pre123-domain.json.gz` is a gzip-compressed JSON map of journal/CAS files generated with Core `e6d0c445cbb69c84d4362b73098934f901ab1f3b` (same implementation baseline as main `12fd2d60`). It contains only synthetic fixture-provider turns: remember a concise-response constraint, compact, then acknowledge it. No database, network, credentials or deployment data were used. Owner locks are excluded; the test restores files into a fresh temporary directory. The stored runtime hash, old request-budget method and v1 memory header are asserted before upgrade. SHA-256: `3363e4adbbb4c12ac5f79bc81344243ab8101df3aef3942676052163ca2e9a43`.
+
+`tokenizer-corpus.json` contains deterministic synthetic text and independent Python tiktoken counts for `cl100k_base` and `o200k_base`. Its tokenizer version is recorded in the file. Counts tokenize JSON string serialization with special-token strings treated as ordinary text. Production is checked against both counts, without claiming either vocabulary is DeepSeek's exact tokenizer.

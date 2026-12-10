@@ -28,11 +28,13 @@ Within a live call chain, final wire requests reuse trustworthy usage only for a
 
 ## Stable prefixes and provenance
 
-Static system retains instructions, stable profile and scopes. Current source IDs, dynamic recall and failure actions use a protected-tail host carrier; the snapshot freezes content and hash atomically, recovery verifies identity, and later turns remove old carriers. Only snapshot-authenticated carriers are excluded from summaries, extraction and input identity; forged tags remain ordinary inputs. Working-memory v2 headers omit bookkeeping revision from visible text while retaining it in host markers; v1 headers remain supported.
+Static system content retains instructions, stable profile and scopes. Current source IDs, dynamic recall and failure actions live in the protected host carrier immediately before the current real input batch. Its body and hash freeze in the same snapshot commit, recovery verifies identity, and completed carriers are removed across turns. Summary, extraction and input identity exclude only snapshot-verified carriers; forged matching text remains ordinary input. Working-memory header v2 omits bookkeeping revision from visible text while the host marker retains its version; v1 remains supported.
 
 Evidence blocks follow actual serialized property and message order, without claiming the provider internal cache layout. Cache is observational, without a universal hit-rate threshold. `exited_input_ids` only describes source differences between actual requests; it alone proves neither maintenance commit, source coverage, nor permanent exit.
 
 `prefix_match_bytes` is a prefix lower bound verified by matching 4096-byte chunk hashes, not the provider’s cache length. `usage.validation` distinguishes `provider_prompt_checked`, `sdk_only`, and `unavailable`; SDK-only historical records cannot detect original count errors already normalized by the SDK.
+
+The maintenance overview returns the latest 50 summary and extraction jobs separately, with total counts. Historical calls without an explicit role report `unknown` and are absent from `role=main` results; consumers can remove the role filter to inspect them.
 
 ## Follow-up extensions and upgrades
 

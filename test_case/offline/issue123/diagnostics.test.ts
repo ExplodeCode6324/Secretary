@@ -30,6 +30,42 @@ test("owner diagnostics are versioned, read-only, incremental and expose no raw 
       new URLSearchParams({ limit: "1", cursor: firstPage.next_cursor }),
     ) as { next_cursor: string | null };
     assert.equal(secondPage.next_cursor, null);
+    const filtered = diagnosticsQuery(
+      app,
+      "diagnostics/calls",
+      new URLSearchParams("role=main&limit=1"),
+    ) as { next_cursor: string };
+    app.host.accept("filtered append");
+    await app.host.drain();
+    const filteredNext = diagnosticsQuery(
+      app,
+      "diagnostics/calls",
+      new URLSearchParams({
+        role: "main",
+        limit: "1",
+        cursor: filtered.next_cursor,
+      }),
+    ) as { items: { role: string }[] };
+    assert(filteredNext.items.every((c) => c.role === "main"));
+    const corrupted = JSON.parse(
+      Buffer.from(filtered.next_cursor, "base64url").toString(),
+    );
+    corrupted.boundary = "missing";
+    assert.throws(
+      () =>
+        diagnosticsQuery(
+          app,
+          "diagnostics/calls",
+          new URLSearchParams({
+            role: "main",
+            limit: "1",
+            cursor: Buffer.from(JSON.stringify(corrupted)).toString(
+              "base64url",
+            ),
+          }),
+        ),
+      /STALE_OR_INVALID_CURSOR/,
+    );
     const before = [
       app.store.sequence,
       app.store.eventSequence,

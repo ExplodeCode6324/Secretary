@@ -10,6 +10,7 @@ import { App } from "../../src/pi_secretary/src/app.ts";
 import { roleModel, type StreamFn } from "../../src/pi_secretary/src/model.ts";
 import {
   requestBudget,
+  streamBudgets,
   assertFinalPayload,
 } from "../../src/pi_secretary/src/budget.ts";
 import { observeUsage } from "../../src/pi_secretary/src/request-fingerprint.ts";
@@ -37,7 +38,30 @@ if (
   throw Error("AMBIENT_CONFIGURATION_REJECTED");
 // Fixed small window makes source exit observable within the bounded fixture.
 process.env.SECRETARY_RECENT_INPUT_MAX_COUNT = "2";
-process.env.SECRETARY_MAIN_INPUT_TOKENS = "20000";
+process.env.SECRETARY_MAIN_INPUT_TOKENS = "26000";
+process.env.SECRETARY_MAIN_CONTEXT_WINDOW = "50000";
+process.env.SECRETARY_SUMMARY_CONTEXT_WINDOW = "200000";
+process.env.SECRETARY_SUMMARY_INPUT_TOKENS = "150000";
+process.env.SECRETARY_EXTRACTION_CONTEXT_WINDOW = "200000";
+process.env.SECRETARY_EXTRACTION_INPUT_TOKENS = "150000";
+const dsn = process.env.SECRETARY_TEST_DATABASE_URL;
+if (!dsn) throw Error("ISOLATED_DATABASE_REQUIRED");
+const database = new URL(dsn);
+const socket = database.searchParams.get("host");
+if (
+  database.protocol !== "postgresql:" ||
+  database.hostname !== "localhost" ||
+  database.username !== "issue123" ||
+  database.password ||
+  !/^\/issue123_live_[a-f0-9]{12}$/.test(database.pathname) ||
+  !socket ||
+  database.searchParams.get("port") !== "55423" ||
+  !path.basename(path.dirname(socket)).startsWith("issue123-pg-") ||
+  path.basename(socket) !== "s" ||
+  !fs.realpathSync(socket).startsWith(fs.realpathSync("/tmp") + path.sep) ||
+  [...database.searchParams.keys()].some((k) => !["host", "port"].includes(k))
+)
+  throw Error("ISOLATED_DATABASE_REQUIRED");
 const credentialPath = process.env.SECRETARY_CREDENTIALS_FILE;
 if (
   !credentialPath ||
@@ -105,6 +129,7 @@ const stream: StreamFn = async (m, c, options) => {
   counts[stage] = (counts[stage] ?? 0) + 1;
   const started = Date.now();
   let rawPrompt: number | undefined;
+  const role = streamBudgets.get(c)?.role ?? "main";
   let wireEstimate: number | undefined;
   const response = await base.stream(m, c, {
     ...options,
@@ -123,6 +148,7 @@ const stream: StreamFn = async (m, c, options) => {
       const changed = await options?.onPayload?.(payload, actualModel);
       const final = changed === undefined ? payload : changed;
       const budget = requestBudget(actualModel, c.messages, {
+        role,
         maxTokens: options?.maxTokens,
       });
       wireEstimate = assertFinalPayload(
@@ -142,6 +168,7 @@ const stream: StreamFn = async (m, c, options) => {
   );
   observations.push({
     stage,
+    role,
     raw_prompt_tokens: rawPrompt ?? null,
     provider: complete.provider,
     model: complete.model,
@@ -213,6 +240,7 @@ try {
   );
   await app.host.drain();
   stage = "maintenance";
+  assert.equal(app.host.session.state, "IDLE", "UPDATED_TURN_BLOCKED");
   await app.host.compact();
   await app.host.extractPending();
   await app.world?.memorySearch.advance();
@@ -261,6 +289,12 @@ try {
       .indexed<Execution>("Execution", "task_id", [task.id])
       .some((e) => e.state === "SUCCEEDED"),
   );
+  stage = "usage_baseline";
+  app.host.accept(
+    "请先调用一次 memory_read（source=consciousness）读取当前工作记忆，再仅回复 OK；不要调用其他工具。",
+  );
+  await app.host.drain();
+  assert.equal(app.host.session.state, "IDLE");
   const before = diagnosticsQuery(
     app,
     "diagnostics/calls",
@@ -286,6 +320,31 @@ try {
   app.host.accept("重启测试，只回复 OK，不调用工具。");
   await app.host.drain();
   assert.equal(app.host.session.state, "IDLE");
+  const finalDiagnostics = diagnosticsQuery(
+    app,
+    "diagnostics/calls",
+    new URLSearchParams("limit=200"),
+  ) as { items: any[] };
+  for (const role of ["main", "task", "summary", "extraction"])
+    assert(
+      finalDiagnostics.items.some((c) => c.role === role),
+      "MISSING_ROLE_" + role,
+    );
+  assert(
+    finalDiagnostics.items.some(
+      (c) => c.budget?.count_source === "usage_derived_estimate",
+    ),
+    "USAGE_BASELINE_NOT_EXERCISED",
+  );
+  for (const call of finalDiagnostics.items)
+    if (
+      call.budget?.count_source === "usage_derived_estimate" &&
+      call.usage.prompt_tokens !== null
+    )
+      assert(
+        call.budget.estimated_tokens >= call.usage.prompt_tokens,
+        "DERIVED_ESTIMATE_UNDERCOUNT",
+      );
   fs.writeFileSync(
     path.join(parent, "diagnostics.json"),
     JSON.stringify(

@@ -50,7 +50,7 @@ export function budgetConfig(role: BudgetRole = "main") {
   const config = {
     policy: BUDGET_POLICY,
     estimatorProfile:
-      "js-tiktoken-1.0.21:cl100k_base+o200k_base:chunk512-max*1.25+256:ascii1024-byte-fallback",
+      "js-tiktoken-1.0.21:cl100k_base+o200k_base:message-parts:chunk512-max*1.25+256:word256-byte-fallback",
     contextLimit: limit("CONTEXT_WINDOW"),
     inputLimit: limit("INPUT_TOKENS"),
     outputLimit: limit("OUTPUT_TOKENS"),
@@ -98,12 +98,42 @@ export function effectiveTools(
 const requireTokenizer = createRequire(import.meta.url);
 let encoders: import("js-tiktoken").Tiktoken[] | undefined;
 const countCache = new Map<string, number>();
+const segmentCounts = new Map<string, number>();
+// Cache only hashes/counts, never message text. Separating stable message bodies
+// keeps crop/window candidate loops from tokenizing the whole transcript again.
+function tokenSegments(value: unknown): {
+  parts: string[];
+  separators: number;
+} {
+  if (Array.isArray(value))
+    return {
+      parts: ["[]", ...value.map((v) => JSON.stringify(v) ?? "null")],
+      separators: value.length * 2,
+    };
+  if (value && typeof value === "object") {
+    const shell = { ...value } as Record<string, unknown>;
+    const parts: string[] = [];
+    let separators = 0;
+    for (const key of ["messages", "input"])
+      if (Array.isArray(shell[key])) {
+        const messages = shell[key] as unknown[];
+        parts.push(...messages.map((v) => JSON.stringify(v) ?? "null"));
+        separators += messages.length * 2;
+        shell[key] = [];
+      }
+    return { parts: [JSON.stringify(shell), ...parts], separators };
+  }
+  return { parts: [JSON.stringify(value)], separators: 0 };
+}
 export function requestTokens(value: unknown): number {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) throw Error("CAPACITY_UNCOUNTABLE_REQUEST");
   // Bound tokenizer work for adversarial unbroken runs; retain the byte ceiling.
-  if (/[A-Za-z]{1024}/u.test(serialized))
-    return Buffer.byteLength(serialized, "utf8") + 256;
+  // Scan maximal runs once; a bounded-repeat search retries at every position
+  // and itself becomes quadratic on many nearly-long Unicode runs.
+  for (const run of serialized.matchAll(/[\p{L}\p{N}\p{M}]+/gu))
+    if (run[0].length >= 256)
+      return Buffer.byteLength(serialized, "utf8") + 256;
   const key = createHash("sha256").update(serialized).digest("hex");
   const cached = countCache.get(key);
   if (cached !== undefined) return cached;
@@ -113,11 +143,26 @@ export function requestTokens(value: unknown): number {
     ) as typeof import("js-tiktoken");
     encoders = [getEncoding("cl100k_base"), getEncoding("o200k_base")];
   }
-  const characters = Array.from(serialized);
-  let tokens = 0;
-  for (let i = 0; i < characters.length; i += 512) {
-    const chunk = characters.slice(i, i + 512).join("");
-    tokens += Math.max(...encoders.map((e) => e.encode(chunk, [], []).length));
+  const segmented = tokenSegments(value);
+  let tokens = segmented.separators;
+  for (const part of segmented.parts) {
+    const segmentKey = createHash("sha256").update(part).digest("hex");
+    let count = segmentCounts.get(segmentKey);
+    if (count === undefined) {
+      count = 0;
+      const characters = Array.from(part);
+      for (let i = 0; i < characters.length; i += 512) {
+        const chunk = characters.slice(i, i + 512).join("");
+        count += Math.max(
+          ...encoders.map((e) => e.encode(chunk, [], []).length),
+        );
+      }
+    }
+    segmentCounts.delete(segmentKey);
+    if (segmentCounts.size >= 4096)
+      segmentCounts.delete(segmentCounts.keys().next().value!);
+    segmentCounts.set(segmentKey, count);
+    tokens += count;
   }
   const count = Math.ceil(tokens * 1.25) + 256;
   if (countCache.size >= 128)

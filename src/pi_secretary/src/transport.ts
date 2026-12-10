@@ -197,7 +197,11 @@ export function durableStream(
           : {}),
       });
       observe({ type: "saved", id: last.id });
-      const response = store.read<AssistantMessage>(last.response);
+      const stored = store.read<
+        AssistantMessage & { secretary_raw_prompt_tokens?: number }
+      >(last.response);
+      const { secretary_raw_prompt_tokens: _hostUsage, ...response } = stored;
+      // Provider transcript replay excludes host-only diagnostic annotations.
       metadata.onSaved?.(last, response);
       return savedResponse(response);
     }

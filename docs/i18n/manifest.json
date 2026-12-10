@@ -28,7 +28,7 @@
     "docs/api/v1/README.md": "3226864d23ba1de2bc602bdf257a64f89f115aab0406011ed2104e4415bcc855",
     "docs/api/v1/push.md": "93a5d9fe470a9e0b0340ce1115c38e06bec3bf572f56fa11530a69745f22cbcd",
     "docs/api/v1/attachments.md": "534f99bce1b38deb8e1fbbc60aa7f2ed34f260ca418f5332138e132f55805865",
-    "docs/api/v1/diagnostics-contract.md": "60f7ca2bb2bfc6f66d6e2afa23cf7f3cf31db915ed8564b8389888b829543a9c",
+    "docs/api/v1/diagnostics-contract.md": "1b0bbd31047e3b9160beeb0daef441ebe230f25eef608d0e5ea3c59bc1012f2d",
     "docs/frontend/README.md": "a1fafa867838549a29438671dfefd126d6396ad22a6ab12192b050b14e961399",
     "docs/data/ActionScope.md": "78cd762ab776a749ee042df9efa98e0563cb4236422da668d3af568e72062b64",
     "docs/data/ApiCommand.md": "c29ad52119561cd9cf95fa9ef4fbc57efde769a68566b35bd67af28e4864cd41",
@@ -151,7 +151,7 @@
     "test_case/offline/issue2/README.md": "ca30d99aa6262c09c0bc0952ce53b9b3adbb844565884c452fe63c91f8a4bdc6",
     "test_case/offline/issue5/README.md": "3baf27bf3d3e621631ea183b92f6830ea77de42e976ad5d1a4da76e9bcf86a0f"
   },
-  "catalog_sha256": "16aebd0b6d7a2cfff16e02b9245f3f57b3cb888fa2682b15155d4579da753ba9",
+  "catalog_sha256": "83cff63712cf6f44952210175f384aa7b6748c3d2c501c89130da6841841c90a",
   "outputs": [
     "README.fr.md",
     "README.ja.md",
