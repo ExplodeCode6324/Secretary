@@ -2,9 +2,9 @@
 
 - **关联 Issue**：[#123](https://github.com/ExplodeCode6324/Secretary/issues/123)（总跟踪 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)）
 - **英文计划**：[English Plan](fix_20261211_issue123_capacity_request_diagnostics.en.md)
-- **本轮证据目录**：[evidence/issue123-capacity-request-diagnostics/](evidence/issue123-capacity-request-diagnostics/)（含 [Master 授权回执](evidence/issue123-capacity-request-diagnostics/master-authorization.md)、[计划复核记录](evidence/issue123-capacity-request-diagnostics/plan-review.md) 及后续构建/验证/实施复核回执）
+- **本轮证据目录**：[evidence/issue123-capacity-request-diagnostics/](evidence/issue123-capacity-request-diagnostics/)（含 [计划复核记录](evidence/issue123-capacity-request-diagnostics/plan-review.md)、[WP0 回执](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md) 及后续构建/验证/实施复核回执）
 - **仓库与分支**：`ExplodeCode6324/Secretary`；独立开发工作树 `run/issue123-core`（基于最新 `origin/main` `12fd2d60f7e4814d84567d9e05c71111627b8711`，PR `#177` / `#146` 合入后），分支 `codex/issue123-capacity-request-diagnostics`，目标分支 `main`。不触碰主开发检出既有未提交修改（337 项）及唯一持久敏捷实例。启动任何工作包前先在该工作树运行 `npm ci`（`node_modules/` 保持 Git 忽略，不入提交）。
-- **角色与授权**：`AGENTS.md` 当前登记“调度 agent - 硬性注册为 codex”；本轮依据 Master 于 2026-12-11 的单轮显式指示（脱敏回执见 [master-authorization.md](evidence/issue123-capacity-request-diagnostics/master-authorization.md)，并在 §1.4 第 1 项请 Master 在最终放行时再次显式确认）：
+- **角色与授权**：`AGENTS.md` 当前登记“调度 agent - 硬性注册为 codex”；本轮依据 Master 于 2026-12-11 的单轮显式指示（角色登记按 Master 另行方式处理，不另留独立授权回执文件）：
   - **调度 agent**：Antigravity（负责方案规划、按复杂度分派编码工作包、逐包验收、执行已批准的隔离 online 验证与整体验收；不修改 `AGENTS.md` 默认职责登记）。
   - **编码 agent（按任务复杂度分派，每包独立新 session）**：
     - **本机 Codex CLI（`gpt-6.2-astra`）**：负责高复杂度、跨模块与核心协议/合同工作包（WP A、WP B、WP C）。
@@ -187,7 +187,7 @@
 ## 5. 构建记录、测试证据与复核结论
 
 - **计划复核**：R1 `CHANGES_REQUIRED`（B1–B8 + N1–N13 全部采纳修订）→ R2 `CHANGES_REQUIRED`（B1–B8 全部 PASS，新增 NB1 与 NN1–NN2 全部采纳修订）→ **R3 `PASS`**（本机 Claude Code CLI 独立复核通过，3 项微调 R3-N1–R3-N3 已一并修正，计划提交 `fb0ed723`，详见 [plan-review.md](evidence/issue123-capacity-request-diagnostics/plan-review.md)）。
-- **Master 确认与模型守则**：已于 2026-12-11 05:11 CST 确认启动并追加 Codex 额度停机守则（提交 `61055da8`，见 [master-authorization.md](evidence/issue123-capacity-request-diagnostics/master-authorization.md)）。
+- **Master 确认与模型守则**：Master 已于 2026-12-11 05:11 CST 确认启动，并明确 Codex 可按工作包难度选用 `gpt-6.2-astra` 或更低档模型；若 Codex 触及额度上限立即停止等待次日周额度重置后再续，严禁用低档模型做高难度工作包。
 - **工作包进度台账（截至 2026-12-11 05:27 CST）**：
   - ✅ **WP0（`#146` 真实模型 online 补测）**：**`PASS`**（提交 `1ec1dffd`，`run/issue123-core` 已完成 `src/pi_resource` 初始化与 `npm ci`，DeepSeek `deepseek-flash` R3 3/3 场景、15/15 检查项通过，详见 [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)）。
   - ⏸ **WP A（有效容量与前缀指纹，本机 Codex `gpt-6.2-astra`）**：**待接续**（首派因本机代理策略未覆盖 `codex` CLI 访问 `chatgpt.com:443` 报 `workspace routing discovery timed out` / `SSL_ERROR_SYSCALL`，非额度耗尽，未产生代码改动）。
