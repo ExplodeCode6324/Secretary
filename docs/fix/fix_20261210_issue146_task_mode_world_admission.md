@@ -185,4 +185,4 @@
 - **计划复核**：R1 `CHANGES_REQUIRED` → R2 `PASS`（本机 Claude Code 独立复核通过，7 项非阻塞建议已采纳纳入实施，详见 [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)）。
 - **构建与工作包验收记录**：WP0（`62e3b808`）、WP A（`4098d119`）、WP B（`532d25bb`）、WP C（`e6f7f836`）全部完成并通过调度验收，详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)。
 - **测试证据与 Online 回执**：详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)（全量 `npm run verify`、`issue146` 34/34 专项测试与隔离 `npm run benchmark -- self-check` 6/6 适用项 PASS，保留两处先失败后修复证据；真实模型 online 核验因 `.local/test-credentials/` 两个测试账户余额耗尽受阻，未借用敏捷凭据）。
-- **实施复核与 Master 终审**：R1 `CHANGES_REQUIRED`（`787b7beb`）→ R2 **`PASS_PENDING_CI`**（`36ca72e2`，详见 [implementation-review.md](evidence/issue146-task-mode-world-admission/implementation-review.md)）；待 PR CI（覆盖 Linux Landlock 与 27 项 PG admin 测试）及 Master 对真实模型 online 缺口与合并的终审决定。
+- **实施复核与 Master 终审**：R1 `CHANGES_REQUIRED`（`787b7beb`）→ R2 **`PASS_PENDING_CI`**（`36ca72e2`，详见 [implementation-review.md](evidence/issue146-task-mode-world-admission/implementation-review.md)）；Master 于 2026-12-10 批准基于当前证据继续推进并允许推送提 PR 跑 CI，待 PR CI 与最终核验后交 Master 确认合并。

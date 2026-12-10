@@ -44,3 +44,4 @@
   2. 已将 R1 表格中 B1 措辞修正为与代码完全一致（“Master 文本轮次 + 同会话未撤回 `MASTER_UI` 文本 `source_event_ids`”）。
   3. `World.undoBatch` 幂等摘要不含 `source_event_ids`（同 `request_id` 换证据重试返回首次结果），作为已知非阻断细节保留记录。
   4. **合并前提**：PR 上 GitHub Actions `core`（Linux，覆盖 Landlock 实跑与 27 项 PG admin 测试）与 `core_macos` 全部通过，且由 Master 对 N4（测试账户余额为零导致真实模型 online 场景未获通过回执）及最终合并作出决定。
+- **Master 阶段决定（2026-12-10）**：Master 明确批准基于当前全量离线 + OS 沙箱 + 隔离程序 fixture 证据继续推进（豁免本轮付费真实模型 online 补测），并允许推送 `codex/issue146-task-mode-world-admission` 分支提 PR 运行 CI。最终合并仍待 CI 全绿、本机 Claude Code 最终核验与 Master 终审确认。
