@@ -35,6 +35,9 @@
 - **WP B API 路由顺序首错**：初次回归 `issue8/api.test.ts` 时检测到 `tasks/:id/mode` 与 `world/batches/:id/undo` 在路由/OpenAPI 清单顺序不一致（1 fail）；修正顺序并重跑 `npm run api:generate` 后 `issue8` + `issue146` 全部通过。
 - **WP C `test-issue146-live.ts` 初次类型错误与模型解析错误**：首次 `tsc --noEmit` 报 `decide()` 传参形式与 `FactView`/`WorldAssertion` 状态字段名不匹配（4 errors），以及 `openai/gpt-6.1-sol` 未在 `pi-ai` 内置注册表中；修正为 `ApprovalCommand` 对象、`status === "LIVE"` 及复用 `test_case/online/benchmark/live-model.ts` 的 `descriptor()` 后通过。
 - **隔离 benchmark `self-check` 初次路径校验拒绝**：首次传入 `/tmp/...` 触发 `SYMLINK_PATH`，二次传入 `/private/tmp/...` 触发 `OUTSIDE_BENCHMARK_ROOT`；按 `workflows/development.md` 规范改用非部署工作树内 `.local/benchmark/issue146-selfcheck` 后通过，随后清理该临时目录。
+- **PR #177 首次 CI（run `48564032543`，`237d4422`）**：`Core (macOS)` 通过（9m43s）；`Core (Linux)` 1,381 项中 1,377 通过、2 项失败（Linux Landlock 与 `issue146` 全部通过）：
+  1. `test_case/offline/issue81/history.test.ts:204`（`ATTACHMENT_SOURCE_WITHDRAWN`）：`World.findActivePendingByFingerprint` 去重复用了来源附件已撤回的旧待审批次；已在 `world.ts` 增加 `pendingBatchActive()` 过滤撤回/失效待审并在 `world-admission.test.ts` 补齐离线回归测试。
+  2. `test_case/offline/issue21/read.test.ts:97`：`36ca72e2` 扩写 `memory_undo_change` 描述使 Main 工具 schema 超出该用例预算边界；已在 `main-tools.ts` 收紧工具描述字节数后通过。
 
 ---
 

@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { App } from "../../../src/pi_secretary/src/app.ts";
+import { ApplicationService } from "../../../src/pi_secretary/src/application-service.ts";
 import { serveCore } from "../../../src/pi_secretary/src/api-v1.ts";
 import { CoreClient } from "../../../src/pi_secretary/src/core-client.ts";
 import {
   fixtureModel,
   fixtureStream,
 } from "../../../src/pi_secretary/src/model.ts";
-import { base, id, revise } from "../../../src/pi_secretary/src/store.ts";
+import { base, hash, id, revise } from "../../../src/pi_secretary/src/store.ts";
+import { proposeWorld } from "../../../src/pi_secretary/src/world-memory.ts";
 import {
   worldSnapshot,
   liveFacts,
@@ -24,7 +27,9 @@ import {
 } from "../../../src/pi_secretary/src/world-admission.ts";
 import { validate } from "../../../src/pi_secretary/src/api/protocol.ts";
 import type {
+  AttachmentImport,
   AuthorizationRequest,
+  Input,
   Operation,
   WorldAssertion,
   WorldEntity,
@@ -1125,6 +1130,168 @@ test("Cross-turn & cross-restart pending deduplication, world_pending visibility
     );
   } finally {
     await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Pending semantic dedup ignores withdrawn-evidence pending batches so fresh attachment input creates a preview-valid pending batch", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue146-withdrawn-dedup-"));
+  const model = {
+    ...fixtureModel,
+    input: ["text", "image"] as ("text" | "image")[],
+    contextWindow: 128000,
+  };
+  const priorProfiles = process.env.SECRETARY_VISION_BUDGET_PROFILES;
+  process.env.SECRETARY_VISION_BUDGET_PROFILES = JSON.stringify([
+    {
+      version: 1,
+      provider: model.provider,
+      api: model.api,
+      model: model.id,
+      baseUrl: model.baseUrl,
+      tokens_per_image: 8192,
+      max_side: 4096,
+      max_pixels: 4194304,
+      source: "Synthetic fixture only",
+    },
+  ]);
+  const app = await App.open(dir, { model, stream: fixtureStream });
+  try {
+    const service = new ApplicationService(app);
+    const bytes = await sharp({
+      create: {
+        width: 16,
+        height: 16,
+        channels: 3,
+        background: "blue",
+      },
+    })
+      .png()
+      .toBuffer();
+    const file = path.join(dir, "fixture.png");
+    const importRequest = id();
+    fs.writeFileSync(file, bytes);
+    service.command(service.principal, "attachments/import", {
+      request_id: importRequest,
+      source_path: file,
+      expected_sha256: hash(bytes),
+      expected_bytes: String(bytes.length),
+      name: "fixture.png",
+    });
+    await service.attachmentImports.settle();
+    const attachment = app.store.get<AttachmentImport>(
+      "AttachmentImport",
+      importRequest,
+    ).attachment_id;
+    fs.unlinkSync(file);
+
+    const input1 = app.host.accept(
+      "withdrawal-dedup-first",
+      id(),
+      "MASTER",
+      [attachment],
+    );
+    const ev1 = app.store
+      .events("input.accepted")
+      .find((e) => app.store.read<Input>(e.payload).id === input1.id)!;
+    const scope = sessionScope(app, input1.session_id);
+    const first = await proposeWorld(
+      app.world!,
+      scope,
+      {
+        changes: [
+          {
+            intent: "ASSERT",
+            subject: "role:master",
+            predicate: "preference.statement",
+            value: "Synthetic attachment description",
+            source_event_ids: [ev1.event_id],
+          },
+        ],
+      },
+      id(),
+      [],
+    );
+    assert.equal(first.status, "PENDING");
+    assert.equal(first.deduplicated, false);
+    assert.equal(app.world!.allPendingBatches().length, 1);
+
+    // Withdraw input1 -> stale pending batch must drop out of active pending & dedup
+    service.command(service.principal, `inputs/${input1.id}/withdraw`, {
+      request_id: id(),
+      expected_revision: String(input1.revision),
+    });
+    assert.equal(app.world!.allPendingBatches().length, 0);
+    await assert.rejects(
+      proposeWorld(
+        app.world!,
+        scope,
+        {
+          changes: [
+            {
+              intent: "ASSERT",
+              subject: "role:master",
+              predicate: "preference.statement",
+              value: "Synthetic attachment description",
+              source_event_ids: [ev1.event_id],
+            },
+          ],
+        },
+        id(),
+        [],
+      ),
+      /ATTACHMENT_SOURCE_WITHDRAWN|EVIDENCE_WITHDRAWN/,
+    );
+
+    // Propose semantically identical value backed by fresh attachment input2
+    const input2 = app.host.accept("", id(), "MASTER", [attachment]);
+    const ev2 = app.store
+      .events("input.accepted")
+      .find((e) => app.store.read<Input>(e.payload).id === input2.id)!;
+    const second = await proposeWorld(
+      app.world!,
+      scope,
+      {
+        changes: [
+          {
+            intent: "ASSERT",
+            subject: "role:master",
+            predicate: "preference.statement",
+            value: "Synthetic attachment description",
+            source_event_ids: [ev2.event_id],
+          },
+        ],
+      },
+      id(),
+      [],
+    );
+    assert.equal(second.status, "PENDING");
+    assert.equal(second.deduplicated, false);
+    assert.notEqual(second.batch_id, first.batch_id);
+    assert.notEqual(second.operation_id, first.operation_id);
+    assert.notEqual(second.authorization_id, first.authorization_id);
+
+    const op2 = app.store.get<Operation>("Operation", second.operation_id);
+    const preview = app.world!.preview(
+      app.store.read<WorldBatch>(op2.action.parameters_ref),
+      scope,
+    );
+    assert.equal(
+      (
+        preview.records.find(
+          (r) => r.record_type === "WorldAssertion",
+        ) as WorldAssertion
+      ).source_kind,
+      "MODEL_INFERENCE",
+    );
+    const activePending = app.world!.allPendingBatches();
+    assert.equal(activePending.length, 1);
+    assert.equal(activePending[0].batch_id, second.batch_id);
+  } finally {
+    await app.close();
+    if (priorProfiles === undefined)
+      delete process.env.SECRETARY_VISION_BUDGET_PROFILES;
+    else process.env.SECRETARY_VISION_BUDGET_PROFILES = priorProfiles;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -491,7 +491,7 @@ export function tools(
       name: "memory_propose_change",
       label: "Propose World Model change",
       description:
-        "Propose 1-20 World changes with claim_kind. Verified Master direct statements/corrections/retractions and authorized third-party grants auto-commit; inferences/reports/RETIRE_ENTITY/mixed stay PENDING (mixed returns auto_eligible_indices). Omit source_event_ids only for current-turn non-guideline Master text. Use local_ref='$x' for new entities; CORRECT/RETRACT need target_fact_id.",
+        "Propose 1-20 World changes with claim_kind. Verified Master direct changes or authorized grants auto-commit; inferences/reports/RETIRE_ENTITY/mixed stay PENDING (with auto_eligible_indices). Omit source_event_ids only for current non-guideline Master text; local_ref='$x'; CORRECT/RETRACT need target_fact_id.",
       parameters: Type.Object(
         {
           changes: Type.Array(
@@ -616,7 +616,7 @@ export function tools(
       name: "memory_undo_change",
       label: "Undo World Model batch",
       description:
-        "Version-safe compensating undo of a committed same-session AUTO_POLICY World batch backed by active Master text evidence (omit source_event_ids to use current-turn Master text input); returns UNDONE or CONFLICT with current live facts.",
+        "Undo same-session AUTO_POLICY World batch (omit source_event_ids for current Master text). Returns UNDONE or CONFLICT.",
       parameters: Type.Object(
         {
           batch_id: Type.String(),

@@ -31,6 +31,7 @@ import {
   undoneByBatchID,
   type WorldUndoResult,
 } from "./world-undo.ts";
+import { assertActiveSourceEvents } from "./attachment-form.ts";
 import { coreIdentity, assistantProfile } from "./core-identity.ts";
 import { stableID } from "./execution-utils.ts";
 import { PREDICATES, predicate } from "./world-catalog.ts";
@@ -212,6 +213,55 @@ export class World {
     }
     return this.batchView(op, false);
   }
+  private pendingBatchActive(op: Operation, batch: WorldBatch): boolean {
+    if (op.owner_epoch !== this.store.epoch) return false;
+    const sourceIDs = [
+      ...new Set([
+        ...(op.world_admission?.source_event_ids ?? []),
+        ...batch.changes.flatMap((c) => c.source_event_ids ?? []),
+      ]),
+    ];
+    if (sourceIDs.length) {
+      try {
+        assertActiveSourceEvents(this.store, sourceIDs);
+      } catch {
+        return false;
+      }
+    }
+    for (const c of batch.changes) {
+      if (c.target_fact_id) {
+        const target = this.store.find<WorldAssertion>(
+          "WorldAssertion",
+          c.target_fact_id,
+        );
+        if (
+          !target ||
+          target.status !== "LIVE" ||
+          (c.expected_target_revision !== undefined &&
+            target.revision !== c.expected_target_revision)
+        )
+          return false;
+      }
+      if (
+        (c.intent === "EDIT_ENTITY" || c.intent === "RETIRE_ENTITY") &&
+        c.subject &&
+        !c.subject.startsWith("$")
+      ) {
+        try {
+          const resolved = this.resolve(c.subject);
+          if (
+            resolved.status !== "resolved" ||
+            (c.expected_target_revision !== undefined &&
+              resolved.entity.revision !== c.expected_target_revision)
+          )
+            return false;
+        } catch {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
   private findActivePendingByFingerprint(fingerprint: string, at: string) {
     const nowMs = Date.parse(at);
     const waiting = this.store
@@ -228,12 +278,11 @@ export class World {
         (grant.expires_at && Date.parse(grant.expires_at) <= nowMs)
       )
         continue;
+      const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
+      if (!this.pendingBatchActive(op, batch)) continue;
       const existingFP =
         op.world_admission?.semantic_fingerprint ??
-        semanticFingerprint(
-          this.store,
-          this.store.read<WorldBatch>(op.action.parameters_ref),
-        );
+        semanticFingerprint(this.store, batch);
       if (existingFP === fingerprint) return op;
     }
     return undefined;
@@ -565,6 +614,7 @@ export class World {
         )
           return [];
         const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
+        if (!this.pendingBatchActive(op, batch)) return [];
         const sourceIDs =
           op.world_admission?.source_event_ids ?? [
             ...new Set(batch.changes.flatMap((c) => c.source_event_ids ?? [])),
