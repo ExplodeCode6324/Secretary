@@ -20,6 +20,14 @@ import { type AgentMessage } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { directoryRoot, relativePath } from "./scopes.ts";
 import { base, hash, id, now, revise, shape } from "./store.ts";
+import {
+  assertProgramAdapterCapabilities,
+  assertTaskMode,
+  effectiveTaskMode,
+  parseTaskMode,
+  type TaskMode,
+  type TaskModeActor,
+} from "./task-mode.ts";
 
 type TaskPlanningContext = Pick<
   SchedulerContext,
@@ -57,17 +65,34 @@ export function propose(
     acceptance?: string[] | null;
     deadline?: string | null;
     preconditions?: Precondition[] | null;
+    task_mode?: TaskMode | null;
+    task_mode_actor?: TaskModeActor;
+    master_input_present?: boolean;
   } = {},
 ): TaskPlan {
-  if (options.title_candidate == null && "title_candidate" in options) {
-    const { title_candidate: _title, ...withoutTitle } = options;
-    options = withoutTitle;
+  const parsedMode = parseTaskMode(options.task_mode);
+  const {
+    task_mode_actor: modeActor,
+    master_input_present: masterInputPresent,
+    ...publicOptions
+  } = options;
+  let cleanedOptions = publicOptions;
+  if (
+    cleanedOptions.title_candidate == null &&
+    "title_candidate" in cleanedOptions
+  ) {
+    const { title_candidate: _title, ...withoutTitle } = cleanedOptions;
+    cleanedOptions = withoutTitle;
+  }
+  if (cleanedOptions.task_mode == null && "task_mode" in cleanedOptions) {
+    const { task_mode: _mode, ...withoutMode } = cleanedOptions;
+    cleanedOptions = withoutMode;
   }
   if (!goal.trim()) throw Error("EMPTY_GOAL");
-  if (options.reuse != null && !options.reuse.trim())
+  if (cleanedOptions.reuse != null && !cleanedOptions.reuse.trim())
     throw Error("INVALID_REUSE_TASK");
   const normalized = Object.fromEntries(
-    Object.entries(options)
+    Object.entries(cleanedOptions)
       .filter(([, v]) => v != null)
       .sort(([a], [b]) => a.localeCompare(b)),
   );
@@ -75,50 +100,92 @@ export function propose(
     JSON.stringify({ version: 2, goal, options: normalized, sessionID }),
   );
   // Preserve the old direct-call and Host field order when replaying v1 receipts.
-  const { reuse: _reuse, ...legacyOptions } = options;
+  const { reuse: _reuse, ...legacyOptions } = cleanedOptions;
   const hostOptions = {
-    programID: options.programID ?? undefined,
-    at: options.at ?? undefined,
-    interval: options.interval ?? undefined,
-    parent: options.parent ?? undefined,
-    materials: options.materials ?? undefined,
-    constraints: options.constraints ?? undefined,
-    acceptance: options.acceptance ?? undefined,
-    deadline: options.deadline ?? undefined,
+    programID: cleanedOptions.programID ?? undefined,
+    at: cleanedOptions.at ?? undefined,
+    interval: cleanedOptions.interval ?? undefined,
+    parent: cleanedOptions.parent ?? undefined,
+    materials: cleanedOptions.materials ?? undefined,
+    constraints: cleanedOptions.constraints ?? undefined,
+    acceptance: cleanedOptions.acceptance ?? undefined,
+    deadline: cleanedOptions.deadline ?? undefined,
   };
   const legacy =
-    options.title_candidate != null || options.reuse || options.scopeID != null
+    cleanedOptions.title_candidate != null ||
+    cleanedOptions.reuse ||
+    cleanedOptions.scopeID != null ||
+    cleanedOptions.task_mode != null
       ? []
       : [
           legacyOptions,
-          ...(options.preconditions == null ? [hostOptions] : []),
+          ...(cleanedOptions.preconditions == null ? [hostOptions] : []),
         ].map((options) => hash(JSON.stringify({ goal, options, sessionID })));
   const old = this.store.receipt<string>(requestID, fingerprint, legacy);
   if (old) return this.store.get<TaskPlan>("TaskPlan", old);
-  if (options.at && !Number.isFinite(Date.parse(options.at)))
+  if (cleanedOptions.at && !Number.isFinite(Date.parse(cleanedOptions.at)))
     throw Error("INVALID_TRIGGER");
   if (
-    options.interval != null &&
-    (!Number.isFinite(options.interval) || options.interval < 1)
+    cleanedOptions.interval != null &&
+    (!Number.isFinite(cleanedOptions.interval) || cleanedOptions.interval < 1)
   )
     throw Error("INVALID_INTERVAL");
   if (
-    options.deadline != null &&
-    !Number.isFinite(Date.parse(options.deadline))
+    cleanedOptions.deadline != null &&
+    !Number.isFinite(Date.parse(cleanedOptions.deadline))
   )
     throw Error("INVALID_DEADLINE");
-  if (options.reuse && options.title_candidate != null)
+  if (cleanedOptions.reuse && cleanedOptions.title_candidate != null)
     throw Error("TITLE_ON_REUSE_NOT_ALLOWED");
-  if (options.reuse)
-    return this.continueTask(goal, requestID, sessionID, options, fingerprint);
-  const workScope = this.scopes.active(options.scopeID);
-  const program = options.programID
+  if (cleanedOptions.reuse)
+    return this.continueTask(
+      goal,
+      requestID,
+      sessionID,
+      {
+        ...cleanedOptions,
+        task_mode_actor: modeActor,
+        master_input_present: masterInputPresent,
+      },
+      fingerprint,
+    );
+  if (
+    parsedMode.explicit &&
+    modeActor === "MAIN" &&
+    masterInputPresent === false
+  )
+    throw Error("TASK_MODE_AUTHORITY_REQUIRED");
+  const modeAt = now();
+  const resolvedMode = parsedMode.explicit
+    ? {
+        task_mode: parsedMode.task_mode,
+        task_mode_source:
+          (modeActor ?? "MASTER_UI") === "MASTER_UI"
+            ? ("MASTER_EXPLICIT" as const)
+            : (modeActor ?? "MASTER_UI") === "MAIN"
+              ? ("MAIN_DERIVED" as const)
+              : ("DEFAULT_NORMALIZED" as const),
+        task_mode_revision: 1,
+        task_mode_updated_at: modeAt,
+        task_mode_updated_by: modeActor ?? ("MASTER_UI" as const),
+      }
+    : {
+        task_mode: "default" as const,
+        task_mode_source: "DEFAULT_NORMALIZED" as const,
+        task_mode_revision: 1,
+        task_mode_updated_at: modeAt,
+        task_mode_updated_by: "CORE" as const,
+      };
+  const workScope = this.scopes.active(cleanedOptions.scopeID);
+  const program = cleanedOptions.programID
     ? this.store.get<ProgramRegistration>(
         "ProgramRegistration",
-        options.programID,
+        cleanedOptions.programID,
       )
     : null;
   if (program && program.state !== "ENABLED") throw Error("PROGRAM_DISABLED");
+  if (program) assertProgramAdapterCapabilities(program, resolvedMode.task_mode);
+  options = cleanedOptions;
   const safety: SafetyRule = {
     record_type: "SafetyRule",
     schema_version: 1,
@@ -190,6 +257,7 @@ export function propose(
     parent_execution_id: options.parent ?? null,
     safety_rule_id: safety.id,
     reuse_task_id: null,
+    ...resolvedMode,
   };
   shape(proposal);
   if (options.parent) {
@@ -253,6 +321,7 @@ export function propose(
     deadline: proposal.deadline,
     safety_rule_id: safety.id,
     initialization_error: null,
+    ...resolvedMode,
   };
   this.store.commit(
     [
@@ -448,6 +517,35 @@ export function continueTask(
   const p = this.store.get<TaskPlan>("TaskPlan", options.reuse!);
   if (options.scopeID != null && options.scopeID !== p.scope_id)
     throw Error("SCOPE_CHANGE_NOT_ALLOWED");
+  const currentMode = effectiveTaskMode(p);
+  const parsedMode = parseTaskMode(options.task_mode);
+  const allowModeChange =
+    options.task_mode_actor === "MASTER_UI" ||
+    options.master_input_present === true;
+  if (parsedMode.explicit) {
+    if (
+      currentMode.task_mode === "strict" &&
+      parsedMode.task_mode === "default" &&
+      !allowModeChange
+    )
+      throw Error("TASK_MODE_DOWNGRADE_FORBIDDEN");
+    if (!allowModeChange) throw Error("TASK_MODE_AUTHORITY_REQUIRED");
+  }
+  const modeChanged =
+    parsedMode.explicit && parsedMode.task_mode !== currentMode.task_mode;
+  const modeActor: TaskModeActor = options.task_mode_actor ?? "MASTER_UI";
+  const nextMode = modeChanged
+    ? {
+        task_mode: parsedMode.task_mode,
+        task_mode_source:
+          modeActor === "MASTER_UI"
+            ? ("MASTER_EXPLICIT" as const)
+            : ("MAIN_DERIVED" as const),
+        task_mode_revision: p.revision + 1,
+        task_mode_updated_at: now(),
+        task_mode_updated_by: modeActor,
+      }
+    : currentMode;
   this.scopes.active(p.scope_id);
   const parent = this.continuationParent(p, options.parent, sessionID);
   const original = this.proposalFor(parent);
@@ -461,6 +559,7 @@ export function continueTask(
       "ProgramRegistration",
       original.executor.program_id!,
     );
+    assertProgramAdapterCapabilities(program, nextMode.task_mode);
     if (
       program.state !== "ENABLED" ||
       program.revision !== original.executor.program_revision ||
@@ -543,6 +642,11 @@ export function continueTask(
     source_context_refs: sources,
     parent_execution_id: parent.id,
     reuse_task_id: p.id,
+    task_mode: nextMode.task_mode,
+    task_mode_source: nextMode.task_mode_source,
+    task_mode_revision: nextMode.task_mode_revision,
+    task_mode_updated_at: nextMode.task_mode_updated_at,
+    task_mode_updated_by: nextMode.task_mode_updated_by,
   };
   shape(proposal);
   const ref = this.store.put(proposal);
@@ -552,9 +656,13 @@ export function continueTask(
     due_at: proposal.submitted_at,
     proposal_ref: ref,
   };
+  const updatedPlan = revise(p, {
+    pending_requests: [pending],
+    ...(modeChanged ? nextMode : {}),
+  });
   this.store.commit(
     [
-      revise(p, { pending_requests: [pending] }),
+      updatedPlan,
       revise(parent, {
         pending_followup_ids: [...parent.pending_followup_ids, requestID],
         last_activity_at: now(),
@@ -573,8 +681,78 @@ export function continueTask(
         { session_id: sessionID, task_id: p.id, execution_id: null },
         "MAIN",
       ),
+      ...(modeChanged
+        ? [
+            this.store.event(
+              "task.mode_updated",
+              {
+                task_id: p.id,
+                previous_task_mode: currentMode.task_mode,
+                task_mode: nextMode.task_mode,
+                task_mode_source: nextMode.task_mode_source,
+                task_mode_revision: nextMode.task_mode_revision,
+                updated_by: nextMode.task_mode_updated_by,
+                reason: null,
+              },
+              { session_id: sessionID, task_id: p.id, execution_id: null },
+              modeActor === "MASTER_UI" ? "MASTER_UI" : "MAIN",
+            ),
+          ]
+        : []),
     ],
     { request: requestID, hash: fingerprint, value: p.id },
+  );
+  return this.store.get<TaskPlan>("TaskPlan", p.id);
+}
+
+export function setTaskMode(
+  this: TaskPlanningContext,
+  taskID: string,
+  taskMode: unknown,
+  expectedRevision: number,
+  reason: string | null = null,
+  sessionID: string,
+): TaskPlan {
+  const mode = assertTaskMode(taskMode);
+  const p = this.store.get<TaskPlan>("TaskPlan", taskID);
+  this.assertAccess(p, sessionID);
+  if (p.revision !== expectedRevision) throw Error("REVISION_CONFLICT");
+  if (p.state === "CLOSED") throw Error("PLAN_NOT_ACTIVE");
+  if (p.executor.kind === "PROGRAM" && p.executor.program_id) {
+    const program = this.store.find<ProgramRegistration>(
+      "ProgramRegistration",
+      p.executor.program_id,
+    );
+    if (program) assertProgramAdapterCapabilities(program, mode);
+  }
+  const previous = effectiveTaskMode(p);
+  const nextRevision = p.revision + 1;
+  const updatedAt = now();
+  const updated = revise(p, {
+    task_mode: mode,
+    task_mode_source: "MASTER_EXPLICIT",
+    task_mode_revision: nextRevision,
+    task_mode_updated_at: updatedAt,
+    task_mode_updated_by: "MASTER_UI",
+  });
+  this.store.commit(
+    [updated],
+    [
+      this.store.event(
+        "task.mode_updated",
+        {
+          task_id: p.id,
+          previous_task_mode: previous.task_mode,
+          task_mode: mode,
+          task_mode_source: "MASTER_EXPLICIT",
+          task_mode_revision: nextRevision,
+          updated_by: "MASTER_UI",
+          reason: reason ?? null,
+        },
+        { session_id: sessionID, task_id: p.id, execution_id: null },
+        "MASTER_UI",
+      ),
+    ],
   );
   return this.store.get<TaskPlan>("TaskPlan", p.id);
 }
@@ -663,9 +841,13 @@ export function query(
           this.store.read<{ request_id: string }>(accepted.payload).request_id,
         )
       : null;
+    const mode = effectiveTaskMode(p);
     return {
       task_id: p.id,
       title: p.title!,
+      task_mode: mode.task_mode,
+      task_mode_source: mode.task_mode_source,
+      task_mode_revision: mode.task_mode_revision,
       ...this.scopes.workspaceView(p, latest),
       state: p.state,
       goal: baseline.goal,

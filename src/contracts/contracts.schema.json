@@ -193,6 +193,24 @@
       ],
       "description": "Program 状态由领域模块推进，见 docs/state-machines.md"
     },
+    "TaskMode": {
+      "type": "string",
+      "enum": [
+        "default",
+        "strict"
+      ],
+      "description": "Task 执行模式：仅支持 default 或 strict。"
+    },
+    "TaskModeSource": {
+      "type": "string",
+      "enum": [
+        "DEFAULT_NORMALIZED",
+        "MASTER_EXPLICIT",
+        "MAIN_DERIVED",
+        "LEGACY_NORMALIZED"
+      ],
+      "description": "Task 执行模式的来源。"
+    },
     "ObjectRef": {
       "type": "object",
       "properties": {
@@ -2021,6 +2039,42 @@
         "title_candidate": {
           "type": "string",
           "description": "仅新建任务的建议标题；Core 规范化分配，非身份。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2202,6 +2256,42 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "永久轮次高水位，不随退役或窗口变化降低。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2429,6 +2519,42 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Task 内永久创建轮次；恢复保留，旧记录启动补齐。"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2556,6 +2682,42 @@
         },
         "issued_at": {
           "$ref": "#/$defs/Time"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "task_mode_updated_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_mode_updated_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "MASTER_UI",
+                "MAIN",
+                "CORE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3378,7 +3540,9 @@
             {
               "enum": [
                 "builtin:workspace-write",
-                "builtin:readonly-shell"
+                "builtin:readonly-shell",
+                "builtin:task-default-shell",
+                "builtin:task-default-program"
               ]
             }
           ]
@@ -4059,6 +4223,14 @@
         },
         "validation_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "supports_task_mode_strict": {
+          "type": "boolean",
+          "description": "外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。"
+        },
+        "supports_world_isolation": {
+          "type": "boolean",
+          "description": "外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。"
         }
       },
       "required": [

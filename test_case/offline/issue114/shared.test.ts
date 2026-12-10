@@ -38,7 +38,7 @@ for (const kind of ["AGENT", "PROGRAM"] as const)
           request_id: request,
           goal: "Shared task",
           ...(nullScope ? { scope_id: null } : {}),
-          ...(program ? { program_id: program.id } : {}),
+          ...(program ? { program_id: program.id, task_mode: "strict" } : {}),
         });
         const p = app.store.all<TaskPlan>("TaskPlan")[0];
         assert.equal(p.scope_id, null);

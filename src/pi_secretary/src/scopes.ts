@@ -337,9 +337,11 @@ export class Scopes {
     let text = "",
       truncated = false;
     try {
-      const fd = fs.openSync(file, "r");
+      const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       try {
-        if (!fs.fstatSync(fd).isFile()) throw Error("INVALID_NOTES_PATH");
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile()) throw Error("INVALID_NOTES_PATH");
+        if (stat.nlink > 1) throw Error("HARDLINK_REJECTED");
         const bytes = Buffer.alloc(8193);
         const n = fs.readSync(fd, bytes, 0, bytes.length, 0);
         truncated = n > 8192;

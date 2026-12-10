@@ -46,6 +46,7 @@ async function scenario(
       "Run real shell test",
       id(),
       app.host.sessionID,
+      { task_mode: "strict" },
     );
     const cwd = path.join(dir, "workspaces", plan.id, "work");
     app.scheduler.tick();

@@ -19,6 +19,12 @@ import type { SchedulerContext } from "./scheduler-context.ts";
 import { relativePath } from "./scopes.ts";
 import { shellEnvironment, type ShellExecution } from "./shell-policy.ts";
 import { base, hash, now, revise } from "./store.ts";
+import {
+  assertNoHardlinkIfExists,
+  assertTaskPathIsolated,
+  prepareTaskSandbox,
+  readRegularFileNoLinks,
+} from "./task-sandbox.ts";
 
 type EffectsContext = Pick<
   SchedulerContext,
@@ -42,7 +48,10 @@ export function rootFor(this: EffectsContext, e: Execution) {
 }
 
 export function safePath(this: EffectsContext, e: Execution, relative: string) {
-  return relativePath(this.rootFor(e), relative);
+  const target = relativePath(this.rootFor(e), relative);
+  assertTaskPathIsolated(this.store, target, e.task_id);
+  assertNoHardlinkIfExists(target);
+  return target;
 }
 
 export async function applyShell(
@@ -71,22 +80,51 @@ export async function applyShell(
     )
   )
     return { guidance_deferred: true, operation_id: op.id };
-  this.auth.dispatch(op.id);
+  const sandbox = prepareTaskSandbox(this.store, e, {
+    operationID: op.id,
+    taskRoot: cwd,
+  });
+  try {
+    this.auth.dispatch(op.id);
+  } catch (error) {
+    sandbox.cleanup();
+    if (error instanceof Error && error.message === "TASK_MODE_CHANGED") {
+      const updated = this.store.get<Operation>("Operation", op.id);
+      this.setState(eid, "WAIT_AUTH", {
+        waiting_request_ids: updated.authorization_id
+          ? [updated.authorization_id]
+          : [],
+      });
+      return {
+        operation_id: updated.id,
+        state: updated.state,
+        authorization_id: updated.authorization_id,
+      };
+    }
+    throw error;
+  }
   let stdout = "",
     stderr = "",
     timed_out = false,
     truncated = false;
-  const launched = await launchProcess(
-    this.store,
-    op.id,
-    op.rule_id === "builtin:readonly-shell"
-      ? params.execution!.argv
-      : ["/bin/bash", "--noprofile", "--norc", "-c", params.command],
-    cwd,
-    op.rule_id === "builtin:readonly-shell"
-      ? params.execution!.env
-      : shellEnvironment(),
-  );
+  let launched: Awaited<ReturnType<typeof launchProcess>>;
+  try {
+    launched = await launchProcess(
+      this.store,
+      op.id,
+      op.rule_id === "builtin:readonly-shell"
+        ? params.execution!.argv
+        : ["/bin/bash", "--noprofile", "--norc", "-c", params.command],
+      cwd,
+      op.rule_id === "builtin:readonly-shell"
+        ? { ...params.execution!.env, HOME: sandbox.home, TMPDIR: sandbox.tmp }
+        : shellEnvironment({ home: sandbox.home, tmp: sandbox.tmp }),
+      sandbox.sandbox,
+    );
+  } catch (error) {
+    sandbox.cleanup();
+    throw error;
+  }
   const child = launched.child;
   child.stdin!.end();
   entry.child = child;
@@ -172,10 +210,14 @@ export async function applyShell(
         },
       );
     }
+    if (result.not_started && result.error === "TASK_SANDBOX_UNAVAILABLE") {
+      throw Error("TASK_SANDBOX_UNAVAILABLE");
+    }
     return receipt;
   } finally {
     clearTimeout(timer);
     entry.child = undefined;
+    sandbox.cleanup();
   }
 }
 
@@ -184,7 +226,8 @@ export function fileRevision(this: EffectsContext, target: string): string {
     const stat = fs.lstatSync(target);
     if (!stat.isFile() || stat.isSymbolicLink())
       throw Error("INVALID_RESOURCE");
-    return hash(fs.readFileSync(target));
+    if (stat.nlink > 1) throw Error("HARDLINK_REJECTED");
+    return hash(readRegularFileNoLinks(target));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "ABSENT";
     throw error;
@@ -213,7 +256,24 @@ export async function applyWrite(this: EffectsContext, op: Operation) {
     )
   )
     return { guidance_deferred: true, operation_id: op.id };
-  this.auth.dispatch(op.id);
+  try {
+    this.auth.dispatch(op.id);
+  } catch (error) {
+    if (error instanceof Error && error.message === "TASK_MODE_CHANGED") {
+      const updated = this.store.get<Operation>("Operation", op.id);
+      this.setState(e.id, "WAIT_AUTH", {
+        waiting_request_ids: updated.authorization_id
+          ? [updated.authorization_id]
+          : [],
+      });
+      return {
+        operation_id: updated.id,
+        state: updated.state,
+        authorization_id: updated.authorization_id,
+      };
+    }
+    throw error;
+  }
   try {
     const tool = createWriteTool();
     const result = await tool.execute(
@@ -228,10 +288,21 @@ export async function applyWrite(this: EffectsContext, op: Operation) {
       invocation(op.id),
       BACKGROUND_CONTEXT,
     );
-    const fd = fs.openSync(target, "r");
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    const evidence = this.store.put(fs.readFileSync(target), "text/plain");
+    const fd = fs.openSync(
+      target,
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+    );
+    let bytes: Buffer;
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile()) throw Error("INVALID_RESOURCE");
+      if (stat.nlink > 1) throw Error("HARDLINK_REJECTED");
+      fs.fsyncSync(fd);
+      bytes = fs.readFileSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const evidence = this.store.put(bytes, "text/plain");
     return this.auth.finish(op.id, { result, evidence });
   } catch (error) {
     this.auth.finish(op.id, { error: String(error) }, "UNKNOWN");
@@ -261,13 +332,17 @@ export function verifyWrite(this: EffectsContext, operationID: string) {
     op.action.parameters_ref,
   );
   const target = this.safePath(e, params.path);
-  if (
-    target !== op.action.resource ||
-    !fs.existsSync(target) ||
-    hash(fs.readFileSync(target)) !== hash(params.content)
-  )
+  let bytes: Buffer;
+  try {
+    bytes = readRegularFileNoLinks(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      return { verified: false, state: "RESULT_UNKNOWN" };
+    throw error;
+  }
+  if (target !== op.action.resource || hash(bytes) !== hash(params.content))
     return { verified: false, state: "RESULT_UNKNOWN" };
-  const evidence = this.store.put(fs.readFileSync(target), "text/plain");
+  const evidence = this.store.put(bytes, "text/plain");
   this.auth.finish(
     op.id,
     {
@@ -284,6 +359,10 @@ export function registerProgram(
   this: EffectsContext,
   entrypoint: string,
   name: string,
+  options: {
+    supports_task_mode_strict?: boolean;
+    supports_world_isolation?: boolean;
+  } = {},
 ) {
   const absolute = path.resolve(entrypoint);
   const code = fs.readFileSync(absolute);
@@ -294,7 +373,7 @@ export function registerProgram(
     state: "ENABLED",
     name,
     description:
-      "Runs a manually reviewed Node script with the current user privileges; internal operations are authorized as a whole.",
+      "Runs a manually reviewed Node script inside the task OS sandbox; internal operations are authorized as a whole.",
     entrypoint: absolute,
     code_digest: hash(code),
     parameters_schema: this.store.put({
@@ -317,6 +396,12 @@ export function registerProgram(
       code_digest: hash(code),
       confirmed_at: now(),
     }),
+    ...(options.supports_task_mode_strict !== undefined
+      ? { supports_task_mode_strict: options.supports_task_mode_strict }
+      : {}),
+    ...(options.supports_world_isolation !== undefined
+      ? { supports_world_isolation: options.supports_world_isolation }
+      : {}),
   };
   this.store.commit(
     [r],
@@ -342,13 +427,30 @@ export async function program(
     )
   )
     throw Error("INVALID_PROGRAM_PARAMETERS");
-  const launched = await launchProcess(
-    this.store,
-    opID,
-    [process.execPath, program.entrypoint],
-    this.rootFor(e),
-    { PATH: process.env.PATH, LANG: "en_US.UTF-8" },
-  );
+  const sandbox = prepareTaskSandbox(this.store, e, {
+    operationID: opID,
+    taskRoot: this.rootFor(e),
+    programEntrypoint: program.entrypoint,
+  });
+  let launched: Awaited<ReturnType<typeof launchProcess>>;
+  try {
+    launched = await launchProcess(
+      this.store,
+      opID,
+      [process.execPath, program.entrypoint],
+      this.rootFor(e),
+      {
+        PATH: process.env.PATH,
+        HOME: sandbox.home,
+        TMPDIR: sandbox.tmp,
+        LANG: "en_US.UTF-8",
+      },
+      sandbox.sandbox,
+    );
+  } catch (error) {
+    sandbox.cleanup();
+    throw error;
+  }
   const child = launched.child;
   entry.child = child;
   let output = "",
@@ -390,7 +492,12 @@ export async function program(
   if (this.store.get<Execution>("Execution", eid).cancel_requested)
     requestStop(child);
   else launched.start();
-  const processResult = await launched.closed;
+  let processResult: Awaited<typeof launched.closed>;
+  try {
+    processResult = await launched.closed;
+  } finally {
+    sandbox.cleanup();
+  }
   const { exit_code: code } = processResult;
   persistStop(
     this.store,
@@ -404,6 +511,12 @@ export async function program(
       { ...processResult, stdout: output, stderr: error },
       "NOT_APPLIED",
     );
+    if (processResult.error === "TASK_SANDBOX_UNAVAILABLE") {
+      this.finish(eid, "FAILED", {
+        reason: "TASK_SANDBOX_UNAVAILABLE",
+      });
+      return;
+    }
     this.finish(eid, "CANCELLED", {
       reason: "Program cancelled before start",
     });

@@ -304,7 +304,7 @@ test("PROGRAM authorization is atomic and approval before delivery suppresses th
       "Program approval",
       id(),
       f.app.host.sessionID,
-      { programID: program.id },
+      { programID: program.id, task_mode: "strict" },
     );
     f.app.scheduler.tick();
     await f.app.scheduler.idle();

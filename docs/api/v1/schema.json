@@ -7,6 +7,22 @@
       "type": "string",
       "pattern": "^[1-9][0-9]*$"
     },
+    "TaskMode": {
+      "type": "string",
+      "enum": [
+        "default",
+        "strict"
+      ]
+    },
+    "TaskModeSource": {
+      "type": "string",
+      "enum": [
+        "DEFAULT_NORMALIZED",
+        "MASTER_EXPLICIT",
+        "MAIN_DERIVED",
+        "LEGACY_NORMALIZED"
+      ]
+    },
     "Json": {
       "type": [
         "string",
@@ -251,11 +267,63 @@
             "string",
             "null"
           ]
+        },
+        "task_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "request_id",
         "goal"
+      ]
+    },
+    "TaskModeCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "expected_revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Revision"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "task_mode",
+        "expected_revision"
       ]
     },
     "AnswerCommand": {
@@ -1166,6 +1234,15 @@
         },
         "workspace_info": {
           "$ref": "#/$defs/TaskWorkspace"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -1275,6 +1352,15 @@
             "string",
             "null"
           ]
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -1417,6 +1503,15 @@
         },
         "workspace_info": {
           "$ref": "#/$defs/TaskWorkspace"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -1584,6 +1679,15 @@
         },
         "workspace_info": {
           "$ref": "#/$defs/TaskWorkspace"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -3628,7 +3732,9 @@
               "id": {
                 "enum": [
                   "builtin:workspace-write",
-                  "builtin:readonly-shell"
+                  "builtin:readonly-shell",
+                  "builtin:task-default-shell",
+                  "builtin:task-default-program"
                 ]
               },
               "revision": {
@@ -5264,6 +5370,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -5421,6 +5536,15 @@
         },
         "workspace_info": {
           "$ref": "#/$defs/TaskWorkspace"
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [
@@ -5802,6 +5926,15 @@
           "items": {
             "$ref": "#/$defs/TaskBrowserExecution"
           }
+        },
+        "task_mode": {
+          "$ref": "#/$defs/TaskMode"
+        },
+        "task_mode_source": {
+          "$ref": "#/$defs/TaskModeSource"
+        },
+        "task_mode_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "required": [

@@ -13,6 +13,7 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import { launchProcess } from "../../../src/pi_secretary/src/process-control.ts";
+import { prepareTaskSandbox } from "../../../src/pi_secretary/src/task-sandbox.ts";
 import type {
   AuthorizationRequest,
   Execution,
@@ -58,7 +59,7 @@ async function scenario(kind: "shell" | "program", cancel: boolean | "signal") {
       "Synthetic protocol test",
       id(),
       app.host.sessionID,
-      { programID },
+      { programID, task_mode: "strict" },
     );
     app.scheduler.tick();
     await app.scheduler.idle();
@@ -157,21 +158,28 @@ test("wrapper exit without a result frame is unknown, never a command exit code"
     stream: fixtureStream,
   });
   try {
-    const { op } = interrupted(app);
+    const { e, op } = interrupted(app);
     const { process: _, ...legacy } = op;
     app.store.commit([revise(legacy, {})]);
+    const taskRoot = app.scheduler.rootFor(e);
+    const sandbox = prepareTaskSandbox(app.store, e, {
+      operationID: op.id,
+      taskRoot,
+    });
     const launched = await launchProcess(
       app.store,
       op.id,
       ["/bin/true"],
-      root,
-      { PATH: process.env.PATH },
+      taskRoot,
+      { PATH: process.env.PATH, HOME: sandbox.home, TMPDIR: sandbox.tmp },
+      sandbox.sandbox,
     );
     launched.child.stdout!.resume();
     launched.child.stderr!.resume();
     launched.child.stdin!.end();
     (launched.child.stdio[3] as Writable).end("invalid-control-frame\n");
     const result = await launched.closed;
+    sandbox.cleanup();
     assert.equal(result.exit_code, null);
     assert.notEqual((result as any).not_started, true);
   } finally {

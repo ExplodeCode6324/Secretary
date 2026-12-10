@@ -254,6 +254,7 @@ test("PROGRAM WAIT_AUTH and real process execute under original DIRECTORY bindin
     a.scheduler.propose("program", id(), a.host.sessionID, {
       scopeID: s.id,
       programID: program.id,
+      task_mode: "strict",
     });
     a.scheduler.tick();
     await a.scheduler.idle();

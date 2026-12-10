@@ -19,6 +19,7 @@ import { invocation } from "./executor-invocation.ts";
 import { tool, type AgentTool } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, revise } from "./store.ts";
+import { readRegularFileNoLinks } from "./task-sandbox.ts";
 const jsonTool = (value: unknown, terminate = false) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
   details: undefined,
@@ -135,14 +136,18 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
         );
         const artifacts = described.map(({ path: relative, description }) => {
           const target = this.safePath(e, relative);
-          if (!fs.statSync(target).isFile()) throw Error("ARTIFACT_NOT_FILE");
+          let bytes: Buffer;
+          try {
+            bytes = readRegularFileNoLinks(target);
+          } catch (error) {
+            if (error instanceof Error && error.message === "INVALID_RESOURCE")
+              throw Error("ARTIFACT_NOT_FILE");
+            throw error;
+          }
           return {
             path: relative,
             description,
-            content: this.store.put(
-              fs.readFileSync(target),
-              "application/octet-stream",
-            ),
+            content: this.store.put(bytes, "application/octet-stream"),
           };
         });
         this.finish(e.id, args.outcome, {
@@ -166,6 +171,24 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
       parameters: upstreamRead.parameters,
       execute: async (call, args) => {
         const target = this.safePath(e, args.path);
+        try {
+          const fd = fs.openSync(
+            target,
+            fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+          );
+          try {
+            const stat = fs.fstatSync(fd);
+            if (stat.isFile() && stat.nlink > 1) throw Error("HARDLINK_REJECTED");
+          } finally {
+            fs.closeSync(fd);
+          }
+        } catch (error) {
+          if (
+            (error as NodeJS.ErrnoException).code === "ELOOP"
+          )
+            throw Error("SYMLINK_REJECTED");
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
         return upstreamRead.execute(
           call,
           { ...args, path: target },
@@ -229,14 +252,18 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           });
           return jsonTool({ operation_id: op.id, state: op.state }, true);
         }
-        return jsonTool(await this.applyWrite(op));
+        const applied = await this.applyWrite(op);
+        return jsonTool(
+          applied,
+          this.store.get<Execution>("Execution", e.id).state === "WAIT_AUTH",
+        );
       },
     }),
     tool({
       name: "bash",
       label: "Run shell command with approval",
       description:
-        "Execute a real bash command as the local user, starting in the task workspace. Supports system inspection, files and network; not sandboxed. Simple readonly commands or an existing rule may run automatically; otherwise wait for Master approval. Returns durable stdout, stderr and exit_code receipts. Never repeat an unknown effect.",
+        "Execute a real bash command inside the task OS sandbox, starting in the task workspace with isolated HOME and TMPDIR. World/Store files, sibling workspaces, host credentials, and Core/Postgres local services are blocked. In default mode workspace commands run automatically; in strict mode explicit approval or a matching rule is required. Returns durable stdout, stderr and exit_code receipts. Never repeat an unknown effect.",
       parameters: Type.Object({
         command: Type.String({ minLength: 1 }),
         timeout: Type.Optional(Type.Number({ minimum: 0.1, maximum: 3600 })),
@@ -267,8 +294,9 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
         const result = await this.applyShell(op, this.running.get(e.id)!);
         return jsonTool(
           result,
-          this.store.get<Execution>("Execution", e.id).state ===
-            "RESULT_UNKNOWN",
+          ["RESULT_UNKNOWN", "WAIT_AUTH"].includes(
+            this.store.get<Execution>("Execution", e.id).state,
+          ),
         );
       },
     }),

@@ -135,6 +135,18 @@ export type ExecutorSpec = {
   };
 };
 /**
+ * Task 执行模式：仅支持 default 或 strict。
+ */
+export type TaskMode = "default" | "strict";
+/**
+ * Task 执行模式的来源。
+ */
+export type TaskModeSource =
+  | "DEFAULT_NORMALIZED"
+  | "MASTER_EXPLICIT"
+  | "MAIN_DERIVED"
+  | "LEGACY_NORMALIZED";
+/**
  * Plan 状态由领域模块推进，见 docs/state-machines.md
  */
 export type PlanState =
@@ -204,6 +216,11 @@ export type Execution = {
    * Task 内永久创建轮次；恢复保留，旧记录启动补齐。
    */
   execution_round?: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 };
 /**
  * 状态枚举对应 src/state_machine/catalog.json 的 Execution
@@ -286,7 +303,15 @@ export type Operation = {
   state: OperationState;
   action: ActionScope;
   authorization_id: ID | null;
-  rule_id: ID | null | ("builtin:workspace-write" | "builtin:readonly-shell");
+  rule_id:
+    | ID
+    | null
+    | (
+        | "builtin:workspace-write"
+        | "builtin:readonly-shell"
+        | "builtin:task-default-shell"
+        | "builtin:task-default-program"
+      );
   rule_revision: number | null;
   owner_epoch: number;
   attempt_id: ID | null;
@@ -833,6 +858,11 @@ export interface TaskProposal {
    * 仅新建任务的建议标题；Core 规范化分配，非身份。
    */
   title_candidate?: string;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 /**
  * 运行前提只引用已登记检查器，禁止运行模型提交的表达式。
@@ -916,6 +946,11 @@ export interface TaskPlan {
    * 永久轮次高水位，不随退役或窗口变化降低。
    */
   execution_round_high_water?: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 export interface ConditionResult {
   condition_id: ID;
@@ -970,6 +1005,11 @@ export interface Dispatch {
    */
   operation_ids: ID[];
   issued_at: Time;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: number;
+  task_mode_updated_at?: Time | null;
+  task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
 }
 /**
  * PID 仅线索；核对 worker_instance/attempt，不能凭 PID 判断同一进程。
@@ -1283,6 +1323,14 @@ export interface ProgramRegistration {
   supports_resume: boolean;
   maintained_by: "HUMAN";
   validation_ref: ObjectRef;
+  /**
+   * 外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。
+   */
+  supports_task_mode_strict?: boolean;
+  /**
+   * 外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。
+   */
+  supports_world_isolation?: boolean;
 }
 /**
  * 主会话普通通知；独立于授权 UI 展示。

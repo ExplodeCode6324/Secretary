@@ -26,10 +26,13 @@ import type {
   Operation,
   AuthorizationRequest,
   AuthorizationRule,
+  ProgramRegistration,
   Scope,
   ApprovalCommand,
   Execution,
+  TaskPlan,
 } from "./contracts.ts";
+import { effectiveTaskMode } from "./task-mode.ts";
 
 export class Authorization {
   constructor(readonly store: Store) {}
@@ -131,6 +134,21 @@ export class Authorization {
       this.store.commit([ready], [prepared]);
       return ready;
     }
+    const { auth, notification } = this.buildAuthorizationRequest(op, params);
+    const waiting: Operation = {
+      ...op,
+      state: "WAIT_AUTH",
+      authorization_id: auth.id,
+    };
+    this.store.commit(
+      [waiting, auth, ...(notification?.fresh ? [notification.record] : [])],
+      [prepared, this.store.event("authorization.requested", auth, scope)],
+    );
+    return waiting;
+  }
+  private buildAuthorizationRequest(op: Operation, params: unknown) {
+    const scope = op.scope;
+    const action = op.action.action;
     const display = this.store.put({
       scope,
       action: op.action,
@@ -172,17 +190,34 @@ export class Authorization {
       decided_by: null,
       consumed_at: null,
     };
-    const waiting: Operation = {
-      ...op,
+    const notification = authorizationFeedback(this.store, auth);
+    return { auth, notification };
+  }
+  private demoteToWaitAuth(op: Operation) {
+    const params = this.store.read(op.action.parameters_ref);
+    const { auth, notification } = this.buildAuthorizationRequest(op, params);
+    const waiting = revise(op, {
       state: "WAIT_AUTH",
       authorization_id: auth.id,
-    };
-    const notification = authorizationFeedback(this.store, auth);
+      rule_id: null,
+      rule_revision: null,
+    });
     this.store.commit(
       [waiting, auth, ...(notification?.fresh ? [notification.record] : [])],
-      [prepared, this.store.event("authorization.requested", auth, scope)],
+      [this.store.event("authorization.requested", auth, op.scope)],
     );
-    return waiting;
+    return auth;
+  }
+  private taskModeForScope(scope: Scope) {
+    const execution = scope.execution_id
+      ? this.store.find<Execution>("Execution", scope.execution_id)
+      : undefined;
+    const taskID = execution?.task_id ?? scope.task_id;
+    if (!taskID && !execution) return null;
+    const plan = taskID
+      ? this.store.find<TaskPlan>("TaskPlan", taskID)
+      : undefined;
+    return effectiveTaskMode(plan, execution);
   }
   root(op: Operation) {
     if (!op.scope.execution_id) throw Error("EXECUTION_REQUIRED");
@@ -329,13 +364,20 @@ export class Authorization {
     );
   }
   builtin(op: Operation): { id: string; revision: number } | undefined {
+    if (["world.change", "scope.import"].includes(op.action.action))
+      return undefined;
     try {
+      const mode = this.taskModeForScope(op.scope);
+      if (mode?.task_mode === "strict") return undefined;
       const root = this.root(op);
       const params = this.store.read<{
         path?: string;
         command?: string;
         cwd?: string;
         execution?: ShellExecution;
+        program_id?: string;
+        revision?: number;
+        code_digest?: string;
       }>(op.action.parameters_ref);
       if (
         op.action.action === "file.write" &&
@@ -358,15 +400,36 @@ export class Authorization {
       if (
         op.action.action === "shell.run" &&
         params.cwd === root &&
-        op.action.resource === root &&
-        params.execution
+        op.action.resource === root
       ) {
-        const execution = readonlyShell(root, params.command ?? "");
+        if (params.execution) {
+          const execution = readonlyShell(root, params.command ?? "");
+          if (
+            execution &&
+            JSON.stringify(execution) === JSON.stringify(params.execution)
+          )
+            return { id: "builtin:readonly-shell", revision: 1 };
+        }
+        if (typeof params.command === "string" && params.command.trim())
+          return { id: "builtin:task-default-shell", revision: 1 };
+      }
+      if (
+        op.action.action === "program.run" &&
+        typeof params.program_id === "string" &&
+        op.action.resource === params.program_id
+      ) {
+        const pr = this.store.get<ProgramRegistration>(
+          "ProgramRegistration",
+          params.program_id,
+        );
         if (
-          execution &&
-          JSON.stringify(execution) === JSON.stringify(params.execution)
+          pr.state === "ENABLED" &&
+          pr.revision === params.revision &&
+          pr.code_digest === params.code_digest &&
+          pr.supports_world_isolation !== false &&
+          hash(fs.readFileSync(pr.entrypoint)) === pr.code_digest
         )
-          return { id: "builtin:readonly-shell", revision: 1 };
+          return { id: "builtin:task-default-program", revision: 1 };
       }
     } catch {
       /* Unsafe or missing execution roots cannot grant permission. */
@@ -432,6 +495,7 @@ export class Authorization {
         .some((r) => this.matches(r, probe))
     )
       return params;
+    if (this.taskModeForScope(scope)?.task_mode === "strict") return params;
     const execution = readonlyShell(cwd, command);
     return execution ? { ...params, execution } : params;
   }
@@ -537,13 +601,19 @@ export class Authorization {
       builtin_policies: [
         "builtin:workspace-write",
         "builtin:readonly-shell",
+        "builtin:task-default-shell",
+        "builtin:task-default-program",
       ].map((id) => ({
         id,
         revision: 1,
         ...stats(id),
         description: id.endsWith("workspace-write")
-          ? "Execution root writes; DIRECTORY default_write=ask disables this policy only"
-          : "Fixed simple command and option allowlist; direct argv; execution root paths",
+          ? "Execution root writes in default mode; DIRECTORY default_write=ask or strict mode disables this policy"
+          : id.endsWith("readonly-shell")
+            ? "Fixed simple command and option allowlist in default mode; direct argv; strict mode disables this policy"
+            : id.endsWith("task-default-shell")
+              ? "Sandboxed workspace shell commands in default mode; strict mode disables this policy"
+              : "Sandboxed enabled registered programs in default mode; strict mode disables this policy",
       })),
     };
   }
@@ -646,6 +716,14 @@ export class Authorization {
       const rule = op.rule_id?.startsWith("builtin:")
         ? this.builtin(op)
         : this.store.find<AuthorizationRule>("AuthorizationRule", op.rule_id!);
+      if (
+        !rule &&
+        op.rule_id?.startsWith("builtin:") &&
+        this.taskModeForScope(op.scope)?.task_mode === "strict"
+      ) {
+        this.demoteToWaitAuth(op);
+        throw Error("TASK_MODE_CHANGED");
+      }
       if (
         !rule ||
         rule.id !== op.rule_id ||
@@ -754,6 +832,32 @@ export class Authorization {
             ),
           ],
         );
+        const rebound = this.store.get<Operation>("Operation", op.id);
+        if (
+          rebound.state === "AUTHORIZED" &&
+          !rebound.authorization_id &&
+          rebound.rule_id?.startsWith("builtin:") &&
+          !this.builtin(rebound) &&
+          this.taskModeForScope(rebound.scope)?.task_mode === "strict"
+        ) {
+          const auth = this.demoteToWaitAuth(rebound);
+          if (rebound.scope.execution_id) {
+            const exec = this.store.find<Execution>(
+              "Execution",
+              rebound.scope.execution_id,
+            );
+            if (exec && ["READY", "WAIT_AUTH"].includes(exec.state)) {
+              this.store.commit([
+                revise(exec, {
+                  state: "WAIT_AUTH",
+                  waiting_request_ids: [
+                    ...new Set([...exec.waiting_request_ids, auth.id]),
+                  ],
+                }),
+              ]);
+            }
+          }
+        }
       }
       if (op.state === "DISPATCHED") {
         this.store.commit(

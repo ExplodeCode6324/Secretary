@@ -32,6 +32,7 @@ import type {
 } from "./api/contracts.ts";
 import { ApiError, Cursors, fingerprint, limitOf } from "./api/protocol.ts";
 import { terminal } from "./execution-utils.ts";
+import { taskModeApiView } from "./task-mode.ts";
 import {
   visibleThinking,
   thinkingPreview,
@@ -295,6 +296,7 @@ export class TaskBrowser {
     return {
       id: e.id,
       execution_round: e.execution_round!,
+      ...taskModeApiView(e, p),
       state: e.state,
       kind,
       retention_state: e.retention_state,
@@ -358,6 +360,7 @@ export class TaskBrowser {
       id: p.id,
       title: p.title!,
       ...this.app.scheduler.scopes.label(p.scope_id),
+      ...taskModeApiView(p),
       revision: String(p.revision),
       goal: fragment(goal),
       goal_truncated: fragment(goal).length < goal.length,
@@ -858,6 +861,7 @@ export class TaskBrowser {
       );
       return {
         ...message,
+        ...taskModeApiView(p),
         task,
         executions: this.rounds(p)
           .slice(0, 3)

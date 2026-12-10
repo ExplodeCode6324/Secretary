@@ -175,6 +175,7 @@ test("tool failure and authorization wait are not reported as successful executi
       "synthetic authorization wait",
       id(),
       app.host.sessionID,
+      { task_mode: "strict" },
     );
     app.scheduler.tick();
     await app.scheduler.idle();

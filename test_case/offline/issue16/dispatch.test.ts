@@ -51,8 +51,12 @@ test("stopped unknown shell releases DIRECTORY slot and other execution may shel
     });
     a.scheduler.propose("timeout-task", id(), a.host.sessionID, {
       scopeID: s.id,
+      task_mode: "strict",
     });
-    a.scheduler.propose("next-task", id(), a.host.sessionID, { scopeID: s.id });
+    a.scheduler.propose("next-task", id(), a.host.sessionID, {
+      scopeID: s.id,
+      task_mode: "strict",
+    });
     a.scheduler.tick();
     await a.scheduler.idle();
     approve(a);

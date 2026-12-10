@@ -1678,6 +1678,13 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/tasks/{id}/mode",
+    "request": "TaskModeCommand",
+    "response": "Receipt",
+    "status": 202
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/world/preview",
     "request": "WorldPreviewRequest",
     "response": "WorldRecallPreview",

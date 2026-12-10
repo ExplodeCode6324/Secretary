@@ -496,6 +496,7 @@ test("real decision/auth waits and cancellation remain separate from execution",
     );
     app.scheduler.propose("authorization", id(), app.host.sessionID, {
       programID: program.id,
+      task_mode: "strict",
     });
     app.scheduler.tick();
     await app.scheduler.idle();

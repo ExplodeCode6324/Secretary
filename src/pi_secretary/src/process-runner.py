@@ -1,5 +1,163 @@
 """One gated process group per operation; fd 3 owns the Core lifetime, fd 4 reports readiness/result."""
-import json, os, platform, re, select, signal, subprocess, sys, time
+import ctypes, json, os, platform, re, select, signal, struct, subprocess, sys, time
+
+
+SYS_LANDLOCK_CREATE_RULESET = 444
+SYS_LANDLOCK_ADD_RULE = 445
+SYS_LANDLOCK_RESTRICT_SELF = 446
+LANDLOCK_CREATE_RULESET_VERSION = 1 << 0
+LANDLOCK_RULE_PATH_BENEATH = 1
+LANDLOCK_RULE_NET_PORT = 2
+LANDLOCK_ACCESS_FS_EXECUTE = 1 << 0
+LANDLOCK_ACCESS_FS_WRITE_FILE = 1 << 1
+LANDLOCK_ACCESS_FS_READ_FILE = 1 << 2
+LANDLOCK_ACCESS_FS_READ_DIR = 1 << 3
+LANDLOCK_ACCESS_FS_REFER = 1 << 13
+LANDLOCK_ACCESS_FS_TRUNCATE = 1 << 14
+LANDLOCK_ACCESS_NET_CONNECT_TCP = 1 << 1
+PR_SET_NO_NEW_PRIVS = 38
+
+
+class _LandlockRulesetAttrV1(ctypes.Structure):
+    _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+
+
+class _LandlockRulesetAttrV4(ctypes.Structure):
+    _fields_ = [
+        ("handled_access_fs", ctypes.c_uint64),
+        ("handled_access_net", ctypes.c_uint64),
+    ]
+
+
+class _LandlockNetPortAttr(ctypes.Structure):
+    _fields_ = [
+        ("allowed_access", ctypes.c_uint64),
+        ("port", ctypes.c_uint64),
+    ]
+
+
+def _libc():
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    return libc
+
+
+def landlock_abi():
+    if sys.platform != 'linux':
+        return -1
+    try:
+        libc = _libc()
+        abi = libc.syscall(
+            ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET),
+            ctypes.c_void_p(0),
+            ctypes.c_size_t(0),
+            ctypes.c_uint32(LANDLOCK_CREATE_RULESET_VERSION),
+        )
+        return int(abi)
+    except Exception:
+        return -1
+
+
+def _add_path_rule(libc, ruleset_fd, target_path, access_mask):
+    if not target_path or not os.path.exists(target_path):
+        return
+    flags = getattr(os, 'O_PATH', os.O_RDONLY) | os.O_CLOEXEC
+    fd = os.open(target_path, flags)
+    try:
+        rule = ctypes.create_string_buffer(struct.pack('<Qi', access_mask, fd), 12)
+        rc = libc.syscall(
+            ctypes.c_long(SYS_LANDLOCK_ADD_RULE),
+            ctypes.c_int(ruleset_fd),
+            ctypes.c_int(LANDLOCK_RULE_PATH_BENEATH),
+            rule,
+            ctypes.c_uint32(0),
+        )
+        if rc != 0:
+            err = ctypes.get_errno()
+            raise OSError(err, f'landlock_add_rule failed for {target_path}')
+    finally:
+        os.close(fd)
+
+
+def _apply_landlock(sandbox):
+    abi = landlock_abi()
+    if abi < 1:
+        raise RuntimeError('TASK_SANDBOX_UNAVAILABLE')
+    libc = _libc()
+    handled_fs = (1 << 13) - 1
+    if abi >= 2:
+        handled_fs |= LANDLOCK_ACCESS_FS_REFER
+    if abi >= 3:
+        handled_fs |= LANDLOCK_ACCESS_FS_TRUNCATE
+    blocked_ports = set(int(p) for p in sandbox.get('blocked_tcp_ports', []))
+    use_net = abi >= 4 and len(blocked_ports) > 0
+    if use_net:
+        attr = _LandlockRulesetAttrV4(
+            handled_access_fs=handled_fs,
+            handled_access_net=LANDLOCK_ACCESS_NET_CONNECT_TCP,
+        )
+    else:
+        attr = _LandlockRulesetAttrV1(handled_access_fs=handled_fs)
+    ruleset_fd = libc.syscall(
+        ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET),
+        ctypes.byref(attr),
+        ctypes.c_size_t(ctypes.sizeof(attr)),
+        ctypes.c_uint32(0),
+    )
+    if ruleset_fd < 0:
+        raise RuntimeError('TASK_SANDBOX_UNAVAILABLE')
+    try:
+        ro_dir_mask = (
+            LANDLOCK_ACCESS_FS_EXECUTE
+            | LANDLOCK_ACCESS_FS_READ_FILE
+            | LANDLOCK_ACCESS_FS_READ_DIR
+        ) & handled_fs
+        ro_file_mask = (
+            LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_READ_FILE
+        ) & handled_fs
+        dev_rw_mask = (
+            LANDLOCK_ACCESS_FS_READ_FILE
+            | LANDLOCK_ACCESS_FS_WRITE_FILE
+            | (LANDLOCK_ACCESS_FS_TRUNCATE if abi >= 3 else 0)
+        ) & handled_fs
+        for p in sandbox.get('rw_paths', []):
+            _add_path_rule(libc, ruleset_fd, p, handled_fs)
+        for p in sandbox.get('ro_paths', []):
+            _add_path_rule(libc, ruleset_fd, p, ro_dir_mask)
+        for p in sandbox.get('ro_files', []):
+            _add_path_rule(libc, ruleset_fd, p, ro_file_mask)
+        for p in sandbox.get('dev_rw_paths', []):
+            _add_path_rule(libc, ruleset_fd, p, dev_rw_mask)
+        if use_net:
+            for port in (80, 443):
+                if port in blocked_ports:
+                    continue
+                net_rule = _LandlockNetPortAttr(
+                    allowed_access=LANDLOCK_ACCESS_NET_CONNECT_TCP,
+                    port=port,
+                )
+                rc = libc.syscall(
+                    ctypes.c_long(SYS_LANDLOCK_ADD_RULE),
+                    ctypes.c_int(ruleset_fd),
+                    ctypes.c_int(LANDLOCK_RULE_NET_PORT),
+                    ctypes.byref(net_rule),
+                    ctypes.c_uint32(0),
+                )
+                if rc != 0:
+                    raise RuntimeError('TASK_SANDBOX_UNAVAILABLE')
+        if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+            raise RuntimeError('TASK_SANDBOX_UNAVAILABLE')
+        if (
+            libc.syscall(
+                ctypes.c_long(SYS_LANDLOCK_RESTRICT_SELF),
+                ctypes.c_int(ruleset_fd),
+                ctypes.c_uint32(0),
+            )
+            != 0
+        ):
+            raise RuntimeError('TASK_SANDBOX_UNAVAILABLE')
+    finally:
+        os.close(ruleset_fd)
 
 
 def command(*args):
@@ -87,8 +245,36 @@ def run(token):
         report({'result': {'not_started': True}})
         return
     request = json.loads(first)
+    argv = list(request['argv'])
+    sandbox = request.get('sandbox')
+    preexec = None
+    if not isinstance(sandbox, dict):
+        report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+        return
+    if sys.platform == 'darwin':
+        if sandbox.get('kind') != 'seatbelt':
+            report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+            return
+        binary = sandbox.get('binary') or '/usr/bin/sandbox-exec'
+        profile_path = sandbox.get('profile_path')
+        if not profile_path or not os.path.isfile(profile_path) or not os.access(binary, os.X_OK):
+            report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+            return
+        argv = [binary, '-f', profile_path, *argv]
+    elif sys.platform == 'linux':
+        if sandbox.get('kind') != 'landlock' or landlock_abi() < 1:
+            report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+            return
+        preexec = lambda: _apply_landlock(sandbox)
+    else:
+        report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+        return
     # Authorization and process identity are durable before Core sends this message.
-    child = subprocess.Popen(request['argv'], close_fds=True)
+    try:
+        child = subprocess.Popen(argv, close_fds=True, preexec_fn=preexec)
+    except Exception:
+        report({'result': {'not_started': True, 'error': 'TASK_SANDBOX_UNAVAILABLE'}})
+        return
     while child.poll() is None and not stopping[0]:
         ready, _, _ = select.select([3], [], [], .02)
         if ready:

@@ -15,12 +15,12 @@ async function fixture(run:(a:App,dir:string)=>Promise<void>,stream:StreamFn=fix
 function approve(a:App){const q=a.store.all<AuthorizationRequest>('AuthorizationRequest').find(q=>q.state==='PENDING')!;a.authorization.decide({schema_version:1,record_type:'ApprovalCommand',request_id:id(),authorization_id:q.id,expected_revision:q.revision,display_hash:q.display_hash,decision:'APPROVE'});}
 test('NEW19 program business FAILED cannot be promoted to SUCCEEDED by exit zero',()=>fixture(async(a,dir)=>{
  const script=path.join(dir,'failed.mjs');fs.writeFileSync(script,"console.log(JSON.stringify({summary:'Unable to perform assignment',outcome:'FAILED',effect:'NOT_APPLIED'}));");
- const reg=a.scheduler.registerProgram(script,'synthetic failure');a.scheduler.propose('must complete work',id(),a.host.sessionID,{programID:reg.id});a.scheduler.tick();await a.scheduler.idle();approve(a);await a.scheduler.run(a.store.all<Execution>('Execution')[0].id);
+ const reg=a.scheduler.registerProgram(script,'synthetic failure');a.scheduler.propose('must complete work',id(),a.host.sessionID,{programID:reg.id,task_mode:'strict'});a.scheduler.tick();await a.scheduler.idle();approve(a);await a.scheduler.run(a.store.all<Execution>('Execution')[0].id);
  assert.notEqual(a.store.all<Execution>('Execution')[0].state,'SUCCEEDED','registered result schema accepts FAILED and runtime promotes it');
 }));
 test('NEW20 cancellation of program ignoring SIGTERM needs bounded escalation',()=>fixture(async(a,dir)=>{
  const script=path.join(dir,'ignore-term.mjs');fs.writeFileSync(script,"import fs from 'node:fs';process.on('SIGTERM',()=>{});fs.writeFileSync('ready','yes');setInterval(()=>{},100);");
- const reg=a.scheduler.registerProgram(script,'synthetic cancellation');const plan=a.scheduler.propose('wait until cancelled',id(),a.host.sessionID,{programID:reg.id});a.scheduler.tick();await a.scheduler.idle();approve(a);const eid=a.store.all<Execution>('Execution')[0].id;const run=a.scheduler.run(eid);
+ const reg=a.scheduler.registerProgram(script,'synthetic cancellation');const plan=a.scheduler.propose('wait until cancelled',id(),a.host.sessionID,{programID:reg.id,task_mode:'strict'});a.scheduler.tick();await a.scheduler.idle();approve(a);const eid=a.store.all<Execution>('Execution')[0].id;const run=a.scheduler.run(eid);
  let child:any;
  try{
   for(let n=0;n<100&&!fs.existsSync(path.join(dir,'workspaces',plan.id,'work','ready'));n++)await new Promise(r=>setTimeout(r,10));

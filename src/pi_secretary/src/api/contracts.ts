@@ -58,6 +58,20 @@ export type SyncChange =
 export type Revision = string;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskMode".
+ */
+export type TaskMode = "default" | "strict";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskModeSource".
+ */
+export type TaskModeSource =
+  | "DEFAULT_NORMALIZED"
+  | "MASTER_EXPLICIT"
+  | "MAIN_DERIVED"
+  | "LEGACY_NORMALIZED";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "MessageCommand".
  */
 export type MessageCommand = {
@@ -486,6 +500,17 @@ export interface TaskCommand {
   }[];
   scope_id?: string | null;
   title_candidate?: string | null;
+  task_mode?: TaskMode | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "TaskModeCommand".
+ */
+export interface TaskModeCommand {
+  request_id: string;
+  task_mode: TaskMode;
+  expected_revision: Revision | number;
+  reason?: string | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -615,6 +640,9 @@ export interface TaskSummary {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -657,6 +685,9 @@ export interface Proposal {
   constraints: string[];
   acceptance_criteria: string[];
   scope_id?: string | null;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -690,6 +721,9 @@ export interface TaskDetail {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -737,6 +771,9 @@ export interface Execution {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**
@@ -1374,7 +1411,11 @@ export interface RulePage {
   version: string;
   next_cursor: string | null;
   builtin_policies: {
-    id: "builtin:workspace-write" | "builtin:readonly-shell";
+    id:
+      | "builtin:workspace-write"
+      | "builtin:readonly-shell"
+      | "builtin:task-default-shell"
+      | "builtin:task-default-program";
     revision: number;
     description: string;
     match_count: number;
@@ -1651,6 +1692,9 @@ export interface TaskBrowserExecution {
   ordering_source: string;
   history_availability: string;
   execution_round: number;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1686,6 +1730,9 @@ export interface TaskBrowserTask {
   title: string;
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   workspace_info?: TaskWorkspace;
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1791,6 +1838,9 @@ export interface TaskBrowserDetail {
   withdrawn?: boolean;
   task: TaskBrowserTask;
   executions: TaskBrowserExecution[];
+  task_mode?: TaskMode;
+  task_mode_source?: TaskModeSource;
+  task_mode_revision?: Revision;
   [k: string]: unknown;
 }
 /**

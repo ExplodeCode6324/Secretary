@@ -57,11 +57,20 @@ export function proposeTask(
       ),
     );
   if (!args.goal) throw Error("TASK_GOAL_REQUIRED");
+  const claimed = this.store
+    .all<Input>("Input")
+    .filter((i) => i.loop_id === loopID);
+  const masterInputPresent = claimed.some(
+    (i) => i.producer === "MASTER" && i.state !== "WITHDRAWN",
+  );
   return result({
     ...this.scheduler.propose(args.goal, call, this.sessionID, {
       ...(args.title_candidate != null
         ? { title_candidate: args.title_candidate }
         : {}),
+      ...(args.task_mode !== undefined ? { task_mode: args.task_mode } : {}),
+      task_mode_actor: "MAIN",
+      master_input_present: masterInputPresent,
       scopeID: args.scope_id,
       reuse: args.reuse_task_id ?? undefined,
       programID: args.program_id ?? undefined,
@@ -279,6 +288,13 @@ export function tools(
           Type.Union([Type.Array(Type.String()), Type.Null()]),
         ),
         deadline: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+        task_mode: Type.Optional(
+          Type.Union([
+            Type.Literal("default"),
+            Type.Literal("strict"),
+            Type.Null(),
+          ]),
+        ),
       }),
       execute: async (call, args) => this.proposeTask(args, call, loopID),
     }),

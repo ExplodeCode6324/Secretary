@@ -102,6 +102,7 @@ export function currentArtifactPath(artifact: Artifact, execution: Execution) {
         if (stat.isSymbolicLink()) throw Error("SYMLINK");
         if (i === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
           throw Error("NOT_REGULAR_FILE");
+        if (i === parts.length - 1 && stat.nlink > 1) throw Error("HARDLINK");
       }
     } catch (error) {
       reason =

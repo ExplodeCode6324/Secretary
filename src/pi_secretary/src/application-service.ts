@@ -69,6 +69,12 @@ import {
   type OperationPart,
 } from "./operation-display.ts";
 import { currentArtifactPath, canonicalArtifactPath } from "./artifact-path.ts";
+import {
+  assertTaskMode,
+  parseTaskMode,
+  taskModeApiView,
+  type TaskMode,
+} from "./task-mode.ts";
 export type OwnerPrincipal = Readonly<{
   kind: "local-owner";
   owner_id: string;
@@ -236,13 +242,28 @@ export class ApplicationService {
     if (this.closed) throw new ApiError("CORE_STOPPING", 503);
     const route = commandRoute(path);
     if (!route) throw new ApiError("NOT_FOUND", 404);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const candidate = body as Record<string, unknown>;
+      if (route.route === "tasks/:id/mode" && "task_mode" in candidate) {
+        assertTaskMode(candidate.task_mode);
+      } else if (route.route === "task-requests" && "task_mode" in candidate) {
+        parseTaskMode(candidate.task_mode);
+      }
+    }
     validate(route.schema, body);
     const requestID = body.request_id as string;
     // This new advisory field treats null as omission, including old API receipts.
     const fingerprintBody =
-      route.route === "task-requests" && body.title_candidate === null
+      route.route === "task-requests" &&
+      (body.title_candidate === null || body.task_mode === null)
         ? Object.fromEntries(
-            Object.entries(body).filter(([key]) => key !== "title_candidate"),
+            Object.entries(body).filter(
+              ([key, val]) =>
+                !(
+                  (key === "title_candidate" || key === "task_mode") &&
+                  val === null
+                ),
+            ),
           )
         : body;
     const digest = fingerprint({
@@ -499,6 +520,11 @@ export class ApplicationService {
           ...(b.title_candidate != null
             ? { title_candidate: b.title_candidate as string }
             : {}),
+          ...(b.task_mode !== undefined
+            ? { task_mode: b.task_mode as TaskMode | null }
+            : {}),
+          task_mode_actor: "MASTER_UI",
+          master_input_present: true,
           scopeID: b.scope_id as string | null | undefined,
           reuse: b.reuse_task_id as string | undefined,
           parent: b.parent_execution_id as string | undefined,
@@ -513,6 +539,20 @@ export class ApplicationService {
             Parameters<typeof scheduler.propose>[3]
           >["preconditions"],
         });
+      case "tasks/:id/mode": {
+        this.task(target!);
+        const expectedRev =
+          typeof b.expected_revision === "number"
+            ? b.expected_revision
+            : revision(b.expected_revision);
+        return scheduler.setTaskMode(
+          target!,
+          b.task_mode,
+          expectedRev,
+          (b.reason as string | null | undefined) ?? null,
+          host.sessionID,
+        );
+      }
       case "task-requests/:id/cancel":
         return scheduler.cancelRequest(target!, host.sessionID);
       case "executions/:id/cancel":
@@ -1047,6 +1087,7 @@ export class ApplicationService {
             id: p.id,
             title: p.title!,
             ...scheduler.scopes.label(p.scope_id),
+            ...taskModeApiView(p),
             revision: String(p.revision),
             state: p.state,
             goal: store.read<TaskProposal>(p.proposal_ref).goal,
@@ -1078,6 +1119,7 @@ export class ApplicationService {
         id: p.id,
         title: p.title!,
         ...scheduler.scopes.workspaceView(p, e),
+        ...taskModeApiView(p),
         revision: p.revision,
         state: p.state,
         goal: baseline.goal,
@@ -1085,12 +1127,14 @@ export class ApplicationService {
           goal: baseline.goal,
           constraints: baseline.constraints,
           acceptance_criteria: baseline.acceptance_criteria,
+          ...taskModeApiView(baseline, p),
         },
         effective_proposal: effective
           ? {
               goal: effective.goal,
               constraints: effective.constraints,
               acceptance_criteria: effective.acceptance_criteria,
+              ...taskModeApiView(effective, p),
             }
           : null,
         latest_execution_id: latest ?? null,
@@ -1610,13 +1654,15 @@ export class ApplicationService {
   }
   private executionView(executionID: string) {
     const e = this.execution(executionID);
+    const plan = this.task(e.task_id);
     return project({
       id: e.id,
       revision: e.revision,
       task_id: e.task_id,
-      title: this.task(e.task_id).title!,
+      title: plan.title!,
       execution_round: e.execution_round!,
-      ...this.app.scheduler.scopes.workspaceView(this.task(e.task_id), e),
+      ...this.app.scheduler.scopes.workspaceView(plan, e),
+      ...taskModeApiView(e, plan),
       condition_results: e.condition_results,
       state: e.state,
       retention_state: e.retention_state,
