@@ -9,7 +9,7 @@
 
 | Issue | 计划与证据 | 当前状态 |
 | --- | --- | --- |
-| [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [证据目录](evidence/issue146-task-mode-world-admission/) | R2 计划复核 PASS；WP0 → WP A → WP B → WP C 实施进行中 |
+| [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [验证回执](evidence/issue146-task-mode-world-admission/verification.md) | WP0–WP C 实施与调度验收完成，待本机 Claude Code 独立实现复核与 Master 终审 |
 
 ## 唯一持久敏捷实例专题
 

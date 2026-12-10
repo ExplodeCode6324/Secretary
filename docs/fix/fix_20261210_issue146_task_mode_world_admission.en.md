@@ -5,7 +5,7 @@
 - **Evidence Directory**: [evidence/issue146-task-mode-world-admission/](evidence/issue146-task-mode-world-admission/) ([Master Authorization Receipt](evidence/issue146-task-mode-world-admission/master-authorization.md), [Plan Review Log](evidence/issue146-task-mode-world-admission/plan-review.md), and subsequent build/verification/implementation review receipts)
 - **Repository & Branch**: `ExplodeCode6324/Secretary`; isolated worktree `run/issue146-core`, branch `codex/issue146-task-mode-world-admission`, based on `origin/main` `def17d7294e3cfe26f6fda56069279183487e173` (post PR #149), target `main`. Untouched: main checkout uncommitted edits and the persistent agile instance.
 - **Roles & Authorization**: `AGENTS.md` currently registers Codex as Scheduler agent. Under Master's explicit single-round directive on 2026-12-10 (sanitized receipt in [master-authorization.md](evidence/issue146-task-mode-world-admission/master-authorization.md)), Antigravity serves as Scheduler agent and dispatches fresh independent subagent sessions as Coding agents per work package, while local Claude Code CLI serves as independent Reviewer for both plan review and final implementation review. **WP0's edits to `AGENTS.md` add only documentation language and archival policy and do NOT modify the registered scheduler/executor/reviewer agent table.** Merging and remote pushes remain gated on independent review PASS and Master's final confirmation.
-- **Status**: R2 plan approved `PASS` by independent reviewer (local Claude Code; see [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)). Proceeding to scheduled implementation (WP0 → WP A → WP B → WP C).
+- **Status**: WP0, WP A, WP B, and WP C are implemented and scheduler-verified (see [verification.md](evidence/issue146-task-mode-world-admission/verification.md)); pending final independent implementation review by local Claude Code and Master final approval.
 
 ---
 
@@ -183,6 +183,6 @@ Following `#119`'s single serial schedule and `#146`'s acceptance criteria, work
 ## 5. Build Record, Test Evidence & Review Conclusions
 
 - **Plan Review**: R1 `CHANGES_REQUIRED` → R2 `PASS` (approved by local Claude Code independent reviewer; 7 non-blocking notes adopted for implementation; see [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)).
-- **Build & Work-Package Acceptance Log**: Not started.
-- **Test Evidence & Online Receipts**: Not started.
-- **Implementation Review & Master Final Approval**: Not started.
+- **Build & Work-Package Acceptance Log**: WP0 (`62e3b808`), WP A (`4098d119`), WP B (`532d25bb`), and WP C (`e6f7f836`) completed and scheduler-verified; see [verification.md](evidence/issue146-task-mode-world-admission/verification.md).
+- **Test Evidence & Online Receipts**: Full `npm run verify` (`tsc --noEmit` + `docs:check` 571 Markdown / 4048 links / 0 errors + 1,352 pass / 0 fail / 27 PG-admin skips including 32/32 `issue146` tests) and isolated `npm run benchmark -- self-check` (6/6 applicable PASS) passed; both first-failure-before-fix receipts recorded. Bounded live-model online verification was blocked by zero balance on both private `.local/test-credentials/` test accounts (DeepSeek `402 insufficient_balance_error`, OpenAI `no credits remaining`, never borrowing agile credentials); see [verification.md](evidence/issue146-task-mode-world-admission/verification.md).
+- **Implementation Review & Master Final Approval**: Pending final independent implementation review by local Claude Code and Master final confirmation.

@@ -5,7 +5,7 @@
 - **本轮证据目录**：[evidence/issue146-task-mode-world-admission/](evidence/issue146-task-mode-world-admission/)（含 [Master 授权回执](evidence/issue146-task-mode-world-admission/master-authorization.md)、[计划复核记录](evidence/issue146-task-mode-world-admission/plan-review.md) 及后续构建/验证/实施复核回执）
 - **仓库与分支**：`ExplodeCode6324/Secretary`；独立开发工作树 `run/issue146-core`，分支 `codex/issue146-task-mode-world-admission`，基于 `origin/main` `def17d7294e3cfe26f6fda56069279183487e173`（PR #149 合入后），目标分支 `main`。不触碰主检出既有未提交修改及唯一持久敏捷实例。
 - **角色与授权**：`AGENTS.md` 当前登记 Codex 为调度 agent；本轮依据 Master 于 2026-12-10 的单轮显式指示（脱敏回执见 [master-authorization.md](evidence/issue146-task-mode-world-admission/master-authorization.md)），由 Antigravity 担任调度 agent，并以调度模式开启独立子 agent 会话担任各工作包编码 agent；本机 Claude Code CLI 担任独立复核 agent，负责计划复核与最终实现复核。**WP0 修订 `AGENTS.md` 仅增补文档语言与归档规则，不改动现有调度/执行/复核 agent 职责登记。** 合并与推远端仍须经独立复核通过及 Master 终审确认。
-- **当前状态**：R2 计划已获本机 Claude Code 独立复核 `PASS`（详见 [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)），进入 WP0 → WP A → WP B → WP C 调度实施阶段。
+- **当前状态**：WP0、WP A、WP B、WP C 全部实施并完成调度整体验收，已留存构建、首错与验证回执（[verification.md](evidence/issue146-task-mode-world-admission/verification.md)），待本机 Claude Code 最终独立实现复核与 Master 终审确认。
 
 ---
 
@@ -183,6 +183,6 @@
 ## 5. 构建记录、测试证据与复核结论
 
 - **计划复核**：R1 `CHANGES_REQUIRED` → R2 `PASS`（本机 Claude Code 独立复核通过，7 项非阻塞建议已采纳纳入实施，详见 [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)）。
-- **构建与工作包验收记录**：尚未开始。
-- **测试证据与 Online 回执**：尚未开始。
-- **实施复核与 Master 终审**：尚未开始。
+- **构建与工作包验收记录**：WP0（`62e3b808`）、WP A（`4098d119`）、WP B（`532d25bb`）、WP C（`e6f7f836`）全部完成并通过调度验收，详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)。
+- **测试证据与 Online 回执**：`npm run verify`（`tsc --noEmit` + `docs:check` 571 Markdown / 4048 链接零错误 + 离线测试 1,352 pass / 0 fail / 27 PG-admin skip，含 32/32 `issue146` 专项测试）与隔离 `npm run benchmark -- self-check`（6/6 适用项 PASS）均通过；两处先失败后修复证据已留存。真实模型 online 核验因 `.local/test-credentials/` 两个测试账户余额耗尽（DeepSeek `402 insufficient_balance_error`、OpenAI `no credits remaining`）未获真模型通过回执，详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)。
+- **实施复核与 Master 终审**：待本机 Claude Code 最终独立实现复核与 Master 终审确认。
