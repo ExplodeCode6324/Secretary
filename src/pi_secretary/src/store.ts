@@ -84,7 +84,7 @@ const indexFields: Record<string, string[]> = {
   Context: ["loop_id"],
   DecisionRequest: ["execution_id"],
   WorldCommand: ["state"],
-  Input: ["state"],
+  Input: ["state", "session_id", "loop_id", "payload.sha256"],
   Feedback: ["state", "execution_id"],
   Execution: [
     "state",
@@ -156,6 +156,30 @@ export class Store {
         this.recordOrder.get(type + ":" + b.id)!,
     );
     return structuredClone(result) as T[];
+  }
+  private payloadIndexes = new Map<
+    string,
+    { length: number; first: Map<string, OperationLogRecord> }
+  >();
+  /** Lazy committed-event index. Replay adds no CAS reads; failed commits never
+   * enter eventsByType, and a failed read does not advance this watermark. */
+  eventByPayloadKey(
+    type: "main.tool.result" | "executor.tool.result" | "model.context",
+    key: string,
+  ) {
+    const field = type === "model.context" ? "loop_id" : "key";
+    let index = this.payloadIndexes.get(type);
+    if (!index)
+      this.payloadIndexes.set(type, (index = { length: 0, first: new Map() }));
+    const events = this.events(type);
+    while (index.length < events.length) {
+      const event = events[index.length];
+      const value = this.read<Record<string, unknown>>(event.payload)[field];
+      if (typeof value === "string" && !index.first.has(value))
+        index.first.set(value, event);
+      index.length++;
+    }
+    return index.first.get(key);
   }
   eventById(eventID: string) {
     return this.eventByID.get(eventID);

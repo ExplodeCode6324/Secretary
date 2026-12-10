@@ -142,6 +142,7 @@ export function createSummaryPlan({
   const worstError = "\u0001".repeat(512);
   const empty = body(plan, [], commitments, "", 63, worstError, 1, 64);
   const measured = requestBudget(model, transcript(system, empty), {
+    role: "summary",
     maxTokens: outputs[1],
     tools: [],
   });
@@ -159,7 +160,7 @@ export function createSummaryPlan({
         system,
         body(plan, [], commitments, chunk, 63, worstError, 1, 64),
       ),
-      { maxTokens: outputs[1], tools: [] },
+      { role: "summary", maxTokens: outputs[1], tools: [] },
     );
     return b.estimated_tokens + reserve <= b.usable_input_tokens;
   };
@@ -281,6 +282,7 @@ export async function runSummary({
           loopID,
           "COMPACTION",
           {
+            role: "summary",
             consciousnessRevision,
             maxTokens: plan.outputs[attempt > 1 ? 1 : 0],
             requestKey: `summary:${plan.version}:${plan.source_hash}:${generation}:${round}:${index}`,

@@ -101,3 +101,5 @@ flowchart LR
 - Scheduled wakeups require Core to be running; timers due during sleep or downtime are delivered after recovery.
 - Push delivery uses up to 4 bounded attempts (at-least-once), recording channel acceptance separately from client display.
 - Live device observations, generic Scheduler `EVENT` subscriptions, and remote Touch tools remain frozen (`#6`, `#11`–`#13`).
+
+See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

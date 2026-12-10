@@ -1,0 +1,37 @@
+# 容量与只读诊断合同
+
+在线诊断以 Core HTTP 为权威，离线快照脚本沿用相同字段口径。诊断读取不触发维护、重试、任务推进或新日志提交。
+
+## 版本与权限
+
+所有路由沿用本机 owner Bearer token 和回环地址边界。`diagnostics_schema_version="1"`、`capability_version=1` 与 journal/event 水位和摘要标识一次已提交观察。Task 不获得诊断端口、World 或 Store 旁路。
+
+```text
+GET /api/v1/diagnostics/overview
+GET /api/v1/diagnostics/calls?role=main&limit=50
+GET /api/v1/diagnostics/calls/:id
+GET /api/v1/diagnostics/tasks/:id
+GET /api/v1/diagnostics/executions/:id
+```
+
+调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。
+
+## 容量与 usage
+
+目录窗口与输出上限、生效窗口、可用输入、输出、工具、安全和 World 预留分别报告。`usage.input` 仅代表未缓存输入；单次 prompt 占用为 `input + cacheRead + cacheWrite`。缺失、零值、畸形或中断响应报告 unknown，不把未知缓存当作零命中。
+
+最终 wire 请求在同一存活调用链中仅按严格消息前缀复用可信 usage；模型、工具、设置、早期消息变更或恢复均回退。禁止减去移除内容的估算值。本地 tokenizer 包络估算不是 provider 精确计数；所有路径保留安全余量和 provider 超限错误证据。Context 为不可变发前快照，最终预算以关联 `model.payload` 证据为准。
+
+## 稳定前缀与来源
+
+静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。
+
+证据块按实际序列化属性与消息顺序记录，不宣称 provider 内部缓存布局。缓存仅是观察指标，无统一命中率门槛。`exited_input_ids` 只说明相邻真实请求中的来源差异，不能单独证明维护提交、来源覆盖或永久退出。
+
+`prefix_match_bytes` 是相同 4096 字节分块 hash 验证出的前缀下界，不能解释为 provider 缓存长度。`usage.validation` 区分 `provider_prompt_checked`、`sdk_only` 和 `unavailable`；SDK-only 历史记录不能验证 SDK 已归一化掉的原始计数错误。
+
+## 后继扩充与升级
+
+`#124` 扩充事项事件/来源/版本，`#147` 扩充完整维护阶段与退出资格，`#144`/`#145` 扩充召回与对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。本轮不运行完整 benchmark。新增字段应为可选或升级 capability，不改写历史 unknown。
+
+预算策略与系统提示词变更会改变 Settings runtimeHash。升级前须 Main IDLE 且无未完成 SettingsApplication，备份完整数据域；首次启动会排队记忆重算。旧代码不能回放已写入新字段的数据，回退必须恢复升级前快照。

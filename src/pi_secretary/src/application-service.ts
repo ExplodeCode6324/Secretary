@@ -1,8 +1,5 @@
-import {
-  decisionKindOf,
-  stableID,
-  waitingKindOf,
-} from "./execution-utils.ts";
+import { diagnosticsQuery } from "./diagnostics.ts";
+import { decisionKindOf, stableID, waitingKindOf } from "./execution-utils.ts";
 import { recall, worldSnapshot } from "./world-recall.ts";
 import { validateWorldLabel } from "./world-catalog.ts";
 import { guidanceFor } from "./guidance.ts";
@@ -486,8 +483,7 @@ export class ApplicationService {
             request_id: requestID,
             reason: (b.reason as string | null | undefined) ?? null,
             expected_revisions: b.expected_revisions as
-              | Record<string, number>
-              | undefined,
+              Record<string, number> | undefined,
             actor: "MASTER_UI",
             onPrepared,
           },
@@ -814,6 +810,8 @@ export class ApplicationService {
     q = new URLSearchParams(),
   ): Promise<unknown> {
     this.authorize(principal);
+    if (path.startsWith("diagnostics/"))
+      return diagnosticsQuery(this.app, path, q);
     if (path.startsWith("sync/")) return this.changes.query(path, q);
     this.sync();
     if (path === "task-browser" || path.startsWith("task-browser/"))
@@ -932,6 +930,13 @@ export class ApplicationService {
         state: host.session.state,
         mode: process.env.SECRETARY_MODE ?? "fixture",
         capabilities: {
+          diagnostics: {
+            state: "supported",
+            allowed: true,
+            reason: null,
+            diagnostics_schema_version: "1",
+            capability_version: 1,
+          },
           ...Object.fromEntries(
             [
               "messages",
@@ -1523,19 +1528,14 @@ export class ApplicationService {
       const world = this.app.world;
       if (!world) throw new ApiError("WORLD_UNAVAILABLE", 503);
       if (path === "world/pending")
-        return this.page(
-          path,
-          world.allPendingBatches(),
-          q,
-          (item) => [item.batch_id],
-        );
+        return this.page(path, world.allPendingBatches(), q, (item) => [
+          item.batch_id,
+        ]);
       if (path === "world/batches")
-        return this.page(
-          path,
-          world.listBatches(),
-          q,
-          (item) => [item.created_at, item.batch_id],
-        );
+        return this.page(path, world.listBatches(), q, (item) => [
+          item.created_at,
+          item.batch_id,
+        ]);
       if (parts[1] === "batches" && parts.length === 3)
         return this.app.world!.batch(parts[2], sid);
       if (path === "world/catalog") {

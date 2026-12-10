@@ -1,3 +1,7 @@
+import {
+  turnContextMessage,
+  isVerifiedTurnContextMessage,
+} from "./turn-context.ts";
 import { assembleMainSystem } from "./main-system.ts";
 import { next } from "./state-transitions.ts";
 import { authorizationActionable } from "./task-feedback.ts";
@@ -338,11 +342,7 @@ export function recoverTools(
         call.name,
         call.arguments,
       );
-      let log = this.store.logs.find(
-        (l) =>
-          l.event_type === "main.tool.result" &&
-          this.store.read<{ key: string }>(l.payload).key === key,
-      );
+      let log = this.store.eventByPayloadKey("main.tool.result", key);
       if (
         !log &&
         (call.name === "task_propose" || call.name === "task_control")
@@ -563,8 +563,18 @@ export async function run(this: MainLoopContext) {
           streamFn: this.stream,
           initialState: {
             model: this.model,
-            systemPrompt:
-              assembled.system +
+            systemPrompt: assembled.system,
+            tools: this.tools(loopID, batch),
+          },
+        }).state.messages[0];
+      if (systemMessage.role !== "system")
+        throw Error("SYSTEM_MESSAGE_MISSING");
+      const turnMessage = legacySystem
+        ? undefined
+        : turnContextMessage(
+            this.sessionID,
+            loopID,
+            assembled.turnContext +
               "\nCurrent Master source event IDs: " +
               JSON.stringify(
                 batch
@@ -577,11 +587,7 @@ export async function run(this: MainLoopContext) {
                   )
                   .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
               ),
-            tools: this.tools(loopID, batch),
-          },
-        }).state.messages[0];
-      if (systemMessage.role !== "system")
-        throw Error("SYSTEM_MESSAGE_MISSING");
+          );
       snapshot = {
         schema_version: 1,
         record_type: "MainPromptSnapshot",
@@ -594,6 +600,12 @@ export async function run(this: MainLoopContext) {
         instructions_revision: legacySystem ? 0 : settings.revision,
         system_prompt_hash: hash(contentText(systemMessage.content)),
         system_message: this.store.put(systemMessage),
+        ...(turnMessage
+          ? {
+              turn_context_message: this.store.put(turnMessage),
+              turn_context_hash: hash(contentText(turnMessage.content)),
+            }
+          : {}),
         ...(!legacySystem
           ? { recall_ref: this.store.put(assembled.recall) }
           : {}),
@@ -633,6 +645,21 @@ export async function run(this: MainLoopContext) {
         hash(contentText(systemMessage.content)) !== snapshot.system_prompt_hash
       )
         throw Error("PROMPT_SNAPSHOT_CORRUPT");
+      const turnMessage = snapshot.turn_context_message
+        ? this.store.read<AgentMessage>(snapshot.turn_context_message)
+        : undefined;
+      if (turnMessage && !isVerifiedTurnContextMessage(this.store, turnMessage))
+        throw Error("PROMPT_SNAPSHOT_CORRUPT");
+      if (
+        replaying &&
+        turnMessage &&
+        messages.filter(
+          (m) =>
+            isVerifiedTurnContextMessage(this.store, m) &&
+            m.secretary_turn_context.loop_id === loopID,
+        ).length !== 1
+      )
+        throw Error("PROMPT_CHECKPOINT_MISMATCH");
       if (!replaying)
         messages = [
           systemMessage,
@@ -652,13 +679,14 @@ export async function run(this: MainLoopContext) {
           messages = messages.slice(0, -1);
         messages = this.recoverTools(messages, loopID);
       }
-      // Persist the entire claimed batch before any per-message event can be observed.
-      if (!replaying) {
-        messages.push(...batch.map((i) => inputMessage(this.store, i)));
-      }
+      // Lock the boundary before adding either current inputs or host context.
       const protectedFromIndex = replaying
         ? (savedContext?.protected_from_index ?? 0)
-        : messages.length - batch.length;
+        : messages.length;
+      if (!replaying) {
+        if (turnMessage) messages.push(turnMessage);
+        messages.push(...batch.map((i) => inputMessage(this.store, i)));
+      }
       let displayCallID: string | undefined;
       const agent = new Agent({
         initialState: {
@@ -853,18 +881,10 @@ export function recordInputMessages(
     task_id: null,
     execution_id: null,
   };
-  const firstCheckpoint = this.store.logs.find(
-    (event) =>
-      event.event_type === "model.context" &&
-      event.scope.session_id === this.sessionID &&
-      this.store.read<Context>(event.payload).loop_id === loopID,
-  );
-  const legacy = this.store.logs.filter(
-    (event) =>
-      event.event_type === "main.message" &&
-      event.scope.session_id === this.sessionID &&
-      event.sequence > (firstCheckpoint?.sequence ?? Infinity),
-  );
+  const firstCheckpoint = this.store.eventByPayloadKey("model.context", loopID);
+  const legacy = this.store
+    .eventsSince("main.message", firstCheckpoint?.sequence ?? Infinity)
+    .filter((event) => event.scope.session_id === this.sessionID);
   const used = new Set<string>();
   for (const input of batch) {
     const eventID = stableID("main.input.message:" + input.id);

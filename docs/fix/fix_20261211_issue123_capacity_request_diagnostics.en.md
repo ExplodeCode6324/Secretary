@@ -1,5 +1,9 @@
 # Issue #123 Plan: Truthful Effective Capacity, Stable Final-Request Organization, Read-Only Diagnostics Foundation, and Evidenced Hotspot Repairs
 
+> **Master continuation instruction, 2026-12-11 (supersedes historical assignments below):** Codex owns scheduling and implementation; Claude Code remains the independent reviewer. Continue A → B → D → C → E, retaining the existing WP0 PASS. Do not run a full benchmark because the benchmark is not ready; use focused correctness regressions and necessary isolated live capacity/cache validation.
+
+> **Estimator implementation revision:** Character-class estimates undercounted adversarial ASCII in local `cl100k_base`/`o200k_base` calibration (2134 vs 2802 tokens); first results are retained. Use pinned `js-tiktoken@1.0.21`, sum of maximum vocabulary counts in 512-codepoint chunks ×1.25 +256, with UTF-8 byte fallback for unsupported providers and ASCII letter runs of at least 1024 characters. No remote counting service is added. DeepSeek still requires live calibration; the envelope is not a provider-exact count.
+
 - **Issue**: [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) (Parent roadmap [#119](https://github.com/ExplodeCode6324/Secretary/issues/119))
 - **Chinese Plan**: [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md)
 - **Evidence Directory**: [evidence/issue123-capacity-request-diagnostics/](evidence/issue123-capacity-request-diagnostics/) (including [Plan Review Record](evidence/issue123-capacity-request-diagnostics/plan-review.md), [WP0 Receipt](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md), and subsequent build/verification/implementation-review receipts)
@@ -10,7 +14,7 @@
     - **Local Codex CLI (`gpt-6.2-astra`)**: high-complexity, cross-module, contract-critical work packages (WP A, WP B, WP C).
     - **Local Hermes CLI (`opencode-go` / `deepseek-v4.1-flash`)**: bounded, localized work packages (WP D, WP E), with mandatory scheduler safeguards on WP D (scheduler independently audits the `store.ts` diff and re-runs failed-commit-no-pollution and restart-rebuild-equivalence tests before merge, escalating to Codex `gpt-6.2-astra` if blocked).
   - **Independent Reviewer Agent**: Local Claude Code CLI (excluded from scheduling and coding; performs independent plan review and final implementation review).
-- **Current Status**:
+- **Current Status (historical handoff below; continuation is in implementation validation)**:
   - ✅ **Plan & Independent Review**: Bilingual plan authored and passed Local Claude Code CLI review (R1 → R2 → **R3 `PASS`**, commit `fb0ed723`); Master approved execution and added Codex quota stop-rule (`61055da8`).
   - ✅ **Worktree & Dependencies**: `run/issue123-core` initialized `src/pi_resource` (`16787ad5`) and completed `npm ci`.
   - ✅ **WP0 (`#146` Live Online Backfill Gate)**: **`PASS`** on DeepSeek `deepseek-flash` (R3: 3/3 scenarios, 15/15 checks passed, commit `1ec1dffd`; R1/R2 first failures preserved in [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)).

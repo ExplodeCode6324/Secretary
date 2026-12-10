@@ -1,5 +1,9 @@
 # Issue #123 计划：有效容量、稳定请求组织、只读诊断基础与已证实热点修复
 
+> **Master 2026-12-11 接续指示（优先于下方历史分派）**：本轮调度与编码由 Codex 全权负责；保留 Claude Code 独立复核。按 A → B → D → C → E 接续，既有 WP0 PASS 保留。不运行完整 benchmark（当前 benchmark 尚未完善）；采用针对性正确性回归与必要的隔离真实模型容量/缓存验证。
+
+> **估算器实现修订**：字符类别方案在本地 `cl100k_base`/`o200k_base` 校准中低估对抗 ASCII（2134 vs 2802 tokens），首次结果已保留。改用固定 `js-tiktoken@1.0.21` 两词表 token 数最大值 ×1.25 +256 的本地包络；不支持的 provider 与超长无空白串采用 UTF-8 字节上界。该改动不增加远程计数服务；DeepSeek 仍须真实模型校准，不能把词表包络称为 provider 精确计数。
+
 - **关联 Issue**：[#123](https://github.com/ExplodeCode6324/Secretary/issues/123)（总跟踪 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)）
 - **英文计划**：[English Plan](fix_20261211_issue123_capacity_request_diagnostics.en.md)
 - **本轮证据目录**：[evidence/issue123-capacity-request-diagnostics/](evidence/issue123-capacity-request-diagnostics/)（含 [计划复核记录](evidence/issue123-capacity-request-diagnostics/plan-review.md)、[WP0 回执](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md) 及后续构建/验证/实施复核回执）

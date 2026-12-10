@@ -932,6 +932,9 @@
               },
               {
                 "$ref": "#/$defs/AttachmentCapability"
+              },
+              {
+                "$ref": "#/$defs/DiagnosticsCapability"
               }
             ]
           }
@@ -7753,6 +7756,1052 @@
         "reason"
       ],
       "additionalProperties": false
+    },
+    "DiagnosticsWatermark": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "journal_sequence": {
+          "type": "string"
+        },
+        "event_sequence": {
+          "type": "string"
+        },
+        "journal_digest": {
+          "type": "string"
+        },
+        "owner_epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "journal_sequence",
+        "event_sequence",
+        "journal_digest",
+        "owner_epoch"
+      ]
+    },
+    "DiagnosticsCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "supported"
+        },
+        "allowed": {
+          "const": true
+        },
+        "reason": {
+          "type": "null"
+        },
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        }
+      },
+      "required": [
+        "state",
+        "allowed",
+        "reason",
+        "diagnostics_schema_version",
+        "capability_version"
+      ]
+    },
+    "DiagnosticsBudget": {
+      "type": "object",
+      "properties": {
+        "estimated_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effective_context_window": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested_output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effective_output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tool_reserve_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "safety_margin_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "usable_input_tokens": {
+          "type": "integer"
+        },
+        "occupancy": {
+          "type": "number",
+          "minimum": 0
+        },
+        "count_method": {
+          "enum": [
+            "utf8_bytes_upper_estimate_v1",
+            "local_tokenizer_envelope_v2"
+          ]
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "deployment_limit_verified": {
+          "type": "boolean"
+        },
+        "vision_profile_id": {
+          "type": "string"
+        },
+        "catalog_context_window": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "catalog_max_output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "world_reserve_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observed_prompt_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "enum": [
+            "main",
+            "task",
+            "summary",
+            "extraction",
+            "alignment"
+          ]
+        },
+        "count_source": {
+          "enum": [
+            "observed_usage",
+            "usage_derived_estimate",
+            "conservative_fallback"
+          ]
+        },
+        "fallback_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline_call_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "estimated_tokens",
+        "effective_context_window",
+        "requested_output_tokens",
+        "effective_output_tokens",
+        "tool_reserve_tokens",
+        "safety_margin_tokens",
+        "usable_input_tokens",
+        "occupancy",
+        "count_method",
+        "policy_id",
+        "deployment_limit_verified"
+      ],
+      "additionalProperties": false
+    },
+    "DiagnosticsUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "observed",
+            "unknown"
+          ]
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uncached_input_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cached_input_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fallback_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validation": {
+          "enum": [
+            "provider_prompt_checked",
+            "sdk_only",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "prompt_tokens",
+        "uncached_input_tokens",
+        "cached_input_tokens",
+        "output_tokens",
+        "fallback_reason"
+      ]
+    },
+    "DiagnosticsBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index",
+        "kind",
+        "sha256",
+        "bytes",
+        "estimated_tokens",
+        "message_count"
+      ]
+    },
+    "DiagnosticsEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence_version": {
+          "const": 1
+        },
+        "role": {
+          "enum": [
+            "main",
+            "task",
+            "summary",
+            "extraction",
+            "alignment",
+            "unknown"
+          ]
+        },
+        "model_config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "api": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "compat_hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "api",
+            "model",
+            "compat_hash"
+          ]
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiagnosticsBlock"
+          }
+        },
+        "previous_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "earliest_changed_block": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prefix_match_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prefix_match_kind": {
+          "const": "verified_chunk_lower_bound"
+        },
+        "wire_chunks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sha256",
+              "bytes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "evidence_version",
+        "role",
+        "model_config",
+        "blocks",
+        "previous_call_id",
+        "earliest_changed_block",
+        "prefix_match_bytes"
+      ]
+    },
+    "DiagnosticsCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "id": {
+          "type": "string"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loop_id": {
+          "type": "string"
+        },
+        "context_id": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "main",
+            "task",
+            "summary",
+            "extraction",
+            "alignment",
+            "unknown"
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "api": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "compat_hash": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "provider",
+                "api",
+                "model",
+                "compat_hash"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "adapter_version": {
+          "type": "string"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "$ref": "#/$defs/DiagnosticsUsage"
+        },
+        "cache": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "observed",
+                "unknown",
+                "unsupported"
+              ]
+            },
+            "cached_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "uncached_input_tokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "cached_input_tokens",
+            "uncached_input_tokens"
+          ]
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "available",
+                "unavailable"
+              ]
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "media_type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "sha256",
+                    "bytes",
+                    "media_type"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "semantic": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DiagnosticsEvidence"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "reference",
+            "semantic"
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "available",
+                "unavailable"
+              ]
+            },
+            "input_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "resident_input_ids": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "exited_input_ids": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "exit_observation": {
+              "enum": [
+                "request_difference_only",
+                "unknown"
+              ]
+            },
+            "source_context_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "compaction_job_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "input_ids",
+            "resident_input_ids",
+            "exited_input_ids",
+            "exit_observation",
+            "source_context_id",
+            "compaction_job_id"
+          ]
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "id",
+        "session_id",
+        "task_id",
+        "execution_id",
+        "loop_id",
+        "context_id",
+        "purpose",
+        "role",
+        "state",
+        "model",
+        "adapter_version",
+        "budget",
+        "usage",
+        "cache",
+        "latency_ms",
+        "request_evidence",
+        "sources"
+      ]
+    },
+    "DiagnosticsCalls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiagnosticsCall"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "items",
+        "next_cursor"
+      ]
+    },
+    "DiagnosticsOverview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "enum": [
+                  "main",
+                  "task",
+                  "summary",
+                  "extraction",
+                  "alignment",
+                  "unknown"
+                ]
+              },
+              "status": {
+                "const": "available"
+              },
+              "configured_budget": {
+                "$ref": "#/$defs/DiagnosticsBudget"
+              }
+            },
+            "required": [
+              "role",
+              "status",
+              "configured_budget"
+            ]
+          }
+        },
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string"
+            },
+            "active_loop_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "active_loop_id"
+          ]
+        },
+        "maintenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "available",
+                "unavailable"
+              ]
+            },
+            "summaries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "source_end_sequence": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "state",
+                  "source_end_sequence"
+                ]
+              }
+            },
+            "extractions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "merged": {
+                    "type": "boolean"
+                  },
+                  "next_attempt_at": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "state",
+                  "merged",
+                  "next_attempt_at"
+                ]
+              }
+            },
+            "complete_cycle_status": {
+              "const": "unsupported"
+            },
+            "summary_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "extraction_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sample_limit": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "status",
+            "summaries",
+            "extractions",
+            "complete_cycle_status"
+          ]
+        },
+        "call_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "world": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "configured": {
+              "type": "boolean"
+            },
+            "search_status": {
+              "type": "string"
+            },
+            "indexed_journal_sequence": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "input_exit": {
+              "enum": [
+                "available",
+                "disabled_search_not_ready"
+              ]
+            }
+          },
+          "required": [
+            "configured",
+            "search_status",
+            "indexed_journal_sequence",
+            "input_exit"
+          ]
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "session_id",
+        "roles",
+        "session",
+        "maintenance",
+        "call_count"
+      ]
+    },
+    "DiagnosticsTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "executions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "execution_id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "task_mode": {
+                "enum": [
+                  "default",
+                  "strict"
+                ]
+              },
+              "waiting_kind": {
+                "type": "string"
+              },
+              "external_session": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ExternalSession"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "call_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "world_admissions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "operation_id",
+                    "state",
+                    "mode"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "execution_id",
+              "state",
+              "task_mode",
+              "waiting_kind",
+              "external_session",
+              "call_ids"
+            ]
+          }
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "task_id",
+        "executions"
+      ]
     }
   },
   "oneOf": [

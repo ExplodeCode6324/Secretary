@@ -228,7 +228,7 @@ export interface Core {
   state: string;
   mode: string;
   capabilities: {
-    [k: string]: Capability | AttachmentCapability;
+    [k: string]: Capability | AttachmentCapability | DiagnosticsCapability;
   };
 }
 /**
@@ -261,6 +261,17 @@ export interface AttachmentCapability {
   import_count?: number;
   residency_policy?: "attachment-residency-v1";
   handled_image_loops?: 0;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsCapability".
+ */
+export interface DiagnosticsCapability {
+  state: "supported";
+  allowed: true;
+  reason: null;
+  diagnostics_schema_version: "1";
+  capability_version: 1;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -2249,4 +2260,219 @@ export interface WorldUndoCommand {
   expected_revisions?: {
     [k: string]: number;
   };
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsWatermark".
+ */
+export interface DiagnosticsWatermark {
+  journal_sequence: string;
+  event_sequence: string;
+  journal_digest: string;
+  owner_epoch: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsBudget".
+ */
+export interface DiagnosticsBudget {
+  estimated_tokens: number;
+  effective_context_window: number;
+  requested_output_tokens: number;
+  effective_output_tokens: number;
+  tool_reserve_tokens: number;
+  safety_margin_tokens: number;
+  usable_input_tokens: number;
+  occupancy: number;
+  count_method: "utf8_bytes_upper_estimate_v1" | "local_tokenizer_envelope_v2";
+  policy_id: string;
+  deployment_limit_verified: boolean;
+  vision_profile_id?: string;
+  catalog_context_window?: number;
+  catalog_max_output_tokens?: number;
+  world_reserve_tokens?: number;
+  observed_prompt_tokens?: number;
+  role?: "main" | "task" | "summary" | "extraction" | "alignment";
+  count_source?:
+    "observed_usage" | "usage_derived_estimate" | "conservative_fallback";
+  fallback_reason?: string | null;
+  baseline_call_id?: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsUsage".
+ */
+export interface DiagnosticsUsage {
+  status: "observed" | "unknown";
+  prompt_tokens: number | null;
+  uncached_input_tokens: number | null;
+  cached_input_tokens: number | null;
+  output_tokens: number | null;
+  fallback_reason: string | null;
+  validation?: "provider_prompt_checked" | "sdk_only" | "unavailable";
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsBlock".
+ */
+export interface DiagnosticsBlock {
+  index: number;
+  kind: string;
+  sha256: string;
+  bytes: number;
+  estimated_tokens: number;
+  message_count: number;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsEvidence".
+ */
+export interface DiagnosticsEvidence {
+  evidence_version: 1;
+  role: "main" | "task" | "summary" | "extraction" | "alignment" | "unknown";
+  model_config: {
+    provider: string;
+    api: string;
+    model: string;
+    compat_hash: string;
+  };
+  blocks: DiagnosticsBlock[];
+  previous_call_id: string | null;
+  earliest_changed_block: number | null;
+  prefix_match_bytes: number;
+  prefix_match_kind?: "verified_chunk_lower_bound";
+  wire_chunks?: {
+    sha256: string;
+    bytes: number;
+  }[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsCall".
+ */
+export interface DiagnosticsCall {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  id: string;
+  session_id: string | null;
+  task_id: string | null;
+  execution_id: string | null;
+  loop_id: string;
+  context_id: string;
+  purpose: string;
+  role: "main" | "task" | "summary" | "extraction" | "alignment" | "unknown";
+  state: string;
+  model: {
+    provider: string;
+    api: string;
+    model: string;
+    compat_hash: string;
+  } | null;
+  adapter_version: string;
+  budget: DiagnosticsBudget | null;
+  usage: DiagnosticsUsage;
+  cache: {
+    status: "observed" | "unknown" | "unsupported";
+    cached_input_tokens: number | null;
+    uncached_input_tokens: number | null;
+  };
+  latency_ms: number | null;
+  request_evidence: {
+    status: "available" | "unavailable";
+    reference: {
+      path: string;
+      sha256: string;
+      bytes: number;
+      media_type: string;
+    } | null;
+    semantic: DiagnosticsEvidence | null;
+  };
+  sources: {
+    status: "available" | "unavailable";
+    input_ids: string[];
+    resident_input_ids: string[] | null;
+    exited_input_ids: string[] | null;
+    exit_observation: "request_difference_only" | "unknown";
+    source_context_id: string | null;
+    compaction_job_id: string | null;
+  };
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsCalls".
+ */
+export interface DiagnosticsCalls {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  items: DiagnosticsCall[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsOverview".
+ */
+export interface DiagnosticsOverview {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  session_id: string;
+  roles: {
+    role: "main" | "task" | "summary" | "extraction" | "alignment" | "unknown";
+    status: "available";
+    configured_budget: DiagnosticsBudget;
+  }[];
+  session: {
+    state: string;
+    active_loop_id: string | null;
+  };
+  maintenance: {
+    status: "available" | "unavailable";
+    summaries: {
+      id: string;
+      state: string;
+      source_end_sequence: number;
+    }[];
+    extractions: {
+      id: string;
+      state: string;
+      merged: boolean;
+      next_attempt_at: string | null;
+    }[];
+    complete_cycle_status: "unsupported";
+    summary_count?: number;
+    extraction_count?: number;
+    sample_limit?: number;
+  };
+  call_count: number;
+  world?: {
+    configured: boolean;
+    search_status: string;
+    indexed_journal_sequence: string;
+    input_exit: "available" | "disabled_search_not_ready";
+  };
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsTask".
+ */
+export interface DiagnosticsTask {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  task_id: string;
+  executions: {
+    execution_id: string;
+    state: string;
+    task_mode: "default" | "strict";
+    waiting_kind: string;
+    external_session: ExternalSession | null;
+    call_ids: string[];
+    world_admissions?: {
+      operation_id: string;
+      state: string;
+      mode: string;
+    }[];
+  }[];
 }

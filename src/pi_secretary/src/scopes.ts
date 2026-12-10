@@ -287,7 +287,8 @@ export class Scopes {
     const items: { id: string; name: string; description: string }[] = [];
     const scopes = this.store
       .all<WorkScope>("Scope")
-      .filter((s) => s.state === "ACTIVE");
+      .filter((s) => s.state === "ACTIVE")
+      .sort((a, b) => a.id.localeCompare(b.id));
     for (const s of scopes) {
       const item = { id: s.id, name: s.name, description: s.description };
       if (
@@ -337,7 +338,10 @@ export class Scopes {
     let text = "",
       truncated = false;
     try {
-      const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      const fd = fs.openSync(
+        file,
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+      );
       try {
         const stat = fs.fstatSync(fd);
         if (!stat.isFile()) throw Error("INVALID_NOTES_PATH");

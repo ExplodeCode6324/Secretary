@@ -1457,7 +1457,10 @@
               "minimum": 0
             },
             "count_method": {
-              "const": "utf8_bytes_upper_estimate_v1"
+              "enum": [
+                "utf8_bytes_upper_estimate_v1",
+                "local_tokenizer_envelope_v2"
+              ]
             },
             "policy_id": {
               "type": "string"
@@ -1467,6 +1470,47 @@
             },
             "vision_profile_id": {
               "$ref": "#/$defs/Digest"
+            },
+            "catalog_context_window": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "catalog_max_output_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "world_reserve_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "observed_prompt_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "role": {
+              "enum": [
+                "main",
+                "task",
+                "summary",
+                "extraction",
+                "alignment"
+              ]
+            },
+            "count_source": {
+              "enum": [
+                "observed_usage",
+                "usage_derived_estimate",
+                "conservative_fallback"
+              ]
+            },
+            "fallback_reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "baseline_call_id": {
+              "type": "string"
             }
           },
           "required": [
@@ -6358,6 +6402,12 @@
         },
         "recall_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "turn_context_message": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "turn_context_hash": {
+          "$ref": "#/$defs/Digest"
         }
       },
       "required": [

@@ -36,6 +36,21 @@ const model = { ...fixtureModel, contextWindow: 1_000_000, maxTokens: 65536 };
 const user: AgentMessage[] = [
   { role: "user", content: "Synthetic amber condition 中文", timestamp: 1 },
 ];
+function maxTextLength(m: typeof model | typeof fixtureModel, target: number) {
+  let lo = 0,
+    hi = target * 4;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (
+      requestBudget(m, [
+        { role: "user", content: "x".repeat(mid), timestamp: 1 },
+      ]).estimated_tokens <= target
+    )
+      lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
 function env(values: Record<string, string>, fn: () => void) {
   const old = Object.fromEntries(
     Object.keys(values).map((key) => [key, process.env[key]]),
@@ -77,7 +92,7 @@ test("BUDGET config rejects nonfinite, zero capacity, invalid order and independ
     },
   );
 });
-test("BUDGET counts full UTF8 request, replays removals and reserves only effective tools", () => {
+test("BUDGET counts complete calibrated request, replays removals and reserves only effective tools", () => {
   const tool = {
     name: "lookup",
     description: "schema".repeat(100),
@@ -93,7 +108,7 @@ test("BUDGET counts full UTF8 request, replays removals and reserves only effect
   );
   assert(
     withTool.estimated_tokens >
-      requestBudget(model, user).estimated_tokens + 600,
+      requestBudget(model, user).estimated_tokens + 300,
   );
   context.messages.push({
     role: "system",
@@ -149,13 +164,13 @@ test("BUDGET hard gate covers exhausted output, output cap, missing model metada
     () =>
       assertFinalPayload(
         model,
-        { model: model.id, max_tokens: 4096, messages: "x".repeat(1_000_000) },
+        { model: model.id, max_tokens: 4096, messages: "x".repeat(2_000_000) },
         budget,
       ),
     /CAPACITY_BLOCKED/,
   );
 });
-test("BUDGET exact usable boundary passes and one extra byte blocks", () => {
+test("BUDGET largest fitting input passes and one extra character blocks", () => {
   env(
     {
       SECRETARY_CONTEXT_SAFETY_TOKENS: "0",
@@ -167,14 +182,13 @@ test("BUDGET exact usable boundary passes and one extra byte blocks", () => {
         { role: "user", content: "", timestamp: 1 },
       ];
       const initial = requestBudget(small, empty);
-      const text = "x".repeat(
-        initial.usable_input_tokens - initial.estimated_tokens,
-      );
+      const size = maxTextLength(small, initial.usable_input_tokens);
+      const text = "x".repeat(size);
       const atLimit: AgentMessage[] = [
         { role: "user", content: text, timestamp: 1 },
       ];
       const result = assertRequestBudget(small, atLimit);
-      assert.equal(result.estimated_tokens, result.usable_input_tokens);
+      assert(result.estimated_tokens <= result.usable_input_tokens);
       assert.throws(
         () =>
           assertRequestBudget(small, [
@@ -445,11 +459,11 @@ test("BUDGET normalized request lands precisely below and at 60/80 percent bound
         const b = requestBudget(bounded, [
           {
             role: "user",
-            content: "x".repeat(input - base.estimated_tokens),
+            content: "x".repeat(maxTextLength(bounded, input)),
             timestamp: 1,
           },
         ]);
-        assert.equal(b.estimated_tokens, input);
+        assert(b.estimated_tokens <= input && b.estimated_tokens >= input - 1);
         assert.equal(b.occupancy >= policy.normal, normal);
         assert.equal(b.occupancy >= policy.forced, forced);
         assert(

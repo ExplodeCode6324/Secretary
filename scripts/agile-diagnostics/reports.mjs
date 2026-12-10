@@ -36,6 +36,7 @@ function tokens(rows) {
 }
 function role(s, ctx) {
   if (!ctx) return "UNCLASSIFIED";
+  if (ctx.request_budget?.role) return ctx.request_budget.role.toUpperCase();
   if (ctx.purpose !== "COMPACTION")
     return ["MAIN", "TASK"].includes(ctx.purpose)
       ? ctx.purpose
@@ -44,6 +45,39 @@ function role(s, ctx) {
   if (s.get("CompactionJob", ctx.loop_id)) return "COMPACTION";
   if (s.get("SettingsApplication", ctx.loop_id)) return "SETTINGS_MAINTENANCE";
   return "COMPACTION_UNATTRIBUTED";
+}
+export function promptOccupancy(response, state) {
+  const u = response?.usage,
+    raw = response?.secretary_raw_prompt_tokens;
+  const unknown = (reason) => ({
+    status: "unknown",
+    prompt_tokens: null,
+    validation: "unavailable",
+    fallback_reason: reason,
+  });
+  if (state !== "RESPONSE_SAVED") return unknown("RESPONSE_INCOMPLETE");
+  const values = fields.map((k) => u?.[k]);
+  if (values.some((v) => v === undefined))
+    return unknown("USAGE_MISSING_OR_ZERO");
+  if (values.some((v) => !Number.isSafeInteger(v) || v < 0))
+    return unknown("USAGE_MALFORMED");
+  const prompt = u.input + u.cacheRead + u.cacheWrite;
+  if (
+    !Number.isSafeInteger(prompt + u.output) ||
+    prompt + u.output !== u.totalTokens ||
+    (raw !== undefined &&
+      (!Number.isSafeInteger(raw) ||
+        raw !== prompt ||
+        u.cacheRead + u.cacheWrite > raw))
+  )
+    return unknown("USAGE_MALFORMED");
+  if (!prompt) return unknown("USAGE_MISSING_OR_ZERO");
+  return {
+    status: "observed",
+    prompt_tokens: prompt,
+    validation: raw === undefined ? "sdk_only" : "provider_prompt_checked",
+    fallback_reason: null,
+  };
 }
 export function usageReport(s, options = {}) {
   const from = options.from ? time(options.from) : -Infinity,
@@ -78,6 +112,7 @@ export function usageReport(s, options = {}) {
         started: !!c.started_at,
         response_present: !!response,
         usage: response?.usage,
+        prompt_occupancy: promptOccupancy(response, c.state),
         role: role(s, ctx),
         model: label(response?.model ?? ctx?.provider_profile),
         provider: label(response?.provider),
@@ -384,6 +419,13 @@ export function memoryReport(s) {
               "usable_input_tokens",
               "occupancy",
               "count_method",
+              "role",
+              "catalog_context_window",
+              "catalog_max_output_tokens",
+              "world_reserve_tokens",
+              "count_source",
+              "fallback_reason",
+              "baseline_call_id",
               "deployment_limit_verified",
               "effective_output_tokens",
             ].includes(k) && ["number", "string", "boolean"].includes(typeof v),
@@ -395,14 +437,27 @@ export function memoryReport(s) {
   for (const e of s.events) {
     if (e.scope?.session_id !== session?.id) continue;
     const p = s.json(e.payload);
-    if (e.event_type === "model.payload")
+    if (e.event_type === "model.payload") {
+      if (scalarBudget && p.context_id === ctx?.id && p.budget_override) {
+        for (const key of [
+          "estimated_tokens",
+          "occupancy",
+          "count_source",
+          "fallback_reason",
+          "baseline_call_id",
+        ])
+          if (p.budget_override[key] !== undefined)
+            scalarBudget[key] = p.budget_override[key];
+        if (!p.budget_override.baseline_call_id)
+          delete scalarBudget.baseline_call_id;
+      }
       payload = {
         inputTokens: p.inputTokens,
         outputTokens: p.outputTokens,
         count_method: p.count_method,
         source_event_sequence: e.sequence,
       };
-    else
+    } else
       capacity.push({
         source_event_sequence: e.sequence,
         sent: p.sent === false ? false : null,
@@ -489,7 +544,7 @@ export function memoryReport(s) {
     ),
     request_budget: field(
       scalarBudget,
-      "latest-created Context.request_budget; recorded estimate, not cumulative usage",
+      "latest-created Context.request_budget plus matching final model.payload budget_override; not cumulative usage",
     ),
     latest_payload_estimate: field(
       payload,

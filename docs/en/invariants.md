@@ -64,3 +64,5 @@ The constraints below are enforced by Core host code, with implementation entryp
     Implementation: [guidance](../../src/pi_secretary/src/guidance.ts). Tests: [guidance](../../test_case/offline/issue103/guidance.test.ts).
 
 See [local image attachments](api/v1/attachments.md) for quota reservations, immutable CAS bindings, K=0 residency, and safe withdrawal constraints.
+
+See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

@@ -1,3 +1,4 @@
+import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { attachmentMessage, attachmentForm } from "./attachment-form.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
 import { contentText, type Api, type Model } from "@earendil-works/pi-ai";
@@ -76,7 +77,7 @@ export function inputMessage(
 }
 function inputs(store: Store, sessionID: string) {
   return store
-    .all<Input>("Input")
+    .indexed<Input>("Input", "session_id", [sessionID])
     .filter((i) => i.session_id === sessionID && i.producer === "MASTER");
 }
 // Untagged legacy messages require a unique occurrence identity. Text alone is never authority.
@@ -85,7 +86,8 @@ function identify(
   sessionID: string,
   message: AgentMessage,
 ): Input | undefined {
-  if (message.role !== "user") return;
+  if (message.role !== "user" || isVerifiedTurnContextMessage(store, message))
+    return;
   const tag = (
     message as unknown as {
       secretary_input?: {
@@ -115,7 +117,7 @@ function identify(
     return;
   }
   const candidates = store
-    .all<Input>("Input")
+    .indexed<Input>("Input", "payload.sha256", [hash(text)])
     .filter(
       (i) =>
         i.session_id === sessionID &&
@@ -160,7 +162,6 @@ function coveredInputs(
   const cached = cache.get(key);
   if (cached) return cached;
   const result = new Set<string>();
-  const events = new Map(store.logs.map((e) => [e.event_id, e]));
   const observe = (message: AgentMessage) => {
     const input = identify(store, snapshot.session_id, message);
     if (input && input.state !== "WITHDRAWN") result.add(input.id);
@@ -202,7 +203,7 @@ function coveredInputs(
       if (form && !source.attachment_boundary)
         throw Error("INVALID_INPUT_SETTINGS_COVERAGE");
       const entry = source.extraction_messages[index];
-      const event = events.get(entry.id);
+      const event = store.eventById(entry.id);
       const exact = /^[a-f0-9]{64}:\d+$/.test(entry.id)
         ? authenticatedIdentityHash(store, message) === entry.id.slice(0, 64)
         : !!event &&
@@ -246,7 +247,7 @@ function coveredInputs(
         ),
       );
       for (const eventID of owner.source_event_ids) {
-        const event = events.get(eventID);
+        const event = store.eventById(eventID);
         if (
           !event ||
           event.event_type !== "main.message" ||
@@ -521,4 +522,18 @@ export function selectInputProjection(args: {
   };
   shapeDefinition("InputProjectionReceipt", value);
   return { messages, receiptRef: store.put(value) };
+}
+
+export function residentInputIDs(
+  store: Store,
+  sessionID: string,
+  messages: AgentMessage[],
+): string[] {
+  return [
+    ...new Set(
+      messages
+        .map((m) => identify(store, sessionID, m)?.id)
+        .filter((id): id is string => !!id),
+    ),
+  ];
 }

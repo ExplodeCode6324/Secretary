@@ -110,3 +110,5 @@ SSE emits independent metadata-only Task preview frames (up to 64 KiB with epoch
 - Planned follow-ups include `ConditionResult` `UNKNOWN` diagnostics and commitment terminal semantics in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) and per-criterion objective verification fields on `TaskResult` in [#129](https://github.com/ExplodeCode6324/Secretary/issues/129).
 
 Historical versioned verification records are in [API verification](../../../api/v1/verification.md) and [sync verification](../../../api/v1/issue9-verification.md).
+
+Capacity and request evidence are available through the [read-only diagnostic contract](diagnostics-contract.md).

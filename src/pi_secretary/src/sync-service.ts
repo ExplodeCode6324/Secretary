@@ -35,15 +35,22 @@ export const mutationMappings = {
   PushTarget: mapping("push-targets", "push-targets"),
   PushDispatch: mapping("push-dispatches", "push-dispatches"),
   WakeTimer: mapping("wakeups", "wakeups"),
-  Context: none,
-  ModelCall: mapping(null, "timeline", "activities"),
+  Context: mapping(null, "diagnostics"),
+  ModelCall: mapping(null, "timeline", "activities", "diagnostics"),
   Consciousness: mapping(
     null,
     "memory",
     "memory/summary",
     "memory/commitments",
   ),
-  CompactionJob: mapping(null, "memory", "session", "timeline", "activities"),
+  CompactionJob: mapping(
+    null,
+    "memory",
+    "session",
+    "timeline",
+    "activities",
+    "diagnostics",
+  ),
   TaskPlan: mapping("tasks", "tasks", "task-requests", "related", "attention"),
   Execution: mapping(
     "executions",
@@ -124,6 +131,7 @@ export const mutationMappings = {
   ApiCommand: mapping("requests"),
   MemoryExtractionJob: mapping(
     null,
+    "diagnostics",
     "memory",
     "memory/summary",
     "memory/commitments",
@@ -290,6 +298,7 @@ export class SyncService {
     )
       invalidate("task-browser");
     for (const event of frame.log_records) {
+      if (event.event_type === "model.payload") invalidate("diagnostics");
       if (
         ["agent.message", "guidance.sent", "model.response"].includes(
           event.event_type,

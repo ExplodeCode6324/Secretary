@@ -97,3 +97,5 @@ flowchart LR
 - 定时唤醒依赖 Core 运行，整机睡眠或停机期间的到期项在恢复后补交。
 - 推送采用最多 4 次的有界重试（at-least-once），渠道接受与客户端展示分开记录。
 - 设备端实时观测、通用 Scheduler `EVENT` 订阅与远程 Touch 工具处于冻结状态（`#6`、`#11`–`#13`）。
+
+容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

@@ -1767,5 +1767,79 @@
         }
       }
     ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/overview",
+    "response": "DiagnosticsOverview",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/calls",
+    "response": "DiagnosticsCalls",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "role",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "purpose",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "execution_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "loop_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/calls/{id}",
+    "response": "DiagnosticsCall",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/tasks/{id}",
+    "response": "DiagnosticsTask",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/executions/{id}",
+    "response": "DiagnosticsTask",
+    "status": 200
   }
 ]

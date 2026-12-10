@@ -2,7 +2,7 @@
 
 ## 请求组成
 
-主会话的系统提示由 [main-system](../src/pi_secretary/src/main-system.ts) 按以下顺序组装：
+主会话请求由 [main-system](../src/pi_secretary/src/main-system.ts) 组装以下材料：前四项保留在静态 system，第五、六项与当前来源 ID 放入受保护尾部的宿主轮次载体。
 
 1. [基础说明](../src/pi_secretary/src/instructions.ts)（身份、Scope、任务委派、记忆、反馈与沟通规则）。
 2. 有效 `UserInstructions`（默认简体中文；Settings 接受最多 2000 Unicode 字符，空内容停用自定义部分）。
@@ -63,7 +63,6 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 ## 容量与配置
 
-[budget](../src/pi_secretary/src/budget.ts) 当前采用 `utf8_bytes_upper_estimate_v1` 策略：按序列化 JSON 的 UTF-8 字节数加 256 作为保守估算。可用输入按 `U = C − O − T − S` 计算（窗口减去输出、工具增长预留与安全余量；主会话另为常驻 World 画像与召回预留 6144 字节），发送前校验 `I ≤ U`，超限时保存上下文并进入 `CAPACITY_BLOCKED`。
 
 | 环境变量 | 默认值或用途 |
 | --- | --- |
@@ -94,3 +93,5 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 - **日志召回单一且普通维护未接入双源（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 修复）**：`memory_search` 日志查询目前仅做单串 `ILIKE` 时间倒序匹配，缺少多词词汇排序、来源展开与按范围确定性分页枚举；World recall 默认 `shadow`；普通 Consciousness 维护尚未读取 World 与原始 Log。
 - **缺少固定周期双向回源对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：当前仅在有新输入、反馈或容量压力时增量维护，尚无固定时间周期的双向对齐机制在无新输入时核验旧状态并从 World/原始日志中查漏。
 - **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
+
+容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

@@ -1,3 +1,4 @@
+import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { messageProducer } from "./input-origin.ts";
 import type { Input, ObjectRef, Context } from "./contracts.ts";
 import type { AgentMessage } from "./model.ts";
@@ -342,7 +343,11 @@ export function typedMessageText(
   store: Store,
   message: AgentMessage,
 ): string | null {
-  if (withdrawnSource(store, message)) return null;
+  if (
+    isVerifiedTurnContextMessage(store, message) ||
+    withdrawnSource(store, message)
+  )
+    return null;
   const form = attachmentForm(store, message);
   if (!form) return "content" in message ? contentText(message.content) : "";
   return form.input.state === "WITHDRAWN" ? null : form.typedText;
@@ -351,7 +356,11 @@ export function summaryMessage(
   store: Store,
   message: AgentMessage,
 ): AgentMessage | null {
-  if (withdrawnSource(store, message)) return null;
+  if (
+    isVerifiedTurnContextMessage(store, message) ||
+    withdrawnSource(store, message)
+  )
+    return null;
   const form = attachmentForm(store, message);
   if (!form) {
     if (

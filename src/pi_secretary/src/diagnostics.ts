@@ -1,0 +1,387 @@
+import type { App } from "./app.ts";
+import type {
+  ModelCall,
+  Context,
+  ObjectRef,
+  Execution,
+  TaskPlan,
+  CompactionJob,
+  MemoryExtractionJob,
+  Operation,
+} from "./contracts.ts";
+import { requestBudget, type BudgetRole } from "./budget.ts";
+import { observeUsage } from "./request-fingerprint.ts";
+import { ApiError } from "./api/protocol.ts";
+import { waitingKindOf } from "./execution-utils.ts";
+import type { RequestEvidence } from "./request-evidence.ts";
+
+type Payload = {
+  call_id: string;
+  context_id: string;
+  payload_ref: ObjectRef;
+  request_budget?: Context["request_budget"];
+  budget_override?: Partial<NonNullable<Context["request_budget"]>>;
+  evidence?: RequestEvidence;
+  resident_input_ids?: string[];
+};
+type Projection = {
+  summaryOrder: string[];
+  extractionOrder: string[];
+  positions: Map<string, number>;
+  order: string[];
+  contexts: Map<string, Context>;
+  filters: Map<string, string[]>;
+  frame: number;
+  calls: Map<string, ModelCall>;
+  payloads: Map<string, Payload>;
+  summaries: Map<string, CompactionJob>;
+  extractions: Map<string, MemoryExtractionJob>;
+};
+const projections = new WeakMap<App["store"], Projection>();
+function projection(app: App) {
+  const store = app.store;
+  let p = projections.get(store);
+  if (!p)
+    projections.set(
+      store,
+      (p = {
+        summaryOrder: [],
+        extractionOrder: [],
+        positions: new Map(),
+        order: [],
+        contexts: new Map(),
+        filters: new Map(),
+        frame: 0,
+        calls: new Map(),
+        payloads: new Map(),
+        summaries: new Map(),
+        extractions: new Map(),
+      }),
+    );
+  while (p.frame < store.projectionFrames.length) {
+    const frame = store.projectionFrames[p.frame];
+    for (const mutation of frame.mutations) {
+      if (mutation.object_type === "ModelCall") {
+        const r = store.read<ModelCall>(mutation.snapshot);
+        if (!p.calls.has(r.id)) {
+          p.positions.set(r.id, p.order.length);
+          p.order.push(r.id);
+          const ctx = store.get<Context>("Context", r.context_id);
+          p.contexts.set(r.id, ctx);
+          for (const [key, value] of Object.entries({
+            role: ctx.request_budget?.role ?? "unknown",
+            purpose: ctx.purpose,
+            execution_id: r.scope.execution_id,
+            loop_id: ctx.loop_id,
+          })) {
+            const index = key + ":" + value;
+            const ids = p.filters.get(index) ?? [];
+            ids.push(r.id);
+            p.filters.set(index, ids);
+          }
+        }
+        p.calls.set(r.id, r);
+      }
+      if (mutation.object_type === "CompactionJob") {
+        const r = store.read<CompactionJob>(mutation.snapshot);
+        if (!p.summaries.has(r.id)) p.summaryOrder.push(r.id);
+        p.summaries.set(r.id, r);
+      }
+      if (mutation.object_type === "MemoryExtractionJob") {
+        const r = store.read<MemoryExtractionJob>(mutation.snapshot);
+        if (!p.extractions.has(r.id)) p.extractionOrder.push(r.id);
+        p.extractions.set(r.id, r);
+      }
+    }
+    for (const e of frame.log_records)
+      if (e.event_type === "model.payload") {
+        const payload = store.read<Payload>(e.payload);
+        p.payloads.set(payload.call_id, {
+          call_id: payload.call_id,
+          context_id: payload.context_id,
+          payload_ref: payload.payload_ref,
+          request_budget: payload.request_budget,
+          budget_override: payload.budget_override,
+          evidence: payload.evidence,
+          resident_input_ids: payload.resident_input_ids,
+        });
+      }
+    p.frame++;
+  }
+  return p;
+}
+export function diagnosticsWatermark(app: App) {
+  return {
+    journal_sequence: String(app.store.sequence),
+    event_sequence: String(app.store.eventSequence),
+    journal_digest: app.store.digest,
+    owner_epoch: String(app.store.epoch),
+  };
+}
+export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
+  const allowed = new Set(
+    route === "diagnostics/calls"
+      ? ["role", "purpose", "execution_id", "loop_id", "cursor", "limit"]
+      : [],
+  );
+  for (const key of q.keys())
+    if (!allowed.has(key) || q.getAll(key).length > 1)
+      throw new ApiError("INVALID_QUERY");
+  const p = projection(app),
+    store = app.store;
+  const common = {
+    diagnostics_schema_version: "1",
+    capability_version: 1,
+    watermark: diagnosticsWatermark(app),
+  };
+  function callView(call: ModelCall) {
+    const ctx = p.contexts.get(call.id)!,
+      payload = p.payloads.get(call.id);
+    const response = call.response
+      ? store.read<{
+          usage?: unknown;
+          secretary_raw_prompt_tokens?: number;
+          provider?: string;
+          api?: string;
+          model?: string;
+        }>(call.response)
+      : undefined;
+    const usage = observeUsage(
+      response?.usage,
+      call.state === "RESPONSE_SAVED",
+      response?.secretary_raw_prompt_tokens,
+    );
+    const previous = payload?.evidence?.previous_call_id
+      ? p.payloads.get(payload.evidence.previous_call_id)
+      : undefined;
+    const resident = payload?.resident_input_ids;
+    const budget = ctx.request_budget
+      ? {
+          ...ctx.request_budget,
+          ...payload?.request_budget,
+          ...payload?.budget_override,
+        }
+      : null;
+    if (
+      budget &&
+      payload?.budget_override &&
+      !payload.budget_override.baseline_call_id
+    )
+      delete budget.baseline_call_id;
+    return {
+      ...common,
+      id: call.id,
+      session_id: call.scope.session_id,
+      task_id: call.scope.task_id,
+      execution_id: call.scope.execution_id,
+      loop_id: ctx.loop_id,
+      context_id: ctx.id,
+      purpose: ctx.purpose,
+      role:
+        payload?.request_budget?.role ?? ctx.request_budget?.role ?? "unknown",
+      state: call.state,
+      model: payload?.evidence?.model_config ?? null,
+      adapter_version: ctx.adapter_version,
+      budget,
+      usage,
+      cache: {
+        status: usage.status === "observed" ? "observed" : "unknown",
+        cached_input_tokens: usage.cached_input_tokens,
+        uncached_input_tokens: usage.uncached_input_tokens,
+      },
+      latency_ms:
+        call.started_at && call.completed_at
+          ? Math.max(
+              0,
+              Date.parse(call.completed_at) - Date.parse(call.started_at),
+            )
+          : null,
+      request_evidence: payload
+        ? {
+            status: "available",
+            reference: payload.payload_ref,
+            semantic: payload.evidence ?? null,
+          }
+        : { status: "unavailable", reference: null, semantic: null },
+      sources: {
+        status: resident ? "available" : "unavailable",
+        input_ids: ctx.input_ids,
+        resident_input_ids: resident ?? null,
+        exited_input_ids:
+          resident && previous?.resident_input_ids
+            ? previous.resident_input_ids.filter((id) => !resident.includes(id))
+            : null,
+        exit_observation:
+          resident && previous?.resident_input_ids
+            ? "request_difference_only"
+            : "unknown",
+        source_context_id: ctx.source_context_id ?? null,
+        compaction_job_id: ctx.compaction_job_id ?? null,
+      },
+    };
+  }
+  if (route === "diagnostics/overview") {
+    const roles = (
+      ["main", "task", "summary", "extraction"] as BudgetRole[]
+    ).map((role) => ({
+      role,
+      status: "available",
+      configured_budget: requestBudget(
+        role === "task" ? app.scheduler.model : app.host.model,
+        [],
+        { role },
+      ),
+    }));
+    return {
+      ...common,
+      session_id: app.host.sessionID,
+      roles,
+      world: {
+        configured: !!app.world?.configured,
+        search_status: app.world?.memorySearch.state ?? "not_configured",
+        indexed_journal_sequence: String(
+          app.world?.memorySearch.indexedSequence ?? 0,
+        ),
+        input_exit:
+          app.world?.memorySearch.state === "ready" &&
+          app.world.memorySearch.indexedSequence >= store.sequence
+            ? "available"
+            : "disabled_search_not_ready",
+      },
+      session: {
+        state: app.host.session.state,
+        active_loop_id: app.host.session.active_loop_id,
+      },
+      maintenance: {
+        status:
+          p.summaries.size || p.extractions.size ? "available" : "unavailable",
+        summaries: p.summaryOrder
+          .slice(-50)
+          .map((id) => p.summaries.get(id)!)
+          .map((j) => ({
+            id: j.id,
+            state: j.state,
+            source_end_sequence: j.source_end_sequence,
+          })),
+        extractions: p.extractionOrder
+          .slice(-50)
+          .map((id) => p.extractions.get(id)!)
+          .map((j) => ({
+            id: j.id,
+            state: j.state,
+            merged: j.merged,
+            next_attempt_at: j.next_attempt_at ?? null,
+          })),
+        summary_count: p.summaries.size,
+        extraction_count: p.extractions.size,
+        sample_limit: 50,
+        complete_cycle_status: "unsupported",
+      },
+      call_count: p.calls.size,
+    };
+  }
+  if (route === "diagnostics/calls") {
+    const limit = Number(q.get("limit") ?? 50);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200)
+      throw new ApiError("INVALID_LIMIT");
+    const filter = ["role", "purpose", "execution_id", "loop_id"].map(
+      (k) => [k, q.get(k)] as const,
+    );
+    let offset = 0,
+      upper = p.order.length;
+    const cursor = q.get("cursor");
+    if (cursor) {
+      try {
+        const decoded = JSON.parse(Buffer.from(cursor, "base64url").toString());
+        if (
+          decoded.session !== app.host.sessionID ||
+          JSON.stringify(decoded.filter) !== JSON.stringify(filter) ||
+          !Number.isSafeInteger(decoded.offset) ||
+          decoded.offset < 0 ||
+          !Number.isSafeInteger(decoded.upper) ||
+          decoded.upper < 1 ||
+          decoded.upper > p.order.length ||
+          p.order[decoded.upper - 1] !== decoded.boundary
+        )
+          throw Error();
+        offset = decoded.offset;
+        upper = decoded.upper;
+      } catch {
+        throw new ApiError("STALE_OR_INVALID_CURSOR", 409);
+      }
+    }
+    // The projection is incremental; pagination reads no historical journal/CAS
+    // bodies outside matched calls. Immutable references remain owner-only metadata.
+    const selected = filter
+      .filter(([, value]) => value !== null)
+      .map(([key, value]) => p.filters.get(key + ":" + value) ?? []);
+    selected.sort((a, b) => a.length - b.length);
+    const rest = selected.slice(1).map((ids) => new Set(ids));
+    const calls = selected.length
+      ? selected[0].filter(
+          (id) =>
+            p.positions.get(id)! < upper && rest.every((ids) => ids.has(id)),
+        )
+      : p.order;
+    const length = selected.length ? calls.length : upper;
+    const end = Math.min(length, offset + limit);
+    return {
+      ...common,
+      items: calls.slice(offset, end).map((id) => callView(p.calls.get(id)!)),
+      next_cursor:
+        end < length
+          ? Buffer.from(
+              JSON.stringify({
+                session: app.host.sessionID,
+                upper,
+                boundary: p.order[upper - 1],
+                filter,
+                offset: end,
+              }),
+            ).toString("base64url")
+          : null,
+    };
+  }
+  const parts = route.split("/");
+  if (parts.length === 3 && parts[1] === "calls") {
+    const call = p.calls.get(parts[2]);
+    if (!call) throw new ApiError("NOT_FOUND", 404);
+    return callView(call);
+  }
+  if (parts.length === 3 && ["tasks", "executions"].includes(parts[1])) {
+    const execution =
+      parts[1] === "executions"
+        ? store.find<Execution>("Execution", parts[2])
+        : undefined;
+    const task = store.find<TaskPlan>(
+      "TaskPlan",
+      execution?.task_id ?? parts[2],
+    );
+    if (!task || (parts[1] === "executions" && !execution))
+      throw new ApiError("NOT_FOUND", 404);
+    const executions = execution
+      ? [execution]
+      : store.indexed<Execution>("Execution", "task_id", [task.id]);
+    return {
+      ...common,
+      task_id: task.id,
+      executions: executions.map((e) => ({
+        execution_id: e.id,
+        state: e.state,
+        task_mode: e.task_mode ?? "default",
+        waiting_kind: waitingKindOf(e),
+        external_session: e.external_session ?? null,
+        world_admissions: store
+          .indexed<Operation>("Operation", "scope.execution_id", [e.id])
+          .filter((o) => o.world_admission)
+          .map((o) => ({
+            operation_id: o.id,
+            state: o.state,
+            mode: o.world_admission!.mode,
+          })),
+        call_ids: p.filters.get("execution_id:" + e.id) ?? [],
+      })),
+    };
+  }
+  throw new ApiError("NOT_FOUND", 404);
+}

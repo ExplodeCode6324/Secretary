@@ -58,7 +58,7 @@ export function proposeTask(
     );
   if (!args.goal) throw Error("TASK_GOAL_REQUIRED");
   const claimed = this.store
-    .all<Input>("Input")
+    .indexed<Input>("Input", "loop_id", [loopID])
     .filter((i) => i.loop_id === loopID);
   const masterInputPresent = claimed.some(
     (i) => i.producer === "MASTER" && i.state !== "WITHDRAWN",
@@ -96,112 +96,127 @@ export function tools(
     batch ?? failures.inputContext(this.sessionID, loopID).inputs
   ).find((i) => i.failure_action);
   const wrap = (tools: AgentTool[]) =>
-    tools.map(
-      (t) =>
-        ({
-          ...t,
-          execute: async (call: string, args: never, signal?: AbortSignal) => {
-            const claimed = this.store
-              .all<Input>("Input")
-              .filter((i) => i.loop_id === loopID);
-            if (
-              bound &&
-              (![
-                "task_query",
-                "scope_query",
-                "memory_search",
-                "memory_read",
-                "MasterInteract",
-                "task_propose",
-                "task_control",
-              ].includes(t.name) ||
-                (t.name === "task_control" &&
-                  (args as { action: string }).action !== "dismiss_failure"))
-            )
-              throw Error("FAILURE_ACTION_SCOPE_ONLY");
-            if (
-              (batch ?? claimed).some((i) => i.producer === "ENVIRONMENT") &&
-              ![
-                "task_query",
-                "scope_query",
-                "memory_search",
-                "memory_read",
-                "MasterInteract",
-              ].includes(t.name)
-            )
-              throw Error("ENVIRONMENT_READ_ONLY");
-            const uncertainFeedback = claimed.some(
-              (i) =>
-                i.feedback_id &&
-                this.store.get<Feedback>("Feedback", i.feedback_id).kind ===
-                  "UNKNOWN",
-            );
-            if (
-              t.name === "task_propose" &&
-              uncertainFeedback &&
-              !claimed.some((i) => i.producer === "MASTER")
-            )
-              throw Error(
-                "UNKNOWN_EFFECT_STOP: query evidence and notify Master; no autonomous replacement or verification task from this uncertain feedback. Wait for Master instructions.",
+    [...tools]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(
+        (t) =>
+          ({
+            ...t,
+            execute: async (
+              call: string,
+              args: never,
+              signal?: AbortSignal,
+            ) => {
+              const claimed = this.store
+                .indexed<Input>("Input", "loop_id", [loopID])
+                .filter((i) => i.loop_id === loopID);
+              if (
+                bound &&
+                (![
+                  "task_query",
+                  "scope_query",
+                  "memory_search",
+                  "memory_read",
+                  "MasterInteract",
+                  "task_propose",
+                  "task_control",
+                ].includes(t.name) ||
+                  (t.name === "task_control" &&
+                    (args as { action: string }).action !== "dismiss_failure"))
+              )
+                throw Error("FAILURE_ACTION_SCOPE_ONLY");
+              if (
+                (batch ?? claimed).some((i) => i.producer === "ENVIRONMENT") &&
+                ![
+                  "task_query",
+                  "scope_query",
+                  "memory_search",
+                  "memory_read",
+                  "MasterInteract",
+                ].includes(t.name)
+              )
+                throw Error("ENVIRONMENT_READ_ONLY");
+              const uncertainFeedback = claimed.some(
+                (i) =>
+                  i.feedback_id &&
+                  this.store.get<Feedback>("Feedback", i.feedback_id).kind ===
+                    "UNKNOWN",
               );
-            const messageIndex =
-              this.agent?.state.messages.findLastIndex(
-                (m) => m.role === "assistant",
-              ) ?? -1;
-            const key = this.toolKey(loopID, messageIndex, call, t.name, args);
-            const previous = this.store.logs.find(
-              (l) =>
-                l.event_type === "main.tool.result" &&
-                this.store.read<{ key: string }>(l.payload).key === key,
-            );
-            if (previous)
-              return this.store.read<{ result: ReturnType<typeof result> }>(
-                previous.payload,
-              ).result;
-            const value = await activitiesFor(this.store).tool(
-              "tool:" + hash(key),
-              {
-                session_id: this.sessionID,
-                task_id: null,
-                execution_id: null,
-              },
-              t.name,
-              args,
-              async () =>
-                t.name === "task_control" &&
-                (args as { action: string }).action === "guide"
-                  ? result({
-                      ...guidanceFor(this.store).main(
-                        this.sessionID,
-                        loopID,
-                        call,
-                        stableID(key),
-                        args as { id: string; task_id?: string; text?: string },
-                      ),
-                      ...GUIDANCE_CONTEXT,
-                    })
-                  : t.execute(stableID(key), args, signal),
-              { loop_id: loopID },
-            );
-            this.store.commit(
-              [],
-              [
-                this.store.event(
-                  "main.tool.result",
-                  { key, result: value },
-                  {
-                    session_id: this.sessionID,
-                    task_id: null,
-                    execution_id: null,
-                  },
-                  "MAIN",
-                ),
-              ],
-            );
-            return value;
-          },
-        }) as AgentTool,
-    );
+              if (
+                t.name === "task_propose" &&
+                uncertainFeedback &&
+                !claimed.some((i) => i.producer === "MASTER")
+              )
+                throw Error(
+                  "UNKNOWN_EFFECT_STOP: query evidence and notify Master; no autonomous replacement or verification task from this uncertain feedback. Wait for Master instructions.",
+                );
+              const messageIndex =
+                this.agent?.state.messages.findLastIndex(
+                  (m) => m.role === "assistant",
+                ) ?? -1;
+              const key = this.toolKey(
+                loopID,
+                messageIndex,
+                call,
+                t.name,
+                args,
+              );
+              const previous = this.store.eventByPayloadKey(
+                "main.tool.result",
+                key,
+              );
+              if (previous)
+                return this.store.read<{ result: ReturnType<typeof result> }>(
+                  previous.payload,
+                ).result;
+              const value = await activitiesFor(this.store).tool(
+                "tool:" + hash(key),
+                {
+                  session_id: this.sessionID,
+                  task_id: null,
+                  execution_id: null,
+                },
+                t.name,
+                args,
+                async () =>
+                  t.name === "task_control" &&
+                  (args as { action: string }).action === "guide"
+                    ? result({
+                        ...guidanceFor(this.store).main(
+                          this.sessionID,
+                          loopID,
+                          call,
+                          stableID(key),
+                          args as {
+                            id: string;
+                            task_id?: string;
+                            text?: string;
+                          },
+                        ),
+                        ...GUIDANCE_CONTEXT,
+                      })
+                    : t.execute(stableID(key), args, signal),
+                { loop_id: loopID },
+              );
+              this.store.commit(
+                [],
+                [
+                  this.store.event(
+                    "main.tool.result",
+                    { key, result: value },
+                    {
+                      session_id: this.sessionID,
+                      task_id: null,
+                      execution_id: null,
+                    },
+                    "MAIN",
+                  ),
+                ],
+              );
+              return value;
+            },
+          }) as AgentTool,
+      );
   const imports = new ScopeImports(
     this.store,
     this.scheduler.auth,
@@ -584,7 +599,7 @@ export function tools(
         if (!this.world) throw Error("WORLD_UNAVAILABLE");
         const inputs = new Set(
           this.store
-            .all<Input>("Input")
+            .indexed<Input>("Input", "loop_id", [loopID])
             .filter(
               (i) =>
                 i.loop_id === loopID &&
@@ -594,13 +609,9 @@ export function tools(
             )
             .map((i) => i.id),
         );
-        const events = this.store.logs
-          .filter(
-            (e) =>
-              e.event_type === "input.accepted" &&
-              inputs.has(this.store.read<Input>(e.payload).id),
-          )
-          .map((e) => e.event_id);
+        const events = [...inputs].flatMap((id) => [
+          ...this.store.inputAcceptedEventIDs(id),
+        ]);
         return result(
           await proposeWorld(
             this.world,
@@ -635,7 +646,7 @@ export function tools(
       execute: async (call, args) => {
         if (!this.world) throw Error("WORLD_UNAVAILABLE");
         const claimed = this.store
-          .all<Input>("Input")
+          .indexed<Input>("Input", "loop_id", [loopID])
           .filter((i) => i.loop_id === loopID);
         const inputs = new Set(
           claimed
@@ -647,13 +658,9 @@ export function tools(
             )
             .map((i) => i.id),
         );
-        const currentMasterEvents = this.store.logs
-          .filter(
-            (e) =>
-              e.event_type === "input.accepted" &&
-              inputs.has(this.store.read<Input>(e.payload).id),
-          )
-          .map((e) => e.event_id);
+        const currentMasterEvents = [...inputs].flatMap((id) => [
+          ...this.store.inputAcceptedEventIDs(id),
+        ]);
         if (claimed.length > 0 && !currentMasterEvents.length) {
           throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
         }
@@ -691,17 +698,13 @@ export function tools(
       execute: async (call, args) => {
         const inputs = new Set(
           this.store
-            .all<Input>("Input")
+            .indexed<Input>("Input", "loop_id", [loopID])
             .filter((i) => i.loop_id === loopID)
             .map((i) => i.id),
         );
-        const sources = this.store.logs
-          .filter(
-            (e) =>
-              e.event_type === "input.accepted" &&
-              inputs.has(this.store.read<Input>(e.payload).id),
-          )
-          .map((e) => e.event_id);
+        const sources = [...inputs].flatMap((id) => [
+          ...this.store.inputAcceptedEventIDs(id),
+        ]);
         return result(this.wakeups.schedule(call, args, sources));
       },
     }),

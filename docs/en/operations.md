@@ -132,3 +132,5 @@ Core provides targeted in-flight guidance for active AGENT Executions via `POST 
 - Active clients are the native macOS TUI and Core CLI/API; Tauri/Svelte and SwiftUI clients are retired ([retired clients](frontend/README.md)).
 - Real mobile push delivery acceptance belongs to the frozen device track [#11](https://github.com/ExplodeCode6324/Secretary/issues/11); OS banner display depends on local permissions.
 - Remaining known defects in capacity accounting, maintenance closure, dual-source recall, and periodic alignment are being fixed serially under [#119](https://github.com/ExplodeCode6324/Secretary/issues/119).
+
+See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

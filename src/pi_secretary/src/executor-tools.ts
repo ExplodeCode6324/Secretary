@@ -178,14 +178,13 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           );
           try {
             const stat = fs.fstatSync(fd);
-            if (stat.isFile() && stat.nlink > 1) throw Error("HARDLINK_REJECTED");
+            if (stat.isFile() && stat.nlink > 1)
+              throw Error("HARDLINK_REJECTED");
           } finally {
             fs.closeSync(fd);
           }
         } catch (error) {
-          if (
-            (error as NodeJS.ErrnoException).code === "ELOOP"
-          )
+          if ((error as NodeJS.ErrnoException).code === "ELOOP")
             throw Error("SYMLINK_REJECTED");
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
@@ -372,92 +371,89 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
       },
     }),
   ];
-  return tools.map((t) => ({
-    ...t,
-    execute: async (call, args, signal, update) => {
-      const current = this.store.get<Execution>("Execution", e.id);
-      if (current.state !== "RUNNING" || current.cancel_requested)
-        return jsonTool({ state: current.state, blocked: true }, true);
-      const key = `${e.id}:${call}:${t.name}:${hash(JSON.stringify(args))}`;
-      const prior = this.store.logs.find(
-        (l) =>
-          l.event_type === "executor.tool.result" &&
-          l.scope.execution_id === e.id &&
-          this.store.read<{ key: string }>(l.payload).key === key,
-      );
-      if (prior)
-        return this.store.read<{
-          result: Awaited<ReturnType<typeof t.execute>>;
-        }>(prior.payload).result;
-      const guidance = guidanceFor(this.store);
-      if (guidance.list(e.id).length) {
-        guidance.assertTool(e.id, call, t.name, args);
-        const failedResult =
-          t.name === "submit_result" &&
-          (args as { outcome?: string }).outcome === "FAILED";
-        if (!failedResult) {
-          let receipts;
-          try {
-            receipts = guidance.receipts(e.id);
-          } catch (error) {
-            if (t.name === "submit_result") {
+  return [...tools]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => ({
+      ...t,
+      execute: async (call, args, signal, update) => {
+        const current = this.store.get<Execution>("Execution", e.id);
+        if (current.state !== "RUNNING" || current.cancel_requested)
+          return jsonTool({ state: current.state, blocked: true }, true);
+        const key = `${e.id}:${call}:${t.name}:${hash(JSON.stringify(args))}`;
+        const prior = this.store.eventByPayloadKey("executor.tool.result", key);
+        if (prior)
+          return this.store.read<{
+            result: Awaited<ReturnType<typeof t.execute>>;
+          }>(prior.payload).result;
+        const guidance = guidanceFor(this.store);
+        if (guidance.list(e.id).length) {
+          guidance.assertTool(e.id, call, t.name, args);
+          const failedResult =
+            t.name === "submit_result" &&
+            (args as { outcome?: string }).outcome === "FAILED";
+          if (!failedResult) {
+            let receipts;
+            try {
+              receipts = guidance.receipts(e.id);
+            } catch (error) {
+              if (t.name === "submit_result") {
+                this.finish(e.id, "FAILED", {
+                  failure_code: "GUIDANCE_NOT_PROCESSED",
+                  error: String(error),
+                });
+                return jsonTool({ error: "GUIDANCE_NOT_PROCESSED" }, true);
+              }
+              return jsonTool({ error: String(error), blocked: true });
+            }
+            const kind =
+              t.name === "submit_result"
+                ? "success"
+                : ["write", "bash"].includes(t.name)
+                  ? "effect"
+                  : "ordinary";
+            const gate = guidance.gate(e.id, kind, receipts);
+            if (gate === "FAIL") {
+              if (receipts.length) this.store.commit(receipts);
               this.finish(e.id, "FAILED", {
                 failure_code: "GUIDANCE_NOT_PROCESSED",
-                error: String(error),
               });
               return jsonTool({ error: "GUIDANCE_NOT_PROCESSED" }, true);
             }
-            return jsonTool({ error: String(error), blocked: true });
+            if (gate === "PENDING") {
+              guidance.commitReceipts(e.id, receipts);
+              return jsonTool({ error: "GUIDANCE_PENDING", blocked: true });
+            }
+            if (t.name !== "submit_result" || gate === "CONFLICT")
+              guidance.commitReceipts(e.id, receipts);
+            if (gate === "CONFLICT")
+              return jsonTool(
+                {
+                  state: this.store.get<Execution>("Execution", e.id).state,
+                  blocked: true,
+                },
+                true,
+              );
           }
-          const kind =
-            t.name === "submit_result"
-              ? "success"
-              : ["write", "bash"].includes(t.name)
-                ? "effect"
-                : "ordinary";
-          const gate = guidance.gate(e.id, kind, receipts);
-          if (gate === "FAIL") {
-            if (receipts.length) this.store.commit(receipts);
-            this.finish(e.id, "FAILED", {
-              failure_code: "GUIDANCE_NOT_PROCESSED",
-            });
-            return jsonTool({ error: "GUIDANCE_NOT_PROCESSED" }, true);
-          }
-          if (gate === "PENDING") {
-            guidance.commitReceipts(e.id, receipts);
-            return jsonTool({ error: "GUIDANCE_PENDING", blocked: true });
-          }
-          if (t.name !== "submit_result" || gate === "CONFLICT")
-            guidance.commitReceipts(e.id, receipts);
-          if (gate === "CONFLICT")
-            return jsonTool(
-              {
-                state: this.store.get<Execution>("Execution", e.id).state,
-                blocked: true,
-              },
-              true,
-            );
         }
-      }
-      const value = await activitiesFor(this.store).tool(
-        "tool:" + e.id + ":" + call,
-        scopeOf(e),
-        t.name,
-        args,
-        () => t.execute(call, args, signal, update),
-      );
-      this.store.commit(
-        [],
-        [
-          this.store.event(
-            "executor.tool.result",
-            { key, result: value },
-            scopeOf(e),
-            "EXECUTOR",
-          ),
-        ],
-      );
-      return value;
-    },
-  }));
+        const value = await activitiesFor(this.store).tool(
+          "tool:" + e.id + ":" + call,
+          scopeOf(e),
+          t.name,
+          args,
+          () => t.execute(call, args, signal, update),
+        );
+        this.store.commit(
+          [],
+          [
+            this.store.event(
+              "executor.tool.result",
+              { key, result: value },
+              scopeOf(e),
+              "EXECUTOR",
+            ),
+          ],
+        );
+        return value;
+      },
+    }));
 }

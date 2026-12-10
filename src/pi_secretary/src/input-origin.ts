@@ -1,3 +1,4 @@
+import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import type { Store } from "./store.ts";
 import type { Input } from "./contracts.ts";
 
@@ -6,7 +7,10 @@ export function isTimerMessage(store: Store, value: unknown): boolean {
   return messageProducer(store, value) === "TIMER";
 }
 export function isHostNoticeMessage(store: Store, value: unknown): boolean {
-  return ["TIMER", "ENVIRONMENT"].includes(messageProducer(store, value) ?? "");
+  return (
+    isVerifiedTurnContextMessage(store, value) ||
+    ["TIMER", "ENVIRONMENT"].includes(messageProducer(store, value) ?? "")
+  );
 }
 export function messageProducer(
   store: Store,

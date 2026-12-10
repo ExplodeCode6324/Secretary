@@ -118,7 +118,7 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
   if (
     current.state === "WAIT_AUTH" &&
     this.store
-      .all<Operation>("Operation")
+      .indexed<Operation>("Operation", "scope.execution_id", [eid])
       .some((o) => o.scope.execution_id === eid && o.state === "WAIT_AUTH")
   )
     return;
@@ -161,7 +161,7 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
     .catch((error) => {
       const e = this.store.get<Execution>("Execution", eid);
       const inflight = this.store
-        .all<Operation>("Operation")
+        .indexed<Operation>("Operation", "scope.execution_id", [eid])
         .filter(
           (o) =>
             o.scope.execution_id === eid &&
@@ -211,7 +211,7 @@ export async function execute(
   if (e.state !== "DISPATCHING" || p.state !== "ACTIVE") return;
   if (resumeAuth) {
     const ops = this.store
-      .all<Operation>("Operation")
+      .indexed<Operation>("Operation", "scope.execution_id", [eid])
       .filter((o) => o.scope.execution_id === eid);
     if (ops.some((o) => o.state === "WAIT_AUTH")) return;
     if (
@@ -494,7 +494,7 @@ export async function execute(
     {
       resumed: !!saved,
       operations: this.store
-        .all<Operation>("Operation")
+        .indexed<Operation>("Operation", "scope.execution_id", [eid])
         .filter((o) => o.scope.execution_id === eid)
         .map((o) => ({
           id: o.id,
@@ -503,7 +503,7 @@ export async function execute(
           receipt: o.receipt ? this.store.read(o.receipt) : null,
         })),
       decisions: this.store
-        .all<DecisionRequest>("DecisionRequest")
+        .indexed<DecisionRequest>("DecisionRequest", "execution_id", [eid])
         .filter((d) => d.execution_id === eid && d.state === "ANSWERED"),
     },
     this.scopes.packet(e, this.rootFor(e)),
@@ -618,7 +618,7 @@ export function finish(
       ...(a.description !== undefined ? { description: a.description } : {}),
       producing_operation_id:
         this.store
-          .all<Operation>("Operation")
+          .indexed<Operation>("Operation", "scope.execution_id", [eid])
           .find(
             (o) =>
               o.scope.execution_id === eid &&
@@ -635,7 +635,7 @@ export function finish(
     ...receiptChanges,
     ...settlement,
     ...this.store
-      .all<DecisionRequest>("DecisionRequest")
+      .indexed<DecisionRequest>("DecisionRequest", "execution_id", [eid])
       .filter((d) => d.execution_id === eid && d.state === "OPEN")
       .map((d) => revise(d, { state: "OBSOLETE" })),
     r,

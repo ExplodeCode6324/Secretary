@@ -2197,5 +2197,62 @@
   ],
   "取消意图下的未知效果已核验并确认进程停止": [
     "Unknown effects under a cancel request are verified/resolved and process stop is confirmed"
+  ],
+  "容量与只读诊断合同": [
+    "Capacity and read-only diagnostics contract"
+  ],
+  "在线诊断以 Core HTTP 为权威，离线快照脚本沿用相同字段口径。诊断读取不触发维护、重试、任务推进或新日志提交。": [
+    "Core HTTP is the online diagnostic authority; offline snapshot scripts use the same field semantics. Diagnostic reads do not trigger maintenance, retries, task advancement, or journal commits."
+  ],
+  "版本与权限": [
+    "Version and access"
+  ],
+  "所有路由沿用本机 owner Bearer token 和回环地址边界。`diagnostics_schema_version=\"1\"`、`capability_version=1` 与 journal/event 水位和摘要标识一次已提交观察。Task 不获得诊断端口、World 或 Store 旁路。": [
+    "All routes retain the local-owner Bearer token and loopback boundary. `diagnostics_schema_version=\"1\"`, `capability_version=1`, journal/event watermarks and the digest identify a committed observation. Tasks gain no diagnostic port, World, or Store bypass."
+  ],
+  "调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件与 journal 摘要；数据变更后返回 `STALE_OR_INVALID_CURSOR`，消费者应重新读取。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。": [
+    "Call pages support `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 items. Cursors bind filters and the journal digest; changes return `STALE_OR_INVALID_CURSOR`, requiring a fresh read. Raw requests remain in private CAS; the API returns references, statistics and hashes, without a raw-body download route."
+  ],
+  "容量与 usage": [
+    "Capacity and usage"
+  ],
+  "目录窗口与输出上限、生效窗口、可用输入、输出、工具、安全和 World 预留分别报告。`usage.input` 仅代表未缓存输入；单次 prompt 占用为 `input + cacheRead + cacheWrite`。缺失、零值、畸形或中断响应报告 unknown，不把未知缓存当作零命中。": [
+    "Catalog context/output limits, effective context, usable input, output, tool, safety and World reserves are reported separately. `usage.input` is uncached input only; single-call prompt occupancy is `input + cacheRead + cacheWrite`. Missing, zero, malformed or interrupted observations are unknown, never zero cache hits."
+  ],
+  "稳定前缀与来源": [
+    "Stable prefixes and provenance"
+  ],
+  "静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。": [
+    "Static system retains instructions, stable profile and scopes. Current source IDs, dynamic recall and failure actions use a protected-tail host carrier; the snapshot freezes content and hash atomically, recovery verifies identity, and later turns remove old carriers. Only snapshot-authenticated carriers are excluded from summaries, extraction and input identity; forged tags remain ordinary inputs. Working-memory v2 headers omit bookkeeping revision from visible text while retaining it in host markers; v1 headers remain supported."
+  ],
+  "证据块按实际序列化属性与消息顺序记录，不宣称 provider 内部缓存布局。缓存仅是观察指标，无统一命中率门槛。`exited_input_ids` 只说明相邻真实请求中的来源差异，不能单独证明维护提交、来源覆盖或永久退出。": [
+    "Evidence blocks follow actual serialized property and message order, without claiming the provider internal cache layout. Cache is observational, without a universal hit-rate threshold. `exited_input_ids` only describes source differences between actual requests; it alone proves neither maintenance commit, source coverage, nor permanent exit."
+  ],
+  "后继扩充与升级": [
+    "Follow-up extensions and upgrades"
+  ],
+  "`#124` 扩充事项事件/来源/版本，`#147` 扩充完整维护阶段与退出资格，`#144`/`#145` 扩充召回与对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。本轮不运行完整 benchmark。新增字段应为可选或升级 capability，不改写历史 unknown。": [
+    "`#124` adds matter events/provenance/versions; `#147` adds complete maintenance stages and exit eligibility; `#144`/`#145` add recall and alignment. Benchmark `#7` migrates new read-only consumers, `#125` integrates, and benchmark `#8` owns formal scoring. This issue runs no full benchmark. Extend with optional fields or a capability upgrade, without rewriting historical unknowns."
+  ],
+  "预算策略与系统提示词变更会改变 Settings runtimeHash。升级前须 Main IDLE 且无未完成 SettingsApplication，备份完整数据域；首次启动会排队记忆重算。旧代码不能回放已写入新字段的数据，回退必须恢复升级前快照。": [
+    "Budget-policy and system-prompt changes alter Settings runtimeHash. Before upgrading, require Main IDLE and no unfinished SettingsApplication, and back up the entire data domain; first startup queues a memory rebuild. Older code cannot replay newly written fields; rollback requires restoring the pre-upgrade snapshot."
+  ],
+  "容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。": [
+    "See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements."
+  ],
+  "容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。": [
+    "Capacity and request evidence are available through the [read-only diagnostic contract](diagnostics-contract.md)."
+  ],
+  "主会话请求由 [main-system](../src/pi_secretary/src/main-system.ts) 组装以下材料：前四项保留在静态 system，第五、六项与当前来源 ID 放入受保护尾部的宿主轮次载体。": [
+    "The Main request uses the following material from [main-system](../src/pi_secretary/src/main-system.ts): the first four items remain in static system; items five and six, together with current source IDs, use a protected-tail host turn carrier."
+  ],
+  "最终 wire 请求在同一存活调用链中仅按严格消息前缀复用可信 usage；模型、工具、设置、早期消息变更或恢复均回退。禁止减去移除内容的估算值。本地 tokenizer 包络估算不是 provider 精确计数；所有路径保留安全余量和 provider 超限错误证据。Context 为不可变发前快照，最终预算以关联 `model.payload` 证据为准。": [
+    "Within a live call chain, final wire requests reuse trustworthy usage only for a strict message prefix; model, tool, settings, earlier-message changes and recovery fall back. Never subtract estimated removed content. Local tokenizer envelopes are not provider-exact counts; every path retains safety reserves and provider-limit error evidence. Context is an immutable pre-send snapshot; linked `model.payload` evidence holds the final budget."
+  ],
+  "调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。": [
+    "Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route."
+  ],
+  "`prefix_match_bytes` 是相同 4096 字节分块 hash 验证出的前缀下界，不能解释为 provider 缓存长度。`usage.validation` 区分 `provider_prompt_checked`、`sdk_only` 和 `unavailable`；SDK-only 历史记录不能验证 SDK 已归一化掉的原始计数错误。": [
+    "`prefix_match_bytes` is a prefix lower bound verified by matching 4096-byte chunk hashes, not the provider’s cache length. `usage.validation` distinguishes `provider_prompt_checked`, `sdk_only`, and `unavailable`; SDK-only historical records cannot detect original count errors already normalized by the SDK."
   ]
 }

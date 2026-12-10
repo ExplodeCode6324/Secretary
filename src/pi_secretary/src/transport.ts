@@ -1,9 +1,22 @@
+import { providerPromptTokens } from "./provider-usage.ts";
+import { previousRequestEvidence } from "./request-evidence-index.ts";
+import { residentInputIDs } from "./input-projection.ts";
+import { requestEvidence, type RequestEvidence } from "./request-evidence.ts";
+import {
+  requestFingerprint,
+  observeUsage,
+  type RequestBaseline,
+  type RequestFingerprint,
+} from "./request-fingerprint.ts";
 import { putEvidence } from "./evidence.ts";
 import {
   assertRequestBudget,
   assertFinalPayload,
   requestBudget,
   type RequestBudget,
+  type BudgetRole,
+  streamBudgets,
+  transcriptFingerprint,
 } from "./budget.ts";
 import { activitiesFor } from "./activity.ts";
 import {
@@ -43,6 +56,7 @@ export function durableStream(
   loopID: string,
   purpose: Context["purpose"],
   metadata: {
+    role?: BudgetRole;
     guidanceCutoff?: () => number;
     checkGuidance?: (context: Parameters<StreamFn>[1], cutoff: number) => void;
     consciousnessRevision?: number | null;
@@ -63,12 +77,14 @@ export function durableStream(
   } = {},
 ): StreamFn {
   let count = 0;
+  let baseline: RequestBaseline | undefined;
   return async (model, context, options) => {
     const resume =
       count === 0 && metadata.resumeCallID
         ? store.get<ModelCall>("ModelCall", metadata.resumeCallID)
         : null;
     if (resume) {
+      baseline = undefined;
       if (
         JSON.stringify(resume.scope) !== JSON.stringify(scope) ||
         !resume.logical_key
@@ -89,7 +105,14 @@ export function durableStream(
       ? store.get<Context>("Context", resume.context_id).request_budget
       : undefined;
     const budgetOptions = {
-      role: purpose === "TASK" ? ("task" as const) : ("main" as const),
+      baseline,
+      role:
+        metadata.role ??
+        (purpose === "TASK"
+          ? ("task" as const)
+          : purpose === "COMPACTION"
+            ? ("summary" as const)
+            : ("main" as const)),
       maxTokens:
         frozenBudget?.effective_output_tokens ??
         metadata.maxTokens ??
@@ -335,9 +358,12 @@ export function durableStream(
       let status: number | undefined,
         after: string | null = null,
         networkError: unknown;
+      let rawPrompt: number | undefined;
       let complete: AssistantMessage | undefined;
+      let finalFingerprint: RequestFingerprint | undefined;
       try {
         signal.throwIfAborted();
+        streamBudgets.set(context, budget);
         const response = await Promise.race([
           Promise.resolve(
             stream(model, context, {
@@ -352,6 +378,9 @@ export function durableStream(
                     url,
                     init,
                   );
+                  void providerPromptTokens(response.clone(), (value) => {
+                    rawPrompt = value;
+                  });
                   status = response.status;
                   after = response.headers.get("retry-after");
                   return response;
@@ -376,6 +405,25 @@ export function durableStream(
                   final,
                   budget,
                   context,
+                  baseline,
+                );
+                finalFingerprint = requestFingerprint(
+                  actualModel,
+                  final,
+                  budget.policy_id,
+                );
+                const previous = previousRequestEvidence(
+                  store,
+                  scope,
+                  budgetOptions.role,
+                );
+                const evidence = requestEvidence(
+                  store,
+                  actualModel,
+                  final,
+                  budgetOptions.role,
+                  context.messages,
+                  previous,
                 );
                 store.commit(
                   [],
@@ -387,6 +435,24 @@ export function durableStream(
                         context_id: input.id,
                         payload_ref: putEvidence(store, final),
                         count_method: budget.count_method,
+                        role: budgetOptions.role,
+                        budget_override: {
+                          estimated_tokens: budget.estimated_tokens,
+                          occupancy: budget.occupancy,
+                          count_source: budget.count_source,
+                          fallback_reason: budget.fallback_reason,
+                          ...(budget.baseline_call_id
+                            ? { baseline_call_id: budget.baseline_call_id }
+                            : {}),
+                        },
+                        evidence,
+                        resident_input_ids: scope.session_id
+                          ? residentInputIDs(
+                              store,
+                              scope.session_id,
+                              context.messages,
+                            )
+                          : [],
                         ...facts,
                       },
                       scope,
@@ -413,11 +479,19 @@ export function durableStream(
         complete = await Promise.race([response.result(), aborted]);
         if (["aborted", "error"].includes(complete.stopReason))
           throw Error(complete.errorMessage ?? "MODEL_ABORTED");
+        // Usage capture is best-effort metadata; never delay or retry a saved response
+        // merely because the provider leaves its SSE connection open.
+        await Promise.resolve();
         store.commit(
           [
             revise(active, {
               state: "RESPONSE_SAVED",
-              response: store.put(complete),
+              response: store.put({
+                ...complete,
+                ...(rawPrompt !== undefined
+                  ? { secretary_raw_prompt_tokens: rawPrompt }
+                  : {}),
+              }),
               completed_at: now(),
               error: null,
             }),
@@ -429,6 +503,22 @@ export function durableStream(
             },
           ],
         );
+        const observation = observeUsage(complete.usage, true, rawPrompt);
+        baseline =
+          finalFingerprint &&
+          rawPrompt !== undefined &&
+          observation.prompt_tokens !== null
+            ? {
+                fingerprint: finalFingerprint,
+                promptTokens: observation.prompt_tokens,
+                callID: call.id,
+                transcript: transcriptFingerprint(
+                  model,
+                  context.messages,
+                  budget,
+                ),
+              }
+            : undefined;
         metadata.onSaved?.(
           store.get<ModelCall>("ModelCall", call.id),
           complete,
@@ -447,6 +537,7 @@ export function durableStream(
         }
         return response;
       } catch (error) {
+        baseline = undefined;
         const current = store.get<ModelCall>("ModelCall", call.id);
         if (current.state === "RESPONSE_SAVED") throw error; // Storage/observer failures must never resend saved success.
         const kind = transportFailure(

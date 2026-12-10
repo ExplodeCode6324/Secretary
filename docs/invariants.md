@@ -60,3 +60,5 @@
     实现：[guidance](../src/pi_secretary/src/guidance.ts)。测试：[guidance](../test_case/offline/issue103/guidance.test.ts)。
 
 图片附件的容量预留、不可变 CAS 绑定、K=0 驻留与安全撤回约束见[本地图片附件](api/v1/attachments.md)。
+
+容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

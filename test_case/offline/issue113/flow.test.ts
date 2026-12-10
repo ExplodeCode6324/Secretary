@@ -47,7 +47,9 @@ test("Main tool → owner HTTP approval → isolated report → next Master dele
           .events("input.accepted")
           .find((e) => app.store.read<Input>(e.payload).id === claimed[0].id)!;
         assert.match(
-          JSON.stringify(context.messages[0]),
+          JSON.stringify(
+            context.messages.filter((m) => "secretary_turn_context" in m),
+          ),
           new RegExp(event.event_id),
         );
         return replyStream(
