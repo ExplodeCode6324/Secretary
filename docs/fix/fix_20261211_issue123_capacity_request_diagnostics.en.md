@@ -10,7 +10,11 @@
     - **Local Codex CLI (`gpt-6.2-astra`)**: high-complexity, cross-module, contract-critical work packages (WP A, WP B, WP C).
     - **Local Hermes CLI (`opencode-go` / `deepseek-v4.1-flash`)**: bounded, localized work packages (WP D, WP E), with mandatory scheduler safeguards on WP D (scheduler independently audits the `store.ts` diff and re-runs failed-commit-no-pollution and restart-rebuild-equivalence tests before merge, escalating to Codex `gpt-6.2-astra` if blocked).
   - **Independent Reviewer Agent**: Local Claude Code CLI (excluded from scheduling and coding; performs independent plan review and final implementation review).
-- **Current Status**: Independent plan review passed (Local Claude Code CLI: R1 `CHANGES_REQUIRED` → R2 `CHANGES_REQUIRED` → **R3 `PASS`**, see [plan-review.md](evidence/issue123-capacity-request-diagnostics/plan-review.md)). WP0 and all implementation/test builds have NOT been executed yet; execution starts only after Master confirms §1.4 items.
+- **Current Status**:
+  - ✅ **Plan & Independent Review**: Bilingual plan authored and passed Local Claude Code CLI review (R1 → R2 → **R3 `PASS`**, commit `fb0ed723`); Master approved execution and added Codex quota stop-rule (`61055da8`).
+  - ✅ **Worktree & Dependencies**: `run/issue123-core` initialized `src/pi_resource` (`16787ad5`) and completed `npm ci`.
+  - ✅ **WP0 (`#146` Live Online Backfill Gate)**: **`PASS`** on DeepSeek `deepseek-flash` (R3: 3/3 scenarios, 15/15 checks passed, commit `1ec1dffd`; R1/R2 first failures preserved in [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)).
+  - ⏸ **WP A–E (Pending Handoff)**: WP A dispatch to local Codex CLI (`gpt-6.2-astra`, session `01a261d3-b71d-75e0-a97b-eb8dfd596d08`) timed out at `chatgpt.com:443` (`workspace routing discovery timed out` / `SSL_ERROR_SYSCALL`, NOT quota exhaustion) because local proxy policy did not cover `codex` CLI; zero code edits were made. Paused per Master instruction; resume directly from **WP A** once proxy routing for `codex` CLI is fixed.
 
 ---
 
@@ -179,5 +183,13 @@ Six independently verifiable work packages (WP0 + WP A–E):
 
 ## 5. Build, Verification & Review Status
 
-- **Plan Review**: R1 `CHANGES_REQUIRED` (B1–B8 + N1–N13 addressed) → R2 `CHANGES_REQUIRED` (B1–B8 PASS; NB1 and NN1–NN2 addressed) → **R3 `PASS`** (Local Claude Code CLI independent review passed; minor nits R3-N1–R3-N3 applied, see [plan-review.md](evidence/issue123-capacity-request-diagnostics/plan-review.md)).
-- **Build & Test Execution**: Not yet executed; awaiting Master confirmation of §1.4 items before starting WP0 and WP A–E.
+- **Plan Review**: R1 `CHANGES_REQUIRED` (B1–B8 + N1–N13 addressed) → R2 `CHANGES_REQUIRED` (B1–B8 PASS; NB1 and NN1–NN2 addressed) → **R3 `PASS`** (Local Claude Code CLI independent review passed; minor nits R3-N1–R3-N3 applied, plan commit `fb0ed723`, see [plan-review.md](evidence/issue123-capacity-request-diagnostics/plan-review.md)).
+- **Master Approval & Quota Rule**: Approved 2026-12-11 05:11 CST with Codex quota stop-rule (commit `61055da8`, see [master-authorization.md](evidence/issue123-capacity-request-diagnostics/master-authorization.md)).
+- **Work Package Progress (as of 2026-12-11 05:27 CST)**:
+  - ✅ **WP0 (`#146` Live Online Backfill Gate)**: **`PASS`** (commit `1ec1dffd`; `src/pi_resource` initialized & `npm ci` done in `run/issue123-core`; DeepSeek `deepseek-flash` R3 passed 3/3 scenarios, 15/15 checks; see [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)).
+  - ⏸ **WP A (Effective Capacity & Prefix Fingerprint — Local Codex `gpt-6.2-astra`)**: **Pending resume** (first dispatch blocked by local proxy policy not applying to `codex` CLI reaching `chatgpt.com:443` — `workspace routing discovery timed out` / `SSL_ERROR_SYSCALL`, not quota exhaustion; zero code edits).
+  - ⬜ **WP B (Final-Request Evidence & Stable Organization — Local Codex `gpt-6.2-astra`)**: Not started.
+  - ⬜ **WP D (Evidenced Hotspot Repairs — Local Hermes `opencode-go` / `deepseek-v4.1-flash`)**: Not started (parallel with WP C; merges first).
+  - ⬜ **WP C (Language-Neutral Read-Only Diagnostics — Local Codex `gpt-6.2-astra`)**: Not started (parallel with WP D; merges second and re-verified on merged HEAD).
+  - ⬜ **WP E (Bilingual Docs, macOS CI & Extension/Migration Contracts — Local Hermes `opencode-go` / `deepseek-v4.1-flash`)**: Not started.
+  - ⬜ **Final Integration, `#123` Focused Live Verification & Local Claude Code Implementation Review**: Not started.
