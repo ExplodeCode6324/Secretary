@@ -616,7 +616,7 @@ export function tools(
       name: "memory_undo_change",
       label: "Undo World Model batch",
       description:
-        "Version-safe compensating undo of a committed World batch; returns UNDONE or CONFLICT with current live facts.",
+        "Version-safe compensating undo of a committed same-session AUTO_POLICY World batch backed by active Master text evidence (omit source_event_ids to use current-turn Master text input); returns UNDONE or CONFLICT with current live facts.",
       parameters: Type.Object(
         {
           batch_id: Type.String(),
@@ -626,11 +626,44 @@ export function tools(
           target_revisions: Type.Optional(
             Type.Record(Type.String(), Type.Integer({ minimum: 1 })),
           ),
+          source_event_ids: Type.Optional(
+            Type.Array(Type.String(), { maxItems: 20 }),
+          ),
         },
         { additionalProperties: false },
       ),
       execute: async (call, args) => {
         if (!this.world) throw Error("WORLD_UNAVAILABLE");
+        const claimed = this.store
+          .all<Input>("Input")
+          .filter((i) => i.loop_id === loopID);
+        const inputs = new Set(
+          claimed
+            .filter(
+              (i) =>
+                i.producer === "MASTER" &&
+                !i.attachments?.length &&
+                i.state !== "WITHDRAWN",
+            )
+            .map((i) => i.id),
+        );
+        const currentMasterEvents = this.store.logs
+          .filter(
+            (e) =>
+              e.event_type === "input.accepted" &&
+              inputs.has(this.store.read<Input>(e.payload).id),
+          )
+          .map((e) => e.event_id);
+        if (claimed.length > 0 && !currentMasterEvents.length) {
+          throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+        }
+        const sourceEventIDs =
+          args.source_event_ids !== undefined
+            ? args.source_event_ids
+            : currentMasterEvents;
+        if (!sourceEventIDs.length) {
+          throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+        }
         return result(
           this.world.undoBatch(
             args.batch_id,
@@ -640,6 +673,7 @@ export function tools(
               reason: args.reason ?? null,
               expected_revisions: args.target_revisions,
               actor: "MAIN",
+              source_event_ids: sourceEventIDs,
             },
           ),
         );

@@ -184,5 +184,5 @@
 
 - **计划复核**：R1 `CHANGES_REQUIRED` → R2 `PASS`（本机 Claude Code 独立复核通过，7 项非阻塞建议已采纳纳入实施，详见 [plan-review.md](evidence/issue146-task-mode-world-admission/plan-review.md)）。
 - **构建与工作包验收记录**：WP0（`62e3b808`）、WP A（`4098d119`）、WP B（`532d25bb`）、WP C（`e6f7f836`）全部完成并通过调度验收，详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)。
-- **测试证据与 Online 回执**：`npm run verify`（`tsc --noEmit` + `docs:check` 571 Markdown / 4048 链接零错误 + 离线测试 1,352 pass / 0 fail / 27 PG-admin skip，含 32/32 `issue146` 专项测试）与隔离 `npm run benchmark -- self-check`（6/6 适用项 PASS）均通过；两处先失败后修复证据已留存。真实模型 online 核验因 `.local/test-credentials/` 两个测试账户余额耗尽（DeepSeek `402 insufficient_balance_error`、OpenAI `no credits remaining`）未获真模型通过回执，详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)。
-- **实施复核与 Master 终审**：待本机 Claude Code 最终独立实现复核与 Master 终审确认。
+- **测试证据与 Online 回执**：详见 [verification.md](evidence/issue146-task-mode-world-admission/verification.md)（全量 `npm run verify`、`issue146` 34/34 专项测试与隔离 `npm run benchmark -- self-check` 6/6 适用项 PASS，保留两处先失败后修复证据；真实模型 online 核验因 `.local/test-credentials/` 两个测试账户余额耗尽受阻，未借用敏捷凭据）。
+- **实施复核与 Master 终审**：R1 `CHANGES_REQUIRED`（B1 `MAIN` 撤销权限定边界 + N1 Linux `/proc/self` + N5 回执计数已全部修订，详见 [implementation-review.md](evidence/issue146-task-mode-world-admission/implementation-review.md)），待本机 Claude Code R2 独立复核与 Master 终审确认。

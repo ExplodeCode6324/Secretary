@@ -1,6 +1,14 @@
-import type { WorldAssertion, WorldEntity } from "./contracts.ts";
+import type {
+  Input,
+  Operation,
+  Scope,
+  WorldAssertion,
+  WorldEntity,
+} from "./contracts.ts";
 import { stableID } from "./execution-utils.ts";
 import { base, revise, type Store, type Stored } from "./store.ts";
+import { evidenceSource } from "./world-accept.ts";
+import { WORLD_AUTO_RULE_ID } from "./world-admission.ts";
 import { predicate } from "./world-catalog.ts";
 
 export type WorldUndoConflict = {
@@ -48,6 +56,7 @@ export type PreparedWorldUndo =
       status: "READY";
       records: Stored[];
       result: Extract<WorldUndoResult, { status: "UNDONE" }>;
+      validated_source_event_ids?: string[];
     }
   | {
       status: "CONFLICT";
@@ -58,7 +67,81 @@ export type PrepareUndoOptions = {
   undoBatchID: string;
   reason?: string | null;
   expected_revisions?: Record<string, number>;
+  actor?: "MASTER_UI" | "MAIN";
+  scope?: Scope;
+  source_event_ids?: string[];
 };
+
+export function verifyMainUndoSourceEvents(
+  store: Store,
+  ids: unknown,
+  scope: Scope,
+  replay = false,
+): string[] {
+  if (
+    !Array.isArray(ids) ||
+    ids.length < 1 ||
+    ids.length > 20 ||
+    ids.some((x) => typeof x !== "string" || !x.trim()) ||
+    new Set(ids).size !== ids.length
+  ) {
+    throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+  }
+  const sourceEventIDs = ids as string[];
+  for (const evID of sourceEventIDs) {
+    const ev = store.eventById(evID);
+    if (
+      !ev ||
+      ev.scope.session_id !== scope.session_id ||
+      ev.actor !== "MASTER_UI" ||
+      ev.event_type !== "input.accepted"
+    ) {
+      throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+    }
+    const input = store.read<Input>(ev.payload);
+    if (input.producer !== "MASTER" || input.attachments?.length) {
+      throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+    }
+  }
+  if (!replay) {
+    try {
+      const source = evidenceSource(store, sourceEventIDs, scope);
+      if (source.kind !== "MASTER") {
+        throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+      }
+    } catch {
+      throw Error("WORLD_UNDO_MASTER_EVIDENCE_REQUIRED");
+    }
+  }
+  return sourceEventIDs;
+}
+
+export function verifyMainUndoAuthority(
+  store: Store,
+  batchID: string,
+  scope: Scope | undefined,
+  sourceEventIDs: unknown,
+  replay = false,
+): string[] {
+  const op = store
+    .all<Operation>("Operation")
+    .find(
+      (o) =>
+        o.action.action === "world.change" && o.action.intent_id === batchID,
+    );
+  if (
+    !op ||
+    op.state !== "SUCCEEDED" ||
+    op.rule_id !== WORLD_AUTO_RULE_ID ||
+    op.world_admission?.mode !== "AUTO_POLICY"
+  ) {
+    throw Error("WORLD_UNDO_AUTO_ONLY");
+  }
+  if (!scope || op.scope.session_id !== scope.session_id) {
+    throw Error("WORLD_UNDO_SESSION_MISMATCH");
+  }
+  return verifyMainUndoSourceEvents(store, sourceEventIDs, scope, replay);
+}
 
 export function findBatchCommitFrame(store: Store, batchID: string) {
   return store.projectionFrames.find((frame) =>
@@ -108,7 +191,7 @@ export function prepareWorldUndo(
   at: string,
 ): PreparedWorldUndo {
   const op = store
-    .all<import("./contracts.ts").Operation>("Operation")
+    .all<Operation>("Operation")
     .find(
       (o) =>
         o.action.action === "world.change" && o.action.intent_id === batchID,
@@ -123,6 +206,16 @@ export function prepareWorldUndo(
   if (undoneByBatchID(store, batchID)) {
     throw Error("WORLD_BATCH_ALREADY_UNDONE");
   }
+  const validatedSourceEventIDs =
+    options.actor === "MAIN"
+      ? verifyMainUndoAuthority(
+          store,
+          batchID,
+          options.scope,
+          options.source_event_ids,
+          false,
+        )
+      : [];
   if (options.expected_revisions) {
     for (const [, rev] of Object.entries(options.expected_revisions)) {
       if (!Number.isSafeInteger(rev) || rev < 1) {
@@ -369,7 +462,9 @@ export function prepareWorldUndo(
       object_entity_id: preA.object_entity_id,
       keywords: [...preA.keywords],
       source_kind: preA.source_kind,
-      evidence_event_ids: [...preA.evidence_event_ids],
+      evidence_event_ids: validatedSourceEventIDs.length
+        ? [...new Set([...preA.evidence_event_ids, ...validatedSourceEventIDs])]
+        : [...preA.evidence_event_ids],
       valid_from: preA.valid_from,
       valid_to: preA.valid_to,
       observed_at: preA.observed_at,
@@ -452,7 +547,9 @@ export function prepareWorldUndo(
       object_entity_id: pre.object_entity_id,
       keywords: [...pre.keywords],
       source_kind: pre.source_kind,
-      evidence_event_ids: [...pre.evidence_event_ids],
+      evidence_event_ids: validatedSourceEventIDs.length
+        ? [...new Set([...pre.evidence_event_ids, ...validatedSourceEventIDs])]
+        : [...pre.evidence_event_ids],
       valid_from: pre.valid_from,
       valid_to: pre.valid_to,
       observed_at: pre.observed_at,
@@ -565,6 +662,9 @@ export function prepareWorldUndo(
   return {
     status: "READY",
     records: mutations,
+    ...(validatedSourceEventIDs.length
+      ? { validated_source_event_ids: validatedSourceEventIDs }
+      : {}),
     result: {
       status: "UNDONE",
       batch_id: batchID,

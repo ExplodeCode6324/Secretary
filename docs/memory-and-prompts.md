@@ -51,7 +51,7 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 | `memory_read source=world_batch` | 按 `batch_id` 查询模型提案 World 批次的准入模式、审批、提交与撤销窗口状态 |
 | `memory_read source=world_pending` | 列出全部活动未过期的待审 World 候选批次（供 Main 去重与核查，不进入有效视图） |
 | `memory_propose_change` | 提交 1–20 条实体/事实变更、显式 `claim_kind` 及当前会话证据；按 `world-admission-v1` 分层自动提交或转入非阻塞待审，见[World 记忆](world-memory.md) |
-| `memory_undo_change` | 按 `batch_id` 对已提交 World 批次执行版本安全补偿撤销；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实 |
+| `memory_undo_change` | 凭真实有效 Master 文本证据对同会话已提交的 `AUTO_POLICY` World 批次执行版本安全补偿撤销（不撤销人工审批或 owner 直写批次）；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实 |
 
 检索响应明确区分 `not_configured`、未迁移、重建中、故障与超时，水位落后时标记 `partial`。工具输出受本轮剩余预算约束，截断时返回 `truncated` 与续读偏移。
 

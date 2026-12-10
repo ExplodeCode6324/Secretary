@@ -515,6 +515,16 @@ test("task sandbox fails closed with TASK_SANDBOX_UNAVAILABLE on unsupported pla
         }),
       /TASK_SANDBOX_UNAVAILABLE/,
     );
+
+    // Linux Landlock restricts procfs access to /proc/self (never broad /proc)
+    const linuxSandbox = prepareTaskSandbox(app.store, exec, {
+      operationID: id(),
+      taskRoot,
+      platform: "linux",
+    });
+    assert.equal(linuxSandbox.sandbox.kind, "landlock");
+    assert.ok(linuxSandbox.sandbox.ro_paths.includes("/proc/self"));
+    assert.ok(!linuxSandbox.sandbox.ro_paths.includes("/proc"));
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

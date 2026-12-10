@@ -429,6 +429,7 @@ export function recoverTools(
           reason?: string | null;
           target_revisions?: Record<string, number>;
           expected_revisions?: Record<string, number>;
+          source_event_ids?: string[];
         };
         const recovered = this.world.recoveredUndo(stableID(key), {
           batch_id: undoArgs.batch_id,

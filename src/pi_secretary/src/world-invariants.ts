@@ -19,7 +19,12 @@ import {
   WORLD_THIRD_PARTY_ACTION,
   evaluateWorldAdmission,
 } from "./world-admission.ts";
-import { findBatchCommitFrame, prepareWorldUndo } from "./world-undo.ts";
+import {
+  findBatchCommitFrame,
+  prepareWorldUndo,
+  undoneByBatchID,
+  verifyMainUndoAuthority,
+} from "./world-undo.ts";
 import { validateWorldLabel } from "./world-catalog.ts";
 /** Runs on live commit and historical replay; legacy record decoding is deliberately retained. */
 export function validateWorldFrame(
@@ -147,6 +152,7 @@ export function validateWorldFrame(
         undo_batch_id: string;
         reason?: string | null;
         expected_revisions?: Record<string, number>;
+        source_event_ids?: string[];
       }>(undoEvent.payload);
       const undone = store.read<{
         batch_id: string;
@@ -183,6 +189,18 @@ export function validateWorldFrame(
         !findBatchCommitFrame(store, req.batch_id)
       )
         throw Error("WORLD_UNDO_NOT_ATOMIC");
+      if (undoneByBatchID(store, req.batch_id))
+        throw Error("WORLD_BATCH_ALREADY_UNDONE");
+      if (undoEvent.actor === "MAIN") {
+        if (apiCmds.length > 0) throw Error("WORLD_UNDO_NOT_ATOMIC");
+        verifyMainUndoAuthority(
+          store,
+          req.batch_id,
+          undoEvent.scope,
+          req.source_event_ids,
+          replay,
+        );
+      }
       if (!replay) {
         const expected = prepareWorldUndo(
           store,
@@ -191,6 +209,9 @@ export function validateWorldFrame(
             undoBatchID: req.undo_batch_id,
             reason: req.reason ?? null,
             expected_revisions: req.expected_revisions,
+            actor: undoEvent.actor as "MASTER_UI" | "MAIN",
+            scope: undoEvent.scope,
+            source_event_ids: req.source_event_ids,
           },
           worldMutations[0].updated_at,
         );

@@ -12,7 +12,7 @@ import {
   fixtureModel,
   fixtureStream,
 } from "../../../src/pi_secretary/src/model.ts";
-import { hash, id, revise } from "../../../src/pi_secretary/src/store.ts";
+import { hash, id, now, revise, Store } from "../../../src/pi_secretary/src/store.ts";
 import { attachmentMessage } from "../../../src/pi_secretary/src/attachment-form.ts";
 import {
   worldSnapshot,
@@ -305,8 +305,12 @@ test("Compensating undo of ASSERT, CORRECT (A -> B restored with immutable histo
       .all<WorldAssertion>("WorldAssertion")
       .find((f) => f.status === "LIVE" && f.value === "上海")!;
 
-    // Undo CORRECT via Main's memory_undo_change tool
-    const tools = (app.host as any).tools(id());
+    // Undo CORRECT via Main's memory_undo_change tool during an active Master text turn (auto-fills source_event_ids)
+    const undoLoopID = id();
+    const undoInput = app.host.accept("撤销刚才把 Orion 移到上海的修改");
+    const evUndo = app.store.events("input.accepted").at(-1)!.event_id;
+    app.store.commit([revise(undoInput, { loop_id: undoLoopID })]);
+    const tools = (app.host as any).tools(undoLoopID);
     const undoTool = tools.find((t: any) => t.name === "memory_undo_change")!;
     const toolRes = await undoTool.execute(id(), {
       batch_id: corrBatchID,
@@ -316,6 +320,21 @@ test("Compensating undo of ASSERT, CORRECT (A -> B restored with immutable histo
     assert.equal(parsedUndo.status, "UNDONE");
     assert.deepEqual(parsedUndo.retracted_fact_ids, [factB.id]);
     assert.equal(parsedUndo.restored_fact_ids.length, 1);
+
+    // world.undo_requested carries verified Master source_event_ids, and restored assertion carries Master undo provenance
+    const undoReqEv = app.store
+      .events("world.undo_requested")
+      .find(
+        (e) =>
+          app.store.read<{ batch_id?: string }>(e.payload)?.batch_id ===
+          corrBatchID,
+      )!;
+    assert.equal(undoReqEv.actor, "MAIN");
+    assert.deepEqual(
+      app.store.read<{ source_event_ids?: string[] }>(undoReqEv.payload)
+        .source_event_ids,
+      [evUndo],
+    );
 
     // Original A (SUPERSEDED) and B (RETRACTED) stay immutable in journal; new R is LIVE with value "北京" & fresh_until!
     assert.equal(
@@ -334,6 +353,10 @@ test("Compensating undo of ASSERT, CORRECT (A -> B restored with immutable histo
     assert.equal(restored.value, "北京");
     assert.equal(restored.fresh_until, freshUntil);
     assert.equal(restored.replaces_id, factB.id);
+    assert.ok(
+      restored.evidence_event_ids.includes(evUndo),
+      "compensating restored assertion must carry verifiable Master undo provenance",
+    );
 
     // 3. Compensating undo of RETRACT -> restores retracted fact
     const evRet = masterEvent(app, "删除 Orion 位置记录");
@@ -666,5 +689,598 @@ test("Version-safety conflict protection: A -> B -> C refuses to overwrite C on 
   } finally {
     await server.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("B1 authority boundary: MAIN undo only allowed for same-session AUTO_POLICY batches with active Master text evidence; MASTER_UI retains full owner undo", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue146-undo-b1-"));
+  const visionModel = {
+    ...fixtureModel,
+    input: ["text", "image"] as ("text" | "image")[],
+  };
+  const prevVision = process.env.SECRETARY_VISION_BUDGET_PROFILES;
+  process.env.SECRETARY_VISION_BUDGET_PROFILES = JSON.stringify([
+    {
+      version: 1,
+      provider: visionModel.provider,
+      api: visionModel.api,
+      model: visionModel.id,
+      baseUrl: visionModel.baseUrl,
+      tokens_per_image: 8192,
+      max_side: 4096,
+      max_pixels: 4194304,
+      source: "Synthetic test",
+    },
+  ]);
+  const b1Opts = { model: visionModel, stream: fixtureStream };
+  let app = await App.open(dir, b1Opts);
+  let server = await serveCore(app, 0, undefined, { pump: false });
+  let client = new CoreClient(server.endpoint);
+  try {
+    const scope = sessionScope(app);
+
+    // 1. Create a MANUAL_APPROVAL committed batch (INFERENCE -> approved by MASTER_UI)
+    const evManual = masterEvent(app, "也许我喜欢乌龙茶");
+    const manualBatchID = id();
+    const manualProp = app.world!.propose(
+      {
+        version: 1,
+        batch_id: manualBatchID,
+        changes: [
+          {
+            intent: "ASSERT",
+            subject: "role:master",
+            predicate: "preference.statement",
+            value: "喜欢乌龙茶",
+            claim_kind: "INFERENCE",
+            source_event_ids: [evManual],
+          },
+        ],
+      },
+      scope,
+    );
+    assert.equal(manualProp.status, "PENDING");
+    const grant = app.store.get<AuthorizationRequest>(
+      "AuthorizationRequest",
+      manualProp.authorization_id!,
+    );
+    app.authorization.decide({
+      schema_version: 1,
+      record_type: "ApprovalCommand",
+      request_id: id(),
+      authorization_id: grant.id,
+      expected_revision: grant.revision,
+      display_hash: grant.display_hash,
+      decision: "APPROVE",
+    });
+    await app.world!.drain();
+    const manualFact = app.store
+      .all<WorldAssertion>("WorldAssertion")
+      .find((f) => f.value === "喜欢乌龙茶")!;
+    assert.equal(manualFact.status, "LIVE");
+
+    // 2. Create an OWNER_DIRECT committed batch via POST /api/v1/world/changes
+    const ownerReqID = id();
+    await client.command("world/changes", {
+      request_id: ownerReqID,
+      changes: [
+        {
+          intent: "ASSERT",
+          subject: "role:master",
+          predicate: "preference.statement",
+          value: "喜欢绿茶",
+        },
+      ],
+    });
+    const ownerBatchID = app.world!
+      .listBatches()
+      .find((b) => b.admission_mode === "OWNER_DIRECT")!.batch_id;
+    const ownerFact = app.store
+      .all<WorldAssertion>("WorldAssertion")
+      .find((f) => f.value === "喜欢绿茶")!;
+    assert.equal(ownerFact.status, "LIVE");
+
+    // 3. Create an AUTO_POLICY committed batch
+    const evAuto = masterEvent(app, "我不吃芹菜");
+    const autoBatchID = id();
+    const autoProp = app.world!.propose(
+      {
+        version: 1,
+        batch_id: autoBatchID,
+        changes: [
+          {
+            intent: "ASSERT",
+            subject: "role:master",
+            predicate: "preference.statement",
+            value: "不吃芹菜",
+            claim_kind: "DIRECT_STATEMENT",
+            source_event_ids: [evAuto],
+          },
+        ],
+      },
+      scope,
+    );
+    assert.equal(autoProp.status, "COMMITTED");
+    const autoFact = app.store
+      .all<WorldAssertion>("WorldAssertion")
+      .find((f) => f.value === "不吃芹菜")!;
+    assert.equal(autoFact.status, "LIVE");
+
+    // Active Master text turn for testing MAIN tool rejections
+    const masterTurnLoop = id();
+    const masterUndoInput = app.host.accept("请撤销这些记录");
+    const masterUndoEvID = app.store.events("input.accepted").at(-1)!.event_id;
+    app.store.commit([revise(masterUndoInput, { loop_id: masterTurnLoop })]);
+    const masterUndoTool = (app.host as any)
+      .tools(masterTurnLoop)
+      .find((t: any) => t.name === "memory_undo_change")!;
+
+    // B1-neg-1: MAIN calling memory_undo_change on MANUAL_APPROVAL batch -> WORLD_UNDO_AUTO_ONLY, fact stays LIVE
+    await assert.rejects(
+      () =>
+        masterUndoTool.execute(id(), {
+          batch_id: manualBatchID,
+          reason: "Try undo manual batch as MAIN",
+        }),
+      /WORLD_UNDO_AUTO_ONLY/,
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", manualFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-2: MAIN calling memory_undo_change on OWNER_DIRECT batch -> WORLD_UNDO_AUTO_ONLY, fact stays LIVE
+    await assert.rejects(
+      () =>
+        masterUndoTool.execute(id(), {
+          batch_id: ownerBatchID,
+          reason: "Try undo owner batch as MAIN",
+        }),
+      /WORLD_UNDO_AUTO_ONLY/,
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", ownerFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-3a: MAIN calling memory_undo_change on AUTO_POLICY batch during a Task feedback (SCHEDULER) or TIMER turn -> WORLD_UNDO_MASTER_EVIDENCE_REQUIRED
+    for (const producer of ["SCHEDULER", "TIMER"] as const) {
+      const nonMasterLoop = id();
+      const nonMasterInput = app.host.accept(
+        producer === "SCHEDULER" ? "Task completed with note" : "Wakeup timer fired",
+        id(),
+        producer,
+      );
+      app.store.commit([revise(nonMasterInput, { loop_id: nonMasterLoop })]);
+      const nonMasterUndoTool = (app.host as any)
+        .tools(nonMasterLoop)
+        .find((t: any) => t.name === "memory_undo_change")!;
+      await assert.rejects(
+        () =>
+          nonMasterUndoTool.execute(id(), {
+            batch_id: autoBatchID,
+            reason: `Autonomous undo during ${producer} turn`,
+          }),
+        /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+      );
+      // Even if Main tries to supply an older Master event ID during a non-Master turn, reject!
+      await assert.rejects(
+        () =>
+          nonMasterUndoTool.execute(id(), {
+            batch_id: autoBatchID,
+            source_event_ids: [masterUndoEvID],
+          }),
+        /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+      );
+    }
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-3b: MAIN calling memory_undo_change during an ENVIRONMENT turn -> ENVIRONMENT_READ_ONLY
+    const envLoop = id();
+    const envInput = app.host.accept("Scope import failed", id(), "ENVIRONMENT");
+    app.store.commit([revise(envInput, { loop_id: envLoop })]);
+    const envUndoTool = (app.host as any)
+      .tools(envLoop)
+      .find((t: any) => t.name === "memory_undo_change")!;
+    await assert.rejects(
+      () =>
+        envUndoTool.execute(id(), {
+          batch_id: autoBatchID,
+        }),
+      /ENVIRONMENT_READ_ONLY/,
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-3c: Passing feedback.delivered, execution.finished, main.message, world.owner_requested, or withdrawn input -> WORLD_UNDO_MASTER_EVIDENCE_REQUIRED
+    const fbEv = app.store.event(
+      "feedback.delivered",
+      { text: "task done" },
+      scope,
+      "HOST",
+    );
+    const execEv = app.store.event(
+      "execution.finished",
+      { outcome: "SUCCEEDED" },
+      scope,
+      "HOST",
+    );
+    const mainMsgEv = app.store.event(
+      "main.message",
+      { role: "assistant", content: [{ type: "text", text: "ok" }] },
+      scope,
+      "MAIN",
+    );
+    app.store.commit([], [fbEv, execEv, mainMsgEv]);
+    const ownerEv = app.store.events("world.owner_requested").at(-1)!;
+    // Attachment-carrying Master input (both active and withdrawn) must be rejected as MAIN undo evidence
+    const pngBytes = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: "blue" },
+    })
+      .png()
+      .toBuffer();
+    const pngFile = path.join(dir, "b1-attach.png");
+    fs.writeFileSync(pngFile, pngBytes);
+    const importReq = id();
+    server.service.command(server.service.principal, "attachments/import", {
+      request_id: importReq,
+      source_path: pngFile,
+      expected_sha256: hash(pngBytes),
+      expected_bytes: String(pngBytes.length),
+      name: "b1-attach.png",
+    });
+    await server.service.attachmentImports.settle();
+    const attachID = app.store.get<any>("AttachmentImport", importReq).attachment_id;
+    const attachInput = app.host.accept("请看图片", id(), "MASTER", [attachID]);
+    const attachEvID = app.store.events("input.accepted").at(-1)!.event_id;
+    const directTool = (app.host as any)
+      .tools(id())
+      .find((t: any) => t.name === "memory_undo_change")!;
+    // Reject active attachment input
+    await assert.rejects(
+      () =>
+        directTool.execute(id(), {
+          batch_id: autoBatchID,
+          source_event_ids: [attachEvID],
+        }),
+      /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+    );
+    // Withdraw attachment input and confirm rejection persists
+    await client.command(`inputs/${attachInput.id}/withdraw`, {
+      request_id: id(),
+      expected_revision: String(attachInput.revision),
+    });
+    for (const badID of [
+      fbEv.event_id,
+      execEv.event_id,
+      mainMsgEv.event_id,
+      ownerEv.event_id,
+      attachEvID,
+    ]) {
+      await assert.rejects(
+        () =>
+          directTool.execute(id(), {
+            batch_id: autoBatchID,
+            source_event_ids: [badID],
+          }),
+        /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+      );
+    }
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-3d: Different session -> WORLD_UNDO_SESSION_MISMATCH
+    const otherScope = {
+      session_id: id(),
+      task_id: null,
+      execution_id: null,
+    };
+    assert.throws(
+      () =>
+        app.world!.undoBatch(autoBatchID, otherScope, {
+          request_id: id(),
+          actor: "MAIN",
+          source_event_ids: [masterUndoEvID],
+        }),
+      /WORLD_UNDO_SESSION_MISMATCH/,
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "LIVE",
+    );
+
+    // B1-neg-4: Direct tampering bypassing world-undo.ts rejected by Invariant 14 on live commit!
+    const forgeUndoCommit = (
+      targetBatchID: string,
+      targetFact: WorldAssertion,
+      targetScope: typeof scope,
+      sourceEventIDs?: string[],
+    ) => {
+      const forgedUndoID = id();
+      const at = now();
+      const retracted = { ...revise(targetFact, { status: "RETRACTED" }), updated_at: at };
+      app.store.commit(
+        [retracted],
+        [
+          app.store.event(
+            "world.undo_requested",
+            {
+              batch_id: targetBatchID,
+              undo_batch_id: forgedUndoID,
+              reason: "forged",
+              ...(sourceEventIDs !== undefined
+                ? { source_event_ids: sourceEventIDs }
+                : {}),
+              actor: "MAIN",
+            },
+            targetScope,
+            "MAIN",
+          ),
+          app.store.event(
+            "world.undone",
+            {
+              status: "UNDONE",
+              batch_id: targetBatchID,
+              undo_batch_id: forgedUndoID,
+              reason: "forged",
+              undone_at: at,
+              retracted_fact_ids: [targetFact.id],
+              restored_fact_ids: [],
+              edited_entity_ids: [],
+              retired_entity_ids: [],
+              result_ids: [targetFact.id],
+              actor: "MAIN",
+            },
+            targetScope,
+            "HOST",
+          ),
+          app.store.event(
+            "world.changed",
+            {
+              batch_id: forgedUndoID,
+              undo_of_batch_id: targetBatchID,
+              status: "COMMITTED",
+              result_ids: [targetFact.id],
+              conflicts: [],
+              applied_at: at,
+            },
+            targetScope,
+            "HOST",
+          ),
+        ],
+      );
+    };
+
+    assert.throws(
+      () => forgeUndoCommit(manualBatchID, manualFact, scope, [masterUndoEvID]),
+      /WORLD_UNDO_AUTO_ONLY/,
+    );
+    assert.throws(
+      () => forgeUndoCommit(ownerBatchID, ownerFact, scope, [masterUndoEvID]),
+      /WORLD_UNDO_AUTO_ONLY/,
+    );
+    assert.throws(
+      () => forgeUndoCommit(autoBatchID, autoFact, scope, undefined),
+      /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+    );
+    assert.throws(
+      () => forgeUndoCommit(autoBatchID, autoFact, scope, [fbEv.event_id]),
+      /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+    );
+    assert.throws(
+      () => forgeUndoCommit(autoBatchID, autoFact, otherScope, [masterUndoEvID]),
+      /WORLD_UNDO_SESSION_MISMATCH/,
+    );
+
+    // B1-pos-1: Valid MAIN undo of same-session AUTO_POLICY batch with explicit Master text source_event_ids succeeds + crash recovery + replay!
+    const validMainReqID = id();
+    const validMainRes = await directTool.execute(validMainReqID, {
+      batch_id: autoBatchID,
+      reason: "Master asked to undo celery",
+      source_event_ids: [masterUndoEvID],
+    });
+    const parsedMainUndo = JSON.parse(validMainRes.content[0].text);
+    assert.equal(parsedMainUndo.status, "UNDONE");
+    assert.deepEqual(parsedMainUndo.retracted_fact_ids, [autoFact.id]);
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "RETRACTED",
+    );
+    // Verify recoveredUndo crash-reconciliation lookup works for MAIN undo calls
+    const mainUndoReceiptKey = app.store.logs
+      .filter((l) => l.event_type === "main.tool.result")
+      .map((l) => app.store.read<{ key: string }>(l.payload).key)
+      .at(-1)!;
+    const { stableID } = await import("../../../src/pi_secretary/src/execution-utils.ts");
+    const recoveredMainUndo = app.world!.recoveredUndo(stableID(mainUndoReceiptKey), {
+      batch_id: autoBatchID,
+      reason: "Master asked to undo celery",
+    });
+    assert.equal(recoveredMainUndo?.status, "UNDONE");
+    assert.equal(recoveredMainUndo?.undo_batch_id, parsedMainUndo.undo_batch_id);
+
+    // B1-pos-2: MASTER_UI HTTP POST /api/v1/world/batches/:id/undo STILL works on MANUAL_APPROVAL and OWNER_DIRECT batches!
+    const manualHttpReq = id();
+    await client.command(`world/batches/${manualBatchID}/undo`, {
+      request_id: manualHttpReq,
+      reason: "Owner undo of manual batch",
+    });
+    const manualHttpRes: any = await client.query(`requests/${manualHttpReq}`);
+    assert.equal(manualHttpRes.result.status, "UNDONE");
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", manualFact.id).status,
+      "RETRACTED",
+    );
+
+    const ownerHttpReq = id();
+    await client.command(`world/batches/${ownerBatchID}/undo`, {
+      request_id: ownerHttpReq,
+      reason: "Owner undo of owner-direct batch",
+    });
+    const ownerHttpRes: any = await client.query(`requests/${ownerHttpReq}`);
+    assert.equal(ownerHttpRes.result.status, "UNDONE");
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", ownerFact.id).status,
+      "RETRACTED",
+    );
+
+    // Clean journal replay passes Invariant 14!
+    await server.close();
+    app = await App.open(dir, b1Opts);
+    server = await serveCore(app, 0, undefined, { pump: false });
+    client = new CoreClient(server.endpoint);
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", autoFact.id).status,
+      "RETRACTED",
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", manualFact.id).status,
+      "RETRACTED",
+    );
+    assert.equal(
+      app.store.get<WorldAssertion>("WorldAssertion", ownerFact.id).status,
+      "RETRACTED",
+    );
+  } finally {
+    if (prevVision === undefined)
+      delete process.env.SECRETARY_VISION_BUDGET_PROFILES;
+    else process.env.SECRETARY_VISION_BUDGET_PROFILES = prevVision;
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("B1 replay defense: Invariant 14 rejects tampered journal with MAIN undo of MANUAL_APPROVAL batch or missing Master source_event_ids on reopen", async () => {
+  const cases = [
+    {
+      name: "manual batch undone by MAIN",
+      setup: async (app: App) => {
+        const scope = sessionScope(app);
+        const ev = masterEvent(app, "也许我喜欢红茶");
+        const batchID = id();
+        const prop = app.world!.propose(
+          {
+            version: 1,
+            batch_id: batchID,
+            changes: [
+              {
+                intent: "ASSERT",
+                subject: "role:master",
+                predicate: "preference.statement",
+                value: "喜欢红茶",
+                claim_kind: "INFERENCE",
+                source_event_ids: [ev],
+              },
+            ],
+          },
+          scope,
+        );
+        const grant = app.store.get<AuthorizationRequest>(
+          "AuthorizationRequest",
+          prop.authorization_id!,
+        );
+        app.authorization.decide({
+          schema_version: 1,
+          record_type: "ApprovalCommand",
+          request_id: id(),
+          authorization_id: grant.id,
+          expected_revision: grant.revision,
+          display_hash: grant.display_hash,
+          decision: "APPROVE",
+        });
+        await app.world!.drain();
+        // Legally undo as MASTER_UI, then tamper journal actor -> MAIN
+        app.world!.undoBatch(batchID, scope, {
+          request_id: id(),
+          actor: "MASTER_UI",
+        });
+        return { ev };
+      },
+      tamper: (store: Store, txn: any, ctx: { ev: string }) => {
+        const reqLog = txn.log_records.find(
+          (e: any) => e.event_type === "world.undo_requested",
+        );
+        reqLog.actor = "MAIN";
+        const body = store.read<any>(reqLog.payload);
+        body.actor = "MAIN";
+        body.source_event_ids = [ctx.ev];
+        reqLog.payload = store.put(body);
+      },
+      expectError: /WORLD_UNDO_AUTO_ONLY/,
+    },
+    {
+      name: "auto batch undone by MAIN without source_event_ids",
+      setup: async (app: App) => {
+        const scope = sessionScope(app);
+        const ev = masterEvent(app, "我不吃香芋");
+        const batchID = id();
+        app.world!.propose(
+          {
+            version: 1,
+            batch_id: batchID,
+            changes: [
+              {
+                intent: "ASSERT",
+                subject: "role:master",
+                predicate: "preference.statement",
+                value: "不吃香芋",
+                claim_kind: "DIRECT_STATEMENT",
+                source_event_ids: [ev],
+              },
+            ],
+          },
+          scope,
+        );
+        app.world!.undoBatch(batchID, scope, {
+          request_id: id(),
+          actor: "MAIN",
+          source_event_ids: [ev],
+        });
+        return { ev };
+      },
+      tamper: (store: Store, txn: any) => {
+        const reqLog = txn.log_records.find(
+          (e: any) => e.event_type === "world.undo_requested",
+        );
+        const body = store.read<any>(reqLog.payload);
+        delete body.source_event_ids;
+        reqLog.payload = store.put(body);
+      },
+      expectError: /WORLD_UNDO_MASTER_EVIDENCE_REQUIRED/,
+    },
+  ];
+
+  for (const tc of cases) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue146-undo-replay-"));
+    try {
+      const app = await App.open(dir, opts);
+      const ctx = await tc.setup(app);
+      const journal = path.join(dir, "journal.jsonl");
+      const frames = fs.readFileSync(journal, "utf8").trimEnd().split("\n");
+      const last = JSON.parse(frames.at(-1)!);
+      const txn = JSON.parse(Buffer.from(last.payload_b64, "base64").toString());
+      tc.tamper(app.store, txn, ctx);
+      await app.close();
+      const payload = JSON.stringify(txn);
+      frames[frames.length - 1] = JSON.stringify({
+        payload_b64: Buffer.from(payload).toString("base64"),
+        sha256: hash(payload),
+      });
+      fs.writeFileSync(journal, frames.join("\n") + "\n");
+      await assert.rejects(
+        Store.open(dir),
+        tc.expectError,
+        `replay must reject tampered frame: ${tc.name}`,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });

@@ -45,8 +45,8 @@
 | 检查项 | 命令 | 结果 |
 | --- | --- | --- |
 | TypeScript 类型检查 | `npm run check`（`tsc --noEmit`） | **PASS**（0 错误） |
-| 文档与双语本地化检查 | `npm run docs:check` | **PASS**（571 Markdown、4048 本地链接、0 错误；135 sources / 137 localized pages / 719 translation units current；确认 `docs/ja/` 与 `docs/fr/` 不存在） |
-| Issue #146 专项全套 | `npx tsx --test --test-concurrency=1 "test_case/offline/issue146/*.test.ts"` | **32/32 PASS**（0 fail，0 skip；覆盖 WP A `task_mode` 与 macOS Seatbelt OS 沙箱渗透、WP B 分层准入/不变量 14/去重/撤销/撤回、WP C 恢复/等待分类/`external_session`/提示词/TUI） |
+| 文档与双语本地化检查 | `npm run docs:check` | **PASS**（587 Markdown、4126 本地链接、0 错误；135 sources / 137 localized pages / 719 translation units current；确认 `docs/ja/` 与 `docs/fr/` 不存在） |
+| Issue #146 专项全套 | `npx tsx --test --test-concurrency=1 "test_case/offline/issue146/*.test.ts"` | **34/34 PASS**（0 fail，0 skip；覆盖 WP A `task_mode` 与 macOS Seatbelt / Linux Landlock `/proc/self` 隔离、WP B 分层准入/不变量 14/去重/撤销与 `MAIN` 撤销权限定边界/撤回、WP C 恢复/等待分类/`external_session`/提示词/TUI） |
 | 全量离线测试与验证 | `npm run verify` | **PASS**（1,379 tests：**1,352 pass**、**0 fail**、27 skip 均为本机未设 `SECRETARY_TEST_DATABASE_URL` 的 PG admin 门控测试；含全量 `test_case/offline/benchmark/*.test.ts`） |
 | 差异格式检查 | `git diff --check` | **PASS**（0 问题） |
 

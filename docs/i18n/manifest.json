@@ -18,9 +18,9 @@
     "docs/README.md": "e49a7deb7a8fabe8406725726f6d152bab78e79208b79a960ec92be906a98816",
     "docs/architecture.md": "87e3a50458cdc10efff43e997f626c674a62ff9a8356e7b7da02d0a8d1ebcacf",
     "docs/data-flow.md": "c6a00681b21f626564d4cdc4e3bdd5efbbec47585dfc6cf96554ec73f87ebb1a",
-    "docs/invariants.md": "8e6e00f641e59fec4503903994a8bf90da4178a9e1f34a64cffeef9f7d15ed77",
-    "docs/memory-and-prompts.md": "1eaa2f5bb61880994172884a9638cd3afec74fd207c35a45e02d672b2818dbd6",
-    "docs/world-memory.md": "c8308a0fc956175e891b5050fa17d3b1bec158ed1644a6fed7192e199b6f7366",
+    "docs/invariants.md": "b96d08ef98fbe92f0ace7f046774f8d93eca451efcae5ca933f615e635c252b7",
+    "docs/memory-and-prompts.md": "c89d7a0a5a532c5481158c560564674668d42de4fb502955ff2574eee7ce1366",
+    "docs/world-memory.md": "b3bb89bec19ae58bfc109529dad11838fa11337b08baebcd64ac2fd213b8c7f6",
     "docs/operations.md": "97bc7083741b0ea92e4844eaddd1594197aedd1cdeb69c09c2d4e5b773e1d6fa",
     "docs/data-model.md": "9cbbe3054dc74110afb77cdd6ba98ad863c7d0b499cbdae6f37ac89b3bed45cc",
     "docs/state-machines.md": "11ad41e1da374d70f9df35e7a6cf1b53f97d91c590a1fd35e0d12e1f73c6fcf9",
@@ -150,7 +150,7 @@
     "test_case/offline/issue2/README.md": "ca30d99aa6262c09c0bc0952ce53b9b3adbb844565884c452fe63c91f8a4bdc6",
     "test_case/offline/issue5/README.md": "3baf27bf3d3e621631ea183b92f6830ea77de42e976ad5d1a4da76e9bcf86a0f"
   },
-  "catalog_sha256": "0d5638bf43271ce39fc90471ee43c78c892206c30e880430d7514b8e47e1d932",
+  "catalog_sha256": "cf53f3e3868930834ed3a0a1dfa2c6e35916af646f73eefc2cd5ce28a2fabd84",
   "outputs": [
     "README.fr.md",
     "README.ja.md",

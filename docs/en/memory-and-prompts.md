@@ -55,7 +55,7 @@ Exited raw inputs remain in journal/CAS while the exit receipt freezes coverage 
 | `memory_read source=world_batch` | Query a model-proposed World batch's admission mode, approval, commit, and undo-window status by `batch_id` |
 | `memory_read source=world_pending` | List all active, unexpired pending World candidate batches (for Main deduplication and inspection; never enters live views) |
 | `memory_propose_change` | Submit 1–20 entity/fact changes with explicit `claim_kind` and current-session evidence; auto-commits or routes to nonblocking pending under `world-admission-v1`, see [World memory](world-memory.md) |
-| `memory_undo_change` | Execute version-safe compensating undo for a committed World batch by `batch_id`; returns structured `CONFLICT` without overwriting newer superseding facts |
+| `memory_undo_change` | Execute version-safe compensating undo for a committed same-session `AUTO_POLICY` World batch backed by active Master text evidence (cannot undo manual-approval or owner-direct batches); returns structured `CONFLICT` without overwriting newer superseding facts |
 
 Search responses distinguish `not_configured`, unmigrated, rebuilding, error, and timeout states, marking lagged indexes `partial`. Tool output respects remaining turn budget and returns `truncated` with continuation offsets when clipped.
 

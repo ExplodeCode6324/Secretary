@@ -288,10 +288,12 @@ export class World {
       reason?: string | null;
       expected_revisions?: Record<string, number>;
       actor?: "MASTER_UI" | "MAIN";
+      source_event_ids?: string[];
       onPrepared?: (res: WorldUndoResult) => void;
     } = {},
   ): WorldUndoResult {
     this.requireReady();
+    const actor = options.actor ?? "MASTER_UI";
     const digest = hash(
       JSON.stringify({
         batch_id: batchID,
@@ -331,13 +333,15 @@ export class World {
         undoBatchID,
         reason: options.reason ?? null,
         expected_revisions: options.expected_revisions,
+        actor,
+        scope,
+        source_event_ids: options.source_event_ids,
       },
       at,
     );
     if (prepared.status === "CONFLICT") {
       return prepared.result;
     }
-    const actor = options.actor ?? "MASTER_UI";
     options.onPrepared?.(prepared.result);
     this.store.commit(
       prepared.records,
@@ -350,6 +354,9 @@ export class World {
             reason: options.reason ?? null,
             ...(options.expected_revisions
               ? { expected_revisions: options.expected_revisions }
+              : {}),
+            ...(prepared.validated_source_event_ids?.length
+              ? { source_event_ids: prepared.validated_source_event_ids }
               : {}),
             actor,
           },

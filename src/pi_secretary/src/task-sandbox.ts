@@ -415,7 +415,7 @@ export function prepareTaskSandbox(
     "/lib",
     "/lib64",
     "/etc",
-    "/proc",
+    "/proc/self",
     "/sys",
     "/opt",
     "/run/systemd/resolve",
