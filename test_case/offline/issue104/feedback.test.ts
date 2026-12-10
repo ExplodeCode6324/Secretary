@@ -279,7 +279,7 @@ for (const cancelled of [false, true])
       await f.restart();
       assert.equal(
         f.app.store.get<Execution>("Execution", e.id).state,
-        "FAILED",
+        cancelled ? "CANCELLED" : "FAILED",
       );
       assert.deepEqual(
         f.app.store

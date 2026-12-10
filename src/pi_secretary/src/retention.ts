@@ -8,7 +8,7 @@ import type {
   TaskResult,
   TaskPlan,
 } from "./contracts.ts";
-import { scopeOf, terminal } from "./execution-utils.ts";
+import { scopeOf, terminal, waitingKindOf } from "./execution-utils.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, now, revise } from "./store.ts";
 import { effectiveTaskMode } from "./task-mode.ts";
@@ -28,6 +28,8 @@ export function detail(this: RetentionContext, eid: string) {
     task_mode: mode.task_mode,
     task_mode_source: mode.task_mode_source,
     task_mode_revision: mode.task_mode_revision,
+    waiting_kind: waitingKindOf(e),
+    external_session: e.external_session ?? null,
   };
   if (e.retention_state === "RETIRED")
     return {

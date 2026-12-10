@@ -25,6 +25,11 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `resume_checkpoint_id` | ID or null | Yes |  Related: [ID](ID.md) |
 | `operation_ids` | array<ID> | Yes |  {"minItems": 0} Related: [ID](ID.md) |
 | `issued_at` | Time | Yes |  Related: [Time](Time.md) |
+| `task_mode` | TaskMode | No |  Related: [TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | No |  Related: [TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | No |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time or null | No |  Related: [Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE or null | No |  |
 
 ## Combined constraints
 

@@ -27,6 +27,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `answered_by` | MAIN / MASTER or null | Yes |  |
 | `answer_request_id` | ID or null | Yes |  Related: [ID](ID.md) |
 | `required_answerer` | "MASTER" | No |  |
+| `kind` | DecisionKind | No |  Related: [DecisionKind](DecisionKind.md) |
 | `guidance_ids` | array<ID> | No |  {"maxItems": 64} Related: [ID](ID.md) |
 
 ## Combined constraints

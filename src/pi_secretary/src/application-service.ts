@@ -1,4 +1,8 @@
-import { stableID } from "./execution-utils.ts";
+import {
+  decisionKindOf,
+  stableID,
+  waitingKindOf,
+} from "./execution-utils.ts";
 import { recall, worldSnapshot } from "./world-recall.ts";
 import { validateWorldLabel } from "./world-catalog.ts";
 import { guidanceFor } from "./guidance.ts";
@@ -1165,6 +1169,8 @@ export class ApplicationService {
         latest_execution_id: latest ?? null,
         latest_state: e?.state ?? null,
         latest_execution_round: e?.execution_round ?? null,
+        waiting_kind: waitingKindOf(e),
+        external_session: e?.external_session ?? null,
         continuation: scheduler.continuationStatus(p.id, latest, sid),
         pending_requests: (p.pending_requests ?? [])
           .slice(0, 100)
@@ -1232,11 +1238,13 @@ export class ApplicationService {
               return false;
             }
           })
-          .map((d) => project(d)),
+          .map((d) => project({ ...d, kind: decisionKindOf(d) })),
         q,
       );
-    if (parts[0] === "decisions" && parts.length === 2)
-      return project(this.decision(target));
+    if (parts[0] === "decisions" && parts.length === 2) {
+      const d = this.decision(target);
+      return project({ ...d, kind: decisionKindOf(d) });
+    }
     if (path === "authorizations")
       return this.page(
         path,
@@ -1704,6 +1712,8 @@ export class ApplicationService {
       ...taskModeApiView(e, plan),
       condition_results: e.condition_results,
       state: e.state,
+      waiting_kind: waitingKindOf(e),
+      external_session: e.external_session ?? null,
       retention_state: e.retention_state,
       failure: e.state === "FAILED" ? this.masterAttention.failure(e) : null,
       last_activity_at: e.last_activity_at,

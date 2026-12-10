@@ -211,6 +211,71 @@
       ],
       "description": "Task 执行模式的来源。"
     },
+    "DecisionKind": {
+      "type": "string",
+      "enum": [
+        "INFO_REQUIRED",
+        "EXTERNAL_CONDITION",
+        "GUIDANCE_CONFLICT",
+        "MASTER_DECISION"
+      ],
+      "description": "决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。"
+    },
+    "WaitingKind": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "DECISION",
+        "AUTHORIZATION",
+        "UNKNOWN_EFFECT"
+      ],
+      "description": "执行当前等待分类，明确区分普通决策、权限授权与未知效果。"
+    },
+    "ExternalSession": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resume_command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "adapter",
+        "session_id",
+        "resumable"
+      ],
+      "description": "外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。"
+    },
     "WorldClaimKind": {
       "type": "string",
       "enum": [
@@ -2661,6 +2726,16 @@
               "type": "null"
             }
           ]
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3517,6 +3592,9 @@
         },
         "required_answerer": {
           "const": "MASTER"
+        },
+        "kind": {
+          "$ref": "#/$defs/DecisionKind"
         },
         "guidance_ids": {
           "type": "array",

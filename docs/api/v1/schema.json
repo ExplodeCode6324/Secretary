@@ -23,6 +23,68 @@
         "LEGACY_NORMALIZED"
       ]
     },
+    "DecisionKind": {
+      "type": "string",
+      "enum": [
+        "INFO_REQUIRED",
+        "EXTERNAL_CONDITION",
+        "GUIDANCE_CONFLICT",
+        "MASTER_DECISION"
+      ]
+    },
+    "WaitingKind": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "DECISION",
+        "AUTHORIZATION",
+        "UNKNOWN_EFFECT"
+      ]
+    },
+    "ExternalSession": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resume_command": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "adapter",
+        "session_id",
+        "resumable"
+      ]
+    },
     "Json": {
       "type": [
         "string",
@@ -1552,6 +1614,19 @@
         },
         "task_mode_revision": {
           "$ref": "#/$defs/Revision"
+        },
+        "waiting_kind": {
+          "$ref": "#/$defs/WaitingKind"
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1728,6 +1803,19 @@
         },
         "task_mode_revision": {
           "$ref": "#/$defs/Revision"
+        },
+        "waiting_kind": {
+          "$ref": "#/$defs/WaitingKind"
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2337,6 +2425,9 @@
         },
         "required_answerer": {
           "const": "MASTER"
+        },
+        "kind": {
+          "$ref": "#/$defs/DecisionKind"
         },
         "guidance_ids": {
           "type": "array",
@@ -5458,6 +5549,19 @@
         },
         "task_mode_revision": {
           "$ref": "#/$defs/Revision"
+        },
+        "waiting_kind": {
+          "$ref": "#/$defs/WaitingKind"
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6014,6 +6118,19 @@
         },
         "task_mode_revision": {
           "$ref": "#/$defs/Revision"
+        },
+        "waiting_kind": {
+          "$ref": "#/$defs/WaitingKind"
+        },
+        "external_session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

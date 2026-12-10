@@ -654,20 +654,10 @@
     "- [ドキュメント一覧](docs/README.md)：フィールドリファレンス、データベース定義、テストスイート、アーカイブ。",
     "- [Index de la documentation](docs/README.md) : Référence des champs, schéma de base de données, suites de tests et archives."
   ],
-  "Core 已交付独立生命周期、Core API v1、可靠增量同步、Scope 导入与 Shared 工作区、精确授权与未知结果裁定、模型重试、日志检索与原文退出、journal+CAS World 记忆、执行中指导、定时唤醒、主动推送及原生 TUI；`#122` 探索性基准验证已收口。": [
-    "Core currently delivers an independent lifecycle, Core API v1, reliable incremental sync, Scope import and Shared workspaces, exact authorization and unknown-outcome resolution, model retries, log search and raw-input exit, journal+CAS World memory, in-flight guidance, scheduled wakeups, proactive push delivery, and the native TUI; `#122` exploratory benchmark validation is closed.",
-    "Core は独立ライフサイクル、Core API v1、信頼性の高い差分同期、Scope インポートと Shared ワークスペース、精密承認と未知結果裁定、モデルリトライ、ログ検索と原文退出、journal+CAS ベースの World メモリ、実行中ガイダンス、タイマー起床、能動プッシュ、ネイティブ TUI を実装済みであり、`#122` 探索的ベンチマーク検証も完了しています。",
-    "Core fournit déjà un cycle de vie indépendant, la Core API v1, la synchronisation incrémentale fiable, l’import de Scope et les espaces Shared, l’autorisation exacte et la résolution des résultats inconnus, les relances modèle, la recherche dans les journaux et la sortie des entrées brutes, la mémoire World sur journal+CAS, le guidage en cours d’exécution, les réveils programmés, le push proactif et le TUI natif ; la validation exploratoire `#122` est clôturée."
-  ],
   "后续规划按以下四个阶段推进：": [
     "The roadmap proceeds in four stages:",
     "今後の計画は次の 4 段階で進めます：",
     "La feuille de route se déroule en quatre étapes :"
-  ],
-  "1. **完善记忆体系**：按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行完成自主 Task 工作模式与 World 隔离（`#146`）、有效上下文容量计量与热路径优化（`#123`）、条件诊断与事项/承诺终态修复（`#124`）、普通维护闭环与原文退出可靠性（`#147`）、World 与原始日志双源召回（`#144`）、Consciousness 固定周期双向对齐（`#145`）、Task 逐项结果核验（`#129`）及带来源研究闭环（`#127`），经 `#125` 联调与 `#126` G0–G4 首版验收收口。": [
-    "1. **Complete the memory system**: Follow the [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) serial queue through autonomous Task modes and World isolation (`#146`), effective context capacity accounting and hot-path fixes (`#123`), condition diagnostics and item/commitment terminal states (`#124`), ordinary maintenance and raw-source exit reliability (`#147`), unified World and raw-log recall (`#144`), fixed-period bidirectional Consciousness reconciliation (`#145`), item-level Task verification (`#129`), and sourced web research (`#127`), closing with `#125` integration and `#126` G0–G4 first-use acceptance.",
-    "1. **メモリ体系の完成**：[#119](https://github.com/ExplodeCode6324/Secretary/issues/119) の直列キューに従い、自律 Task モードと World 隔離（`#146`）、有効コンテキスト容量計測とホットパス最適化（`#123`）、条件診断と事項・コミットメント終端状態修正（`#124`）、通常維持と原文退出の信頼性（`#147`）、World と生ログの統合リコール（`#144`）、Consciousness 固定周期双方向整合（`#145`）、Task 項目別結果検証（`#129`）、出典付きリサーチ閉ループ（`#127`）を実装し、`#125` 結合検証と `#126` G0–G4 初版受入で収束します。",
-    "1. **Finaliser le système de mémoire** : Suivre la file sérielle [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) pour les modes Task autonomes et l’isolation World (`#146`), la comptabilité de capacité effective et les points chauds (`#123`), le diagnostic de conditions et les états finaux des engagements (`#124`), la fiabilité de la maintenance ordinaire et de la sortie des sources (`#147`), le rappel unifié World + journaux bruts (`#144`), la réconciliation périodique bidirectionnelle de Consciousness (`#145`), la vérification objective des résultats Task (`#129`) et la recherche web sourcée (`#127`), avant l’intégration `#125` et l’acceptation G0–G4 `#126`."
   ],
   "2. **完善外围脚手架（外部 Agent 接入）**：推进外部编码 Agent 通过 PROGRAM 接入与原生会话接续（`#128`），以及 `#130` 中按需领取的托管执行器适配器扩展。": [
     "2. **Build external scaffolding (external agent integration)**: Integrate external coding agents via PROGRAM with native session resume (`#128`), and extend managed executor adapters on demand under `#130`.",
@@ -2041,5 +2031,171 @@
   ],
   "项目首页 `README*.md` 保留多语入口，其余现行技术、运行、API、数据模型与子目录文档统一采用中文源文档加 `docs/en/` 英文生成副本的双语维护方式。": [
     "Project root `README*.md` keeps multilingual entrypoints, while all other current technical, operations, API, data-model, and subdirectory docs are maintained bilingually from Chinese sources with generated English mirrors under `docs/en/`."
+  ],
+  "Core 已交付独立生命周期、Core API v1、可靠增量同步、Scope 导入与 Shared 工作区、Task `default|strict` 模式与 OS 沙箱 World 隔离、分层有来源 World 记忆准入与版本安全撤销、精确授权与未知结果裁定、模型重试、日志检索与原文退出、执行中指导、定时唤醒、主动推送及原生 TUI；`#122` 探索性基准验证与 `#146` 已完成。": [
+    "Core ships independent lifecycle management, Core API v1, durable incremental sync, Scope import and Shared workspaces, Task `default|strict` modes with OS-sandbox World isolation, layered sourced World memory admission and version-safe undo, exact authorization and unknown-effect resolution, model retry, log search and raw-input exit, execution guidance, scheduled wakeups, active push, and the native TUI; `#122` exploratory benchmark verification and `#146` are complete.",
+    "Core は独立ライフサイクル管理、Core API v1、永続的な差分同期、Scope インポートと Shared ワークスペース、Task の `default|strict` モードと OS サンドボックスによる World 隔離、階層的なソース付き World メモリ承認とバージョン安全な取り消し、厳密な認可と不明結果の裁定、モデル再試行、ログ検索と原文退出、実行中ガイダンス、定時ウェイクアップ、プッシュ通知、ネイティブ TUI を提供します。`#122` 探索的ベンチマーク検証および `#146` は完了しています。",
+    "Core fournit la gestion de cycle de vie autonome, Core API v1, la synchronisation incrémentale durable, l'import de Scope et les espaces Shared, les modes Task `default|strict` avec isolation World par bac à sable OS, l'admission hiérarchisée de la mémoire World avec provenance et annulation sûre par version, l'autorisation exacte et la résolution des effets inconnus, les nouvelles tentatives de modèle, la recherche de journaux et la sortie des entrées brutes, le guidage en cours d'exécution, les réveils planifiés, le push actif et la TUI native ; la validation exploratoire `#122` et `#146` sont terminées."
+  ],
+  "1. **完善记忆体系**：按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行完成有效上下文容量计量与热路径优化（`#123`）、条件诊断与事项/承诺终态修复（`#124`）、普通维护闭环与原文退出可靠性（`#147`）、World 与原始日志双源召回（`#144`）、Consciousness 固定周期双向对齐（`#145`）、Task 逐项结果核验（`#129`）及带来源研究闭环（`#127`），经 `#125` 联调与 `#126` G0–G4 首版验收收口。": [
+    "1. **Complete the memory system**: serially deliver effective context capacity accounting and hot-path optimization (`#123`), condition diagnostics and work-item/commitment terminal-state fixes (`#124`), routine maintenance closure and raw-input exit reliability (`#147`), dual-source World + raw-log recall (`#144`), fixed-interval bidirectional Consciousness alignment (`#145`), per-criterion objective Task verification (`#129`), and sourced research closure (`#127`) per [#119](https://github.com/ExplodeCode6324/Secretary/issues/119), concluding with `#125` integration and `#126` G0–G4 v1 acceptance.",
+    "1. **メモリ体系の完成**：[#119](https://github.com/ExplodeCode6324/Secretary/issues/119) に従い、有効コンテキスト容量計測とホットパス最適化（`#123`）、条件診断と案件・約束の終端状態修正（`#124`）、通常メンテナンスと原文退出の信頼性（`#147`）、World と生ログの二源リコール（`#144`）、Consciousness の固定周期双方向整列（`#145`）、Task の項目別客観検証（`#129`）、ソース付き調査クローズ（`#127`）を順次完了し、`#125` 結合試験および `#126` G0–G4 初版受入で締めくくります。",
+    "1. **Finaliser le système de mémoire** : livrer en série selon [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) la mesure de capacité contextuelle effective et l'optimisation des chemins chauds (`#123`), les diagnostics de conditions et la correction des états terminaux des sujets/engagements (`#124`), la fiabilité de la maintenance ordinaire et de la sortie des entrées brutes (`#147`), le rappel double source World + journaux bruts (`#144`), l'alignement bidirectionnel périodique de Consciousness (`#145`), la vérification objective critère par critère des Tasks (`#129`) et la boucle de recherche sourcée (`#127`), pour conclure par l'intégration `#125` et l'acceptation G0–G4 `#126`."
+  ],
+  "主会话输入批次、系统提示组装、12 个主会话工具及会话恢复": [
+    "Main-session input batches, system prompt assembly, 12 main-session tools, and session recovery"
+  ],
+  "journal+CAS World 事实管理、分层有来源准入与版本安全撤销、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索": [
+    "journal+CAS World fact management, layered sourced admission and version-safe undo, role profiles and auto-recall, legacy SQL import, and PostgreSQL log search"
+  ],
+  "任务提案、模式治理（`default\\|strict`）、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询": [
+    "Task proposals, mode governance (`default\\|strict`), continuation, scheduled triggers, precondition checks, immutable task titles, and task browser queries"
+  ],
+  "执行器工具、OS 沙箱 World 隔离、外部会话交接（`external_session`）、执行中指导、崩溃恢复与归档退役": [
+    "Executor tools, OS-sandbox World isolation, external session handoff (`external_session`), execution guidance, crash recovery, and archival retirement"
+  ],
+  "shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 与 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：在 macOS Seatbelt 或 Linux Landlock LSM 沙箱与独立 `HOME`/`TMPDIR` 下先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径、`O_NOFOLLOW` 与硬链接校验；登记程序校验入口 revision、SHA-256 与适配器能力声明，通过 stdin/stdout 交换 `ProgramInvocation`（含支持续跑时的 `resume_session_id`）与 `ProgramResult`（可选持久化 `Execution.external_session`）。执行查询统一暴露 `task_mode`、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与 `external_session`。": [
+    "Shell commands and registered programs launch the Python wrapper ([process-runner.py](../src/pi_secretary/src/process-runner.py)) through [process-control](../src/pi_secretary/src/process-control.ts) and [task-sandbox](../src/pi_secretary/src/task-sandbox.ts): running inside a macOS Seatbelt or Linux Landlock LSM sandbox with isolated `HOME`/`TMPDIR`, they first report and persist process identity, then receive the start frame to execute, persisting results and stop status separately. File `read`/`write` and artifact registration validate paths, `O_NOFOLLOW`, and hardlinks against the bound directory; registered programs verify entrypoint revision, SHA-256, and adapter capability declarations, exchanging `ProgramInvocation` (including `resume_session_id` when resumable) and `ProgramResult` (optionally persisting `Execution.external_session`) over stdin/stdout. Execution queries consistently expose `task_mode`, `waiting_kind` (`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`), and `external_session`."
+  ],
+  "执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`，无任何 World 工具或 Store 句柄：": [
+    "Executor tools ([executor-tools](../src/pi_secretary/src/executor-tools.ts)) provide 6 tools — `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, and `request_decision` — with no World tools or Store handles:"
+  ],
+  "- **Task 工作模式（`task_mode=default|strict`）与 OS 沙箱隔离**：未指定的新任务由 Core 规范化为 `default`（非法值显式报 `INVALID_TASK_MODE`）。`default` 模式在 OS 沙箱与工作区边界内放行常规 `read`、工作区 `write`（`DIRECTORY` Scope 设 `default_write=ask` 时除外）、沙箱内 `bash`（`builtin:task-default-shell`）与已启用 `PROGRAM`（`builtin:task-default-program`）；`strict` 模式关闭自动放行，所有受控写入/命令/程序必须匹配 Master `AuthorizationRule` 或一次性精确 `MASTER_UI` 批准。非 Master 轮次与任务侧禁止降级或改模式；Master 可经 `POST /api/v1/tasks/{id}/mode` 调整模式并在下个未执行操作/恢复边界生效。两模式均由 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 强制 OS 级 World/Store、凭据与本地服务隔离。": [
+    "- **Task work modes (`task_mode=default|strict`) and OS sandbox isolation**: New tasks without an explicit mode are normalized by Core to `default` (invalid values throw `INVALID_TASK_MODE`). In `default` mode, routine `read`, workspace `write` (unless `DIRECTORY` Scope sets `default_write=ask`), sandboxed `bash` (`builtin:task-default-shell`), and enabled `PROGRAM` (`builtin:task-default-program`) run automatically within OS-sandbox and workspace boundaries; in `strict` mode, default auto-allow is disabled and all controlled writes/commands/programs require a matching Master `AuthorizationRule` or one-time exact `MASTER_UI` approval. Non-Master turns and Task-side paths cannot downgrade or alter `task_mode`; Master may update mode via `POST /api/v1/tasks/{id}/mode`, taking effect at the next unexecuted operation or recovery boundary. Both modes enforce OS-level isolation of World/Store, credentials, and local services via [task-sandbox](../src/pi_secretary/src/task-sandbox.ts)."
+  ],
+  "- **等待分类、恢复与原生会话交接**：`DecisionRequest.kind`（`INFO_REQUIRED`/`EXTERNAL_CONDITION`/`GUIDANCE_CONFLICT`/`MASTER_DECISION`）与执行视图 `waiting_kind`（`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`/`NONE`）将普通信息/外部条件问题与权限审批、未知效果明确区分。重启恢复时 `CANCEL_REQUESTED` 在进程已停且无未知操作时正确收束为 `CANCELLED`（有未知效果或进程未停保持 `RESULT_UNKNOWN`，核验/裁定后按取消意图收束），终态不复活。支持续跑的 `PROGRAM` 返回会话句柄时持久化到 `Execution.external_session`，续跑自动透传 `resume_session_id` 并暴露原生 `resume_command`，同时保持 `task_mode` 与 World 隔离。": [
+    "- **Waiting classification, recovery, and native session handoff**: `DecisionRequest.kind` (`INFO_REQUIRED`/`EXTERNAL_CONDITION`/`GUIDANCE_CONFLICT`/`MASTER_DECISION`) and execution view `waiting_kind` (`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`/`NONE`) clearly separate ordinary info/external-condition questions from permission approvals and uncertain effects. On restart recovery, `CANCEL_REQUESTED` with stopped processes and zero unknown operations settles cleanly as `CANCELLED` (remaining `RESULT_UNKNOWN` if any operation is unknown or process stop is unconfirmed, then settling as `CANCELLED` once resolved), and terminal states never resurrect. Resumable `PROGRAM` outputs carrying a session handle persist it on `Execution.external_session`, automatically pass `resume_session_id` on continuation, and surface native `resume_command` while preserving `task_mode` and World isolation."
+  ],
+  "- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档，保留 `FAILED` 历史与血缘关系并继承 `task_mode`。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。": [
+    "- **Task continuation**: `reuse_task_id + parent_execution_id` creates an immediate continuation under the same `TaskPlan`, requiring the parent execution to be latest, terminal, and non-retired, preserving `FAILED` history and lineage while inheriting `task_mode`. The new `Execution` freezes the current proposal and workspace root while retaining prior records."
+  ],
+  "World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。": [
+    "World fact mutations take an independent path: submitted via `memory_propose_change` (layered auto-admission or nonblocking pending under `world-admission-v1`, with version-safe compensating undo via `memory_undo_change`) or `POST /api/v1/world/changes` in a single atomic journal frame — **bypassing Settings, never rebuilding Consciousness, and never waking Main**; Settings rejects any non-empty legacy World edit request. See [Memory and prompts](memory-and-prompts.md) and [World memory](world-memory.md) for raw-input exit rules, capacity settings, and remaining memory-pipeline follow-ups (`#123`, `#124`, `#147`, `#144`, `#145`)."
+  ],
+  "10. **文件工具与 Task OS 沙箱隔离 World/Store。** `read`、`write` 和 `submit_result` 产物通过 `safePath`/`relativePath` 与 `O_NOFOLLOW`/硬链接检查拒绝绝对路径、越界路径、符号链接与硬链接；`bash` 与登记 `PROGRAM` 在 `default` 与 `strict` 两种模式下均运行于宿主强制的 OS 沙箱（macOS Seatbelt / Linux Landlock LSM + 独立 `HOME`/`TMPDIR`），阻断访问 `<store.dir>`（本任务 `work/` 之外）、兄弟工作区、宿主凭据及本机 Core/PostgreSQL 服务；沙箱或适配器能力不满足时 fail-closed 返回 `TASK_SANDBOX_UNAVAILABLE` 或 `ADAPTER_ISOLATION_UNSUPPORTED`。": [
+    "10. **File tools and Task OS sandbox isolate World/Store.** `read`, `write`, and `submit_result` artifacts reject absolute paths, escapes, symlinks, and hardlinks via `safePath`/`relativePath` and `O_NOFOLLOW`/hardlink checks; `bash` and registered `PROGRAM` runs execute inside a host-enforced OS sandbox (macOS Seatbelt / Linux Landlock LSM + isolated `HOME`/`TMPDIR`) in both `default` and `strict` modes, blocking access to `<store.dir>` (outside the task's `work/`), sibling workspaces, host credentials, and local Core/PostgreSQL services, failing closed with `TASK_SANDBOX_UNAVAILABLE` or `ADAPTER_ISOLATION_UNSUPPORTED` if sandbox or adapter capabilities are unavailable."
+  ],
+  "    实现：[task-sandbox](../src/pi_secretary/src/task-sandbox.ts)、[process-runner](../src/pi_secretary/src/process-runner.py)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[safePath](../src/pi_secretary/src/effects.ts)、[relativePath](../src/pi_secretary/src/scopes.ts)。测试：[world-isolation](../test_case/offline/issue146/world-isolation.test.ts)、[workspace](../test_case/offline/issue16/workspace.test.ts)、[scopes](../test_case/offline/issue16/scopes.test.ts)。": [
+    "    Implementation: [task-sandbox](../src/pi_secretary/src/task-sandbox.ts), [process-runner](../src/pi_secretary/src/process-runner.py), [executor-tools](../src/pi_secretary/src/executor-tools.ts), [safePath](../src/pi_secretary/src/effects.ts), [relativePath](../src/pi_secretary/src/scopes.ts). Tests: [world-isolation](../test_case/offline/issue146/world-isolation.test.ts), [workspace](../test_case/offline/issue16/workspace.test.ts), [scopes](../test_case/offline/issue16/scopes.test.ts)."
+  ],
+  "14. **World 变更双路径与 Scope 导入单帧原子提交。** `world.change` 与 `scope.import` 均通过受限迁移边 `AUTHORIZED → SUCCEEDED` 在单笔 journal 事务内写入事实/Scope、Operation 与回执，不经过 Settings，外部副作用操作禁止使用该迁移边。其中 `scope.import` 始终严格要求一次性精确 `MASTER_UI` 批准；`world.change` 支持两条受 `validateWorldFrame` 独立校验的合法路径：（1）人工精确批准路径（无 `rule_id`，同帧消费 `AuthorizationRequest`）；（2）有来源自动准入路径（`rule_id=\"builtin:world-auto-v1\"`、`authorization_id=null`、`world_admission.mode=\"AUTO_POLICY\"`，实时与重放均核验政策版本、真实来源事件未撤回状态、允许的变更类型与目标 revision，绝不伪造 `MASTER_UI` 批准）。": [
+    "14. **Dual-path World changes and single-frame atomic Scope import.** Both `world.change` and `scope.import` use the restricted `AUTHORIZED → SUCCEEDED` edge to write facts/Scope, Operation, and receipts in one journal transaction without passing through Settings; external side-effect actions may never use this edge. `scope.import` strictly requires one-time exact `MASTER_UI` approval; `world.change` allows two paths independently verified by `validateWorldFrame`: (1) manual exact approval (no `rule_id`, consuming `AuthorizationRequest` in the same frame); (2) sourced auto-admission (`rule_id=\"builtin:world-auto-v1\"`, `authorization_id=null`, `world_admission.mode=\"AUTO_POLICY\"`, verifying policy version, unwithdrawn authentic source events, allowed change kinds, and target revisions on both live commit and replay without forging `MASTER_UI` approval)."
+  ],
+  "    实现：[world-invariants](../src/pi_secretary/src/world-invariants.ts)、[world-admission](../src/pi_secretary/src/world-admission.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[scope-import-invariants](../src/pi_secretary/src/scope-import-invariants.ts)。测试：[world-admission](../test_case/offline/issue146/world-admission.test.ts)、[World](../test_case/offline/issue112/world.test.ts)、[migration](../test_case/offline/issue112/migration.test.ts)、[scope-import](../test_case/offline/issue113/import.test.ts)。": [
+    "    Implementation: [world-invariants](../src/pi_secretary/src/world-invariants.ts), [world-admission](../src/pi_secretary/src/world-admission.ts), [world-accept](../src/pi_secretary/src/world-accept.ts), [scope-import-invariants](../src/pi_secretary/src/scope-import-invariants.ts). Tests: [world-admission](../test_case/offline/issue146/world-admission.test.ts), [World](../test_case/offline/issue112/world.test.ts), [migration](../test_case/offline/issue112/migration.test.ts), [scope-import](../test_case/offline/issue113/import.test.ts)."
+  ],
+  "[主会话工具](../src/pi_secretary/src/main-tools.ts)共 12 项：": [
+    "There are 12 [main-session tools](../src/pi_secretary/src/main-tools.ts):"
+  ],
+  "[执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 结构，包含本轮目标、约束、验收项、`task_mode`（`default` / `strict`）、OS 沙箱隔离声明（`isolation.world_access=false`）、任务材料、Scope 与恢复回执；角色画像和 World 召回不会复制到 Task 提示包中，Task 如需额外背景材料由 Main 通过自身读取后显式传入。执行器工具包含 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`（支持 `kind` 分类）。摘要与 Settings 复用 [summary](../src/pi_secretary/src/summary.ts) 和 [settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。": [
+    "The [execution prompt](../src/pi_secretary/src/task-prompt.ts) uses the `secretary.agent-task.v1` structure containing the round's goal, constraints, acceptance criteria, `task_mode` (`default` / `strict`), OS-sandbox isolation declaration (`isolation.world_access=false`), task materials, Scope, and recovery receipts; role profiles and World recall are never copied into Task packets — any needed background material is selected by Main via its own World reads and passed explicitly in task materials. Executor tools include `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, and `request_decision` (supporting `kind` classification). Compaction and Settings reuse the pinned-source pipelines in [summary](../src/pi_secretary/src/summary.ts) and [settings-memory](../src/pi_secretary/src/settings-memory.ts)."
+  ],
+  "按 `batch_id` 查询模型提案 World 批次的准入模式、审批、提交与撤销窗口状态": [
+    "Query a model-proposed World batch's admission mode, approval, commit, and undo-window status by `batch_id`"
+  ],
+  "列出全部活动未过期的待审 World 候选批次（供 Main 去重与核查，不进入有效视图）": [
+    "List all active, unexpired pending World candidate batches (for Main deduplication and inspection; never enters live views)"
+  ],
+  "提交 1–20 条实体/事实变更、显式 `claim_kind` 及当前会话证据；按 `world-admission-v1` 分层自动提交或转入非阻塞待审，见[World 记忆](world-memory.md)": [
+    "Submit 1–20 entity/fact changes with explicit `claim_kind` and current-session evidence; auto-commits or routes to nonblocking pending under `world-admission-v1`, see [World memory](world-memory.md)"
+  ],
+  "按 `batch_id` 对已提交 World 批次执行版本安全补偿撤销；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实": [
+    "Execute version-safe compensating undo for a committed World batch by `batch_id`; returns structured `CONFLICT` without overwriting newer superseding facts"
+  ],
+  "## 写入、分层准入与便捷撤销": [
+    "## Writing, layered admission, and compensating undo"
+  ],
+  "主会话通过 `memory_propose_change` 提交单个 `changes` 数组（1–20 条变更），支持 `CREATE_ENTITY`、`EDIT_ENTITY`、`RETIRE_ENTITY`、`ASSERT`、`CORRECT`、`RETRACT`，并可声明 `claim_kind`（`DIRECT_STATEMENT`、`EXPLICIT_CORRECTION`、`EXPLICIT_RETRACTION`、`INFERENCE`、`THIRD_PARTY_REPORT`、`AUTHORIZED_THIRD_PARTY`）、`expected_target_revision` 与 `authorized_grant_id`。同一批次可用 `local_ref`（如 `\"$alice\"`）先建实体再为该实体断言事实。模型提交的证据须指向当前会话的真实未撤回事件，审批与准入均不会将模型推断或第三方转述升级为 Master 证据。": [
+    "Main submits a single `changes` array (1–20 items) via `memory_propose_change` supporting `CREATE_ENTITY`, `EDIT_ENTITY`, `RETIRE_ENTITY`, `ASSERT`, `CORRECT`, and `RETRACT`, with optional `claim_kind` (`DIRECT_STATEMENT`, `EXPLICIT_CORRECTION`, `EXPLICIT_RETRACTION`, `INFERENCE`, `THIRD_PARTY_REPORT`, `AUTHORIZED_THIRD_PARTY`), `expected_target_revision`, and `authorized_grant_id`. A batch can create an entity with `local_ref` (e.g., `\"$alice\"`) and assert facts for it in the same frame. Evidence must point to real unwithdrawn current-session events; neither approval nor admission upgrades model inferences or third-party reports into Master evidence."
+  ],
+  "[world-admission](../src/pi_secretary/src/world-admission.ts) 执行分层有来源准入政策（`world-admission-v1`）：": [
+    "[world-admission](../src/pi_secretary/src/world-admission.ts) enforces layered sourced admission (`world-admission-v1`):"
+  ],
+  "- **自动提交（`AUTO_POLICY`）**：经宿主验证为真实未撤回 `MASTER` 文本来源的明确陈述（含完整保留否定极性与适用范围的否定偏好/约束，例如“我不喝咖啡”“周五不要排会”）、明确 `CORRECT`/`RETRACT`（目标为唯一未冲突 `LIVE` 事实且满足 `expected_target_revision`）、必要且无歧义的实体建立/编辑，以及持有有效 Master 授权记录的 `AUTHORIZED_THIRD_PARTY`（写入时保留真实非 `MASTER` 来源，绝不冒充 `MASTER`），通过 `rule_id=\"builtin:world-auto-v1\"`（`authorization_id=null`）在单帧内原子提交（`AUTHORIZED → SUCCEEDED`），不伪造 `MASTER_UI` 批准。": [
+    "- **Auto-commit (`AUTO_POLICY`)**: Host-verified authentic, unwithdrawn `MASTER` text direct statements (including negative preferences/constraints that preserve polarity and applicability scope, e.g., \"I don't drink coffee\" or \"no meetings on Fridays\"), explicit `CORRECT`/`RETRACT` (targeting a unique uncontested `LIVE` fact matching `expected_target_revision`), unambiguous entity create/edit, and `AUTHORIZED_THIRD_PARTY` backed by a valid Master authorization grant (preserving authentic non-`MASTER` provenance and never impersonating `MASTER`) commit atomically in a single frame (`AUTHORIZED → SUCCEEDED`) with `rule_id=\"builtin:world-auto-v1\"` (`authorization_id=null`) without forging `MASTER_UI` approval."
+  ],
+  "- **有来源待审候选（`PENDING`）**：推断（`INFERENCE`）、假设/条件表述、未授权第三方转述（`THIRD_PARTY_REPORT`）或任务回传、存在未解冲突组/目标歧义的变更，以及 `RETIRE_ENTITY` 进入 24 小时一次性精确审批队列。同一批次若混合可自动提交与需待审条目，整批原子转入 `PENDING` 并在回执返回 `auto_eligible_indices` 供 Main 按需拆分。": [
+    "- **Sourced pending candidates (`PENDING`)**: Inferences (`INFERENCE`), hypotheticals/conditionals, unauthorized third-party reports (`THIRD_PARTY_REPORT`) or task reports, changes with unresolved conflict groups or target ambiguity, and `RETIRE_ENTITY` enter the 24-hour one-time exact approval queue. Mixed batches containing both auto-eligible and pending items route atomically to `PENDING` with `auto_eligible_indices` in the receipt so Main can split genuinely independent items if needed."
+  ],
+  "- **跨会话去重与非阻塞**：宿主对全部活动未过期待审 `world.change` 候选按规范化 `semantic_fingerprint` 去重，重复提案直接复用既有 `batch_id`/`authorization_id`（`deduplicated=true`）。待审候选通过 `memory_read source=world_pending` 与 `GET /api/v1/world/pending` 可查，绝不进入 `worldSnapshot.live()`、`profiles()` 或 `recall()`，也不阻塞 Main 对无关请求的回复或普通摘要/提取维护。": [
+    "- **Cross-session deduplication and nonblocking flow**: The host deduplicates across all active, unexpired pending `world.change` candidates by normalized `semantic_fingerprint`, reusing the existing `batch_id`/`authorization_id` (`deduplicated=true`). Pending candidates are inspectable via `memory_read source=world_pending` and `GET /api/v1/world/pending`, never enter `worldSnapshot.live()`, `profiles()`, or `recall()`, and never block unrelated Main responses or routine compaction/extraction maintenance."
+  ],
+  "- **版本安全补偿撤销**：自动提交立即生效并附带默认 15 分钟 `undo_window_until` 便捷窗口（过期后仍可随时用 `CORRECT`/`RETRACT` 纠正）。通过 [world-undo](../src/pi_secretary/src/world-undo.ts)、Main 工具 `memory_undo_change`、TUI `/undo-world <batch_id>` 或 `POST /api/v1/world/batches/{id}/undo` 撤销批次时，宿主逐项校验目标 revision 与后继链：若 `A → B` 后已有新值 `C`，撤销 `A → B` 返回结构化 `CONFLICT` 与当前有效事实而不覆盖 `C`；无冲突时追加补偿性记录，保持不可变 journal 历史。": [
+    "- **Version-safe compensating undo**: Auto-committed facts take effect immediately with a default 15-minute `undo_window_until` convenience window (post-window corrections remain supported via `CORRECT`/`RETRACT`). Undoing a batch via [world-undo](../src/pi_secretary/src/world-undo.ts), Main's `memory_undo_change`, TUI `/undo-world <batch_id>`, or `POST /api/v1/world/batches/{id}/undo` validates every affected revision and successor chain: if `A → B` was later superseded by `C`, undoing `A → B` returns structured `CONFLICT` with current live facts without overwriting `C`; when conflict-free, it appends compensating records while preserving the immutable journal."
+  ],
+  "- 临时状态有效期写入 `WorldAssertion.fresh_until`，适用范围通过 `subject_id`、`topic` 与限定表述落盘。": [
+    "- Temporary validity windows are stored in `WorldAssertion.fresh_until`, and applicability scope is encoded via `subject_id`, `topic`, and scoped phrasing."
+  ],
+  "- Owner 客户端可直接调用 `POST /api/v1/world/changes` 提交变更（使用已认证请求事件作为 Master 证据，不生成审批 `Operation`），并通过 `GET /api/v1/world/batches` 查看近期提交与撤销状态。": [
+    "- Owner clients can submit changes directly via `POST /api/v1/world/changes` (using the authenticated request event as Master evidence without creating an approval `Operation`) and inspect recent commits and undo status via `GET /api/v1/world/batches`."
+  ],
+  "- Settings 拒绝任何非空旧 World 编辑。World 写入的成功、拒绝、撤销、过期或失败均不唤醒主会话，也不触发 Consciousness 重建。主会话须确认真实 `COMMITTED` 回执（或通过 `memory_read source=world_batch` 核实）后再宣告已记录。": [
+    "- Settings rejects any non-empty legacy World edit. World write success, rejection, revocation, expiration, or failure never wakes Main or triggers Consciousness rebuilds. Main must confirm an actual `COMMITTED` receipt (or verify via `memory_read source=world_batch`) before claiming a fact is recorded."
+  ],
+  "自动召回（[world-recall](../src/pi_secretary/src/world-recall.ts)）对查询（截断至 4096 字符）执行 NFKC 规范化、拉丁词与中文双字切分、双语谓词标签及关键词匹配，综合来源权威与新鲜度打分，并沿隶属/依赖关系最多展开 20 个一跳邻接实体。召回与 `worldSnapshot` 统一排除退役、被替代、撤回、超出有效期及来源事件（含 `input.accepted` 与带附件标签的 `main.message`）已全部撤回的事实；冲突事实组整体呈现或省略并附带读取指针。自动注入上限为 12 条 / 1.5 KiB，单实体最多 5 条。": [
+    "Auto-recall ([world-recall](../src/pi_secretary/src/world-recall.ts)) normalizes queries (truncated to 4096 chars) with NFKC, Latin-word and CJK bigram tokenization, bilingual predicate labels, and keyword matching, scoring by source authority and freshness while expanding up to 20 one-hop related entities. Both recall and `worldSnapshot` consistently exclude retired, superseded, retracted, expired facts and facts whose source events (including both `input.accepted` and attachment-tagged `main.message`) have all been withdrawn; conflicting groups are presented or omitted together with read pointers. Auto-injection is capped at 12 facts / 1.5 KiB and at most 5 facts per entity."
+  ],
+  "`#112`（journal+CAS World 存储）、`#113`（Scope 导入原子事务）、`#114`（Shared 工作区投影）与 `#146`（Task `default|strict` 模式、OS 沙箱 World 隔离、分层有来源 World 准入与版本安全撤销）均已交付。与 World 相关的后续改进跟踪在：": [
+    "`#112` (journal+CAS World storage), `#113` (atomic Scope import), `#114` (Shared workspace projection), and `#146` (Task `default|strict` modes, OS-sandbox World isolation, layered sourced World admission, and version-safe undo) are delivered. Follow-up World improvements are tracked in:"
+  ],
+  "从仓库根目录执行命令，环境需要 Node.js ≥22.19、npm、Python 3 与固定 Pi 子模块。Task 子进程（`bash` 与登记 `PROGRAM`）由 Core 强制启用 OS 沙箱隔离 World/Store、宿主凭据与本机服务：macOS 使用 `/usr/bin/sandbox-exec`（Seatbelt），Linux 使用内核 Landlock LSM（ABI ≥ v1），不支持的平台或沙箱缺失时 fail-closed 返回 `TASK_SANDBOX_UNAVAILABLE`。World 事实持久化在本地 journal 与 CAS，PostgreSQL 用于历史日志检索与旧库一次性导入。": [
+    "Run commands from the repository root; the environment requires Node.js ≥22.19, npm, Python 3, and the pinned Pi submodule. Task subprocesses (`bash` and registered `PROGRAM`) run under a Core-enforced OS sandbox isolating World/Store, host credentials, and local services: macOS uses `/usr/bin/sandbox-exec` (Seatbelt) and Linux uses kernel Landlock LSM (ABI ≥ v1), failing closed with `TASK_SANDBOX_UNAVAILABLE` on unsupported platforms or missing sandbox support. World facts persist in the local journal and CAS; PostgreSQL handles historical log search and one-time legacy import."
+  ],
+  "任务与决定": [
+    "Tasks and decisions"
+  ],
+  "记忆与 World": [
+    "Memory and World"
+  ],
+  "升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。存储细节见[架构：数据与提交](architecture.md#数据与提交)。": [
+    "Verify replay and startup on an isolated copy before upgrading. **One-way replay asymmetry warning**: new code can replay and upgrade older journals directly, but once a persistent data domain records new World frames (including `#146` auto-admission frames and fields such as `task_mode`/`external_session`), new prompt snapshots, or task-identity migration events, older binaries can no longer replay that domain. Stop the service and take a verified full snapshot before upgrading any persistent data domain (including the agile instance); rolling back to a pre-`#146` binary requires stopping the service and restoring the pre-upgrade snapshot rather than reopening the upgraded journal with older code. See [Architecture: Data and commits](architecture.md#数据与提交) for storage details."
+  ],
+  "- 当前代码中的容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。": [
+    "- Remaining known defects in capacity accounting, maintenance closure, dual-source recall, and periodic alignment are being fixed serially under [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)."
+  ],
+  "Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 104 个端点（65 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。": [
+    "Core exposes command, query, and incremental sync endpoints for the local owner. The [operation table](operations.json) registers 104 endpoints (65 GET / 39 POST), with [JSON Schema](schema.json), [OpenAPI 3.1](openapi.json), and [TypeScript DTOs](../../../src/pi_secretary/src/api/contracts.ts) defining the public contract. [CoreClient](../../../src/pi_secretary/src/core-client.ts) wraps endpoint discovery and requests; [examples](examples.json) and [Swift decoding examples](decode-examples.swift) illustrate string precision, Unicode, and extension fields."
+  ],
+  "| 任务与浏览 | `tasks`（含 `POST tasks/{id}/mode`）、`task-requests`、`executions`、`task-browser`（列表、locate、suggestions、resolve、详情与消息末尾读取） |": [
+    "| Tasks and browser | `tasks` (including `POST tasks/{id}/mode`), `task-requests`, `executions`, `task-browser` (list, locate, suggestions, resolve, detail, and message tail reads) |"
+  ],
+  "| 范围、授权与裁定 | `scopes`、`authorizations`、`authorization-rules`、`decisions`（含 `kind` 分类）、`operations`（含 `verify-write` 与 `resolve`） |": [
+    "| Scopes, auth, and resolution | `scopes`, `authorizations`, `authorization-rules`, `decisions` (including `kind` classification), `operations` (including `verify-write` and `resolve`) |"
+  ],
+  "`Settings` 仅处理 `UserInstructions` 草稿与应用（校验 `expected_revision`），拒绝任何非空旧 World 编辑。World 变更通过 `POST world/changes`（1–20 条变更）直接单帧提交；`GET world/pending` 与 `GET world/batches` 查询活动待审与近期批次，`POST world/batches/{id}/undo` 执行版本安全补偿撤销；`POST world/preview` 仅接收 `{text}` 返回只读召回预览。任务、执行与任务浏览 DTO 统一暴露持久 `task_mode`（`default`/`strict`、`task_mode_source`、`task_mode_revision`）、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与可选 `external_session`（外部会话续跑与原生 `resume_command` 交接句柄）。": [
+    "`Settings` manages only `UserInstructions` drafts and applications (checking `expected_revision`) and rejects any non-empty legacy World edits. World changes commit atomically via `POST world/changes` (1–20 items); `GET world/pending` and `GET world/batches` query active pending candidates and recent batches, `POST world/batches/{id}/undo` performs version-safe compensating undo, and `POST world/preview` accepts `{text}` for read-only recall previews. Task, Execution, and TaskBrowser DTOs expose durable `task_mode` (`default`/`strict`, `task_mode_source`, `task_mode_revision`), `waiting_kind` (`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`), and optional `external_session` (external-session continuation and native `resume_command` handoff handle)."
+  ],
+  "- 后续计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 细化 `ConditionResult` 的 `UNKNOWN` 诊断与承诺终态语义，在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 扩展 `TaskResult` 逐项客观核验字段。": [
+    "- Planned follow-ups include `ConditionResult` `UNKNOWN` diagnostics and commitment terminal semantics in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) and per-criterion objective verification fields on `TaskResult` in [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)."
+  ],
+  "Task 执行模式：仅支持 default 或 strict。": [
+    "Task execution mode: supports only default or strict."
+  ],
+  "Task 执行模式的来源。": [
+    "Source of the Task execution mode."
+  ],
+  "决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。": [
+    "Decision request classification: missing info, external condition check, guidance conflict, or Master-only decision."
+  ],
+  "执行当前等待分类，明确区分普通决策、权限授权与未知效果。": [
+    "Current execution waiting classification, separating ordinary decisions, authorization waits, and unknown effects."
+  ],
+  "外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。": [
+    "External agent or resumable PROGRAM session handoff handle, used only for Execution continuation and native resume handoff."
+  ],
+  "Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。": [
+    "Main-declared World change claim kind; the host independently verifies authentic source events and authorization boundaries."
+  ],
+  "World 变更准入结构化审计记录。": [
+    "Structured audit record for World change admission."
+  ],
+  "外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。": [
+    "External adapter declaration of strict approval support; defaults to Core-enforced (true)."
+  ],
+  "外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。": [
+    "External adapter declaration of World/Store isolation support; defaults to Core OS-sandbox enforced (true)."
+  ],
+  "取消意图下的未知效果已核验并确认进程停止": [
+    "Unknown effects under a cancel request are verified/resolved and process stop is confirmed"
   ]
 }

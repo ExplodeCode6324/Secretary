@@ -7,7 +7,11 @@ import { BACKGROUND_CONTEXT } from "../../pi_resource/packages/agent/src/harness
 import { NodeExecutionEnv } from "../../pi_resource/packages/agent/src/harness/env/nodejs.ts";
 import { createWriteTool } from "../../pi_resource/packages/agent/src/harness/tools/write.ts";
 import type { Execution, Operation, ProgramRegistration } from "./contracts.ts";
-import { scopeOf, terminal } from "./execution-utils.ts";
+import {
+  extractExternalSession,
+  scopeOf,
+  terminal,
+} from "./execution-utils.ts";
 import { invocation } from "./executor-invocation.ts";
 import {
   inspectProcess,
@@ -360,6 +364,7 @@ export function registerProgram(
   entrypoint: string,
   name: string,
   options: {
+    supports_resume?: boolean;
     supports_task_mode_strict?: boolean;
     supports_world_isolation?: boolean;
   } = {},
@@ -389,7 +394,7 @@ export function registerProgram(
     }),
     preconditions: [],
     operation_kinds: ["program.run"],
-    supports_resume: false,
+    supports_resume: options.supports_resume ?? false,
     maintained_by: "HUMAN",
     validation_ref: this.store.put({
       entrypoint: absolute,
@@ -488,7 +493,22 @@ export async function program(
     if (error.length < 4 * 1024 * 1024) error += String(b);
   });
   child.stdin!.on("error", () => {});
-  child.stdin!.end(JSON.stringify({ execution_id: eid, parameters: params }));
+  const parentSession =
+    program.supports_resume && e.continuation_of
+      ? this.store.find<Execution>("Execution", e.continuation_of)
+          ?.external_session
+      : null;
+  const resumeSessionID =
+    parentSession?.resumable && parentSession.session_id
+      ? parentSession.session_id
+      : undefined;
+  child.stdin!.end(
+    JSON.stringify({
+      execution_id: eid,
+      parameters: params,
+      ...(resumeSessionID ? { resume_session_id: resumeSessionID } : {}),
+    }),
+  );
   if (this.store.get<Execution>("Execution", eid).cancel_requested)
     requestStop(child);
   else launched.start();
@@ -538,6 +558,17 @@ export async function program(
       !["SUCCEEDED", "FAILED"].includes(outcome.outcome)
     )
       throw Error("UNSUPPORTED_PROGRAM_OUTCOME");
+    const externalSession = extractExternalSession(
+      result,
+      program,
+      this.rootFor(e),
+    );
+    if (externalSession) {
+      const currentExec = this.store.get<Execution>("Execution", eid);
+      this.store.commit([
+        revise(currentExec, { external_session: externalSession }),
+      ]);
+    }
     this.auth.finish(
       opID,
       { result, stdout: output, stderr: error, code },

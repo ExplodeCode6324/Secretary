@@ -211,6 +211,14 @@
           "commit": "不自动重试"
         },
         {
+          "id": "Execution-17",
+          "from": "RESULT_UNKNOWN",
+          "event": "verified_cancelled",
+          "to": "CANCELLED",
+          "guard": "cancel_requested_and_resolved",
+          "commit": "取消意图下的未知效果已核验并确认进程停止"
+        },
+        {
           "id": "Execution-18",
           "from": "CANCEL_REQUESTED",
           "event": "stopped",

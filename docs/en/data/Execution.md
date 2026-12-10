@@ -39,6 +39,12 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `scope_id` | ID or null | No |  Related: [ID](ID.md) |
 | `workspace_binding` | object | No |  {"additionalProperties": false} |
 | `execution_round` | integer | No | Permanent creation round within a Task; retained on recovery and backfilled at startup for legacy records. {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode` | TaskMode | No |  Related: [TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | No |  Related: [TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | No |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time or null | No |  Related: [Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE or null | No |  |
+| `external_session` | ExternalSession or null | No |  Related: [ExternalSession](ExternalSession.md) |
 
 ## Combined constraints
 

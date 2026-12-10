@@ -221,6 +221,7 @@ export type Execution = {
   task_mode_revision?: number;
   task_mode_updated_at?: Time | null;
   task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
+  external_session?: ExternalSession | null;
 };
 /**
  * 状态枚举对应 src/state_machine/catalog.json 的 Execution
@@ -285,6 +286,14 @@ export type FeedbackState = "QUEUED" | "DELIVERED" | "HANDLED" | "SUPPRESSED";
  * Decision 状态由领域模块推进，见 docs/state-machines.md
  */
 export type DecisionState = "OPEN" | "ANSWERED" | "OBSOLETE" | "EXPIRED";
+/**
+ * 决策请求分类：普通信息缺失、外部条件确认、引导冲突或需 Master 决定。
+ */
+export type DecisionKind =
+  | "INFO_REQUIRED"
+  | "EXTERNAL_CONDITION"
+  | "GUIDANCE_CONFLICT"
+  | "MASTER_DECISION";
 /**
  * 最终 gate 的单位；权限、取消、对象版本在此核验。
  */
@@ -990,6 +999,16 @@ export interface ObjectRef3 {
   media_type: string;
 }
 /**
+ * 外部 Agent 或支持续跑的 PROGRAM 会话交接句柄，仅用于 Execution 续跑与原生 resume 交接。
+ */
+export interface ExternalSession {
+  adapter: string;
+  session_id: string;
+  resume_command?: string | null;
+  cwd?: string | null;
+  resumable: boolean;
+}
+/**
  * Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重新起进程。
  */
 export interface Dispatch {
@@ -1162,6 +1181,7 @@ export interface DecisionRequest {
   answered_by: ("MAIN" | "MASTER") | null;
   answer_request_id: ID | null;
   required_answerer?: "MASTER";
+  kind?: DecisionKind;
   /**
    * @maxItems 64
    */

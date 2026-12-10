@@ -34,6 +34,11 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `title` | string | No | Unique permanent title within the Core data domain; legacy records are backfilled during startup migration. {"minLength": 1, "maxLength": 64} |
 | `identity_version` | 1 | No | Completed title and permanent round migration version. |
 | `execution_round_high_water` | integer | No | Permanent round high-water mark, never reduced by retirement or window changes. {"minimum": 0, "maximum": 9007199254740991} |
+| `task_mode` | TaskMode | No |  Related: [TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | No |  Related: [TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | No |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time or null | No |  Related: [Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE or null | No |  |
 
 ## Combined constraints
 

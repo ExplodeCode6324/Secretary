@@ -424,14 +424,18 @@ export function recoverTools(
           }
         }
       if (!log && call.name === "memory_undo_change" && this.world) {
-        const recovered = this.world.recoveredUndo(
-          stableID(key),
-          call.arguments as {
-            batch_id: string;
-            reason?: string | null;
-            expected_revisions?: Record<string, number>;
-          },
-        );
+        const undoArgs = call.arguments as {
+          batch_id: string;
+          reason?: string | null;
+          target_revisions?: Record<string, number>;
+          expected_revisions?: Record<string, number>;
+        };
+        const recovered = this.world.recoveredUndo(stableID(key), {
+          batch_id: undoArgs.batch_id,
+          reason: undoArgs.reason,
+          expected_revisions:
+            undoArgs.target_revisions ?? undoArgs.expected_revisions,
+        });
         if (recovered) {
           this.store.commit(
             [],

@@ -27,6 +27,11 @@
 | `source_context_refs` | array<ObjectRef> | 否 | 正式提供的来源材料引用；接续只继承这些来源，再装配直接 parent 的执行证据。context_refs 包含本轮全部来源及派生历史证据。旧提案按 checkpoint/result 原件关联识别来源。 关联：[ObjectRef](ObjectRef.md) |
 | `scope_id` | ID 或 null | 否 |  关联：[ID](ID.md) |
 | `title_candidate` | string | 否 | 仅新建任务的建议标题；Core 规范化分配，非身份。 |
+| `task_mode` | TaskMode | 否 |  关联：[TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | 否 |  关联：[TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | 否 |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE 或 null | 否 |  |
 
 ## 组合约束
 

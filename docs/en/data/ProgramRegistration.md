@@ -27,6 +27,8 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `supports_resume` | boolean | Yes |  |
 | `maintained_by` | "HUMAN" | Yes |  |
 | `validation_ref` | ObjectRef | Yes |  Related: [ObjectRef](ObjectRef.md) |
+| `supports_task_mode_strict` | boolean | No | External adapter declaration of strict approval support; defaults to Core-enforced (true). |
+| `supports_world_isolation` | boolean | No | External adapter declaration of World/Store isolation support; defaults to Core OS-sandbox enforced (true). |
 
 ## Combined constraints
 

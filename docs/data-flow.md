@@ -47,14 +47,14 @@ flowchart LR
 
 [task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查。
 
-执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）当前包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`：
-- **当前授权规则**：`write` 默认在绑定根内直接放行（`DIRECTORY` Scope 设为 `default_write=ask` 时需审批）；只读白名单命令由 [shell-policy](../src/pi_secretary/src/shell-policy.ts) 解析为固定 argv 执行；其余 `bash` 与登记程序调用需匹配持久规则或人工审批。“批准并记住”在同一事务提交授权与规则，实际派发前重新校验规则与资源。
+执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`，无任何 World 工具或 Store 句柄：
+- **Task 工作模式（`task_mode=default|strict`）与 OS 沙箱隔离**：未指定的新任务由 Core 规范化为 `default`（非法值显式报 `INVALID_TASK_MODE`）。`default` 模式在 OS 沙箱与工作区边界内放行常规 `read`、工作区 `write`（`DIRECTORY` Scope 设 `default_write=ask` 时除外）、沙箱内 `bash`（`builtin:task-default-shell`）与已启用 `PROGRAM`（`builtin:task-default-program`）；`strict` 模式关闭自动放行，所有受控写入/命令/程序必须匹配 Master `AuthorizationRule` 或一次性精确 `MASTER_UI` 批准。非 Master 轮次与任务侧禁止降级或改模式；Master 可经 `POST /api/v1/tasks/{id}/mode` 调整模式并在下个未执行操作/恢复边界生效。两模式均由 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 强制 OS 级 World/Store、凭据与本地服务隔离。
+- **等待分类、恢复与原生会话交接**：`DecisionRequest.kind`（`INFO_REQUIRED`/`EXTERNAL_CONDITION`/`GUIDANCE_CONFLICT`/`MASTER_DECISION`）与执行视图 `waiting_kind`（`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`/`NONE`）将普通信息/外部条件问题与权限审批、未知效果明确区分。重启恢复时 `CANCEL_REQUESTED` 在进程已停且无未知操作时正确收束为 `CANCELLED`（有未知效果或进程未停保持 `RESULT_UNKNOWN`，核验/裁定后按取消意图收束），终态不复活。支持续跑的 `PROGRAM` 返回会话句柄时持久化到 `Execution.external_session`，续跑自动透传 `resume_session_id` 并暴露原生 `resume_command`，同时保持 `task_mode` 与 World 隔离。
 - **执行中指导（Guidance）**：Master 或 Main（经 `task_control(action=guide)`）可向未结束的 AGENT Execution 提交精确指导。宿主注入后进入下一次模型请求，执行器通过 `guidance_receipt` 返回采纳或冲突结论，未处理即触发 `GUIDANCE_NOT_PROCESSED` 失败。
-- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。
+- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档，保留 `FAILED` 历史与血缘关系并继承 `task_mode`。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。
 - **结果与留存**：执行器调用 `submit_result` 提交逐项自评（当前固定 `verified_by=NOT_VERIFIED`）及带说明的 CAS 产物快照；执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
 
 **当前已知缺陷与修复计划**：
-- 尚未实现 `task_mode=default|strict` 字段及生产级 Task–World 运行时隔离，将在 [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) 交付。
 - `task-triggers.ts` 的前置条件检查异常目前统一返回 `NOT_MET`、未区分 `UNKNOWN` 与具体故障原因，将在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复。
 - `TaskResult` 尚无逐项客观核验机制（均为 `NOT_VERIFIED`），将在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 交付。
 - Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
@@ -74,7 +74,7 @@ flowchart LR
 
 [记忆维护](../src/pi_secretary/src/memory-maintenance.ts) 分别推进工作记忆摘要（`CompactionJob`）与承诺提取（`MemoryExtractionJob`），失败分段按保存的进度与退避策略补试。[Settings](../src/pi_secretary/src/settings.ts) 生效时会固定草稿与来源、暂停主会话与新任务领取（新输入继续排队、运行中任务可自然完成），在校验摘要与预算后原子激活新的 `UserInstructions`、`Consciousness` 与 `Context`。
 
-World 事实变更是独立路径：通过 `memory_propose_change` 或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。
+World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。
 
 ## 同步、提醒与通知
 

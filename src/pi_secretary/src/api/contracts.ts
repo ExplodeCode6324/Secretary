@@ -72,6 +72,21 @@ export type TaskModeSource =
   | "LEGACY_NORMALIZED";
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DecisionKind".
+ */
+export type DecisionKind =
+  | "INFO_REQUIRED"
+  | "EXTERNAL_CONDITION"
+  | "GUIDANCE_CONFLICT"
+  | "MASTER_DECISION";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "WaitingKind".
+ */
+export type WaitingKind =
+  "NONE" | "DECISION" | "AUTHORIZATION" | "UNKNOWN_EFFECT";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "MessageCommand".
  */
 export type MessageCommand = {
@@ -445,6 +460,17 @@ export interface GuidancePage {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "ExternalSession".
+ */
+export interface ExternalSession {
+  adapter: string;
+  session_id: string;
+  resume_command?: string | null;
+  cwd?: string | null;
+  resumable: boolean;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "EmptyCommand".
  */
 export interface EmptyCommand {
@@ -735,6 +761,8 @@ export interface TaskDetail {
   task_mode?: TaskMode;
   task_mode_source?: TaskModeSource;
   task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**
@@ -785,6 +813,8 @@ export interface Execution {
   task_mode?: TaskMode;
   task_mode_source?: TaskModeSource;
   task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**
@@ -996,6 +1026,7 @@ export interface Decision {
   answered_by: string | null;
   answer_request_id: string | null;
   required_answerer?: "MASTER";
+  kind?: DecisionKind;
   /**
    * @maxItems 64
    */
@@ -1721,6 +1752,8 @@ export interface TaskBrowserExecution {
   task_mode?: TaskMode;
   task_mode_source?: TaskModeSource;
   task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1867,6 +1900,8 @@ export interface TaskBrowserDetail {
   task_mode?: TaskMode;
   task_mode_source?: TaskModeSource;
   task_mode_revision?: Revision;
+  waiting_kind?: WaitingKind;
+  external_session?: ExternalSession | null;
   [k: string]: unknown;
 }
 /**

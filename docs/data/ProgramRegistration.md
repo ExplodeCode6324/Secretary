@@ -23,6 +23,8 @@
 | `supports_resume` | boolean | 是 |  |
 | `maintained_by` | "HUMAN" | 是 |  |
 | `validation_ref` | ObjectRef | 是 |  关联：[ObjectRef](ObjectRef.md) |
+| `supports_task_mode_strict` | boolean | 否 | 外部适配器声明是否支持 strict 审批模式；缺省视为由 Core 强制执行（true）。 |
+| `supports_world_isolation` | boolean | 否 | 外部适配器声明是否支持 World/Store 隔离；缺省视为由 Core OS 沙箱强制执行（true）。 |
 
 ## 组合约束
 

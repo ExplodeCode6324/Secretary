@@ -21,6 +21,11 @@ Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重
 | `resume_checkpoint_id` | ID 或 null | 是 |  关联：[ID](ID.md) |
 | `operation_ids` | array<ID> | 是 |  {"minItems": 0} 关联：[ID](ID.md) |
 | `issued_at` | Time | 是 |  关联：[Time](Time.md) |
+| `task_mode` | TaskMode | 否 |  关联：[TaskMode](TaskMode.md) |
+| `task_mode_source` | TaskModeSource | 否 |  关联：[TaskModeSource](TaskModeSource.md) |
+| `task_mode_revision` | integer | 否 |  {"minimum": 1, "maximum": 9007199254740991} |
+| `task_mode_updated_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
+| `task_mode_updated_by` | MASTER_UI / MAIN / CORE 或 null | 否 |  |
 
 ## 组合约束
 

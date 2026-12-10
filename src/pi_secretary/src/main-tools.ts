@@ -258,7 +258,7 @@ export function tools(
       name: "task_propose",
       label: "Propose task",
       description:
-        "New: title_candidate required, AGENT default, PROGRAM needs registered program_id. scope_id: omit/null=Shared; explicit must be available; scope_import needs owner approval. Reuse: reuse_task_id + latest ended parent_execution_id (query if unsure), no title/at/interval; complete revised goal, omitted/null requirements inherit, arrays replace. Failure REDO: query IDs, no title/goal/overrides. Separate tasks per deliverable; none for chat. Include materials/constraints; never invent IDs/dates/deadlines.",
+        "New: title_candidate required, AGENT default, PROGRAM needs program_id, scope_id omit=Shared. Reuse: reuse_task_id + latest ended parent_execution_id, no title/at/interval; arrays replace. REDO: query IDs, no overrides. Never invent IDs/dates.",
       parameters: Type.Object({
         title_candidate: Type.Optional(
           Type.Union([Type.String(), Type.Null()]),
@@ -370,7 +370,7 @@ export function tools(
       name: "memory_search",
       label: "Search historical memory",
       description:
-        "Search durable historical input, final replies, task summaries and notifications. Use it when past details are absent from context; cite event_id and read source slices as needed. Filters are optional; default searches all history. Unavailable/partial/timeout is not evidence of absence.",
+        "Search durable historical inputs, replies, task summaries, notifications, and (kinds=['fact']) World facts. Cite event_id; unavailable/partial is not proof of absence.",
       parameters: Type.Object({
         query: Type.String({ minLength: 1, maxLength: 256 }),
         from: Type.Optional(Type.String()),
@@ -415,7 +415,7 @@ export function tools(
       name: "memory_read",
       label: "Read memory",
       description:
-        "Read working memory, original event text slices, paginated World facts, or pending World proposals. For allowed predicates/topics use source='world', catalog='predicates'. For a proposed batch's actual status use source='world_batch' and its returned batch_id. For active non-expired pending World candidates use source='world_pending'. Log offsets/lengths are Unicode code points; follow next_offset for full text. World subject accepts ID, name or alias; ambiguity returns candidates. Provide only one non-null subject or legacy subject_id selector. Use predicate and cursor to reach facts beyond the first page.",
+        "Read consciousness, log event slices (Unicode code-point offset/length), world facts/catalogs (subject=ID/name/alias/role:*, catalog='predicates'), world_batch by batch_id, or active world_pending candidates.",
       parameters: Type.Object({
         source: Type.Union([
           Type.Literal("world"),
@@ -491,7 +491,7 @@ export function tools(
       name: "memory_propose_change",
       label: "Propose World Model change",
       description:
-        "Propose one entity/fact batch with layered sourced admission. Set claim_kind explicitly: DIRECT_STATEMENT / EXPLICIT_CORRECTION / EXPLICIT_RETRACTION backed by verified Master text (including explicit negative preferences/constraints with polarity & scope preserved) auto-commit immediately (status=COMMITTED); AUTHORIZED_THIRD_PARTY with verified authorized_grant_id auto-commits keeping real non-MASTER source_kind; INFERENCE / THIRD_PARTY_REPORT / RETIRE_ENTITY / contested targets / mixed batches stay nonblocking PENDING (mixed batches return auto_eligible_indices for splitting). Omit source_event_ids only for non-guideline facts explicitly stated in the current Master message. entity.guideline needs explicit Master evidence IDs. Cite execution.finished/feedback.delivered (TASK_REPORT) or main.message (MODEL_INFERENCE); never relabel inference as MASTER. Discover predicates/topics via memory_read world catalog=predicates. CREATE_ENTITY local_ref='$iris' can be referenced by ASSERT subject='$iris' in this batch. Entities accept ID/name/alias/role:master/role:secretary. ASSERT preserves facts; CORRECT/RETRACT require target_fact_id and optional expected_target_revision. source_note is not evidence.",
+        "Propose 1-20 World changes with claim_kind. Verified Master direct statements/corrections/retractions and authorized third-party grants auto-commit; inferences/reports/RETIRE_ENTITY/mixed stay PENDING (mixed returns auto_eligible_indices). Omit source_event_ids only for current-turn non-guideline Master text. Use local_ref='$x' for new entities; CORRECT/RETRACT need target_fact_id.",
       parameters: Type.Object(
         {
           changes: Type.Array(
@@ -523,12 +523,7 @@ export function tools(
                   Type.Integer({ minimum: 1 }),
                 ),
                 authorized_grant_id: Type.Optional(Type.String()),
-                local_ref: Type.Optional(
-                  Type.String({
-                    description:
-                      "CREATE_ENTITY batch-local name including the dollar prefix, e.g. $iris. Later changes use this exact string as subject.",
-                  }),
-                ),
+                local_ref: Type.Optional(Type.String()),
                 subject: Type.Optional(Type.String()),
                 entity_kind: Type.Optional(
                   Type.Union(
@@ -567,11 +562,7 @@ export function tools(
                 ),
                 target_fact_id: Type.Optional(Type.String()),
                 source_event_ids: Type.Optional(
-                  Type.Array(Type.String(), {
-                    maxItems: 20,
-                    description:
-                      "Omit only for non-guideline information explicitly stated by Master now. Guidelines require explicit Master event IDs. Cite task-result or main.message events for reports/inferences; never guess IDs or omit them to promote an inference to MASTER.",
-                  }),
+                  Type.Array(Type.String(), { maxItems: 20 }),
                 ),
                 valid_from: Type.Optional(Type.String()),
                 valid_to: Type.Optional(
@@ -625,14 +616,14 @@ export function tools(
       name: "memory_undo_change",
       label: "Undo World Model batch",
       description:
-        "Version-safe compensating undo of a committed World batch. Checks target revisions and successor chains without overwriting newer facts; returns UNDONE with compensating batch ID or CONFLICT with current live facts.",
+        "Version-safe compensating undo of a committed World batch; returns UNDONE or CONFLICT with current live facts.",
       parameters: Type.Object(
         {
           batch_id: Type.String(),
           reason: Type.Optional(
             Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
           ),
-          expected_revisions: Type.Optional(
+          target_revisions: Type.Optional(
             Type.Record(Type.String(), Type.Integer({ minimum: 1 })),
           ),
         },
@@ -647,7 +638,7 @@ export function tools(
             {
               request_id: call,
               reason: args.reason ?? null,
-              expected_revisions: args.expected_revisions,
+              expected_revisions: args.target_revisions,
               actor: "MAIN",
             },
           ),

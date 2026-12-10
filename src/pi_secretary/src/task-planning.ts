@@ -15,7 +15,7 @@ import type {
   TaskProposal,
   TaskResult,
 } from "./contracts.ts";
-import { terminal } from "./execution-utils.ts";
+import { decisionKindOf, terminal, waitingKindOf } from "./execution-utils.ts";
 import { type AgentMessage } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { directoryRoot, relativePath } from "./scopes.ts";
@@ -854,6 +854,8 @@ export function query(
       latest_execution_id: latest?.id ?? null,
       latest_state: latest?.state ?? null,
       latest_execution_round: latest?.execution_round ?? null,
+      waiting_kind: waitingKindOf(latest),
+      external_session: latest?.external_session ?? null,
       active_execution_ids: es.filter((e) => !terminal(e)).map((e) => e.id),
       pending_requests: p.pending_requests ?? [],
       can_continue: reason === null,
@@ -881,7 +883,8 @@ export function query(
               .filter(
                 (d) =>
                   es.some((e) => e.id === d.execution_id) && d.state === "OPEN",
-              ),
+              )
+              .map((d) => ({ ...d, kind: decisionKindOf(d) })),
           }
         : { result_summary: result?.summary ?? null }),
     };

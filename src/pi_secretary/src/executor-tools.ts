@@ -304,9 +304,21 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
       name: "request_decision",
       label: "Ask for work decision",
       description:
-        "Ask an ordinary work decision. Does not request or grant authorization.",
-      parameters: Type.Object({ question: Type.String() }),
+        "Ask an ordinary work decision (INFO_REQUIRED, EXTERNAL_CONDITION, or MASTER_DECISION). Does not request or grant authorization.",
+      parameters: Type.Object({
+        question: Type.String(),
+        kind: Type.Optional(
+          Type.Union([
+            Type.Literal("INFO_REQUIRED"),
+            Type.Literal("EXTERNAL_CONDITION"),
+            Type.Literal("MASTER_DECISION"),
+          ]),
+        ),
+        options: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+        impact: Type.Optional(Type.String({ minLength: 1 })),
+      }),
       execute: async (_call, args) => {
+        const decisionKind = args.kind ?? "INFO_REQUIRED";
         const d: DecisionRequest = {
           schema_version: 1,
           record_type: "DecisionRequest",
@@ -315,13 +327,17 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           task_id: e.task_id,
           execution_id: e.id,
           question: args.question,
-          options: [],
-          impact: "Execution paused",
+          options: args.options ?? [],
+          impact: args.impact ?? "Execution paused",
           materials: [],
           deadline: null,
           answer: null,
           answered_by: null,
           answer_request_id: null,
+          kind: decisionKind,
+          ...(decisionKind === "MASTER_DECISION"
+            ? { required_answerer: "MASTER" as const }
+            : {}),
         };
         const current = this.store.get<Execution>("Execution", e.id);
         const notification = taskFeedback(

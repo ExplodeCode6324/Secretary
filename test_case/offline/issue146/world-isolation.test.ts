@@ -178,7 +178,8 @@ for (const mode of ["default", "strict"] as const satisfies readonly TaskMode[])
     fs.writeFileSync(credFile, JSON.stringify({ api_key: "SECRET_CRED" }), {
       mode: 0o600,
     });
-    const prevCred = process.env.SECRETARY_CREDENTIALS_FILE;
+    const CRED_ENV_KEY = "SECRETARY_CREDENTIALS_FILE";
+    const prevCred = process.env[CRED_ENV_KEY];
     const prevPgPort = process.env.PGPORT;
 
     // Spin up a dummy local TCP server simulating a local Postgres port
@@ -186,7 +187,7 @@ for (const mode of ["default", "strict"] as const satisfies readonly TaskMode[])
     await new Promise<void>((r) => pgServer.listen(0, "127.0.0.1", r));
     const pgPort = (pgServer.address() as net.AddressInfo).port;
 
-    process.env.SECRETARY_CREDENTIALS_FILE = credFile;
+    process.env[CRED_ENV_KEY] = credFile;
     process.env.PGPORT = String(pgPort);
 
     let probeCommand = "";
@@ -365,8 +366,8 @@ for (const mode of ["default", "strict"] as const satisfies readonly TaskMode[])
       );
       assert.equal((hostRes as any).api_version, "1");
     } finally {
-      if (prevCred === undefined) delete process.env.SECRETARY_CREDENTIALS_FILE;
-      else process.env.SECRETARY_CREDENTIALS_FILE = prevCred;
+      if (prevCred === undefined) delete process.env[CRED_ENV_KEY];
+      else process.env[CRED_ENV_KEY] = prevCred;
       if (prevPgPort === undefined) delete process.env.PGPORT;
       else process.env.PGPORT = prevPgPort;
       await new Promise<void>((r) => pgServer.close(() => r()));
@@ -381,8 +382,9 @@ for (const mode of ["default", "strict"] as const satisfies readonly TaskMode[])
     const progDir = fs.mkdtempSync(path.join(os.tmpdir(), "issue146-prog-src-"));
     const credFile = path.join(progDir, "creds.json");
     fs.writeFileSync(credFile, '{"secret":"program-cred"}', { mode: 0o600 });
-    const prevCred = process.env.SECRETARY_CREDENTIALS_FILE;
-    process.env.SECRETARY_CREDENTIALS_FILE = credFile;
+    const CRED_ENV_KEY = "SECRETARY_CREDENTIALS_FILE";
+    const prevCred = process.env[CRED_ENV_KEY];
+    process.env[CRED_ENV_KEY] = credFile;
 
     const app = await App.open(dir, {
       model: fixtureModel,
@@ -461,8 +463,8 @@ console.log(JSON.stringify(report));
         assert.equal(receipt.result.core_port_denied, true);
       }
     } finally {
-      if (prevCred === undefined) delete process.env.SECRETARY_CREDENTIALS_FILE;
-      else process.env.SECRETARY_CREDENTIALS_FILE = prevCred;
+      if (prevCred === undefined) delete process.env[CRED_ENV_KEY];
+      else process.env[CRED_ENV_KEY] = prevCred;
       await server.close();
       fs.rmSync(dir, { recursive: true, force: true });
       fs.rmSync(progDir, { recursive: true, force: true });
