@@ -6,70 +6,93 @@
 
 ## Request composition
 
-The main session’s [base instructions](../../src/pi_secretary/src/instructions.ts) cover identity, Scopes, task delegation, memory, feedback, and communication. Active UserInstructions append Master’s current preferences, defaulting to Simplified Chinese. Settings accepts up to 2000 Unicode characters; identical content keeps its version, and empty content disables the custom section. When Host claims an input batch, it saves MainPromptSnapshot, freezing instructions, tool declarations, and available Scopes; recovery reuses this snapshot.
+The main session system prompt is assembled by [main-system](../../src/pi_secretary/src/main-system.ts) in this order:
 
-[Main-session tools](../../src/pi_secretary/src/main-tools.ts) cover tasks (task_propose/query/control), memory (memory_search/read/propose_change), wakeups (schedule_wakeup/cancel_wakeup), and communication (MasterInteract). Tool descriptions define parameters and usage; system instructions describe working rules. The Scope list is limited to 64 entries and 8 KiB; shared notes are supplied as task material capped at 8 KiB.
+1. [Base instructions](../../src/pi_secretary/src/instructions.ts) (identity, Scopes, task delegation, memory, feedback, and communication rules).
+2. Active `UserInstructions` (Simplified Chinese by default; Settings accepts up to 2000 Unicode characters, empty disables customization).
+3. Derived role profiles `<derived-world-profile>` (`SECRETARY_WORLD_PROFILE=on|off`, default `on`).
+4. Available Scope list (up to 64 entries / 8 KiB; shared notes pass as task materials up to 8 KiB).
+5. Optional `FAILURE_SYSTEM` guidance (injected when handling `FAILED`/`CANCELLED` feedback batches).
+6. Automatic World recall `<world-recall-data>` (`SECRETARY_WORLD_RECALL=off|shadow|on`, default `shadow`; `shadow` records diagnostics without injecting text).
 
-The [execution prompt](../../src/pi_secretary/src/task-prompt.ts) uses a `secretary.agent-task.v1` package containing the round’s full goal, constraints, acceptance criteria, materials, Scope, and recovery receipts. Executors submit results through submit_result; documents, shared notes, and historical outputs are passed as task data. Summaries and Settings use the fixed-source compaction workflows in [summary](../../src/pi_secretary/src/summary.ts) and [settings-memory](../../src/pi_secretary/src/settings-memory.ts).
+Host saves a `MainPromptSnapshot` when claiming an input batch, freezing system text, recall diagnostics, tool declarations, and Scope snapshots for continuations and recovery.
 
-## Working memory and provenance
+[Main session tools](../../src/pi_secretary/src/main-tools.ts) expose 11 tools:
+- **Scope**: `scope_import`, `scope_query`
+- **Tasks**: `task_propose`, `task_query`, `task_control`
+- **Memory**: `memory_search`, `memory_read`, `memory_propose_change`
+- **Wakeups**: `schedule_wakeup`, `cancel_wakeup`
+- **Communication**: `MasterInteract`
 
-Consciousness stores the current working summary, commitments, and coverage references. MemoryExtractionJob stores full sources, event identities, successful segments, and retry times. CHECKPOINT stores recovery context; MODEL_REQUEST stores the request after budget projection. Provenance is linked through context, events, and memory versions.
+[Execution prompts](../../src/pi_secretary/src/task-prompt.ts) use the `secretary.agent-task.v1` packet with goals, constraints, acceptance items, materials, Scope, and recovery receipts; role profiles and World recall are never copied into Task packets. Executor tools are `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, and `request_decision`. Summaries and Settings share the frozen-source pipeline in [summary](../../src/pi_secretary/src/summary.ts) and [settings-memory](../../src/pi_secretary/src/settings-memory.ts).
 
-[Routine maintenance](../../src/pi_secretary/src/memory-maintenance.ts) runs after 8 completed turns or after the first uncovered turn has waited 60 seconds, with a minimum interval of 120 seconds; task feedback can trigger it earlier. At 60% of available input capacity, context is compacted at a safe boundary; 80% is the forced threshold and 30% the target. New inputs remain queued while compaction works from fixed sources. Candidate commits verify memory version and provenance.
+## Working memory and maintenance
 
-Maintenance can also run in CAPACITY_BLOCKED. One compact operation can recover the old prefix and then catch up to the completed boundary captured at its start; later inputs are excluded. STALE or no progress triggers the minimum maintenance interval, and RECOVERY_BLOCKED rejects explicit compact.
+`Consciousness` holds current working-memory items (`WorkItem`), the commitment ledger, and coverage references; `MemoryExtractionJob` stores frozen sources, event identities, chunk progress, and retry schedules. `CHECKPOINT` stores recovery context and `MODEL_REQUEST` stores budget-projected requests.
 
-Sources are split into at most 64 segments; successful candidates are reused across restarts. A successful summary can commit immediately while commitment extraction advances independently. Failed segments retain their sources for retries; merging reads the latest commitment ledger. Settings follows the same provenance and projection rules; see [data flow](data-flow.md#memory-maintenance-and-settings) for application.
+[Ordinary maintenance](../../src/pi_secretary/src/memory-maintenance.ts) triggers while the host is idle (`IDLE` or `CAPACITY_BLOCKED`) whenever any of the following holds:
+- 8 completed turns accumulated, or 60 seconds elapsed since the oldest uncovered turn (minimum interval 120 s by default);
+- An uncovered `feedback.delivered` event exists (bypasses the minimum interval);
+- Context occupancy reaches 60% of usable input (80% forced threshold, 30% compaction target);
+- A pending or retry-due `MemoryExtractionJob` exists.
 
-[MemoryCommitment](../../src/pi_secretary/src/memory.ts) stores a stable ID, original text, status, source batch, and resolution evidence. Result-reporting commitments are fulfilled by a matching TaskResult followed by genuine `notification.presented` evidence in the same session, with source batch, event order, and sourceEnd checked. General/composite commitments are explicitly resolved through `memory/commitments/{id}/resolve`. Legacy ExtractionRecovery remains readable; new extraction work uses MemoryExtractionJob.
+Each compaction first recovers any unfinished prefix, then advances to the completed boundary captured at start while newer inputs stay queued. Sources split into at most 64 chunks and succeeded candidates survive restarts; summaries commit upon success while commitment extraction advances and merges independently. `RECOVERY_BLOCKED` rejects explicit `compact`.
+
+[MemoryCommitment](../../src/pi_secretary/src/memory.ts) stores stable ID, quote, status, source batch, and resolution evidence. In current code, automatic resolution only covers result-reporting commitments backed by a matching `TaskResult` and same-session `notification.presented`; general commitments require explicit `POST /api/v1/memory/commitments/{id}/resolve`.
 
 ## Removing original inputs from context and retrieving history
 
-[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) selects inputs consistently for routine compaction, Settings, and restart recovery. Removal requires a unique identity, full coverage by a successful summary or APPLIED Settings, exclusion from the current-turn and tool-protocol protection zones, and a caught-up PostgreSQL search watermark. The recent-original window defaults to at most 12 entries, also bounded by 15% of available budget and the remaining compaction target. If an entire entry is too large, selection continues with earlier originals that fit.
+[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) handles input selection consistently across ordinary compaction, Settings, and restarts. An older input is eligible to exit working context only when it has a unique identity, is fully covered by a committed summary or `APPLIED` Settings, lies outside the current turn and tool-protocol guard, and is caught up in PostgreSQL search. The recent raw-input window defaults to 12 items, bounded by 15% of usable budget and the compaction target.
 
-Removal receipts retain frozen coverage references and bounded-window IDs. Removed originals stay in journal/CAS; larger budgets or Settings rebuilds preserve existing removal decisions. If the index is unavailable, the last receipt is retained and new removals pause; uncovered inputs remain. Extraction failure does not revoke coverage from a successful summary.
+Exited raw inputs remain in journal/CAS while the exit receipt freezes coverage references and retained window IDs; when PostgreSQL search is unavailable, prior receipts remain intact and new exits pause.
 
-| Tool | Read behavior |
+| Tool | Current read behavior |
 | --- | --- |
-| memory_search | [Literal substring search in PostgreSQL](../../src/pi_secretary/src/memory-search.ts): Master inputs, final replies, task summaries, notification bodies; filter by time `[from,to)`, kinds, scope_id, task_id; default 10, maximum 20; newest event first; returns snippets and event_id |
-| memory_read source=log | [journal/CAS chunks](../../src/pi_secretary/src/main-tools.ts): by event_id; offset/length use Unicode code points; default 2000, maximum 4000; follow next_offset for full text and hash |
-| memory_read source=consciousness | Current working memory |
-| memory_read source=world | Query facts by subject (ID, name, or alias) and predicate; ambiguities return candidates; default 20, maximum 100; paginate with cursor |
-| memory_propose_change | One changes array with 1–20 entity/fact edits and evidence; exact approval commits atomically without Settings. Read world_batch before claiming COMMITTED. |
+| `memory_search` | Log queries run [PostgreSQL literal substring search](../../src/pi_secretary/src/memory-search.ts) (`pg_trgm` + single-string `ILIKE`) over Master inputs, final replies, task summaries, and notifications, ordered newest-first (default 10, max 20); `kinds: ["fact"]` searches World facts |
+| `memory_read source=log` | Reads journal/CAS slices by `event_id` (Unicode code-point offsets, default 2000, max 4000, with `next_offset` and `body_hash`); omitting `event_id` returns the latest 20 event headers |
+| `memory_read source=consciousness` | Reads current working memory |
+| `memory_read source=world` | Queries World facts by `subject` (ID, name, alias, `role:master`/`role:secretary`), `predicate`, `topic`, `fact_id`, `history`, or `catalog` (default 20, max 100, cursor pagination) |
+| `memory_read source=world_batch` | Reads approval and commit status of a model-proposed World batch by `batch_id` |
+| `memory_propose_change` | Submits 1–20 entity/fact edits with current-session evidence; commits atomically to the journal after one-shot exact approval (see [World memory](world-memory.md)) |
 
-Search status distinguishes not_configured, unmigrated, rebuilding, failed, and timed-out states; lagging results include partial and a watermark. Tool results are bounded by the turn’s remaining budget; shortened results include truncated and a continuation offset. World source_note is explanatory; evidence identity comes from source events.
+Search responses distinguish `not_configured`, unmigrated, rebuilding, error, and timeout states, marking lagged indexes `partial`. Tool output respects remaining turn budget and returns `truncated` with continuation offsets when clipped.
 
 ## Model and maintenance retries
 
-[durableStream](../../src/pi_secretary/src/transport.ts) sends at most three times per logical call, with delays of 2 and 10 seconds; a longer Retry-After takes precedence. Network failures, timeouts, 408/409/429/5xx, and overload errors are retried; authentication, parameter, capacity, and cancellation errors terminate separately. Attempt counts, request identity, and successful responses are persisted; recovery reuses saved successful responses.
+[durableStream](../../src/pi_secretary/src/transport.ts) sends at most 3 attempts per logical call with 2 s and 10 s default backoff (honoring longer `Retry-After` headers). Network errors, timeouts, 408/409/429/5xx, and overload trigger retries; auth, parameter, capacity, and cancellation errors stop immediately.
 
-[Maintenance backoff](../../src/pi_secretary/src/model-retry.ts) permits up to three retry rounds after the initial summary/extraction failure, after 5 minutes, 30 minutes, and 2 hours. Authentication, capacity, and source errors stop automatic retries. `session/compact` can requeue summaries; `memory/extraction/retry` requeues the extraction failures present at admission. `GET memory` reports progress; `memory/summary` and `memory/commitments` paginate content.
+[Maintenance backoff](../../src/pi_secretary/src/model-retry.ts) retries failed summaries or extractions up to 3 automatic rounds at 5 min, 30 min, and 2 h; auth, capacity, and provenance errors stop automatic retries. Use `POST /api/v1/session/compact` to reschedule summaries, `POST /api/v1/memory/extraction/retry` to retry failed extractions, and `GET /api/v1/memory`, `memory/summary`, and `memory/commitments` to inspect progress and contents.
 
 ## Capacity and configuration
 
-[budget](../../src/pi_secretary/src/budget.ts) estimates input using the UTF-8 byte upper bound of normalized text/JSON plus envelope overhead. Available input is `U = C − O − T − S` (window minus output, tool-growth reserve, and safety margin). Before sending, it checks `I ≤ U`; actual token usage is recorded with each call.
+[budget](../../src/pi_secretary/src/budget.ts) currently uses `utf8_bytes_upper_estimate_v1`, estimating tokens conservatively from serialized UTF-8 byte length plus 256. Usable input is `U = C − O − T − S` (context window minus output, tool-growth reserve, and safety margin; Main also reserves 6144 bytes for resident World profile/recall). Requests check `I ≤ U` before send and enter `CAPACITY_BLOCKED` when exceeded.
 
 | Environment variable | Default or purpose |
 | --- | --- |
-| SECRETARY_MAIN_CONTEXT_WINDOW / SECRETARY_MAIN_INPUT_TOKENS / SECRETARY_MAIN_OUTPUT_TOKENS | Main-model capacity limits |
-| SECRETARY_TASK_CONTEXT_WINDOW / SECRETARY_TASK_INPUT_TOKENS / SECRETARY_TASK_OUTPUT_TOKENS | Task-model capacity limits |
-| SECRETARY_MAX_OUTPUT_TOKENS | 4096, normal output target |
-| SECRETARY_COMPACTION_OUTPUT_TOKENS / SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS | 16384 / 32768, initial and subsequent summary targets |
-| SECRETARY_TOOL_GROWTH_RESERVE | 4096 |
-| SECRETARY_CONTEXT_SAFETY_TOKENS / SECRETARY_CONTEXT_SAFETY_RATIO | max(2048, 5% × C) |
-| SECRETARY_COMPACTION_TARGET / SECRETARY_COMPACTION_THRESHOLD / SECRETARY_COMPACTION_FORCED_THRESHOLD | 0.30 / 0.60 / 0.80 |
-| SECRETARY_RECENT_INPUT_MAX_COUNT / SECRETARY_RECENT_INPUT_BUDGET_RATIO | 12 / 0.15, ranges 0–100 / 0–0.25 |
-| SECRETARY_MEMORY_UPDATE_TURNS / SECRETARY_MEMORY_UPDATE_SECONDS / SECRETARY_MEMORY_MIN_INTERVAL_SECONDS | 8 / 60 / 120 |
+| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | Main model capacity limit overrides |
+| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | Task model capacity limit overrides |
+| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`, ordinary reply output target |
+| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`, initial and retry summary output targets |
+| `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`, tool-result growth reserve |
+| `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
+| `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
+| `SECRETARY_RECENT_INPUT_MAX_COUNT` / `SECRETARY_RECENT_INPUT_BUDGET_RATIO` | `12` / `0.15` (valid ranges `0–100` / `0–0.25`) |
+| `SECRETARY_MEMORY_UPDATE_TURNS` / `SECRETARY_MEMORY_UPDATE_SECONDS` / `SECRETARY_MEMORY_MIN_INTERVAL_SECONDS` | `8` / `60` / `120` |
+| `SECRETARY_WORLD_PROFILE` / `SECRETARY_WORLD_RECALL` | `on` (`on\|off`) / `shadow` (`off\|shadow\|on`); excluded from the Settings fingerprint |
 
-These parameters form part of the [Settings runtime configuration fingerprint](../../src/pi_secretary/src/settings.ts); existing contexts switch through compaction and rebuilding. Both main and task requests check capacity; exceeding it saves context and enters CAPACITY_BLOCKED.
+These budget and maintenance parameters (excluding World context flags) are part of the [Settings runtime fingerprint](../../src/pi_secretary/src/settings.ts) and take effect via Settings rebuild.
 
 ## Wakeup inputs
 
-[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) accepts a future time with an explicit timezone and up to 4 KiB of instructions, with at most 100 PENDING timers. At the deadline it saves an Input with producer=TIMER, containing scheduled/actual times, late_by_ms, and instructions. TIMER preserves identity through queues, replay, and Settings rebuilds; summaries and extraction distinguish Master from TIMER by actual input identity. Tool recovery uses stable receipts; the main session decides whether to notify Master based on the current situation.
+[schedule_wakeup](../../src/pi_secretary/src/wakeups.ts) accepts a future timestamp with an explicit timezone and up to 4 KiB of notes (max 100 `PENDING`). On trigger it commits a `producer=TIMER` Input with scheduled time, actual time, `late_by_ms`, and note, preserving non-Master provenance across queuing, replay, summaries, and extraction.
 
-## Current limitations
+## Current known defects and planned fixes
 
-- New removals of original inputs pause without PostgreSQL or while search lags; long conversations may reach CAPACITY_BLOCKED.
-- Capacity checks currently support openai-completions and openai-responses; actual payloads are checked again before sending.
-- Scheduled wakeups are one-shot timers; FIRED/CANCELLED history is not yet cleaned up.
+The defects below match current code behavior and are scheduled in the [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) serial fix queue:
+
+- **Imprecise effective capacity accounting (fix in [#123](https://github.com/ExplodeCode6324/Secretary/issues/123))**: Input sizing currently relies only on a UTF-8 byte upper bound without calibrating against real provider token usage or separating catalog limits from effective per-role runtime windows.
+- **Work-item identity drift, stale activity timestamps, and general commitment closure (fix in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: [summary.ts](../../src/pi_secretary/src/summary.ts) currently generates a new `item_id` and overwrites `last_activity_at = now()` on every summary; general commitments cannot close via ordinary Master completion/cancellation or authoritative task receipts, and completed items risk resurfacing from old summaries.
+- **Ordinary maintenance progress and raw-source exit reliability (fix in [#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**: Known blockers remain across summary commits, commitment extraction merges, coverage watermarks, STALE/retry recovery, and handing off qualified raw inputs to exit subsequent requests.
+- **Limited log recall and missing dual-source maintenance reads (fix in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144))**: `memory_search` log queries currently do single-string `ILIKE` ordered only by timestamp, lacking multi-term lexical ranking, source expansion, and deterministic range pagination; World recall defaults to `shadow`; ordinary Consciousness maintenance does not yet read World and raw Logs.
+- **No fixed-period bidirectional reconciliation (fix in [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Maintenance currently runs incrementally only on new input, feedback, or capacity pressure, with no fixed-period audit to verify existing state and surface omissions from World and raw logs during idle periods.
+- **Other boundaries**: New raw-input exits pause without PostgreSQL or while indexing lags; payload capacity checks target `openai-completions` and `openai-responses`; `FIRED`/`CANCELLED` wakeup history is not yet pruned; vector recall and broader history governance are tracked in [#130](https://github.com/ExplodeCode6324/Secretary/issues/130).

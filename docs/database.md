@@ -1,14 +1,14 @@
-# PostgreSQL schema
+# PostgreSQL 数据库参考
 
-WorldEntity, WorldAssertion and WorldGenesis are authoritative journal records. PostgreSQL only serves the rebuildable mem log-search index; wm tables below are preserved legacy archives.
+WorldEntity、WorldAssertion 与 WorldGenesis 权威持久化在本地 journal 与 CAS 中。PostgreSQL 仅承载可重建的 `mem` 日志检索索引；下方的 `wm` 表为保留的历史只读归档结构。
 
-Active initializer: [memory_search.sql](../src/schema/memory_search.sql), called by World.initializeMemorySearchSchema. It never creates or alters wm tables. Read-only legacy import uses one REPEATABLE READ snapshot and one validated journal genesis frame.
+现行初始化脚本为 [memory_search.sql](../src/schema/memory_search.sql)，由 `World.initializeMemorySearchSchema` 调用，不会新建或修改 `wm` 表。旧库迁移在单个只读 `REPEATABLE READ` 快照内完成并写入单笔 journal genesis 帧。
 
-World model batches require exact one-shot approval and use AUTHORIZED → SUCCEEDED in one journal frame with consumed grant, facts and receipt. Ordinary World writes never run Settings or wake Main. See [World memory](world-memory.md).
+World 批次变更采用一次性精确审批，在单笔 journal 帧内完成 `AUTHORIZED → SUCCEEDED` 迁移并同步提交授权消费、事实与回执，不触发 Settings 重建或唤醒主会话。详见[World 记忆](world-memory.md)。
 
-## Archived SQL tables
+## 历史归档 SQL 表（wm）
 
-The following historical table definitions remain intact for import and audit. They are not current World write interfaces.
+以下历史表定义保留用于旧库只读导入与审计，不再作为现行 World 写入接口。
 
 ### wm.schema_version
 
@@ -221,6 +221,6 @@ singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     chunk_count bigint NOT NULL
 ```
 
-## Current log search
+## 现行日志检索表（mem）
 
-mem.document, mem.chunk and mem.checkpoint are disposable projections of journal events. Checkpoints bind domain, policy and digest; PostgreSQL failure does not disable Store-backed World reads after genesis. Existing wm privileges and immutable historical rows remain unchanged.
+`mem.document`、`mem.chunk` 与 `mem.checkpoint` 是 journal 事件的可重建投影。checkpoint 绑定数据域、策略版本与 journal 摘要；完成 genesis 后，PostgreSQL 故障仅影响日志检索，不影响基于 Store 的 World 事实读取。

@@ -1,33 +1,40 @@
-# World memory
+# World 记忆
 
-WorldEntity, WorldAssertion and WorldGenesis live in the Core journal and CAS. The replayed Store is the only current authority. PostgreSQL `mem` is a rebuildable conversation-search index; old `wm` tables and historical contracts are retained for import and audit.
+`WorldEntity`、`WorldAssertion` 与 `WorldGenesis` 持久化在 Core 的本地 journal 与 CAS 中，重放后的 `Store` 是 World 事实的唯一权威来源。PostgreSQL 的 `mem` schema 仅作为可重建的对话日志检索索引；旧 `wm` 表仅保留用于一次性只读导入与审计。
 
-## Writes and approval
+## 写入与审批
 
-Main uses `memory_propose_change` with one `changes` array of 1–20 edits. A batch may create a person using `local_ref: "$alice"`, then ASSERT a fact whose subject is `$alice`. Edits include CREATE_ENTITY, EDIT_ENTITY, RETIRE_ENTITY, ASSERT, CORRECT and RETRACT. Model evidence refers to real current-session events; owner edits use an authenticated request event. Approval never promotes inference to Master evidence.
+主会话通过 `memory_propose_change` 提交单个 `changes` 数组（1–20 条变更），支持 `CREATE_ENTITY`、`EDIT_ENTITY`、`RETIRE_ENTITY`、`ASSERT`、`CORRECT`、`RETRACT`。同一批次可用 `local_ref`（如 `"$alice"`）先建实体再为该实体断言事实。模型提交的证据须指向当前会话的真实事件，审批不会将模型推断升级为 Master 证据。
 
-Each model batch requires a fresh exact-parameter grant, expiring after 24 hours. Remembered/wildcard World rules remain inert. The approval detail shows evidence quotes, current aliases, existing LIVE facts, conflict consequences and a preview timestamp. Application revalidates all members, provenance, targets and owner epoch immediately before one synchronous journal commit. Invalid members cannot partially apply. The frame consumes the grant and writes World records, a successful Operation and its receipt. It never enters external DISPATCHED/RESULT_UNKNOWN states.
+每个模型批次都需要独立的一次性精确参数授权，24 小时过期；记忆规则与通配符对 World 不生效。审批详情展示证据原文、当前别名、现有 `LIVE` 事实、冲突影响与预览时间。提交前在单帧内同步复核全部成员、来源、目标实体与 owner epoch，任何成员不合法整批拒绝；校验通过后在单笔 journal 事务内原子消费授权并写入 World 记录、`Operation`（`AUTHORIZED → SUCCEEDED`）与回执，不进入外部 `DISPATCHED`/`RESULT_UNKNOWN` 状态。
 
-ASSERT preserves existing facts. CORRECT explicitly names a LIVE target and creates its replacement while superseding the target. RETRACT preserves the old assertion body. Names use a from/to stale-base check; aliases use add/remove sets. Opposite alias decisions apply in durable approval order. Role entities cannot retire or change kind, role, external key or identity. Secretary's display name comes from AssistantProfile and updates atomically.
+- `ASSERT` 保留已有事实；`CORRECT` 显式指定目标 `LIVE` 事实并生成替代项，同时将旧事实标为 `SUPERSEDED`；`RETRACT` 保留旧断言正文并标为撤回。
+- 名称修改校验 `from`/`to` 基线，别名变更使用增删集合按持久化审批顺序生效。角色锚点实体（`role:master`、`role:secretary`）不可退役或修改类型、角色与外部键；Secretary 显示名同步自 `AssistantProfile`。
+- Owner 客户端可直接调用 `POST /api/v1/world/changes` 提交变更（使用已认证请求事件作为 Master 证据，不生成审批 `Operation`）。
+- Settings 拒绝任何非空旧 World 编辑。World 写入的成功、拒绝、撤销、过期或失败均不唤醒主会话，也不触发 Consciousness 重建。主会话须通过 `memory_read source=world_batch` 确认状态为 `COMMITTED` 后再宣告已记录。
 
-Owner clients use `POST /api/v1/world/changes` with request_id and changes, and inspect the command receipt. Settings rejects nonempty World edits/command_ids. World success, rejection, revocation, expiry and application failure do not wake Main or rebuild Consciousness. Main must use `memory_read source=world_batch, batch_id=...` and confirm COMMITTED before claiming a fact was recorded. `world/batches/{batch_id}` and the associated Operation expose model-proposed batches; direct owner batches have no Operation and do not use that status route. Authenticated owner edit events are genuine Master evidence; citing them does not convert model inference into Master evidence.
+## 读取、角色画像与自动召回
 
-## Reads, profiles and recall
+实体选择器支持实体 ID、名称、别名、`role:master` 与 `role:secretary`，重名时返回候选列表（最多 20 项）。`memory_read source=world` 支持按 `subject`、`predicate`、`topic`、`fact_id`、`history` 和 `catalog`（`entities`/`roles`/`predicates`）查询并按 keyset cursor 翻页。`person.height` 与 `person.display_name` 已停止接受新断言，历史记录仍可读或撤回。
 
-Selectors accept entity IDs, names, aliases, `role:master` and `role:secretary`. Ambiguous names return candidates. `memory_read source=world` accepts subject, predicate, topic, fact_id, history and catalog (entities/roles/predicates). Keyset cursors are scoped and validated; pagination is a moving view, not a snapshot. `person.height` and `person.display_name` are retired for new assertions; explicit historical reads and retraction remain available.
+`entity.guideline` 仅允许用于带有真实 Master 证据的角色锚点，作为行为指导项；其余事实作为描述性数据。主会话组装系统提示时，派生 Master 画像上限为 40 条 / 3 KiB，Secretary 画像上限为 20 条 / 1.5 KiB；联系人与自由备注不常驻。画像与召回结果不会复制到 Task 提示包。
 
-`entity.guideline` is limited to role anchors with genuine Master evidence. Other facts are descriptive data. The shared Main assembler orders BASE_SYSTEM, verbatim UserInstructions once, deterministic role profiles, Scope, conditional failure instructions and recall data. Derived Master/Secretary caps are 40 rows/3 KiB and 20 rows/1.5 KiB; contacts and free notes are not resident. Profiles and recall are not copied into Task packets. Main freezes system text and recall diagnostics when claiming a batch; continuations/recovery reuse that snapshot.
+自动召回（[world-recall](../src/pi_secretary/src/world-recall.ts)）对查询（截断至 4096 字符）执行 NFKC 规范化、拉丁词与中文双字切分、双语谓词标签及关键词匹配，综合来源权威与新鲜度打分，并沿隶属/依赖关系最多展开 20 个一跳邻接实体。召回自动排除退役、被替代、撤回、超出有效期及证据已全部撤回的事实；冲突事实组整体呈现或省略并附带读取指针。自动注入上限为 12 条 / 1.5 KiB，单实体最多 5 条。
 
-Recall normalizes NFKC names/aliases, Latin words and Chinese bigrams, uses bilingual predicate labels and approved keywords, ranks source and freshness, and expands at most 20 one-hop membership/dependency relations. It excludes retired, superseded, retracted, out-of-validity and fully withdrawn evidence. Explicit reads retain evidence-withdrawal flags. Conflict groups are shown whole or omitted with a read pointer. The automatic cap is 12 rows/1.5 KiB, at most five rows per entity. Full statements preserve negation. No-hit is not proof of absence; unavailable means World initialization has not completed.
+- `SECRETARY_WORLD_PROFILE=on|off` 默认 `on`。
+- `SECRETARY_WORLD_RECALL=off|shadow|on` 默认 `shadow`（仅记录召回诊断，不注入正文）。
+- 这两个开关及事实变更均不改变 Settings 运行配置指纹。
+- `POST /api/v1/world/preview` 接受 `{text}` 返回只读召回预览，不写 journal 也不调用模型；`memory_search kinds:["fact"]` 用于事实搜索。
 
-`SECRETARY_WORLD_PROFILE=off|on` defaults to on; `SECRETARY_WORLD_RECALL=off|shadow|on` defaults to shadow. Shadow records diagnostics without injecting facts. These flags and changing facts do not alter the Settings runtime fingerprint. `POST world/preview` accepts `{text}` and returns recall without a request_id, writes or model calls. Fact search uses `memory_search kinds:["fact"]`; log search remains PostgreSQL-dependent.
+## 升级导入与恢复
 
-## Upgrade and recovery
+旧版 SQL World 域升级前，须在旧二进制上结清所有待处理 World 命令、Settings 应用与未导出 outbox，并完整备份数据目录与数据库。新版启动时先做预检，再在单个 `REPEATABLE READ` 只读事务中读取旧 `wm` 表并将原表归档至 CAS 清单，校验通过后在单笔 journal 帧中提交角色锚点、保留原 ID 与历史状态的实体/断言及 `WorldGenesis`。全新数据域或无旧 World 历史的数据域直接执行空初始化。
 
-Finish all legacy World commands, Settings applications and unexported outbox rows using the original runtime. Back up the full domain, database, configuration and external task roots. New startup performs the idle/Settings preflight before World records and reads every legacy table in one read-only REPEATABLE READ snapshot. The original rows live in a CAS manifest. Validated entities/assertions retain their IDs and historical status; roles and genesis are committed in one frame. Unknown schemas, foreign evidence, role conflicts and incomplete exports stop import. PostgreSQL failure never implies an empty database.
+一旦 `WorldGenesis` 落盘，World 事实读写完全依赖本地 Store，PostgreSQL 故障仅影响日志检索而不影响 World 事实。写入首条新版 World 记录或提示词快照后，旧二进制无法重放新版 journal，后续仅做向前修复。
 
-The first successful preflight commits a durable marker before identity or provider initialization, so a crash during pending genesis can resume with the new binary. Retries do not repeat the first-upgrade idle/Settings restrictions. A fresh domain, or an existing domain with no WorldCommand, world.* event or world.change Operation history, is eligible for empty bootstrap; a configured PostgreSQL server must still confirm schema absence. An unreachable database is never evidence of absence. `initializeMemorySearchSchema` runs only `src/schema/memory_search.sql`; it never replays historical World migrations. Once genesis exists, PostgreSQL outages affect log search, not World facts. Replay checks structural integrity, grant consumption, epoch and immutable identities without rerunning the current catalog or conflict policy against authentic older frames.
+## 后续关联工作
 
-Existing sessions queue the normal one-time runtime Settings activation. Main and new Task claims wait for APPLIED; status and recovery remain available. Ordinary later World writes do not queue another activation. The first new World record/prompt snapshot is an old-reader boundary. Restore or rollback must not discard newer writes: use a compatible forward repair after that boundary.
-
-Scope import and Shared workspace changes remain separately tracked in #113 and #114. The journal_apply edge rejects external actions; scope.import remains closed until its own exact frame validator is implemented.
+`#112`（journal+CAS World 存储）、`#113`（Scope 导入原子事务）与 `#114`（Shared 工作区投影）均已完成并合入主线。与 World 相关的后续改进跟踪在：
+- [#146](https://github.com/ExplodeCode6324/Secretary/issues/146)：在 `default`/`strict` 两种 Task 模式下落实生产级运行时隔离，防止 Task 子进程旁路访问 World 数据与凭据。
+- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)：统一 World 与原始日志的召回体验，并将 World/日志读取接入普通 Consciousness 维护。
+- [#145](https://github.com/ExplodeCode6324/Secretary/issues/145)：固定周期双向对齐 Consciousness、World 与原始日志。

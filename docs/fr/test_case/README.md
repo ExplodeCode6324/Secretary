@@ -6,31 +6,24 @@
 
 | Répertoire | Rôle |
 | --- | --- |
-| [offline](offline/README.md) | Régressions avec modèles synthétiques, Stores temporaires, processus locaux et PostgreSQL isolé |
-| [online](online/README.md) | Appels explicites aux modèles réels, artefacts d’outils et vérification de continuité mémoire |
-| [reports](../../../test_case/reports/README.md) | Rapports expurgés classés par date et version |
-| [historical/offline](../../../test_case/historical/offline/README.md) | Sondes d’interface et de charge des versions antérieures |
+| [offline](offline/README.md) | Régressions hors ligne (modèles fixture, Stores temporaires, processus locaux, TUI, PostgreSQL isolé) |
+| [online](online/README.md) | Vérifications explicites sur modèles réels, artefacts d’outils, continuité mémoire et scripts historiques |
+| [reports](../../../test_case/reports/README.md) | Rapports historiques assainis classés par date et version |
+| [historical/offline](../../../test_case/historical/offline/README.md) | Sondes API et de charge des premières versions |
 
-Lancez `npm run verify` à la racine du dépôt. Voir le [guide de test](../operations.md#vérifications-de-développement) pour l’environnement, les commandes ciblées, la CI et les conventions de compte rendu.
+Exécutez `npm run verify` depuis la racine pour la validation hors ligne complète ; voir [vérifications de développement](../operations.md#vérifications-de-développement).
 
-## Futur cadre de régression mémoire
+## Catégories de tests et dépôt de benchmark dédié
 
-La recette conjointe #21/#28 étendra les scénarios mémoire avec modèles réels : faits formés sur plusieurs tours, corrections ultérieures, retrait du contexte, compactage et redémarrage, éléments longtemps inachevés et recherche de preuves dans les logs originaux.
+Le périmètre de vérification dépend du type de modification :
 
-Chaque scénario préserve preuves originales et état attendu, utilise la chaîne mémoire normale et consigne première réponse, recherche, mémoire dérivée et configuration. En cas d’échec, les bonnes preuves peuvent être insérées directement dans le contexte du même modèle pour distinguer sources absentes, recherche incomplète, génération/retrait de mémoire et erreurs de lecture/raisonnement. Les évolutions de modèle ou de structure comparent lecture directe de l’ancienne mémoire et reconstruction depuis les originaux.
+- **Correction fonctionnelle (correctness)** : Pour la logique, les protocoles, la persistance, la reprise et le TUI, lancez les suites `test_case/offline/` ciblées et `npm run verify`.
+- **Performance mémoire (memory benchmark)** : Pour le rappel, la maintenance, la capacité et le contexte, exécutez des campagnes contrôlées dans [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark) en plus des régressions hors ligne ; les changements transverses couvrent les deux.
 
-Des scénarios de compactage réel et de continuité interprocessus existent déjà ; les extensions accompagnent les fonctions concernées. Les tests hors ligne vérifient états et protocoles ; les tests de modèles réels consignent qualité sémantique et variations entre échantillons.
+[test_case/online/benchmark](../../../test_case/online/benchmark/README.md) conserve la référence CLI `#120`/`#121` ; le runner générique, les comparaisons inter-systèmes et les retests contrôlés (benchmark `#7`/`#8`) sont maintenus dans [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark).
 
-## Preuves de validation et limites d’exécution
+## Règles d’isolation d’exécution
 
-Les rapports distinguent revue documentaire/du code, tests de protocole hors ligne, PostgreSQL réel, modèles réels, PTY/terminaux virtuels, terminaux physiques et acceptation par Master. La revue du code, les modèles simulés et la reprise après SIGKILL ne remplacent respectivement ni les preuves d’exécution, ni la qualité du modèle réel, ni la résistance à une coupure électrique. Consigner réussite, échec, cas non testés et blocages par cas, sans étendre une réussite à tout un groupe.
-
-Les régressions de panne vérifient ensemble état durable, identité de requête et nombre réel d’effets. Une réponse perdue se rapproche avec la requête d’origine ; un effet externe inconnu ne se vérifie pas en le répétant. Consigner commit, configuration, premier échec et correction. Publier des rapports expurgés et conserver les preuves brutes dans un stockage contrôlé. Les [invariants système](../invariants.md) indexent gardes d’état, frontières de commit et tests existants.
-
-Le travail agile sur l’expérience utilise uniquement l’instance et le domaine fixe désignés par Master, en conservant toutes les données. Les anciens scripts en ligne peuvent créer des domaines/bases ou nettoyer des ressources : ne pas les utiliser directement pour cette instance. Les fixtures temporaires hors ligne/CI ne définissent pas le déploiement agile et ne doivent jamais se connecter à sa base. Présenter à Master toute injection de panne ou validation destructive nécessaire et convenir d’une procédure au préalable.
-
-Ne jamais diriger `SECRETARY_TEST_DATABASE_URL` vers le cluster agile ni y exécuter `test:db:clean -- --apply`. L’autoévaluation du modèle ne prouve pas l’achèvement. Contrôler les courses par barrières explicites plutôt que par temporisations ; invalider une condition à la fois pour tester les gardes multiples ; publier les nombres total et par état, pas seulement un taux de réussite.
-
-## Catégories de tests à partir de #120
-
-Le [socle de l’environnement benchmark isolé](../../../test_case/online/benchmark/README.md) est une exception explicitement approuvée par Master pour le développement sur main, séparée de l’unique instance agile fonctionnant en continu. Exécuter les tests correctness pour les changements de logique fonctionnelle ; pour les changements du système de mémoire, exécuter de vrais benchmarks memory ainsi que les régressions ordinaires pertinentes ; exécuter les deux pour les changements transversaux. #120 fournit actuellement uniquement les protocoles d’environnement, de restauration et de rapport ; les charges mémoire concrètes et leur évaluation relèvent de #121. Les formats partagés sont dans `benchmarks/common/`, les éléments privés des exécutions dans `.local/benchmark/` ; les rapports historiques ne sont pas réécrits mécaniquement.
+- Les tests hors ligne et benchmarks utilisent des répertoires et bases isolés et ne doivent jamais toucher aux données, identifiants ou cluster PostgreSQL de l’instance agile.
+- `SECRETARY_TEST_DATABASE_URL` doit pointer exclusivement vers un serveur PostgreSQL de test dédié, jamais vers le cluster agile.
+- Les rapports publics conservent dénominateurs complets, premiers échecs et retests ; les identifiants bruts et traces privées restent dans des répertoires privés (ex. `.local/`).

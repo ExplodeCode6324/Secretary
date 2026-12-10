@@ -14,72 +14,90 @@ sequenceDiagram
   participant H as Host
   participant M as Model
   C->>A: messages + request_id
-  A->>S: Commit ApiCommand, Input, events together
+  A->>S: Commit ApiCommand, Input, event atomically
   A-->>C: 202 + receipt
   H->>S: CLAIMED batch and MainPromptSnapshot
   H->>M: Budget-checked request
   M-->>H: Successful response
-  H->>S: Save ModelCall response
-  H->>H: Execute tools and save receipts
-  H->>S: Reply, notification, HANDLED
+  H->>S: Persist ModelCall response
+  H->>H: Run tools and save receipts
+  H->>S: Reply, notification, delivery refs, and HANDLED
   C->>A: Query or sync changes
 ```
 
-[ApplicationService](../../src/pi_secretary/src/application-service.ts) binds admission to the first domain change. The [main loop](../../src/pi_secretary/src/main-loop.ts) freezes the round’s instructions, tools, and Scope snapshot; [durableStream](../../src/pi_secretary/src/transport.ts) persists the successful response before handing it to Agent for tool execution. Recovery reuses saved successful responses and tool receipts; transient previews are linked to final messages by call_id. `MasterInteract` creates notifications; ordinary final replies and notifications are retained separately in history.
+[ApplicationService](../../src/pi_secretary/src/application-service.ts) binds command admission and the first domain mutation in one transaction. The [main loop](../../src/pi_secretary/src/main-loop.ts) persists a `MainPromptSnapshot` when claiming an input batch, freezing system instructions, World profile/recall diagnostics, tool declarations, and active Scopes; [durableStream](../../src/pi_secretary/src/transport.ts) saves the full model response before tool execution begins. Crash recovery reuses saved responses and tool receipts, and streaming previews link to final messages via `call_id`.
+
+The main session also handles three specialized input flows:
+- **Master failure handling (`failure_action`)**: Clients submit `REDO` or `DISMISS` via `POST /api/v1/messages`, atomically updating `FailureHandling` and queueing a Main input. `FAILED`/`CANCELLED` result feedback runs in an isolated Main batch that cannot propose new tasks on its own.
+- **Artifact delivery references (`main.delivery`)**: When a Main reply corresponds to `RESULT` feedback claimed in that turn, artifact IDs are committed alongside `main.message` so clients display current paths and descriptions.
+- **Scheduled wakeups (`TIMER`) and Scope import results (`ENVIRONMENT`)**: Preserve their non-Master provenance and never promote into Master delegations or commitments.
 
 ## From task proposal to result
 
 ```mermaid
 flowchart LR
-  Proposal[task_propose] --> Plan[TaskPlan / Queued request]
-  Plan --> Due[Due work and preconditions]
-  Due --> Execution[Execution / Frozen proposal and workspace root]
+  Proposal[task_propose] --> Plan[TaskPlan / Queued requests]
+  Plan --> Due[Due time & preconditions]
+  Due --> Execution[Execution / Frozen proposal & root]
   Execution --> Slot[Acquire execution slot]
   Slot --> Tool[Agent tools / Registered program]
-  Tool --> Auth[Prepare Operation / match rule or request approval]
-  Auth --> Effect[Dispatch and persist effects]
+  Tool --> Auth[Prepare Operation / Match rule or approve]
+  Auth --> Effect[Dispatch & persist effect]
   Effect --> Result[submit_result / TaskResult / CAS artifacts]
   Effect --> Unknown[RESULT_UNKNOWN / Verify or resolve]
   Unknown --> Result
-  Result --> Feedback[Feedback / Main-session input]
+  Result --> Feedback[Feedback / Main session input]
 ```
 
-[task-planning](../../src/pi_secretary/src/task-planning.ts) saves the full goal, constraints, acceptance criteria, and materials; [task-triggers](../../src/pi_secretary/src/task-triggers.ts) supports IMMEDIATE, AT, and INTERVAL. [Executor tools](../../src/pi_secretary/src/executor-tools.ts) are read, write, bash, request_decision, and submit_result; execution pauses while awaiting approval or a work-related answer. write is allowed within the bound root by default; DIRECTORY supports `default_write=ask`. [shell-policy](../../src/pi_secretary/src/shell-policy.ts) parses simple read-only commands into fixed argv; other shell commands require authorization. Approve-and-remember saves approval and a rule in one transaction; rules and resources are rechecked before dispatch.
+[task-planning](../../src/pi_secretary/src/task-planning.ts) stores full goals, constraints, acceptance criteria, and materials, assigning each new task a globally unique immutable title and monotonic `execution_round`. [task-triggers](../../src/pi_secretary/src/task-triggers.ts) supports `IMMEDIATE`, `AT`, and `INTERVAL` triggers with precondition checks.
 
-`reuse_task_id + parent_execution_id` creates an immediate continuation within the same task. The parent must be the latest, finished, unarchived execution. goal is the full goal for this round; omitted/null constraints, acceptance criteria, deadline, and executor are inherited; explicit arrays replace those fields. Scope stays with the task; continuations have no at/interval. Each new Execution freezes its proposal and current workspace root; old records remain. Executors submit per-item assessments with `verified_by=NOT_VERIFIED`; artifacts are fixed CAS versions. Executions default to 48 hours of HOT retention, extendable through viewed, then [retention](../../src/pi_secretary/src/retention.ts) archives eligible executions.
+Executor tools ([executor-tools](../../src/pi_secretary/src/executor-tools.ts)) currently provide 6 tools: `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, and `request_decision`:
+- **Current authorization rules**: `write` is allowed within the bound root by default (requiring approval when a `DIRECTORY` Scope sets `default_write=ask`); read-only allowlisted commands are parsed into fixed argv by [shell-policy](../../src/pi_secretary/src/shell-policy.ts); all other `bash` and registered-program calls require a matching persistent rule or approval. Approve-and-remember commits both the grant and rule atomically and revalidates before dispatch.
+- **In-flight guidance**: Master or Main (via `task_control(action=guide)`) can send targeted guidance to an active AGENT Execution. The host injects it into the next model request; the executor reports adoption or conflict via `guidance_receipt`, or fails immediately with `GUIDANCE_NOT_PROCESSED`.
+- **Task continuation**: `reuse_task_id + parent_execution_id` creates an immediate follow-up execution under the same `TaskPlan`, requiring the parent execution to be the latest, terminal, and non-archived run. The new `Execution` freezes its proposal and current workspace root while preserving earlier records.
+- **Results and retention**: Executors call `submit_result` with per-item self-assessments (currently `verified_by=NOT_VERIFIED`) and described CAS artifact snapshots; executions stay `HOT` for 48 hours by default before [retention](../../src/pi_secretary/src/retention.ts) archives eligible runs.
+
+**Current known defects and planned fixes**:
+- `task_mode=default|strict` and production Task–World runtime isolation are not yet implemented; planned in [#146](https://github.com/ExplodeCode6324/Secretary/issues/146).
+- Precondition check errors in `task-triggers.ts` currently collapse into `NOT_MET` without distinguishing `UNKNOWN` diagnostics; planned in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124).
+- `TaskResult` has no item-level objective verification yet (all items stay `NOT_VERIFIED`); planned in [#129](https://github.com/ExplodeCode6324/Secretary/issues/129).
+- Task executors do not yet have external web search or page reading tools (planned in [#127](https://github.com/ExplodeCode6324/Secretary/issues/127)); external coding agent PROGRAM integration is tracked in [#128](https://github.com/ExplodeCode6324/Secretary/issues/128).
 
 ## Memory maintenance and settings
 
 ```mermaid
 flowchart LR
-  Source[Fixed full sources] --> Summary[Segmented summaries / successful candidates]
+  Source[Frozen full source] --> Summary[Chunked summary / Succeeded candidate]
   Summary --> Memory[Consciousness / Coverage watermark]
   Source --> Extract[MemoryExtractionJob / Commitment extraction]
-  Extract --> Ledger[Merge current commitment ledger]
-  Memory --> Projection[Check coverage and search watermark / project inputs]
+  Extract --> Ledger[Merge into commitment ledger]
+  Memory --> Projection[Coverage & search watermark check / Input projection]
   Draft[Settings draft] --> Source
   Summary --> Applied[Active instructions + memory + Context + APPLIED]
 ```
 
-[Memory maintenance](../../src/pi_secretary/src/memory-maintenance.ts) commits summary and extraction progress independently, retrying failed segments with persisted attempt counts. [Settings](../../src/pi_secretary/src/settings.ts) freezes the draft/sources and pauses Main and new task claims. World edits are rejected by Settings. Settings validates its summary and budget, then atomically activates instructions, memory and Context. New inputs queue while existing tasks can finish. Settings recovery reuses its saved summary and journal records. Historical World applications must finish on old code before genesis. Input retirement and provenance rules: [Memory and prompts](memory-and-prompts.md).
+[Memory maintenance](../../src/pi_secretary/src/memory-maintenance.ts) advances working-memory summaries (`CompactionJob`) and commitment extraction (`MemoryExtractionJob`) independently, retrying failed chunks with persisted progress and backoff. [Settings](../../src/pi_secretary/src/settings.ts) freezes its draft and sources, pauses main-session and new-task claims (new inputs stay queued and running tasks can finish), validates the summary and budget, and atomically activates the new `UserInstructions`, `Consciousness`, and `Context`.
+
+World fact edits take an independent path: `memory_propose_change` or `POST /api/v1/world/changes` commits directly in one journal transaction **without running Settings, rebuilding Consciousness, or waking Main**; Settings rejects any non-empty legacy World edit payloads. See [memory and prompts](memory-and-prompts.md) and [World memory](world-memory.md) for input-exit rules, budgets, and tracked memory issues (`#123`, `#124`, `#147`, `#144`, `#145`).
 
 ## Sync, reminders, and notifications
 
 ```mermaid
 flowchart LR
-  Timer[Due WakeTimer] --> Input[FIRED + Unique TIMER Input]
+  Timer[Due WakeTimer] --> Input[FIRED + unique TIMER Input]
   Input --> Host[Main session]
   Host --> Notice[Notification]
-  Notice --> Push[PushDispatch / Channel acceptance]
+  Notice --> Push[PushDispatch / Channel accepted]
   Notice --> Feed[journal ChangeFeed]
-  Feed --> Cache[Client refreshes data and saves watermark]
-  Cache --> Presented[presented / First presentation]
+  Feed --> Cache[Client refreshes data & saves cursor]
+  Cache --> Presented[presented / First shown]
   Cache --> Read[read / Global read]
 ```
 
-[wakeups](../../src/pi_secretary/src/wakeups.ts) delivers due timers during pump and catches up timers that expired while stopped. TIMER retains provenance and lateness; the main session decides whether to notify. [SyncService](../../src/pi_secretary/src/sync-service.ts) supplies durable cursors over journal transactions. Clients obtain a watermark, load resources, catch up changes, then connect SSE; record updates and invalidate refreshes jointly maintain aggregate views. The [notification service](../../src/pi_secretary/src/notification-service.ts) records each client’s first presentation and the global first read independently. The [push worker](../../src/pi_secretary/src/push-service.ts) handles channel delivery, quiet hours, and retries independently. See [API v1](api/v1/README.md) for the client protocol.
+[wakeups](../../src/pi_secretary/src/wakeups.ts) delivers due timers on each pump and catches up timers missed during downtime; `TIMER` Inputs carry scheduled time, actual time, and lateness in ms so Main decides whether to notify Master. [SyncService](../../src/pi_secretary/src/sync-service.ts) serves durable journal cursors and SSE updates combining `record` deltas with `invalidate` refreshes. [Notifications](../../src/pi_secretary/src/notification-service.ts) track per-client first `presented` and global first `read_at` separately; [push workers](../../src/pi_secretary/src/push-service.ts) handle channel delivery, quiet hours, and bounded retries independently.
 
 ## Current limitations
 
-- Scheduled wakeups require Core to run; timers expiring during system sleep are delivered on resume.
-- Push delivery uses bounded retries and may duplicate messages; channel acceptance and client presentation are recorded separately.
+- Scheduled wakeups require Core to be running; timers due during sleep or downtime are delivered after recovery.
+- Push delivery uses up to 4 bounded attempts (at-least-once), recording channel acceptance separately from client display.
+- Live device observations, generic Scheduler `EVENT` subscriptions, and remote Touch tools remain frozen (`#6`, `#11`–`#13`).

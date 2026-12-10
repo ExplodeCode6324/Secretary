@@ -1,85 +1,105 @@
 # 架构
 
-Secretary Core 是本机运行的持续个人助理服务。主会话组织记忆、任务与面向 Master 的沟通；Scheduler 推进执行；宿主代码负责授权、持久化和恢复。客户端通过 [API v1](api/v1/README.md) 访问业务状态。
+Secretary Core 是运行在本机的持续个人助理服务。主会话负责记忆管理、任务委派与面向 Master 的沟通；Scheduler 负责任务调度与执行生命周期；宿主代码负责权限检查、状态持久化与崩溃恢复。本机原生 TUI 和其他客户端统一通过 [Core API v1](api/v1/README.md) 访问业务状态。
 
 ```mermaid
 flowchart TD
-  Client[客户端 / Core CLI] --> API[API v1 / ApplicationService]
+  Client[TUI / Core CLI / 客户端] --> API[API v1 / ApplicationService]
   API --> App[App]
   App --> Host[Host / 主会话]
-  App --> Scheduler[Scheduler / 任务]
+  App --> Scheduler[Scheduler / 任务调度]
   App --> Settings[Settings]
-  App --> Push[推送]
+  App --> ScopeImports[ScopeImports]
+  App --> Push[推送服务]
   Host --> Scheduler
+  Host --> World[World / 事实与召回]
   Scheduler --> Executor[Agent / 登记程序]
   Executor --> Auth[Authorization]
   Host --> Store[(journal + CAS)]
   Scheduler --> Store
   Auth --> Store
   Settings --> Store
+  ScopeImports --> Store
   Push --> Store
-  Host --> World[World / 历史检索]
-  Settings --> Store
   World --> Store
-  History[Log search] --> PG[(PostgreSQL)]
+  World --> Search[Log Search]
+  Search --> PG[(PostgreSQL mem)]
 ```
 
 ## 模块与依赖
 
-源码位于 `src/pi_secretary/src`；[App.open / pump](../src/pi_secretary/src/app.ts) 是组合和推进入口。
+源码位于 `src/pi_secretary/src`，组合与推进入口为 [App.open / pump](../src/pi_secretary/src/app.ts)。
 
 | 模块 | 职责 |
 | --- | --- |
-| [core-cli / core-client](../src/pi_secretary/src/core-client.ts)、[backend](../src/pi_secretary/src/backend.ts) | 启动、发现、连接和停止后台 Core |
-| [api-v1](../src/pi_secretary/src/api-v1.ts)、[application-service](../src/pi_secretary/src/application-service.ts) | HTTP 认证、命令受理、幂等与公开 DTO；`api/` 保存合同及投影 |
-| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts) | 主会话依赖、输入批次、工具及恢复；context-assembly 与 memory-* 负责上下文和记忆 |
-| [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts) | 任务提案、接续、到期工作、前置条件与执行槽 |
-| [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[effects](../src/pi_secretary/src/effects.ts) | 执行模型、文件与进程作用、结果；execution-recovery 与 retention 负责恢复和归档 |
-| [authorization](../src/pi_secretary/src/authorization.ts)、[scopes](../src/pi_secretary/src/scopes.ts) | 操作许可、持久规则、效果裁定、工作根与目录占用 |
-| [settings](../src/pi_secretary/src/settings.ts)、[world](../src/pi_secretary/src/world.ts) | Settings activation; Store-backed World facts and independent PostgreSQL log search |
-| [sync-service](../src/pi_secretary/src/sync-service.ts)、[notification-service](../src/pi_secretary/src/notification-service.ts)、[push-service](../src/pi_secretary/src/push-service.ts) | 增量变更、展示/已读与独立推送；wakeups 负责定时输入 |
-| [transport](../src/pi_secretary/src/transport.ts)、[store](../src/pi_secretary/src/store.ts) | 保存模型请求/响应，提交业务状态与对象引用 |
+| [core-cli](../src/pi_secretary/src/core-cli.ts)、[core-client](../src/pi_secretary/src/core-client.ts)、[backend](../src/pi_secretary/src/backend.ts) | 后台 Core 的启动、端点发现、连接与停止 |
+| [api-v1](../src/pi_secretary/src/api-v1.ts)、[application-service](../src/pi_secretary/src/application-service.ts) | HTTP 认证、命令幂等受理与公开 DTO 投影；`api/` 保存合同与投影逻辑 |
+| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、11 个主会话工具及会话恢复 |
+| [memory-maintenance](../src/pi_secretary/src/memory-maintenance.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)、[input-projection](../src/pi_secretary/src/input-projection.ts)、[budget](../src/pi_secretary/src/budget.ts) | 工作记忆摘要、承诺提取合并、旧原文退出与上下文容量估算 |
+| [world](../src/pi_secretary/src/world.ts)、[world-recall](../src/pi_secretary/src/world-recall.ts)、[world-memory](../src/pi_secretary/src/world-memory.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[world-import](../src/pi_secretary/src/world-import.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts) | journal+CAS World 事实管理、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索 |
+| [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
+| [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[effects](../src/pi_secretary/src/effects.ts)、[execution-recovery](../src/pi_secretary/src/execution-recovery.ts)、[guidance](../src/pi_secretary/src/guidance.ts)、[retention](../src/pi_secretary/src/retention.ts) | 执行器工具（含文件与进程作用）、执行中指导、崩溃恢复与归档退役 |
+| [authorization](../src/pi_secretary/src/authorization.ts)、[scopes](../src/pi_secretary/src/scopes.ts)、[scope-import](../src/pi_secretary/src/scope-import.ts) | 操作审批、持久授权规则、未知效果裁定、工作目录绑定与 Scope 导入事务 |
+| [settings](../src/pi_secretary/src/settings.ts)、[attachments](../src/pi_secretary/src/attachments.ts)、[master-attention](../src/pi_secretary/src/master-attention.ts) | 设置生效、本地图片附件导入/撤回、Master 待办事项与失败处置聚合 |
+| [sync-service](../src/pi_secretary/src/sync-service.ts)、[notification-service](../src/pi_secretary/src/notification-service.ts)、[push-service](../src/pi_secretary/src/push-service.ts)、[wakeups](../src/pi_secretary/src/wakeups.ts) | 增量同步游标与 SSE、展示/已读状态、独立推送通道与定时唤醒 |
+| [transport](../src/pi_secretary/src/transport.ts)、[store](../src/pi_secretary/src/store.ts) | 模型流式调用持久化、重放保护、CAS 与哈希链 journal 提交 |
+| [tui-cli](../src/pi_secretary/src/tui-cli.ts)、`tui/` | 基于 `@earendil-works/pi-tui` 的原生 macOS 终端客户端 |
 
-Pi Agent 和模型适配依赖固定版本，来源见 [UPSTREAM.json](../src/UPSTREAM.json)。公开 API schema 与内部持久 schema 分别维护；生成文件、测试与历史资料的入口见[文档目录](README.md)。
+Pi Agent 与模型适配固定为上游指定版本，见 [UPSTREAM.json](../src/UPSTREAM.json)。公开 API Schema 与内部持久化 Schema 分别维护。
 
 ## 进程与并发
 
-每个数据目录由一个持锁 Core writer 管理，保存唯一主会话。Host 串行处理输入批次；Scheduler 默认允许两个执行者，`SECRETARY_MAX_WORKERS` 调整上限。同一 DIRECTORY Scope 串行占用绑定根；NONE 与未选 Scope 的任务使用各自 `workspaces/<task_id>/work`。
+每个数据目录由单一持锁 Core writer 进程管理，维护唯一主会话。Host 串行处理主会话输入批次；Scheduler 默认允许最多 2 个并发执行槽，可通过 `SECRETARY_MAX_WORKERS` 调整。同一 `DIRECTORY` Scope 的执行串行占用绑定根目录；虚拟 `Shared` 与命名 `NONE` 任务使用各自独立的 `<data/core>/workspaces/<task_id>/work` 目录。
 
-Core 启动时先打开 Store、检查升级条件并建立身份与档案，再导入或初始化 World genesis，随后恢复 Authorization/Scheduler 并构造 Host/Settings，最后初始化独立的日志检索 schema 并预热读索引。API 每 300 ms 调用 pump，推进推送、检索、World、设置、任务、反馈、唤醒和主会话。模块各自管理进行中的工作；停止时关闭模型、执行者、数据库连接和 writer。
+`App.open` 启动顺序如下：
 
-shell/program 由 [process-control](../src/pi_secretary/src/process-control.ts) 启动 Python wrapper：先报告进程身份，持久保存后再接收启动帧。效果结果和进程停止分别保存。bash 以本机用户权限在绑定目录执行；文件 read/write 与产物读取使用根内路径校验。登记程序校验入口 revision 与 SHA-256，以 stdin/stdout 交换 ProgramInvocation/ProgramResult。
+1. 校验 World 上下文环境变量模式（`worldContextModes`），打开 `Store`（获取排他锁并重放 journal）。
+2. 执行 `worldStartupPreflight` 与 `ensureTaskIdentities`（单向任务身份迁移）。
+3. 初始化或读取 `coreIdentity` 与 `assistantProfile`。
+4. 构造 `Authorization` 与 `World`，调用 `world.initialize()` 完成 World genesis 或一次性只读历史 SQL 导入，随后恢复 `Authorization` 与 `Scheduler`。
+5. 构造 `Host`、`App`（含 `ScopeImports`、`Pushes`、`Settings.draft()`），立即推进 `scopeImports.drain()`。
+6. 若已配置 PostgreSQL，初始化 `mem` 日志检索表结构（失败时标记检索不可用，不影响 Store 中的 World 事实读取）；最后预热只读显示索引（`activityHistoryFor`、`taskMessagesFor`）。
+
+HTTP 服务每 300 ms 触发一次 `app.pump()`，依次推进 Scope 导入结果修复、推送、日志索引追平、World、Settings、Scheduler 调度与归档、反馈投递、定时唤醒和主会话处理。停止时依次中止模型调用，关闭推送、Settings、Host、Scheduler、World 数据库连接与 Store writer。
+
+shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径校验；登记程序校验入口 revision 与 SHA-256，通过 stdin/stdout 交换 `ProgramInvocation`/`ProgramResult`。
 
 ## 数据与提交
 
-`record_type + id` 标识记录，revision 控制更新，ObjectRef 以 SHA-256、字节数和媒体类型引用原件。Session/Input 保存主会话输入，TaskPlan/Execution/TaskResult 保存任务各轮，Consciousness/MemoryExtractionJob 保存工作记忆及来源，Operation 保存一次外部作用。字段见[生成参考](data/README.md)。
+所有业务记录由 `record_type + id` 定位、`revision` 控制并发版本，`ObjectRef` 以 SHA-256、字节数和媒体类型引用不可变原件。主要持久化类型包括 `Session`/`Input`、`TaskPlan`/`Execution`/`TaskResult`、`Consciousness`/`MemoryExtractionJob`、`WorldEntity`/`WorldAssertion`/`WorldGenesis`、`Operation`、`Guidance` 等，完整字段见[内部字段索引](data/README.md)。
 
-Store 先写 CAS 对象，再校验并追加哈希链 journal 事务，收到 fsync ACK 后安装内存状态和索引。Worker 经匿名管道连接持锁 Python helper；请求 ID、sequence 和 digest 绑定追加确认。提交与重放检查引用文件及长度，读取正文时验证完整哈希。新 Context 使用有序消息引用清单，`Store.read` 同时支持清单和旧消息数组。
+`Store` 提交事务时先写入 CAS 对象，再整笔校验记录、事件与回执并追加到哈希链 journal；经匿名管道收到持锁 Python helper 返回的匹配请求 ID、sequence 和 digest 的 fsync ACK 后，才安装内存状态与索引。读取正文时校验完整 SHA-256。新 `Context` 使用有序消息引用清单，`Store.read` 同时兼容历史消息数组。
 
-[状态目录](../src/state_machine/catalog.json) 保留 Execution、Operation、Input、Authorization：Store 在提交与重放时检查前三者的状态变化，Authorization 按事件推进；其余记录由领域模块管理。World commits records, grants and results atomically to the journal; legacy SQL is imported read-only once. 检索、timeline 和活动索引均可从权威记录重建。具体约束见[系统不变量](invariants.md)。
+[状态目录](../src/state_machine/catalog.json) 定义了 `Execution`、`Operation`、`Input` 与 `Authorization` 的状态机；`Store` 在提交和重放时校验前三者的状态迁移，其余记录由领域模块守卫。World 变更与 Scope 导入都在单笔 journal 事务内原子消费授权并写入记录与回执。日志检索、timeline、任务消息与活动索引均可从 journal/CAS 重建。完整约束见[系统不变量](invariants.md)。
 
-## 当前限制
+## Scope 导入事务与 Shared 工作区
 
-- Store 启动完整重放 journal，历史帧与日志常驻内存，尚无快照加速与历史回收。
-- Context 已共享消息对象，模型请求及供应商 payload 仍保存完整快照，长循环总存储量可能平方增长。
-- shell/program 使用本机用户权限；Scope 提供目录绑定、调度及文件工具约束。
+### Scope 导入
+
+主会话通过 `scope_import` 发起的导入与 `world.change` 共用受限迁移边 `AUTHORIZED --journal_apply--> SUCCEEDED`，但使用独立的整帧校验器。单笔提交帧包含已消费授权、新建的 revision 1 `Scope`、`Operation` 回执以及 HOST 生成的 `ENVIRONMENT` 结果 Input。授权拒绝、撤销或过期不会创建 Scope，并在启动与每次 pump 时补齐结果通知。
+
+`ENVIRONMENT` 结果 Input 保持在原输入序列位置，仅允许读/查/汇报类工具，不参与 Master 原话或承诺提取，也不会被索引进 Master 输入搜索。重放历史导入帧时校验存储的原子包、确定性 ID、授权迁移与 HOST 来源，实时提交则通过目录 device/inode 校验路径一致性。
+
+### Shared 与 NONE 工作区
+
+省略或传 `null` 的 `scope_id` 归入内建虚拟 `Shared` 分组，不创建 `Scope` 记录；显式传入无效或已归档的 `scope_id` 直接报错；命名 `NONE` Scope 仍作为独立记录存在。`Shared` 与 `NONE` 的任务均分配各自持久的 `<data/core>/workspaces/<task_id>/work` 目录，任务接续复用原文件，任务完成或归档退役均不删除目录。
+
+任务查询、执行/结果详情与终端详情统一返回 `scope_kind`（`SHARED`/`NONE`/`DIRECTORY`）、`scope_name` 与 `workspace_info`（Core 宿主机绝对 `path`、`root_kind`、`location=CORE_HOST`、`availability=planned|verified|unavailable` 及 `reason`）。未绑定目录前状态为 `planned`，绑定目录通过只读路径检查为 `verified`，目录缺失或不安全为 `unavailable` 且不自动重建空目录。
 
 ## 数据保留与归档边界
 
-Execution 的 `retention_state=RETIRED` 与终态 `state` 分开，不是删除许可。[retention](../src/pi_secretary/src/retention.ts) 仅在执行终结、无等待请求、无未知操作、无待处理接续、Feedback 均为 `HANDLED`/`SUPPRESSED`，且距 `max(ended_at, last_activity_at)` 达到 `retire_after_seconds`（创建时 172800 秒）后，读取事件与结果详情的 CAS 字节，保存 ArchiveManifest 并标记退役；不删除 journal、CAS 或工作目录。列表、详情和 Task 浏览不续期；显式 `viewed` 仅在退役前重置期限。退役后详情只返回身份与清单，产物为 `archived`，不能作为接续父执行（`PARENT_NOT_RESUMABLE`）。
+`Execution` 的 `retention_state=RETIRED` 与业务终态 `state` 分离。[retention](../src/pi_secretary/src/retention.ts) 在执行已终结、无等待请求、无 `RESULT_UNKNOWN` 操作、无待处理接续、关联 `Feedback` 均为 `HANDLED`/`SUPPRESSED`，且距 `max(ended_at, last_activity_at)` 满 `retire_after_seconds`（默认 172800 秒，即 48 小时）后，将事件与结果详情打包为 `ArchiveManifest` 并标记退役，同时保留 journal、CAS 与工作目录。显式调用 `executions/{id}/viewed` 可在退役前续期；退役后执行详情仅返回身份与清单，产物标为 `archived`，且不可作为接续父执行（`PARENT_NOT_RESUMABLE`）。
 
-备份和恢复必须同时考虑 Core 数据目录、配套 PostgreSQL、客户端草稿/恢复材料及外部 Scope 工作根。CAS 产物快照与当前工作文件是不同对象，不能互相替代；混用不同时点的数据库和 journal 也不能视为完整恢复。操作步骤见[运行手册](operations.md#备份与升级)，保留行为的回归用例见[运行时测试](../test_case/offline/runtime/runtime.test.ts)。
+备份与恢复需成套保留 Core 数据目录、配套 PostgreSQL、TUI 状态目录及外部 `DIRECTORY` Scope 工作根，步骤见[运行手册](operations.md#备份与升级)。
 
-## Scope import transactions
+## 当前限制与待修缺陷
 
-Main-originated `scope.import` uses the same restricted `AUTHORIZED --journal_apply--> SUCCEEDED` transition as `world.change`, with a separate whole-frame guard. The Scope frame contains exactly the consumed grant, deterministic new Scope, Operation receipt and HOST-produced ENVIRONMENT Input. World frames retain their own guard and create no automatic result Input; external-effect operations cannot use this transition. Expiry and definite failure cancel without effect, and rejection/revocation notification reconciliation runs on startup and every pump.
+以下限制反映当前代码现状，对应修复计划已登记在 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列或 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) 条件清单：
 
-ENVIRONMENT result Inputs are isolated at their original input-order position and have a read/query/report tool allowlist. They are excluded from Master quote/commitment extraction, kept as HOST notices in summaries and conversation history, and excluded from Master-input search. Scope status remains queryable through `scope_query`. No Task, Execution or Feedback is fabricated for the report.
-
-Historical import replay checks the stored atomic bundle, deterministic IDs, grant transition and HOST provenance without regenerating notice text, current Scope content or CAS objects. Exact content and current filesystem checks remain live-commit admission rules. Directory identity uses device/inode: delete/recreate with inode reuse is not distinguishable by this check and is not an adversarial filesystem lock.
-
-## Shared workspace projections
-
-Omitted or null `scope_id` selects the built-in virtual Shared group; it never creates a Scope record. Explicit invalid, archived or unavailable Scopes fail. A named NONE Scope remains distinct. Shared and NONE use independent durable `<data/core>/workspaces/<task_id>/work` directories; task continuation retains these files, and completion/retirement never deletes them. Existing owner-managed DIRECTORY root changes still affect future executions, while historical Execution bindings remain immutable.
-
-Task query/acceptance, API task/execution/result details and terminal Task details expose `scope_kind`, `scope_name` and `workspace_info` (absolute `path`, `root_kind`, `location=CORE_HOST`, `availability`, `reason`). An unbound path is `planned`, even if initialization has already created it; `verified` means the bound directory passed the current read-only filesystem check, not a permanent guarantee. Missing or unsafe bound roots are `unavailable` with a diagnostic reason. They are never recreated as empty historical recovery. Paths belong to the Core host, not a remote client. Artifact CAS delivery and remote `/open` restrictions are unchanged; a path display does not authorize another Task's files or provide an OS sandbox.
+- **Task 工作模式与运行时 World 隔离缺失（计划在 [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) 修复）**：当前没有 `task_mode=default|strict` 字段；Task 工具列表虽不含 World 工具，但 `bash`/`program` 直接以本机用户权限运行，缺少生产级运行时隔离，防止子进程旁路访问 Core 数据与 World 文件。
+- **上下文容量估算与历史访问热点（计划在 [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前 `budget.ts` 按 UTF-8 字节上界估算 token，尚未结合真实 provider usage 区分目录上限与按角色生效窗口；部分历史访问路径存在待优化的重复扫描。
+- **条件诊断与事项/承诺语义缺陷（计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：前置条件检查异常当前统一折叠为 `NOT_MET`；每次摘要都会重新生成 `WorkItem.item_id` 并刷新 `last_activity_at`；一般承诺尚不能通过普通对话完成/取消或权威任务回执自动关闭。
+- **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。
+- **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。
+- **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。
+- **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。

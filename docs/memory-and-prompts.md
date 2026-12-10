@@ -2,70 +2,93 @@
 
 ## 请求组成
 
-主会话的 [基础说明](../src/pi_secretary/src/instructions.ts) 按身份、Scope、任务委派、记忆、反馈与沟通分节。有效 UserInstructions 追加当前 Master 偏好，默认简体中文；Settings 接受最多 2000 个 Unicode 字符，相同内容保持版本，空内容停用自定义部分。Host 领取一批输入时保存 MainPromptSnapshot，冻结说明、工具声明和可用 Scope；恢复沿用该快照。
+主会话的系统提示由 [main-system](../src/pi_secretary/src/main-system.ts) 按以下顺序组装：
 
-[主会话工具](../src/pi_secretary/src/main-tools.ts) 分为任务（task_propose/query/control）、记忆（memory_search/read/propose_change）、唤醒（schedule_wakeup/cancel_wakeup）和沟通（MasterInteract）。工具描述保存参数及用法，系统说明描述工作规则。Scope 列表最多 64 项、8 KiB，共享笔记以最多 8 KiB 的任务材料提供。
+1. [基础说明](../src/pi_secretary/src/instructions.ts)（身份、Scope、任务委派、记忆、反馈与沟通规则）。
+2. 有效 `UserInstructions`（默认简体中文；Settings 接受最多 2000 Unicode 字符，空内容停用自定义部分）。
+3. 派生角色画像 `<derived-world-profile>`（`SECRETARY_WORLD_PROFILE=on|off`，默认 `on`）。
+4. 可用 Scope 列表（最多 64 项、8 KiB；共享笔记以最多 8 KiB 作为任务材料传递）。
+5. 可选失败处置说明 `FAILURE_SYSTEM`（处理 `FAILED`/`CANCELLED` 反馈批次时注入）。
+6. 自动 World 召回 `<world-recall-data>`（`SECRETARY_WORLD_RECALL=off|shadow|on`，默认 `shadow`；`shadow` 仅记录召回诊断而不注入正文）。
 
-[执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 包，包含本轮完整目标、约束、验收项、材料、Scope 与恢复回执。执行器按 submit_result 提交结果；资料、共享笔记和历史输出作为任务数据传入。摘要与 Settings 使用 [summary](../src/pi_secretary/src/summary.ts)、[settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。
+Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本、召回诊断、工具声明与 Scope 快照；续跑与恢复沿用该快照。
 
-## 工作记忆与来源
+[主会话工具](../src/pi_secretary/src/main-tools.ts)共 11 项：
+- **Scope**：`scope_import`、`scope_query`
+- **任务**：`task_propose`、`task_query`、`task_control`
+- **记忆**：`memory_search`、`memory_read`、`memory_propose_change`
+- **唤醒**：`schedule_wakeup`、`cancel_wakeup`
+- **沟通**：`MasterInteract`
 
-Consciousness 保存当前工作摘要、承诺和覆盖引用；MemoryExtractionJob 保存完整来源、事件身份、成功分段及补提时间。CHECKPOINT 保存恢复上下文，MODEL_REQUEST 保存预算投影后的请求，来源通过 context、事件和记忆版本关联。
+[执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 结构，包含本轮目标、约束、验收项、任务材料、Scope 与恢复回执；角色画像和 World 召回不会复制到 Task 提示包中。执行器工具包含 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`。摘要与 Settings 复用 [summary](../src/pi_secretary/src/summary.ts) 和 [settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。
 
-[普通维护](../src/pi_secretary/src/memory-maintenance.ts) 在累计 8 个完成轮次或首个未覆盖轮次等待 60 秒后触发，间隔至少 120 秒；任务反馈可提前触发。上下文占用达到可用输入的 60% 时在安全边界整理，80% 为强制阈值，目标为 30%。整理固定来源期间新输入继续排队，提交候选时核对记忆版本与来源。
+## 工作记忆与维护
 
-维护也可在 CAPACITY_BLOCKED 时运行；一次整理最多先恢复旧前缀，再追赶到开始时捕获的已完成边界，不纳入后到输入。STALE 或无进展后按最小维护间隔退避，RECOVERY_BLOCKED 状态拒绝显式 compact。
+`Consciousness` 保存当前工作记忆条目（`WorkItem`）、承诺账本与覆盖引用；`MemoryExtractionJob` 保存冻结来源、事件身份、分段进度与重试时间。`CHECKPOINT` 保存恢复上下文，`MODEL_REQUEST` 保存预算投影后的请求。
 
-来源最多拆成 64 段，已成功候选跨重启复用。摘要成功即可提交，承诺提取独立推进；失败分段保留来源并补提，合并读取最新承诺账本。Settings 也遵循同一来源与投影规则，应用流程见[数据流](data-flow.md#记忆维护与设置)。
+[普通维护](../src/pi_secretary/src/memory-maintenance.ts) 在满足以下任一条件且宿主空闲（`IDLE` 或 `CAPACITY_BLOCKED`）时触发：
+- 累计 8 个已完成轮次，或首个未覆盖轮次已等待 60 秒（默认最小间隔 120 秒）；
+- 存在未覆盖的 `feedback.delivered`（可不受最小间隔限制提前触发）；
+- 当前上下文占用达到可用输入的 60%（强制阈值 80%，整理目标 30%）；
+- 存在待运行或已到重试时间的 `MemoryExtractionJob`。
 
-[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次和处理凭证。结果汇报类承诺由匹配 TaskResult 及其后同会话的真实 `notification.presented` 证据完成，并校验来源批次、事件顺序及 sourceEnd；一般/复合承诺由 `memory/commitments/{id}/resolve` 明确处理。旧 ExtractionRecovery 仍可读取，新提取工作使用 MemoryExtractionJob。
+一次整理先恢复未完成的旧前缀，再推进到开始时捕获的已完成边界，期间新输入继续排队。来源最多拆分为 64 段，成功候选跨重启复用；摘要成功后即可提交，承诺提取独立推进并与当前承诺账本合并。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
+
+[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决。
 
 ## 原文退出与历史找回
 
-[selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 和重启后的输入选择。身份唯一、完整进入成功摘要或 APPLIED Settings、在当前轮次和工具协议保护区之外、且 PostgreSQL 检索水位追平的输入，才有退出资格。近期原文窗口默认最多 12 条，同时受可用预算的 15% 和剩余整理目标约束；整条过大时继续选择可容纳的更早原文。
+[selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 与重启后的输入投影。同时满足以下条件的旧输入才有资格退出工作上下文：身份唯一、完整进入已提交摘要或 `APPLIED` Settings、处于当前轮次与工具协议保护区之外，且 PostgreSQL 检索水位已追平。近期原文保留窗口默认最多 12 条，并受可用预算 15% 与剩余整理目标约束。
 
-退出回执保存冻结覆盖引用和有界窗口 ID；已退出原文保持在 journal/CAS，预算增大或 Settings 重建沿用既有退出事实。索引不可用时承接最后回执并暂停新增退出，未覆盖输入继续保留；提取失败不撤销成功摘要的覆盖。
+已退出原文仍保存在 journal/CAS，退出回执记录冻结覆盖引用与保留窗口 ID；PostgreSQL 检索不可用时保留既有回执并暂停新增退出。
 
-| 工具 | 读取方式 |
+| 工具 | 当前读取方式 |
 | --- | --- |
-| memory_search | [PostgreSQL 字面子串检索](../src/pi_secretary/src/memory-search.ts)：Master 输入、最终回复、任务摘要、通知正文；可筛时间 `[from,to)`、kinds、scope_id、task_id，默认 10、最多 20，按事件时间倒序，返回片段与 event_id |
-| memory_read source=log | [journal/CAS 分片](../src/pi_secretary/src/main-tools.ts)：按 event_id，offset/length 使用 Unicode 码点，默认 2000、最多 4000，沿 next_offset 读取全文及 hash |
-| memory_read source=consciousness | 当前工作记忆 |
-| memory_read source=world | 按 subject（ID、名称或别名）、predicate 查询事实，歧义返回候选；默认 20、最多 100，cursor 续页 |
-| memory_propose_change | One changes array with 1–20 entity/fact edits and evidence; exact approval commits atomically without Settings. Read world_batch before claiming COMMITTED. |
+| `memory_search` | 查日志时使用 [PostgreSQL 字面子串检索](../src/pi_secretary/src/memory-search.ts)（`pg_trgm` + 单串 `ILIKE`），覆盖 Master 输入、最终回复、任务摘要与通知正文，按事件时间倒序返回最多 20 条（默认 10）；传入 `kinds:["fact"]` 时检索 World 事实 |
+| `memory_read source=log` | 按 `event_id` 分片读取 journal/CAS 原文（Unicode 码点偏移，默认 2000、最多 4000，带 `next_offset` 与 `body_hash`）；不传 `event_id` 返回最近 20 条事件摘要 |
+| `memory_read source=consciousness` | 读取当前工作记忆 |
+| `memory_read source=world` | 按 `subject`（ID、名称、别名、`role:master`/`role:secretary`）、`predicate`、`topic`、`fact_id`、`history` 或 `catalog` 查询 World 事实，默认 20、最多 100，支持游标翻页 |
+| `memory_read source=world_batch` | 按 `batch_id` 查询模型提案 World 批次的审批与提交状态 |
+| `memory_propose_change` | 提交 1–20 条实体/事实变更及当前会话证据，经一次性精确审批后单帧提交至 journal，见[World 记忆](world-memory.md) |
 
-检索状态区分 not_configured、未迁移、重建、故障和超时；落后结果提供 partial 与水位。工具返回受本轮剩余预算约束，缩短时带 truncated 和后续偏移。World 的 source_note 是解释，证据身份来自来源事件。
+检索响应明确区分 `not_configured`、未迁移、重建中、故障与超时，水位落后时标记 `partial`。工具输出受本轮剩余预算约束，截断时返回 `truncated` 与续读偏移。
 
 ## 模型与维护重试
 
-[durableStream](../src/pi_secretary/src/transport.ts) 对一次逻辑调用最多发送三次，间隔 2 秒、10 秒，更长 Retry-After 优先。网络、超时、408/409/429/5xx 与过载错误适用重试；认证、参数、容量和取消分别结束。尝试次数、请求身份和成功响应持久保存，恢复复用已有成功响应。
+[durableStream](../src/pi_secretary/src/transport.ts) 对单次逻辑模型调用最多发送 3 次，默认退避 2 秒、10 秒（服务端 `Retry-After` 更长时优先）。网络故障、超时、408/409/429/5xx 与过载错误触发重试；认证、参数、容量和取消直接终止。
 
-[维护退避](../src/pi_secretary/src/model-retry.ts) 在首次摘要/提取失败后，按 5 分钟、30 分钟、2 小时最多补试三轮；认证、容量与来源错误终止自动补试。`session/compact` 可重排摘要，`memory/extraction/retry` 重排受理时的失败提取集合。`GET memory` 查询进度，`memory/summary`、`memory/commitments` 分页读取内容。
+[维护退避](../src/pi_secretary/src/model-retry.ts) 在首次摘要或提取失败后，按 5 分钟、30 分钟、2 小时最多自动补试 3 轮；认证、容量与来源错误停止自动补试。可通过 `POST /api/v1/session/compact` 重排摘要、`POST /api/v1/memory/extraction/retry` 重排失败提取集合，或通过 `GET /api/v1/memory`、`memory/summary`、`memory/commitments` 查询进度与内容。
 
 ## 容量与配置
 
-[budget](../src/pi_secretary/src/budget.ts) 用归一化文本/JSON 的 UTF-8 字节上界与封装开销估算输入。可用输入为 `U = C − O − T − S`（窗口减输出、工具增长预留、安全余量），发送前检查 `I ≤ U`，实际 token usage 随调用记录。
+[budget](../src/pi_secretary/src/budget.ts) 当前采用 `utf8_bytes_upper_estimate_v1` 策略：按序列化 JSON 的 UTF-8 字节数加 256 作为保守估算。可用输入按 `U = C − O − T − S` 计算（窗口减去输出、工具增长预留与安全余量；主会话另为常驻 World 画像与召回预留 6144 字节），发送前校验 `I ≤ U`，超限时保存上下文并进入 `CAPACITY_BLOCKED`。
 
-| 环境变量 | 默认或用途 |
+| 环境变量 | 默认值或用途 |
 | --- | --- |
-| SECRETARY_MAIN_CONTEXT_WINDOW / SECRETARY_MAIN_INPUT_TOKENS / SECRETARY_MAIN_OUTPUT_TOKENS | 主模型容量上限 |
-| SECRETARY_TASK_CONTEXT_WINDOW / SECRETARY_TASK_INPUT_TOKENS / SECRETARY_TASK_OUTPUT_TOKENS | 任务模型容量上限 |
-| SECRETARY_MAX_OUTPUT_TOKENS | 4096，普通输出目标 |
-| SECRETARY_COMPACTION_OUTPUT_TOKENS / SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS | 16384 / 32768，首轮与后续摘要目标 |
-| SECRETARY_TOOL_GROWTH_RESERVE | 4096 |
-| SECRETARY_CONTEXT_SAFETY_TOKENS / SECRETARY_CONTEXT_SAFETY_RATIO | max(2048, 5% × C) |
-| SECRETARY_COMPACTION_TARGET / SECRETARY_COMPACTION_THRESHOLD / SECRETARY_COMPACTION_FORCED_THRESHOLD | 0.30 / 0.60 / 0.80 |
-| SECRETARY_RECENT_INPUT_MAX_COUNT / SECRETARY_RECENT_INPUT_BUDGET_RATIO | 12 / 0.15，范围 0–100 / 0–0.25 |
-| SECRETARY_MEMORY_UPDATE_TURNS / SECRETARY_MEMORY_UPDATE_SECONDS / SECRETARY_MEMORY_MIN_INTERVAL_SECONDS | 8 / 60 / 120 |
+| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | 主模型容量上限覆写 |
+| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | 任务模型容量上限覆写 |
+| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`，普通回复输出目标 |
+| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`，首轮与重跑摘要输出目标 |
+| `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`，工具结果增长预留 |
+| `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
+| `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
+| `SECRETARY_RECENT_INPUT_MAX_COUNT` / `SECRETARY_RECENT_INPUT_BUDGET_RATIO` | `12` / `0.15`（合法范围 `0–100` / `0–0.25`） |
+| `SECRETARY_MEMORY_UPDATE_TURNS` / `SECRETARY_MEMORY_UPDATE_SECONDS` / `SECRETARY_MEMORY_MIN_INTERVAL_SECONDS` | `8` / `60` / `120` |
+| `SECRETARY_WORLD_PROFILE` / `SECRETARY_WORLD_RECALL` | `on`（`on\|off`） / `shadow`（`off\|shadow\|on`）；不改变 Settings 指纹 |
 
-这些参数进入 [Settings 运行配置指纹](../src/pi_secretary/src/settings.ts)，已有上下文通过整理和重建切换。主/任务请求都检查容量，超限保存上下文并进入 CAPACITY_BLOCKED。
+上述预算与维护参数（除 World 开关外）计入 [Settings 运行配置指纹](../src/pi_secretary/src/settings.ts)，变更时通过 Settings 重建切换生效。
 
 ## 唤醒输入
 
-[schedule_wakeup](../src/pi_secretary/src/wakeups.ts) 接受显式时区的未来时间及最多 4 KiB 说明，最多 100 个 PENDING。到期保存 producer=TIMER 的 Input，正文带原定/实际时间、late_by_ms 和说明。TIMER 在队列、重放与 Settings 重建中保持身份；摘要及提取按真实输入身份区分 Master 和 TIMER。工具恢复使用稳定回执，主会话根据当前情况决定是否通知 Master。
+[schedule_wakeup](../src/pi_secretary/src/wakeups.ts) 接受带显式时区的未来时间及最多 4 KiB 说明，最多 100 个 `PENDING`。到期提交 `producer=TIMER` 的 Input，正文含原定时间、实际时间、`late_by_ms` 与说明。`TIMER` 在队列、重放、摘要和承诺提取中保持非 Master 来源身份。
 
-## 当前限制
+## 当前已知缺陷与修复计划
 
-- 无 PostgreSQL 或检索未追平时暂停新增原文退出，长期对话可能达到 CAPACITY_BLOCKED。
-- 当前容量校验适配 openai-completions 与 openai-responses，实际 payload 在发送前复检。
-- 定时唤醒是单次定时器，FIRED/CANCELLED 历史尚未清理。
+以下缺陷均对应当前代码行为，已纳入 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行修复队列：
+
+- **有效容量计量失真（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前仅用 UTF-8 字节上界估算输入，未结合真实 provider token usage 修正预算，也未在全链路观测中清晰区分模型目录窗口与按角色生效窗口。
+- **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：[summary.ts](../src/pi_secretary/src/summary.ts) 每次摘要都会给所有 `WorkItem` 重新生成新 `item_id` 并将 `last_activity_at` 覆写为当前时间；一般承诺无法通过普通对话中 Master 的明确完成/取消或权威任务回执自动关闭，且存在已完结事项被旧摘要复活的风险。
+- **普通维护推进与原文退出可靠性（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复以及合格原文向后续请求退出的交接仍存在待修阻断。
+- **日志召回单一且普通维护未接入双源（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 修复）**：`memory_search` 日志查询目前仅做单串 `ILIKE` 时间倒序匹配，缺少多词词汇排序、来源展开与按范围确定性分页枚举；World recall 默认 `shadow`；普通 Consciousness 维护尚未读取 World 与原始 Log。
+- **缺少固定周期双向回源对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：当前仅在有新输入、反馈或容量压力时增量维护，尚无固定时间周期的双向对齐机制在无新输入时核验旧状态并从 World/原始日志中查漏。
+- **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。

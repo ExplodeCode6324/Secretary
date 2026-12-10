@@ -14,72 +14,90 @@ sequenceDiagram
   participant H as Host
   participant M as モデル
   C->>A: messages + request_id
-  A->>S: ApiCommand、Input、イベントを同時コミット
-  A-->>C: 202 + 受領記録
+  A->>S: ApiCommand・Input・イベントを原子コミット
+  A-->>C: 202 + 受領
   H->>S: CLAIMED バッチと MainPromptSnapshot
   H->>M: 予算検証済みリクエスト
-  M-->>H: 成功応答
-  H->>S: ModelCall 応答を保存
-  H->>H: ツールを実行し受領記録を保存
-  H->>S: 応答、通知、HANDLED
-  C->>A: 変更の照会・同期
+  M-->>H: 成功レスポンス
+  H->>S: ModelCall レスポンスを永続化
+  H->>H: ツール実行と受領保存
+  H->>S: 返信・通知・成果物参照と HANDLED
+  C->>A: 照会または差分同期
 ```
 
-[ApplicationService](../../src/pi_secretary/src/application-service.ts) は受理と最初の業務変更を一体化します。[メインループ](../../src/pi_secretary/src/main-loop.ts)は今回の指示、ツール、Scope のスナップショットを固定し、[durableStream](../../src/pi_secretary/src/transport.ts) が成功応答を保存してから Agent にツール実行を渡します。復旧では保存済み成功応答とツール受領記録を再利用し、一時プレビューは call_id で最終メッセージに対応付けます。`MasterInteract` は通知を作成し、通常の最終応答と通知はそれぞれ履歴に残します。
+[ApplicationService](../../src/pi_secretary/src/application-service.ts) はコマンド受理と最初のドメイン更新を単一トランザクションで確定します。[メインループ](../../src/pi_secretary/src/main-loop.ts) は入力バッチ取得時に `MainPromptSnapshot` を保存し、システム指示・World プロファイルとリコール診断・ツール宣言・利用可能 Scope を固定します。モデル呼び出しは [durableStream](../../src/pi_secretary/src/transport.ts) が完全な成功レスポンスを永続化した後にツールを実行し、障害復旧は保存済みレスポンスとツール受領を再利用します。ストリームプレビューは `call_id` で最終メッセージに紐づきます。
+
+メインセッションは次の 3 種類の特殊入力フローも扱います：
+- **Master 失敗処置（`failure_action`）**：クライアントが `POST /api/v1/messages` で `REDO` または `DISMISS` を送信し、`FailureHandling` を原子更新してメインセッションへ投入します。`FAILED`/`CANCELLED` のタスク結果フィードバックは単独バッチで処理され、自律的な新規タスク提案は禁止されます。
+- **成果物引き渡し参照（`main.delivery`）**：メイン返信が当ターンで取得した `RESULT` フィードバックに紐づく場合、`main.message` と同一トランザクションで成果物 ID 一覧を記録し、クライアントが現在パスと説明を表示します。
+- **タイマー起床（`TIMER`）と Scope インポート結果（`ENVIRONMENT`）**：それぞれの非 Master 由来を保持し、Master 委任やコミットメントへ昇格しません。
 
 ## タスクの提案から結果まで
 
 ```mermaid
 flowchart LR
-  Proposal[task_propose] --> Plan[TaskPlan / 待機リクエスト]
-  Plan --> Due[期限到来と前提条件]
-  Due --> Execution[Execution / 固定した提案と作業ルート]
-  Execution --> Slot[実行スロットを取得]
-  Slot --> Tool[Agent ツール / 登録済みプログラム]
-  Tool --> Auth[Operation 準備 / ルール照合または承認]
-  Auth --> Effect[ディスパッチと作用の保存]
+  Proposal[task_propose] --> Plan[TaskPlan / キュー要求]
+  Plan --> Due[期日と前提条件]
+  Due --> Execution[Execution / 固定提案と作業ルート]
+  Execution --> Slot[実行スロット取得]
+  Slot --> Tool[エージェントツール / 登録プログラム]
+  Tool --> Auth[Operation 準備 / ルール一致または承認]
+  Auth --> Effect[実行と効果保存]
   Effect --> Result[submit_result / TaskResult / CAS 成果物]
-  Effect --> Unknown[RESULT_UNKNOWN / 検証または判定]
+  Effect --> Unknown[RESULT_UNKNOWN / 検証または裁定]
   Unknown --> Result
   Result --> Feedback[Feedback / メインセッション入力]
 ```
 
-[task-planning](../../src/pi_secretary/src/task-planning.ts) は完全な目標、制約、受け入れ条件、資料を保存し、[task-triggers](../../src/pi_secretary/src/task-triggers.ts) は IMMEDIATE、AT、INTERVAL に対応します。[実行ツール](../../src/pi_secretary/src/executor-tools.ts)は read、write、bash、request_decision、submit_result で、承認や作業上の回答を待つ間は停止します。write はバインドしたルート内でデフォルト許可し、DIRECTORY は `default_write=ask` に設定できます。単純な読み取り専用コマンドは [shell-policy](../../src/pi_secretary/src/shell-policy.ts) が固定 argv に変換し、その他の shell は認可を通します。「承認して記憶」は認可とルールを一つのトランザクションで保存し、実行直前にルールとリソースを再確認します。
+[task-planning](../../src/pi_secretary/src/task-planning.ts) は目標・制約・受入項目・資料を保存し、新規タスクごとにデータ領域全体で一意な不変タイトルと単調増加する `execution_round` を割り当てます。[task-triggers](../../src/pi_secretary/src/task-triggers.ts) は `IMMEDIATE`・`AT`・`INTERVAL` トリガと前提条件検査を提供します。
 
-`reuse_task_id + parent_execution_id` は同じタスクに即時の継続実行を作成します。parent は最新・終了済み・未アーカイブの実行でなければなりません。goal は今回の完全な目標です。省略・null の制約、受け入れ条件、期限、実行者は継承し、明示的な配列は元の項目を置き換えます。Scope はタスクから引き継ぎ、継続には at/interval を付けません。新しい Execution は提案とその時点の作業ルートを固定し、旧記録を残します。項目別評価は実行者が `verified_by=NOT_VERIFIED` として提出し、成果物は固定 CAS バージョンで保存します。HOT の保持期間はデフォルト 48 時間で viewed により延長でき、条件を満たすと [retention](../../src/pi_secretary/src/retention.ts) がアーカイブします。
+実行ツール（[executor-tools](../../src/pi_secretary/src/executor-tools.ts)）は現在 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision` の 6 種類です：
+- **現行の承認ルール**：`write` は既定で束縛ルート内を許可します（`DIRECTORY` Scope で `default_write=ask` の場合は要承認）。読み取り専用ホワイトリストコマンドは [shell-policy](../../src/pi_secretary/src/shell-policy.ts) が固定 argv として実行し、その他の `bash` と登録プログラムは永続ルール一致または手動承認が必要です。「承認して記憶」は承認とルールを原子コミットし、実行直前に再検証します。
+- **実行中ガイダンス（Guidance）**：Master または Main（`task_control(action=guide)`）が実行中の AGENT Execution へ精密な指示を送れます。ホストが次回モデルリクエストへ注入し、実行者は `guidance_receipt` で採択または競合を返します。未処理の場合は直ちに `GUIDANCE_NOT_PROCESSED` で失敗します。
+- **タスク継続**：`reuse_task_id + parent_execution_id` により同一 `TaskPlan` 配下で即時継続を作成します（親実行は最新・終了済み・未アーカイブである必要があります）。新しい `Execution` は今回提案と当時の作業ルートを固定し、旧記録を保持します。
+- **結果と保持**：実行者は `submit_result` で項目別自己評価（現行は一律 `verified_by=NOT_VERIFIED`）と説明付き CAS 成果物スナップショットを提出します。実行は既定 48 時間 `HOT` 保持され、条件を満たすと [retention](../../src/pi_secretary/src/retention.ts) がアーカイブします。
+
+**現行の既知課題と修正予定**：
+- `task_mode=default|strict` フィールドと本番レベルの Task–World 実行時隔離は未実装で、[#146](https://github.com/ExplodeCode6324/Secretary/issues/146) で対応予定です。
+- `task-triggers.ts` の前提条件検査エラーは現在すべて `NOT_MET` を返し `UNKNOWN` や具体的原因を区別できていません。[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) で修正予定です。
+- `TaskResult` には項目別の客観検証がまだなく（すべて `NOT_VERIFIED`）、[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) で実装予定です。
+- Task には外部検索・Web ページ取得ツールがまだなく（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) で実装予定）、外部コーディングエージェントの PROGRAM 接続試験は [#128](https://github.com/ExplodeCode6324/Secretary/issues/128) で管理されています。
 
 ## メモリの保守と設定
 
 ```mermaid
 flowchart LR
-  Source[固定した完全な出典] --> Summary[分割要約 / 成功候補]
-  Summary --> Memory[Consciousness / カバー済み位置]
+  Source[固定完全ソース] --> Summary[分割要約 / 成功候補]
+  Summary --> Memory[Consciousness / カバー水位]
   Source --> Extract[MemoryExtractionJob / コミットメント抽出]
-  Extract --> Ledger[現在のコミットメント台帳にマージ]
-  Memory --> Projection[カバー範囲と検索位置の検証 / 入力投影]
-  Draft[Settings 草稿] --> Source
+  Extract --> Ledger[現行コミットメント台帳へ統合]
+  Memory --> Projection[カバー・検索水位検証 / 入力投影]
+  Draft[Settings 下書き] --> Source
   Summary --> Applied[有効指示 + メモリ + Context + APPLIED]
 ```
 
-[メモリー保守](../../src/pi_secretary/src/memory-maintenance.ts) は要約と抽出の進捗を個別に記録し、保存された試行回数で失敗区間を再試行します。[Settings](../../src/pi_secretary/src/settings.ts) は草稿と出典を固定し、Main と新規タスクの取得を停止します。World edits are rejected by Settings. Settings validates its summary and budget, then atomically activates instructions, memory and Context. 新しい入力は待機し、実行中タスクは完了できます。Settings recovery reuses its saved summary and journal records. Historical World applications must finish on old code before genesis. 入力の退役と出典規則：[メモリとプロンプト](memory-and-prompts.md)。
+[メモリ維持](../../src/pi_secretary/src/memory-maintenance.ts) はワーキングメモリ要約（`CompactionJob`）とコミットメント抽出（`MemoryExtractionJob`）を独立して推進し、失敗チャンクは保存済み進捗とバックオフで再試行します。[Settings](../../src/pi_secretary/src/settings.ts) 適用時は下書きとソースを固定し、メインセッションと新規タスク取得を一時停止した上で（新規入力はキュー保持、実行中タスクは継続可能）、要約と予算を検証して新しい `UserInstructions`・`Consciousness`・`Context` を原子的に有効化します。
+
+World 事実の更新は独立経路であり、`memory_propose_change` または `POST /api/v1/world/changes` で単一 journal トランザクションへ直接コミットされ、**Settings を経由せず、Consciousness の再構築やメインセッション起床も行いません**。Settings 入口は空でない旧 World 編集を拒否します。原文退出ルール・容量設定・メモリ関連の修正項目（`#123`・`#124`・`#147`・`#144`・`#145`）は[メモリとプロンプト](memory-and-prompts.md)と[World メモリ](world-memory.md)を参照してください。
 
 ## 同期、リマインダー、通知
 
 ```mermaid
 flowchart LR
-  Timer[期限到来 WakeTimer] --> Input[FIRED + 一意の TIMER Input]
+  Timer[期日到来 WakeTimer] --> Input[FIRED + 一意 TIMER Input]
   Input --> Host[メインセッション]
   Host --> Notice[Notification]
   Notice --> Push[PushDispatch / チャネル受理]
   Notice --> Feed[journal ChangeFeed]
-  Feed --> Cache[クライアントがデータ更新と位置保存]
+  Feed --> Cache[クライアント更新・カーソル保存]
   Cache --> Presented[presented / 初回表示]
-  Cache --> Read[read / 全体の既読]
+  Cache --> Read[read / グローバル既読]
 ```
 
-[wakeups](../../src/pi_secretary/src/wakeups.ts) は pump で期限到来タイマーを配信し、停止中に期限が来たものは起動後に補います。TIMER は出典と遅延時間を保持し、通知するかはメインセッションが判断します。[SyncService](../../src/pi_secretary/src/sync-service.ts) は journal トランザクションに対応する永続カーソルを提供します。クライアントは処理済み位置を取得し、リソースを読み込み、変更を追跡して SSE に接続します。record 更新と invalidate による再取得で集約ビューを維持します。[通知サービス](../../src/pi_secretary/src/notification-service.ts)はクライアントごとの初回表示と全体の初回既読を別々に保存し、[プッシュ worker](../../src/pi_secretary/src/push-service.ts) は配信、通知を控える時間帯、再試行を独立して処理します。クライアントプロトコルは [API v1](api/v1/README.md) を参照してください。
+[wakeups](../../src/pi_secretary/src/wakeups.ts) は各 pump で期日到来のタイマーを投入し、停止中に過ぎた項目も起動後に補完します。`TIMER` Input は予定時刻・実時刻・遅延ミリ秒を保持し、通知要否はメインセッションが判断します。[SyncService](../../src/pi_secretary/src/sync-service.ts) は journal ベースの永続カーソルと SSE 配信を提供し、`record` 差分と `invalidate` 再取得でクライアント状態を維持します。[通知サービス](../../src/pi_secretary/src/notification-service.ts) はクライアント別初回表示とグローバル初回既読を分離記録し、[プッシュワーカー](../../src/pi_secretary/src/push-service.ts) がチャネル送信・おやすみ時間・有界リトライを独立処理します。
 
 ## 現時点での制約
 
-- 時刻指定のウェイクアップには Core の稼働が必要で、システムのスリープ中に期限が来たものは復帰後に配信します。
-- プッシュは回数制限付きで再試行し、重複配信の可能性があります。チャネル受理とクライアント表示は別々に記録します。
+- タイマー起床は Core の稼働に依存し、スリープや停止中の期日到来項目は復帰後に補完投入されます。
+- プッシュ送信は最大 4 回の有界リトライ（at-least-once）で行われ、チャネル受理とクライアント表示は分離記録されます。
+- デバイス実測観測、汎用 Scheduler `EVENT` 購読、リモート Touch ツールは凍結中です（`#6`、`#11`–`#13`）。
