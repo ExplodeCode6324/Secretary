@@ -37,6 +37,7 @@ export const commands = [
   ["inputs/:id/withdraw", "RevisionCommand"],
   ["world/changes", "WorldBatchCommand"],
   ["tasks/:id/mode", "TaskModeCommand"],
+  ["world/batches/:id/undo", "WorldUndoCommand"],
 ] as const;
 export function commandRoute(path: string) {
   for (const [route, schema] of commands) {

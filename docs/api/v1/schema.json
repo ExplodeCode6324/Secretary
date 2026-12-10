@@ -571,6 +571,7 @@
             "file.write",
             "program.run",
             "world.change",
+            "world.record_third_party",
             "shell.run"
           ]
         },
@@ -630,6 +631,45 @@
               "required": [
                 "kind",
                 "program_id"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "world-third-party"
+                },
+                "source_kinds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "enum": [
+                      "TASK_REPORT",
+                      "OBSERVATION"
+                    ]
+                  }
+                },
+                "predicates": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "subject_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "source_kinds"
               ]
             }
           ]
@@ -3667,6 +3707,45 @@
               "required": [
                 "kind",
                 "program_id"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "world-third-party"
+                },
+                "source_kinds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "enum": [
+                      "TASK_REPORT",
+                      "OBSERVATION"
+                    ]
+                  }
+                },
+                "predicates": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "subject_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "source_kinds"
               ]
             }
           ]
@@ -6975,6 +7054,10 @@
               "source_note": {
                 "type": "string",
                 "maxLength": 2000
+              },
+              "expected_target_revision": {
+                "type": "integer",
+                "minimum": 1
               }
             },
             "required": [
@@ -7035,6 +7118,109 @@
         "bytes"
       ]
     },
+    "WorldClaimKind": {
+      "type": "string",
+      "enum": [
+        "DIRECT_STATEMENT",
+        "EXPLICIT_CORRECTION",
+        "EXPLICIT_RETRACTION",
+        "INFERENCE",
+        "THIRD_PARTY_REPORT",
+        "AUTHORIZED_THIRD_PARTY"
+      ]
+    },
+    "WorldAdmissionView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "AUTO_POLICY",
+            "MANUAL_APPROVAL"
+          ]
+        },
+        "policy_version": {
+          "const": "world-admission-v1"
+        },
+        "basis": {
+          "enum": [
+            "MASTER_EXPLICIT_FACT",
+            "MASTER_EXPLICIT_CORRECTION",
+            "MASTER_EXPLICIT_RETRACTION",
+            "MASTER_AUTHORIZED_THIRD_PARTY",
+            "MASTER_UI_APPROVAL"
+          ]
+        },
+        "claim_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldClaimKind"
+          }
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "target_revisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "undo_window_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authorized_grant_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "semantic_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "policy_version",
+        "basis",
+        "claim_kinds",
+        "source_event_ids",
+        "target_revisions",
+        "undo_window_until"
+      ]
+    },
     "WorldBatchResult": {
       "type": "object",
       "properties": {
@@ -7066,7 +7252,47 @@
             "null"
           ]
         },
-        "result": {}
+        "result": {},
+        "admission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorldAdmissionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "undo_window_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo_available": {
+          "type": "boolean"
+        },
+        "undone_by_batch_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "required": [
         "batch_id",
@@ -7077,6 +7303,301 @@
         "result"
       ],
       "additionalProperties": false
+    },
+    "WorldPendingItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "authorization_id": {
+          "type": "string"
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "const": "PENDING"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claim_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldClaimKind"
+          }
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "semantic_fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "batch_id",
+        "operation_id",
+        "authorization_id",
+        "session_id",
+        "status",
+        "changes",
+        "source_event_ids",
+        "claim_kinds",
+        "auto_eligible_indices",
+        "semantic_fingerprint",
+        "created_at",
+        "expires_at"
+      ]
+    },
+    "WorldPendingPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldPendingItem"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "version"
+      ]
+    },
+    "WorldBatchSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "batch_id": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorization_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "PENDING",
+            "APPROVED",
+            "COMMITTED",
+            "FAILED",
+            "EXPIRED",
+            "REJECTED"
+          ]
+        },
+        "admission_mode": {
+          "enum": [
+            "AUTO_POLICY",
+            "MANUAL_APPROVAL",
+            "OWNER_DIRECT",
+            null
+          ]
+        },
+        "policy_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "admission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorldAdmissionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "undo_window_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo_available": {
+          "type": "boolean"
+        },
+        "undone_by_batch_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {}
+      },
+      "required": [
+        "id",
+        "batch_id",
+        "operation_id",
+        "authorization_id",
+        "session_id",
+        "status",
+        "admission_mode",
+        "policy_version",
+        "basis",
+        "admission",
+        "auto_eligible_indices",
+        "undo_window_until",
+        "undo_available",
+        "undone_by_batch_id",
+        "created_at",
+        "updated_at",
+        "error",
+        "result"
+      ]
+    },
+    "WorldBatchPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldBatchSummary"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "version"
+      ]
+    },
+    "WorldUndoCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "expected_revisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": [
+        "request_id"
+      ]
     },
     "TaskWorkspace": {
       "type": "object",

@@ -1692,6 +1692,67 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/world/pending",
+    "response": "WorldPendingPage",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/world/batches",
+    "response": "WorldBatchPage",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/world/batches/{id}/undo",
+    "request": "WorldUndoCommand",
+    "response": "Receipt",
+    "status": 202
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/world/batches/{id}",
     "response": "WorldBatchResult",
     "status": 200,

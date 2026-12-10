@@ -211,6 +211,112 @@
       ],
       "description": "Task 执行模式的来源。"
     },
+    "WorldClaimKind": {
+      "type": "string",
+      "enum": [
+        "DIRECT_STATEMENT",
+        "EXPLICIT_CORRECTION",
+        "EXPLICIT_RETRACTION",
+        "INFERENCE",
+        "THIRD_PARTY_REPORT",
+        "AUTHORIZED_THIRD_PARTY"
+      ],
+      "description": "Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。"
+    },
+    "WorldAdmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "AUTO_POLICY",
+            "MANUAL_APPROVAL"
+          ]
+        },
+        "policy_version": {
+          "const": "world-admission-v1"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "MASTER_EXPLICIT_FACT",
+            "MASTER_EXPLICIT_CORRECTION",
+            "MASTER_EXPLICIT_RETRACTION",
+            "MASTER_AUTHORIZED_THIRD_PARTY",
+            "MASTER_UI_APPROVAL"
+          ]
+        },
+        "claim_kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldClaimKind"
+          }
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "target_revisions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "undo_window_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authorized_grant_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "semantic_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "auto_eligible_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "policy_version",
+        "basis",
+        "claim_kinds",
+        "source_event_ids",
+        "target_revisions",
+        "undo_window_until"
+      ],
+      "description": "World 变更准入结构化审计记录。"
+    },
     "ObjectRef": {
       "type": "object",
       "properties": {
@@ -3542,7 +3648,8 @@
                 "builtin:workspace-write",
                 "builtin:readonly-shell",
                 "builtin:task-default-shell",
-                "builtin:task-default-program"
+                "builtin:task-default-program",
+                "builtin:world-auto-v1"
               ]
             }
           ]
@@ -3687,6 +3794,9 @@
             "at",
             "evidence"
           ]
+        },
+        "world_admission": {
+          "$ref": "#/$defs/WorldAdmission"
         }
       },
       "required": [

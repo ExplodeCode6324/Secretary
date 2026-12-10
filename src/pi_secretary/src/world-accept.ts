@@ -7,6 +7,7 @@ import type {
   Scope,
   Input,
   WorldGenesis,
+  WorldClaimKind,
 } from "./contracts.ts";
 import { Store, base, revise, type Stored } from "./store.ts";
 import { stableID } from "./execution-utils.ts";
@@ -17,6 +18,14 @@ import {
   validateWorldLabel,
   ENTITY_KINDS,
 } from "./world-catalog.ts";
+export const WORLD_CLAIM_KINDS: readonly WorldClaimKind[] = [
+  "DIRECT_STATEMENT",
+  "EXPLICIT_CORRECTION",
+  "EXPLICIT_RETRACTION",
+  "INFERENCE",
+  "THIRD_PARTY_REPORT",
+  "AUTHORIZED_THIRD_PARTY",
+];
 export type WorldEdit = {
   intent:
     | "CREATE_ENTITY"
@@ -41,8 +50,16 @@ export type WorldEdit = {
   valid_to?: string | null;
   fresh_until?: string | null;
   source_note?: string;
+  claim_kind?: WorldClaimKind;
+  expected_target_revision?: number;
+  authorized_grant_id?: string;
 };
-export type WorldBatch = { version: 1; batch_id: string; changes: WorldEdit[] };
+export type WorldBatch = {
+  version: 1;
+  batch_id: string;
+  changes: WorldEdit[];
+  undo_of_batch_id?: string;
+};
 export type WorldAuthority =
   | { kind: "MODEL"; scope: Scope; owner_epoch: number }
   | {
@@ -250,6 +267,17 @@ export function acceptWorldChange(
       ].includes(c.intent)
     )
       throw Error("INVALID_WORLD_INTENT");
+    if (
+      c.claim_kind !== undefined &&
+      !WORLD_CLAIM_KINDS.includes(c.claim_kind)
+    )
+      throw Error("INVALID_CLAIM_KIND");
+    if (
+      c.expected_target_revision !== undefined &&
+      (!Number.isSafeInteger(c.expected_target_revision) ||
+        c.expected_target_revision < 1)
+    )
+      throw Error("INVALID_EXPECTED_TARGET_REVISION");
     const ev =
       authority.kind === "OWNER"
         ? [authority.event.event_id]
@@ -307,6 +335,11 @@ export function acceptWorldChange(
     }
     const subject = resolve(c.subject);
     if (c.intent === "EDIT_ENTITY" || c.intent === "RETIRE_ENTITY") {
+      if (
+        c.expected_target_revision !== undefined &&
+        subject.revision !== c.expected_target_revision
+      )
+        throw Error("STALE_TARGET_REVISION");
       if (
         c.intent === "RETIRE_ENTITY" &&
         (subject.role ||
@@ -374,6 +407,12 @@ export function acceptWorldChange(
       throw Error("TARGET_FACT_MISMATCH");
     if (c.intent === "ASSERT" && c.target_fact_id)
       throw Error("ASSERT_CANNOT_REPLACE");
+    if (
+      target &&
+      c.expected_target_revision !== undefined &&
+      target.revision !== c.expected_target_revision
+    )
+      throw Error("STALE_TARGET_REVISION");
     if (target) {
       const changed = {
         ...revise(target, {
@@ -452,6 +491,9 @@ export function acceptWorldChange(
       group.fact_ids.some((id) => mutations.has("WorldAssertion:" + id)),
     ),
   };
+}
+export function canonicalValue(value: unknown): unknown {
+  return canonical(value);
 }
 function canonical(value: unknown): unknown {
   return Array.isArray(value)

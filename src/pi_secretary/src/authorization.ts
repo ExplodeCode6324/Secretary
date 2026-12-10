@@ -31,8 +31,14 @@ import type {
   ApprovalCommand,
   Execution,
   TaskPlan,
+  WorldAdmission,
 } from "./contracts.ts";
 import { effectiveTaskMode } from "./task-mode.ts";
+import {
+  WORLD_AUTO_RULE_ID,
+  WORLD_THIRD_PARTY_ACTION,
+  validThirdPartyConstraints,
+} from "./world-admission.ts";
 
 export class Authorization {
   constructor(readonly store: Store) {}
@@ -146,6 +152,73 @@ export class Authorization {
     );
     return waiting;
   }
+  prepareWorld(
+    scope: Scope,
+    batch: { batch_id: string },
+    admission: WorldAdmission,
+  ): Operation {
+    const ref = this.store.put(batch);
+    const resource = "world/batch/" + batch.batch_id;
+    const existing = this.store
+      .all<Operation>("Operation")
+      .find((o) => o.action.intent_id === batch.batch_id);
+    if (existing) {
+      if (
+        existing.action.parameters_hash !== ref.sha256 ||
+        existing.action.action !== "world.change" ||
+        existing.action.resource !== resource
+      )
+        throw Error("INTENT_CONFLICT");
+      return existing;
+    }
+    const op: Operation = {
+      schema_version: 1,
+      record_type: "Operation",
+      ...base(),
+      scope,
+      state: "PREPARED",
+      action: {
+        action: "world.change",
+        resource,
+        parameters_ref: ref,
+        parameters_hash: ref.sha256,
+        expected_resource_revision: null,
+        intent_id: batch.batch_id,
+      },
+      authorization_id: null,
+      rule_id: null,
+      rule_revision: null,
+      owner_epoch: this.store.epoch,
+      attempt_id: null,
+      retry_of: null,
+      receipt: null,
+      effect: "NOT_STARTED",
+      error: null,
+      world_admission: admission,
+    };
+    const prepared = this.store.event("operation.prepared", op, scope);
+    if (admission.mode === "AUTO_POLICY") {
+      const ready: Operation = {
+        ...op,
+        state: "AUTHORIZED",
+        rule_id: WORLD_AUTO_RULE_ID,
+        rule_revision: 1,
+      };
+      this.store.commit([ready], [prepared]);
+      return ready;
+    }
+    const { auth, notification } = this.buildAuthorizationRequest(op, batch);
+    const waiting: Operation = {
+      ...op,
+      state: "WAIT_AUTH",
+      authorization_id: auth.id,
+    };
+    this.store.commit(
+      [waiting, auth, ...(notification?.fresh ? [notification.record] : [])],
+      [prepared, this.store.event("authorization.requested", auth, scope)],
+    );
+    return waiting;
+  }
   private buildAuthorizationRequest(op: Operation, params: unknown) {
     const scope = op.scope;
     const action = op.action.action;
@@ -240,6 +313,7 @@ export class Authorization {
         "shell.run",
         "program.run",
         "world.change",
+        WORLD_THIRD_PARTY_ACTION,
         "scope.import",
       ].includes(action)
     )
@@ -283,6 +357,8 @@ export class Authorization {
   }
   private validConstraints(action: string, c: RuleConstraints) {
     if (!c || typeof c !== "object" || Array.isArray(c)) return false;
+    if (action === WORLD_THIRD_PARTY_ACTION)
+      return validThirdPartyConstraints(c);
     if (
       Object.keys(c).length === 1 &&
       typeof c.parameter_hash === "string" &&

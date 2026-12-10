@@ -311,6 +311,7 @@ export type Operation = {
         | "builtin:readonly-shell"
         | "builtin:task-default-shell"
         | "builtin:task-default-program"
+        | "builtin:world-auto-v1"
       );
   rule_revision: number | null;
   owner_epoch: number;
@@ -338,6 +339,7 @@ export type Operation = {
     at: Time;
     evidence: ObjectRef;
   };
+  world_admission?: WorldAdmission;
 };
 /**
  * 状态枚举对应 src/state_machine/catalog.json 的 Operation
@@ -351,6 +353,16 @@ export type OperationState =
   | "FAILED"
   | "RESULT_UNKNOWN"
   | "CANCELLED";
+/**
+ * Main 声明的 World 变更来源分类；宿主独立核验真实来源事件与授权边界。
+ */
+export type WorldClaimKind =
+  | "DIRECT_STATEMENT"
+  | "EXPLICIT_CORRECTION"
+  | "EXPLICIT_RETRACTION"
+  | "INFERENCE"
+  | "THIRD_PARTY_REPORT"
+  | "AUTHORIZED_THIRD_PARTY";
 /**
  * host/scheduler 私有记录，模型不可提交批准状态。
  */
@@ -1186,6 +1198,28 @@ export interface ObjectRef4 {
    * 如 application/json；不得用摘要代替原件。
    */
   media_type: string;
+}
+/**
+ * World 变更准入结构化审计记录。
+ */
+export interface WorldAdmission {
+  mode: "AUTO_POLICY" | "MANUAL_APPROVAL";
+  policy_version: "world-admission-v1";
+  basis:
+    | "MASTER_EXPLICIT_FACT"
+    | "MASTER_EXPLICIT_CORRECTION"
+    | "MASTER_EXPLICIT_RETRACTION"
+    | "MASTER_AUTHORIZED_THIRD_PARTY"
+    | "MASTER_UI_APPROVAL";
+  claim_kinds: WorldClaimKind[];
+  source_event_ids: ID[];
+  target_revisions: {
+    [k: string]: number;
+  };
+  undo_window_until: Time | null;
+  authorized_grant_id?: ID | null;
+  semantic_fingerprint?: string | null;
+  auto_eligible_indices?: number[];
 }
 /**
  * 不可变对象引用；必须校验内容散列。

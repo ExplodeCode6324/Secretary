@@ -423,6 +423,34 @@ export function recoverTools(
             log = this.store.logs.at(-1)!;
           }
         }
+      if (!log && call.name === "memory_undo_change" && this.world) {
+        const recovered = this.world.recoveredUndo(
+          stableID(key),
+          call.arguments as {
+            batch_id: string;
+            reason?: string | null;
+            expected_revisions?: Record<string, number>;
+          },
+        );
+        if (recovered) {
+          this.store.commit(
+            [],
+            [
+              this.store.event(
+                "main.tool.result",
+                { key, result: result(recovered) },
+                {
+                  session_id: this.sessionID,
+                  task_id: null,
+                  execution_id: null,
+                },
+                "MAIN",
+              ),
+            ],
+          );
+          log = this.store.logs.at(-1)!;
+        }
+      }
       if (
         !log &&
         (call.name === "schedule_wakeup" || call.name === "cancel_wakeup")

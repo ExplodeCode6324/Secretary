@@ -345,6 +345,7 @@ export class ApplicationService {
     // Later domain progress is independently recoverable (e.g. task initialization).
     let accepted = false;
     let result: unknown;
+    let preparedResult: unknown;
     try {
       store.withAdmission(
         (records) => {
@@ -352,11 +353,16 @@ export class ApplicationService {
             request.resource_ids = records
               .filter((r) => !["SafetyRule", "Session"].includes(r.record_type))
               .map((r) => ({ type: r.record_type, id: r.id }));
+          if (preparedResult !== undefined) {
+            request.result_ref = store.put(preparedResult);
+          }
           accepted = true;
           return request;
         },
         () => {
-          result = this.dispatch(path, body);
+          result = this.dispatch(path, body, (res) => {
+            preparedResult = res;
+          });
         },
       );
     } catch (error) {
@@ -403,7 +409,11 @@ export class ApplicationService {
       .finally(() => this.running.delete(job));
     this.running.add(job);
   }
-  private dispatch(path: string, b: Record<string, unknown>): unknown {
+  private dispatch(
+    path: string,
+    b: Record<string, unknown>,
+    onPrepared?: (res: unknown) => void,
+  ): unknown {
     const { route, target } = commandRoute(path)!;
     const { host, scheduler, settings, authorization, store } = this.app;
     const requestID = b.request_id as string;
@@ -462,6 +472,21 @@ export class ApplicationService {
             changes: b.changes as import("./world-accept.ts").WorldEdit[],
           },
           { session_id: host.sessionID, task_id: null, execution_id: null },
+        );
+      case "world/batches/:id/undo":
+        if (!this.app.world) throw new ApiError("WORLD_UNAVAILABLE", 503);
+        return this.app.world.undoBatch(
+          target!,
+          { session_id: host.sessionID, task_id: null, execution_id: null },
+          {
+            request_id: requestID,
+            reason: (b.reason as string | null | undefined) ?? null,
+            expected_revisions: b.expected_revisions as
+              | Record<string, number>
+              | undefined,
+            actor: "MASTER_UI",
+            onPrepared,
+          },
         );
       case "assistant/profile": {
         const p = store.get<AssistantProfile>("AssistantProfile", PROFILE);
@@ -1489,6 +1514,20 @@ export class ApplicationService {
     if (parts[0] === "world") {
       const world = this.app.world;
       if (!world) throw new ApiError("WORLD_UNAVAILABLE", 503);
+      if (path === "world/pending")
+        return this.page(
+          path,
+          world.allPendingBatches(),
+          q,
+          (item) => [item.batch_id],
+        );
+      if (path === "world/batches")
+        return this.page(
+          path,
+          world.listBatches(),
+          q,
+          (item) => [item.created_at, item.batch_id],
+        );
       if (parts[1] === "batches" && parts.length === 3)
         return this.app.world!.batch(parts[2], sid);
       if (path === "world/catalog") {

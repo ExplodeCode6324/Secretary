@@ -415,11 +415,12 @@ export function tools(
       name: "memory_read",
       label: "Read memory",
       description:
-        "Read working memory, original event text slices, or paginated World facts. For allowed predicates/topics use source='world', catalog='predicates'. For a proposed batch's actual status use source='world_batch' and its returned batch_id. Log offsets/lengths are Unicode code points; follow next_offset for full text. World subject accepts ID, name or alias; ambiguity returns candidates. Provide only one non-null subject or legacy subject_id selector. Use predicate and cursor to reach facts beyond the first page.",
+        "Read working memory, original event text slices, paginated World facts, or pending World proposals. For allowed predicates/topics use source='world', catalog='predicates'. For a proposed batch's actual status use source='world_batch' and its returned batch_id. For active non-expired pending World candidates use source='world_pending'. Log offsets/lengths are Unicode code points; follow next_offset for full text. World subject accepts ID, name or alias; ambiguity returns candidates. Provide only one non-null subject or legacy subject_id selector. Use predicate and cursor to reach facts beyond the first page.",
       parameters: Type.Object({
         source: Type.Union([
           Type.Literal("world"),
           Type.Literal("world_batch"),
+          Type.Literal("world_pending"),
           Type.Literal("consciousness"),
           Type.Literal("log"),
         ]),
@@ -438,6 +439,16 @@ export function tools(
         length: Type.Optional(Type.Integer({ minimum: 1, maximum: 4000 })),
       }),
       execute: async (_call, args) => {
+        if (args.source === "world_pending") {
+          if (!this.world)
+            throw Error("WORLD_UNAVAILABLE: World service is not initialized");
+          return this.memoryToolResult(
+            this.world.pendingBatches({
+              cursor: args.cursor,
+              limit: args.limit,
+            }),
+          );
+        }
         if (args.source === "world_batch") {
           if (!this.world || !args.batch_id)
             throw Error("WORLD_BATCH_REQUIRED");
@@ -480,7 +491,7 @@ export function tools(
       name: "memory_propose_change",
       label: "Propose World Model change",
       description:
-        "Propose one mixed entity/fact batch; exact owner approval required. Omit source_event_ids only for non-guideline facts explicitly stated in the current Master message. entity.guideline needs explicit Master evidence IDs. Cite execution.finished/feedback.delivered (TASK_REPORT) or main.message (MODEL_INFERENCE); never relabel inference as MASTER. Discover predicates/topics via memory_read world catalog=predicates. CREATE_ENTITY local_ref='$iris' can be referenced by ASSERT subject='$iris' in this batch. Entities accept ID/name/alias/role:master/role:secretary. ASSERT preserves facts; CORRECT/RETRACT require target_fact_id. source_note is not evidence. Query world_batch for COMMITTED; proposal/approval is not recording.",
+        "Propose one entity/fact batch with layered sourced admission. Set claim_kind explicitly: DIRECT_STATEMENT / EXPLICIT_CORRECTION / EXPLICIT_RETRACTION backed by verified Master text (including explicit negative preferences/constraints with polarity & scope preserved) auto-commit immediately (status=COMMITTED); AUTHORIZED_THIRD_PARTY with verified authorized_grant_id auto-commits keeping real non-MASTER source_kind; INFERENCE / THIRD_PARTY_REPORT / RETIRE_ENTITY / contested targets / mixed batches stay nonblocking PENDING (mixed batches return auto_eligible_indices for splitting). Omit source_event_ids only for non-guideline facts explicitly stated in the current Master message. entity.guideline needs explicit Master evidence IDs. Cite execution.finished/feedback.delivered (TASK_REPORT) or main.message (MODEL_INFERENCE); never relabel inference as MASTER. Discover predicates/topics via memory_read world catalog=predicates. CREATE_ENTITY local_ref='$iris' can be referenced by ASSERT subject='$iris' in this batch. Entities accept ID/name/alias/role:master/role:secretary. ASSERT preserves facts; CORRECT/RETRACT require target_fact_id and optional expected_target_revision. source_note is not evidence.",
       parameters: Type.Object(
         {
           changes: Type.Array(
@@ -496,6 +507,22 @@ export function tools(
                     "RETRACT",
                   ].map((x) => Type.Literal(x)),
                 ),
+                claim_kind: Type.Optional(
+                  Type.Union(
+                    [
+                      "DIRECT_STATEMENT",
+                      "EXPLICIT_CORRECTION",
+                      "EXPLICIT_RETRACTION",
+                      "INFERENCE",
+                      "THIRD_PARTY_REPORT",
+                      "AUTHORIZED_THIRD_PARTY",
+                    ].map((x) => Type.Literal(x)),
+                  ),
+                ),
+                expected_target_revision: Type.Optional(
+                  Type.Integer({ minimum: 1 }),
+                ),
+                authorized_grant_id: Type.Optional(Type.String()),
                 local_ref: Type.Optional(
                   Type.String({
                     description:
@@ -590,6 +617,39 @@ export function tools(
             args as import("./world-memory.ts").ProposalIntent,
             call,
             events,
+          ),
+        );
+      },
+    }),
+    tool({
+      name: "memory_undo_change",
+      label: "Undo World Model batch",
+      description:
+        "Version-safe compensating undo of a committed World batch. Checks target revisions and successor chains without overwriting newer facts; returns UNDONE with compensating batch ID or CONFLICT with current live facts.",
+      parameters: Type.Object(
+        {
+          batch_id: Type.String(),
+          reason: Type.Optional(
+            Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]),
+          ),
+          expected_revisions: Type.Optional(
+            Type.Record(Type.String(), Type.Integer({ minimum: 1 })),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      execute: async (call, args) => {
+        if (!this.world) throw Error("WORLD_UNAVAILABLE");
+        return result(
+          this.world.undoBatch(
+            args.batch_id,
+            { session_id: this.sessionID, task_id: null, execution_id: null },
+            {
+              request_id: call,
+              reason: args.reason ?? null,
+              expected_revisions: args.expected_revisions,
+              actor: "MAIN",
+            },
           ),
         );
       },
