@@ -12,8 +12,9 @@ jobs:
   core:
     name: Core (Linux)
     runs-on: ubuntu-latest
-    # Full correctness suite plus PG18 setup exceeded 20 minutes in run 43883464641.
-    timeout-minutes: 30
+    # Full correctness suite includes serial Core/PG restore fixtures and PG18 setup.
+    # Issue123 run 48672385973 completes previously timed-out startup paths.
+    timeout-minutes: 40
     env:
       CI: "true"
       SECRETARY_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/secretary_test_admin
@@ -69,7 +70,9 @@ jobs:
   core_macos:
     name: Core (macOS)
     runs-on: macos-15
-    timeout-minutes: 20
+    # Run 48672385973 passed through test 759 before the former 20-minute job limit.
+    # Keep individual fixture/startup deadlines unchanged.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
