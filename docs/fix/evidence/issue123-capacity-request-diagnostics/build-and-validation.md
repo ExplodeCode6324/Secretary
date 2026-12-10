@@ -34,4 +34,12 @@ Implementation candidate: `bdd9f6ffc19dbb704e4edcaeab181890e0f96f9d`; [draft PR 
 
 ## Acceptance state
 
-Implementation and local scoped validation complete; independent code review returned PASS_PENDING_CI with no blockers. Current Linux/macOS CI status is linked from PR #178; CI success and Master final review remain preconditions for merging. Independent intermediate review was CHANGES_REQUIRED; dispositions are in [implementation review](implementation-review.md). Final candidate SHA, live results and exact-head independent review will be recorded before Master handoff. Merge/deployment remain subject to the repository review workflow.
+Implementation and local scoped validation complete; independent code review returned PASS_PENDING_CI with no blockers. Current Linux/macOS CI status is linked from PR #178; CI success and Master final review remain preconditions for merging. Independent intermediate review was CHANGES_REQUIRED; dispositions are in [implementation review](implementation-review.md). Merge/deployment remain subject to the repository review workflow.
+
+## CI follow-up: repeated capacity forecasts
+
+CI run [48666894193](https://github.com/ExplodeCode6324/Secretary/actions/runs/48666894193) failed on both operating systems: 12 offline infrastructure fixtures exceeded the 30-second worker startup deadline. Linux reported 1402 tests; macOS 780. The worker had received configuration and opened Core; repeated capacity forecasts were spending the deadline re-tokenizing nearly identical crop candidates. The original logs and failed startup probes are retained privately.
+
+A bounded 4096-entry SHA-256/count cache now reuses identical 512-codepoint chunks across changed message candidates. It retains no text and changes neither token arithmetic nor admission policy. The isolated six-profile forecast completed in approximately 13 seconds, and the worker startup probe passed. Focused capacity/budget/settings tests passed 30/30; typecheck passed. Two affected infrastructure regressions (archive and actual Core/PG isolation, restart, backup/import and task continuation) passed 2/2, taking 23.9 and 75.5 seconds respectively across their operations. These are local infrastructure fixtures, not the excluded full benchmark.
+
+All 18 saved R5 wire requests were re-metered; all 17 fallback estimates exactly matched their recorded pre-cache counts, and the usage-derived request remained conservative. No additional paid model batch was dispatched for this memoization-only change. The follow-up commit requires independent review and fresh Linux/macOS CI before handoff.

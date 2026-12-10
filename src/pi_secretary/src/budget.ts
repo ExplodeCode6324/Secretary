@@ -99,6 +99,7 @@ const requireTokenizer = createRequire(import.meta.url);
 let encoders: import("js-tiktoken").Tiktoken[] | undefined;
 const countCache = new Map<string, number>();
 const segmentCounts = new Map<string, number>();
+const chunkCounts = new Map<string, number>();
 // Cache only hashes/counts, never message text. Separating stable message bodies
 // keeps crop/window candidate loops from tokenizing the whole transcript again.
 function tokenSegments(value: unknown): {
@@ -153,9 +154,17 @@ export function requestTokens(value: unknown): number {
       const characters = Array.from(part);
       for (let i = 0; i < characters.length; i += 512) {
         const chunk = characters.slice(i, i + 512).join("");
-        count += Math.max(
-          ...encoders.map((e) => e.encode(chunk, [], []).length),
-        );
+        const chunkKey = createHash("sha256").update(chunk).digest("hex");
+        let chunkCount = chunkCounts.get(chunkKey);
+        if (chunkCount === undefined)
+          chunkCount = Math.max(
+            ...encoders.map((e) => e.encode(chunk, [], []).length),
+          );
+        chunkCounts.delete(chunkKey);
+        if (chunkCounts.size >= 4096)
+          chunkCounts.delete(chunkCounts.keys().next().value!);
+        chunkCounts.set(chunkKey, chunkCount);
+        count += chunkCount;
       }
     }
     segmentCounts.delete(segmentKey);
