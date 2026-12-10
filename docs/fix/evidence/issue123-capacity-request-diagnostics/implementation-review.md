@@ -28,3 +28,9 @@ Local Claude Code reviewed exact candidate `bdd9f6ffc19dbb704e4edcaeab181890e0f9
 Non-blocking limitations retained explicitly: cold synchronous counting and possible cache thrashing beyond roughly 2000 dual-form messages; late cloned-SSE usage can safely reduce baseline reuse; World-recall data may be conservatively double-reserved after relocation. These do not claim benchmark capability or require unrelated #147 maintenance changes. No merge, deployment or issue closure occurred.
 
 The follow-up commit contains only final evidence/index/plan status updates, including frozen R5 and archive readback; it is submitted for a separate documentation review. The code remains the reviewed `bdd9f6f` tree.
+
+## CI startup follow-up review
+
+Independent Claude Code reviewed `86d90b6ed705b400d3aafceac6f3dae0965490b8` against `87e69f9` and returned **PASS_PENDING_CI**, no blockers. Scope: chunk memoization and two evidence documents. The reviewer independently verified cold/warm arithmetic equality for changed transcripts, bounded hash/count storage, unchanged synthetic estimate 877574, 25/25 focused tests, typecheck, docs check and diff whitespace. It confirmed both first CI logs contain the same 12 startup timeout failures and that local retests cover only two affected fixtures; fresh CI must cover the remaining ten.
+
+The saved R5 equivalence receipt predates the commit and has no code digest; it is not exact-head frozen live evidence. The reviewer's own equality tests on the exact commit independently cover arithmetic. Cold synchronous counting and larger-working-set cache thrashing remain known limitations. The original frozen live run remains at `bdd9f6f`. Master final review and passing current-head Linux/macOS CI remain required.
