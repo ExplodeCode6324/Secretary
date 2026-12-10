@@ -16,7 +16,8 @@
     - **Local Codex CLI (`gpt-6.2-astra`)**: high-complexity, cross-module, contract-critical work packages (WP A, WP B, WP C).
     - **Local Hermes CLI (`opencode-go` / `deepseek-v4.1-flash`)**: bounded, localized work packages (WP D, WP E), with mandatory scheduler safeguards on WP D (scheduler independently audits the `store.ts` diff and re-runs failed-commit-no-pollution and restart-rebuild-equivalence tests before merge, escalating to Codex `gpt-6.2-astra` if blocked).
   - **Independent Reviewer Agent**: Local Claude Code CLI (excluded from scheduling and coding; performs independent plan review and final implementation review).
-- **Current Status (historical handoff below; continuation is in implementation validation)**:
+- **Current continuation status**: Implementation candidate `bdd9f6f`, frozen R5 DeepSeek 21-call PASS, focused 48/48, API 32/32, Swift/type/docs checks PASS. [Draft PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178); exact-head independent review PASS_PENDING_CI (no blockers); current CI is linked from the PR; awaiting Master final review. [Build record](evidence/issue123-capacity-request-diagnostics/build-and-validation.md).
+- **Historical handoff status (preserved first pause)**:
   - ✅ **Plan & Independent Review**: Bilingual plan authored and passed Local Claude Code CLI review (R1 → R2 → **R3 `PASS`**, commit `fb0ed723`); Master approved execution and added Codex quota stop-rule (`61055da8`).
   - ✅ **Worktree & Dependencies**: `run/issue123-core` initialized `src/pi_resource` (`16787ad5`) and completed `npm ci`.
   - ✅ **WP0 (`#146` Live Online Backfill Gate)**: **`PASS`** on DeepSeek `deepseek-flash` (R3: 3/3 scenarios, 15/15 checks passed, commit `1ec1dffd`; R1/R2 first failures preserved in [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)).

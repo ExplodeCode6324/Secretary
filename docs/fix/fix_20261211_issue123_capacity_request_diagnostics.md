@@ -16,11 +16,12 @@
     - **本机 Codex CLI（`gpt-6.2-astra`）**：负责高复杂度、跨模块与核心协议/合同工作包（WP A、WP B、WP C）。
     - **本机 Hermes CLI（`opencode-go` / `deepseek-v4.1-flash`）**：负责边界清晰、局部聚焦的工作包（WP D、WP E）；其中 WP D 涉及 `store.ts` 派生索引与核心语义，须遵守 §3 专项调度守卫（调度独立审计 `store.ts` diff 并复跑提交失败不污染与重启重建等价性测试；若受阻可升级转派 Codex `gpt-6.2-astra`）。
   - **复核 agent**：本机 Claude Code CLI（未参与本轮调度或编码，独立负责计划复核与最终实现复核）。
-- **当前状态**：
+- **本次接续状态**：实现候选 `bdd9f6f`，冻结 R5 DeepSeek 21 次调用通过，专项 48/48、API 32/32、Swift/类型/文档检查通过。[草稿 PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178)；准确提交独立复核 PASS_PENDING_CI（无阻塞项），CI 状态见 PR；待 Master 终审。[构建记录](evidence/issue123-capacity-request-diagnostics/build-and-validation.md)。
+- **历史交接状态（保留首次暂停记录）**：
   - ✅ **计划与复核**：已完成中英文计划并通过本机 Claude Code CLI 独立复核（R1 → R2 → **R3 `PASS`**，`fb0ed723`）；Master 已确认启动并追加 Codex 额度停机守则（`61055da8`）。
   - ✅ **工作树与依赖**：`run/issue123-core` 已初始化 `src/pi_resource`（`16787ad5`）并完成 `npm ci`。
   - ✅ **WP0（`#146` 真实模型 online 补测门禁）**：**已通过（`PASS`）**——DeepSeek `deepseek-flash` R3 全量 3/3 场景、15/15 检查项通过（`1ec1dffd`，详见 [wp0-issue146-live-backfill.md](evidence/issue123-capacity-request-diagnostics/wp0-issue146-live-backfill.md)，保留 R1/R2 首错）。
-  - ⏸ **WP A–E（待接续）**：WP A 派发本机 Codex CLI（`gpt-6.2-astra`，session `01a261d3-b71d-75e0-a97b-eb8dfd596d08`）因本机代理策略未对 `codex` CLI 生效导致 `chatgpt.com:443` TLS/路由发现超时（非额度耗尽），工作树零代码改动；已按 Master 指示暂停，待代理修复后直接从 **WP A** 接续。
+  - ⏸ **WP A–E（历史待接续状态）**：WP A 派发本机 Codex CLI（`gpt-6.2-astra`，session `01a261d3-b71d-75e0-a97b-eb8dfd596d08`）因本机代理策略未对 `codex` CLI 生效导致 `chatgpt.com:443` TLS/路由发现超时（非额度耗尽），工作树零代码改动；已按 Master 指示暂停，待代理修复后直接从 **WP A** 接续。
 
 ---
 

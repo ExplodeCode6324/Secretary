@@ -10,7 +10,7 @@
 | Issue | 计划与证据 | 当前状态 |
 | --- | --- | --- |
 | [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [验证回执](evidence/issue146-task-mode-world-admission/verification.md) · [复核记录](evidence/issue146-task-mode-world-admission/implementation-review.md) | 本机 Claude Code R2 实现复核 `PASS_PENDING_CI`（`36ca72e2`），待 PR CI 与 Master 终审 |
-| [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) | [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md) · [English](fix_20261211_issue123_capacity_request_diagnostics.en.md) | Codex 接续实施与验证中；WP0 已通过，不运行完整 benchmark；尚未独立验收或合并 |
+| [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) | [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md) · [English](fix_20261211_issue123_capacity_request_diagnostics.en.md) | [草稿 PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178)；实现与专项验证完成；独立复核 PASS_PENDING_CI，检查结果见 PR；待 Master 终审；未合并/部署 |
 
 ## 唯一持久敏捷实例专题
 

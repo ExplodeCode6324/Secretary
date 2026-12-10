@@ -23,4 +23,8 @@ Additional comments addressed: strip host usage annotations from replayed provid
 
 ## Final review
 
-Pending exact candidate commit, focused live receipt, and independent re-review. No merge or deployment authorized or performed.
+Local Claude Code reviewed exact candidate `bdd9f6ffc19dbb704e4edcaeab181890e0f96f9d` against `e6d0c445` and returned **PASS_PENDING_CI**, with no blockers. It independently ran typecheck, 148/148 Issue123/diagnostics/upgrade/issue2 tests, 78/78 issue5/issue146/API tests, docs checks and diff whitespace checks; confirmed macOS CI includes Issue123; reproduced 877,574-token cold counting at 12.4 seconds and 90 warm candidates in 424 ms. It relied on Codex's scoped PG, Swift and live receipts for those environments. CI was pending at review time; current check status is on [draft PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178).
+
+Non-blocking limitations retained explicitly: cold synchronous counting and possible cache thrashing beyond roughly 2000 dual-form messages; late cloned-SSE usage can safely reduce baseline reuse; World-recall data may be conservatively double-reserved after relocation. These do not claim benchmark capability or require unrelated #147 maintenance changes. No merge, deployment or issue closure occurred.
+
+The follow-up commit contains only final evidence/index/plan status updates, including frozen R5 and archive readback; it is submitted for a separate documentation review. The code remains the reviewed `bdd9f6f` tree.

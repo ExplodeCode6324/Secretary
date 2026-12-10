@@ -21,6 +21,17 @@ An initial `npm test` unintentionally included the offline benchmark infrastruct
 
 Current focused evidence: Issue123 and offline report tests, snapshot/checkpoint crash and corruption, pre-123 snapshot resume, raw-source exclusion and forged text retention, failed append/restart index consistency, HTTP ownership/read-only/no-raw-route, pagination append behavior, typecheck, docs checks and Swift decoding. Isolated PostgreSQL regression and bounded real DeepSeek validation are recorded on completion below. No full benchmark score or broad memory-capability claim is made.
 
+## Final validation record
+
+Implementation candidate: `bdd9f6ffc19dbb704e4edcaeab181890e0f96f9d`; [draft PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178), target main. Remote main rechecked unchanged at `12fd2d60f7e4814d84567d9e05c71111627b8711`.
+
+- Final focused capacity/projection/Issue123/streaming: 48/48 PASS; includes 2 actual-old-domain upgrade tests.
+- API: 32/32 PASS. CI-only Store/offline-reader differential: 1/1 PASS with CI=1. Typecheck, Swift decoding, docs generation/check and diff whitespace check PASS.
+- Isolated PostgreSQL affected-path run: 723 tests, 721 PASS /1 FAIL /1 SKIP. The sole failure was the newly added legacy-snapshot fixture exiting too late; the corrected test passes in final focused tests. The skip was CI-only differential, subsequently run and passed. These totals are retained verbatim rather than rewritten as an all-green original run.
+- Non-benchmark Core discovery: 1293 tests, 1253 PASS /13 FAIL /27 SKIP while implementation changed. Those discovered failures were superseded by targeted corrections/retests (carrier placement, pressure fixture and checkpoint counting), not counted as frozen all-suite acceptance.
+- Frozen R5 DeepSeek: 21 calls PASS, four durable roles, one actual usage-derived continuation, 18 raw-prompt-checked durable responses, source exit, correction, Task and restart; see [live receipt](focused-live.md). Full benchmark excluded by Master.
+- The only remaining measured performance limitation is cold synchronous counting of a fresh adversarial near-million-token request (~12.8 seconds); warm crop candidates averaged 4.8 ms. See [measurement scope](hotspots-benchmark.md).
+
 ## Acceptance state
 
-Validation in progress. Independent intermediate review was CHANGES_REQUIRED; dispositions are in [implementation review](implementation-review.md). Final candidate SHA, live results and exact-head independent review will be recorded before Master handoff. Merge/deployment remain subject to the repository review workflow.
+Implementation and local scoped validation complete; independent code review returned PASS_PENDING_CI with no blockers. Current Linux/macOS CI status is linked from PR #178; CI success and Master final review remain preconditions for merging. Independent intermediate review was CHANGES_REQUIRED; dispositions are in [implementation review](implementation-review.md). Final candidate SHA, live results and exact-head independent review will be recorded before Master handoff. Merge/deployment remain subject to the repository review workflow.
