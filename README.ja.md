@@ -19,18 +19,18 @@ node --import tsx src/pi_secretary/src/tui-cli.ts
 node --import tsx src/pi_secretary/src/core-cli.ts stop
 ```
 
-上記のコマンドはデフォルトで fixture モデルと `.demo-data` ディレクトリを使ってローカル Core をバックグラウンド起動し、ネイティブ TUI で接続します。ルートの `npm start`、`npm stop`、`npm run core`、`npm run tui` は `scripts/agile.mjs` 経由で常駐アジャイル live インスタンス（`data/core`）に固定ルーティングされます（[アジャイルインスタンス案内](docs/agile-attention/README.md)参照）。実モデル、PostgreSQL 設定、バックアップ、管理は[運用ガイド](docs/ja/operations.md)、開発チェックは `npm run verify`（PostgreSQL 設定は[開発時の検証](docs/ja/operations.md#開発時の検証)）を参照してください。
+上記のコマンドはデフォルトで fixture モデルと `.demo-data` ディレクトリを使ってローカル Core をバックグラウンド起動し、ネイティブ TUI で接続します。ルートの `npm start`、`npm stop`、`npm run core`、`npm run tui` は `scripts/agile.mjs` 経由で常駐アジャイル live インスタンス（`data/core`）に固定ルーティングされます（[アジャイルインスタンス案内](docs/agile-attention/README.md)参照）。実モデル、PostgreSQL 設定、バックアップ、管理は[運用ガイド](docs/en/operations.md)、開発チェックは `npm run verify`（PostgreSQL 設定は[開発時の検証](docs/en/operations.md#development-checks)）を参照してください。
 
 ## ドキュメント
 
-- [アーキテクチャ](docs/ja/architecture.md)：モジュール責務、起動順序、並行性とストレージ境界。
-- [データフロー](docs/ja/data-flow.md)：入力、タスク、メモリ維持、設定、通知の主要経路。
-- [システムの不変条件](docs/ja/invariants.md)：ホストコードとテストで強制される制約。
-- [メモリとプロンプト](docs/ja/memory-and-prompts.md)：プロンプト構築、ワーキングメモリ、原文退出、容量設定と既知の課題。
-- [World メモリ](docs/ja/world-memory.md)：journal+CAS 事実ストレージ、承認コミット、ロールプロファイルと自動リコール。
-- [Core API v1](docs/ja/api/v1/README.md)：クライアントコマンド、クエリ、差分同期、ガイダンス、添付ファイル契約。
+- [アーキテクチャ](docs/en/architecture.md)：モジュール責務、起動順序、並行性とストレージ境界。
+- [データフロー](docs/en/data-flow.md)：入力、タスク、メモリ維持、設定、通知の主要経路。
+- [システムの不変条件](docs/en/invariants.md)：ホストコードとテストで強制される制約。
+- [メモリとプロンプト](docs/en/memory-and-prompts.md)：プロンプト構築、ワーキングメモリ、原文退出、容量設定と既知の課題。
+- [World メモリ](docs/en/world-memory.md)：journal+CAS 事実ストレージ、承認コミット、ロールプロファイルと自動リコール。
+- [Core API v1](docs/en/api/v1/README.md)：クライアントコマンド、クエリ、差分同期、ガイダンス、添付ファイル契約。
 - [端末の実行と検証](docs/tui/run-and-test.md)：ネイティブ macOS TUI の起動、操作、検証（履歴設計は [TUI 要件](docs/tui/requirements-and-backend-plan.md)）。
-- [ドキュメント一覧](docs/ja/README.md)：フィールドリファレンス、データベース定義、テストスイート、アーカイブ。
+- [ドキュメント一覧](docs/en/README.md)：フィールドリファレンス、データベース定義、テストスイート、アーカイブ。
 
 ## 開発ロードマップ
 

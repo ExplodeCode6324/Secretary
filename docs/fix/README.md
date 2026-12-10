@@ -1,58 +1,39 @@
 # 修复计划
 
-主线文档重写（2026-12-10，PR #148 合并后）：[按当前代码重写主线文档计划](fix_20261210_docs_rewrite.md) · [English](fix_20261210_docs_rewrite.en.md) · [计划复核记录](evidence/docs-rewrite-20261210/plan-review.md) · [实施复核记录](evidence/docs-rewrite-20261210/implementation-review.md)。
+本目录维护当前活跃修复计划与敏捷专题入口；已结束且无外部断链风险的成组记录保存在[历史归档](archive/index.md)（[English Archive Index](archive/index.en.md)），保留原文件名、原语言、原始成绩与证据正文。当前系统行为以[现行手册](../README.md)为准。
 
-当前 #122 入口：[能力工作包计划](fix_20261204_issue122_capability_workpackages.md)。Master 已接受阶段 A，授权完成阶段 B；见[阶段 B 候选](evidence/issue122-capability/stage-b.md)及[阶段 A 回执](evidence/issue122-capability/stage-a-review.md)。下文旧状态为历史记录。
+## 当前活跃队列（`#119` 串行修复线）
 
-本轮 #122 以“原生执行与独立评分简化计划”为唯一实施入口；Master 已批准实施，真实配对已完成，合并待 Master 终审。下列旧 #122 计划及其“继续执行”描述仅作为历史保留。
+- `#122` E2 技术验证范围已收口关闭（[PR #148](https://github.com/ExplodeCode6324/Secretary/pull/148)，`519a5d7c`），其全部计划与证据及 PR `#149`（`def17d72`）主线文档重写记录已归档至 [archive/index.md](archive/index.md)。
+- 总跟踪 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 唯一串行排期自 `#146` 起推进：`#146 → #123 → #124 → #147 → #144 → #145 → #129 → #127 → benchmark #7 → #125 → benchmark #8 → #126`。
 
-[#122 原生执行与独立评分简化计划](fix_20261204_issue122_measurement.md)及[英文版](fix_20261204_issue122_measurement.en.md)：无预算硬限制、费用仅粗估。配对 `22ce3086-e082-4eec-b8cb-2b34fec11f4f`，原始评分 `8b9194e5-d284-42e8-97a9-e5c71af9ec8a`，两臂均 3/3 PASS；benchmark 实现复核 PASS_PENDING_CI，最终回执见候选 PR。
-
-[#122 本机 Claude Code 复核与正式对照续接](fix_20261204_issue122_local_review.md) · [English](fix_20261204_issue122_local_review.en.md)：沿用现有 PR，局部修复后直接真实测试，完成后交 Master 终审。
-
-> **2026-10-30：** 当前客户端重建依据为 [TUI 临时实施参考 v1.7](../tui/implementation-reference.md) 及其第 11 节的六个功能批次和 #84 终验。#82/#83/#84 已全文重写，另建四个分批 issue；领取工作以新正文为准。旧 #62—#67 GUI 工作保持冻结；#79—#81 属已完成业务基线。下表保留历史计划及当时状态，不沿旧 Tauri 页面或回滚前 #82 的方案继续实施。
-
-[#122 原生记忆 Shell 范围修复](fix_20261203_issue122_memory_shell.md)及[英文计划](fix_20261203_issue122_memory_shell.en.md)已通过独立计划复核，接续完成候选验证、真实评分和 PR/CI，随后交 Master 终审。
-
-[#122 原生维护完成回执修复](fix_20261203_issue122_native_maintenance.md)及[英文计划](fix_20261203_issue122_native_maintenance.en.md)保留 v6–v8 实现、复核及真实 smoke 首错，后续范围调整使用上方独立计划。
-
-[#122 ProkBot 原生多工具响应方案](fix_20261203_issue122_prok_native_batch.md)与[英文版](fix_20261203_issue122_prok_native_batch.en.md)已获独立网页 Claude 的计划复核通过，覆盖 56,000 阈值下的原生实测条件。
-
-[#122 重复评测、可用门槛与基线对比](fix_20261202_issue122_operator_comparison.md) 的[英文计划](fix_20261202_issue122_operator_comparison.en.md)已通过独立复核。
-
-[#122 原生系统对照实验](fix_20261127_issue122_native_comparison.md) 已取得 pi 加 pi-hermes-memory 和 Secretary 的真实三问结果。ProkBot 已完成本地原生压缩与重连验证，真实三问仍待实测。[执行与评分记录](evidence/issue122-native-comparison/record.md)
-
-前序 [#122 原生对照工作流准备](fix_20261127_issue122_native_workflows.md) 提交 Master 检查。
-
-当前计划记录范围、方案、复核意见与验证结果；已结束计划及其证据保存在[归档](archive/index.md)，按原版本追溯。
-
-| Issue | 计划 | 状态 |
+| Issue | 计划与证据 | 当前状态 |
 | --- | --- | --- |
-| agile 005 | [实施计划](fix_20261108start_敏捷迭代专题/005-实施计划.md) · [English](fix_20261108start_敏捷迭代专题/005-implementation-plan.en.md) · [操作与验证](fix_20261108start_敏捷迭代专题/005-操作与验证.md) · [提示词盘点](fix_20261108start_敏捷迭代专题/005-提示词盘点.md) | Master 已批准；实现、CI 与同一 Claude 会话终审进行中 |
-| #111 | [World / Scope 总计划（中文）](fix_20261112_issue111_world_model_scope.md) · [English](fix_20261112_issue111_world_model_scope.en.md) · [交接与历史档案](evidence/issue111-world-model-scope/README.md) | 完整 R5 总计划；子项分别维护执行计划；系列真实记忆验收留待全部完成后在 agile 进行 |
-| #112 | [World 实施计划（中文）](fix_20261112_issue112_world.md) · [English](fix_20261112_issue112_world.en.md) · [验收记录](evidence/issue112-world/acceptance.md) | [PR #115](https://github.com/ExplodeCode6324/Secretary/pull/115) 已合并；隔离后端验证与 main CI 通过；系列真实验收后置 |
-| #113 | [Scope 导入执行计划（中文）](fix_20261112_issue113_scope.md) · [English](fix_20261112_issue113_scope.en.md) | 待实施；精确授权、原子 Scope 创建及独立环境报告轮次 |
-| #114 | [Shared 执行计划（中文）](fix_20261112_issue114_shared.md) · [English](fix_20261112_issue114_shared.en.md) | 待实施；默认虚拟 Shared、持久任务目录及路径可见性 |
-| #105 | [稳定标题、固定轮次与导航（中文）](fix_20261107_issue105_identity.md) · [English](fix_20261107_issue105_identity.en.md) | R2 Claude Opus 5.5 Extra 计划复核 PASS；非阻塞细化已纳入；[复核记录](evidence/issue105-identity/plan-review.md)；实施待 Master 批准 |
-| #82 | [终端双入口计划（中文）](fix_20261030_issue82_terminal.md) · [English](fix_20261030_issue82_terminal.en.md) | R3 Claude Opus 5.5 Extra 三轮计划复核 PASS；[复核记录](evidence/issue82-rebuild/plan-review.md)；实施待 Master 批准 |
-| #81 | [附件闭环（中文）](fix_20261023_issue81_附件闭环.md) · [English](fix_20261023_issue81_附件闭环.en.md) | R3；协调已批准实施，Claude Opus 5.5 Extra 三轮计划复核 PASS；[复核记录](evidence/issue81-attachments/plan-review.md)，[实施证据](evidence/issue81-attachments/implementation-review.md)；待准确 HEAD 复核与 CI |
-| #80 | [回复终态与推理预览（中文）](fix_20261023_issue80_回复终态与推理预览.md) · [English](fix_20261023_issue80_回复终态与推理预览.en.md) | 已合并；[PR #86 最终记录](https://github.com/ExplodeCode6324/Secretary/pull/86#issuecomment-6368012380)，[main CI 通过](https://github.com/ExplodeCode6324/Secretary/actions/runs/39976324062) |
-| #79 | [Tauri 退役（中文）](fix_20261023_issue79_Tauri退役.md) · [English](fix_20261023_issue79_Tauri退役.en.md) | 已合并；[PR #85 最终记录](https://github.com/ExplodeCode6324/Secretary/pull/85#issuecomment-6364909080)，[main CI 通过](https://github.com/ExplodeCode6324/Secretary/actions/runs/39952748532) |
-| #63 | [主对话与统一时间线（中文）](fix_20261023_issue63_主对话与统一时间线.md) · [English](fix_20261023_issue63_主对话与统一时间线.en.md) | Master 已批准 R2 修订；实施与验证中，随后同一 Claude 会话复核及 PR/CI |
-| #62 | [PhaseUI 设计系统（中文）](fix_20261021_issue62_PhaseUI设计系统.md) · [English](fix_20261021_issue62_PhaseUI设计系统.en.md) | R2 中英文计划；Claude Opus 5.5 Extra 三轮复核 PASS，实施待 Master 批准 |
-| #61 | [PhaseUI 现行规范（中文）](fix_20261021_issue61_PhaseUI现行规范.md) · [English](fix_20261021_issue61_PhaseUI现行规范.en.md) | R1 已批准；文档整合完成，待 Master 终审 |
-| #59 | [原生通信与可靠同步](fix_20261020_issue59_原生通信与可靠同步.md) | PR #69；实现完成，R2 并发修订验证中 |
-| #58 | [Tauri 可行性验证](fix_20261019_issue58_Tauri可行性验证.md) | Master 已授权，Mac 实施与验收中；Linux 暂缓且不阻塞 |
-| #27 | [按代码重写文档](fix_20261018_issue27_按代码重写文档.md) | PR #55 已合并，main CI 通过 |
-| #10 | [删除废弃 SwiftUI 客户端](fix_20261019_issue10_删除废弃SwiftUI客户端.md) | 计划复核通过，实施与验证中 |
+| [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [证据目录](evidence/issue146-task-mode-world-admission/) | R2 计划复核 PASS；WP0 → WP A → WP B → WP C 实施进行中 |
 
-既有 Core 计划在本目录全量保留。自 2026-11-08 起，敏捷迭代计划统一放在本目录下的 `docs/fix/fix_20261108start_敏捷迭代专题/`；入口为[文档收敛与敏捷基线](fix_20261108start_敏捷迭代专题/001-文档收敛与敏捷基线.md)及其 [English](fix_20261108start_敏捷迭代专题/001-document-consolidation-and-agile-baseline.en.md)。当前行为以[现行手册](../README.md)为准。
+## 唯一持久敏捷实例专题
 
+自 2026-11-08 起，敏捷迭代计划与验证记录保留在 `docs/fix/fix_20261108start_敏捷迭代专题/`（被 [workflows/agile.md](../../workflows/agile.md) 与 [docs/agile-attention/README.md](../agile-attention/README.md) 引用）。
 
+| 专题编号 | 文档入口 | 状态 |
+| --- | --- | --- |
+| 000–004 | [实例部署与保留约定](fix_20261108start_敏捷迭代专题/000-实例部署与保留约定.md) · [001 文档收敛与敏捷基线](fix_20261108start_敏捷迭代专题/001-文档收敛与敏捷基线.md) · [001 English](fix_20261108start_敏捷迭代专题/001-document-consolidation-and-agile-baseline.en.md) · [002 持续运行与预算](fix_20261108start_敏捷迭代专题/002-持续运行与无实例请求预算.md) · [004 TUI 审美优化](fix_20261108start_敏捷迭代专题/004-TUI审美优化计划.md) | 已完成并合入 `agile` |
+| 005 | [实施计划](fix_20261108start_敏捷迭代专题/005-实施计划.md) · [English](fix_20261108start_敏捷迭代专题/005-implementation-plan.en.md) · [操作与验证](fix_20261108start_敏捷迭代专题/005-操作与验证.md) · [提示词盘点](fix_20261108start_敏捷迭代专题/005-提示词盘点.md) | 已合并（[PR #131](https://github.com/ExplodeCode6324/Secretary/pull/131) / [PR #132](https://github.com/ExplodeCode6324/Secretary/pull/132)） |
 
-## 每轮交付怎样归档
+## 已结束历史引用（因既有外部链接暂留原位）
 
-常规计划沿用 `fix_YYYYMMDD_issue编号_主题.md`，英文版同名加 `.en.md`。配套材料放 `evidence/issue编号-主题/`；同一议题有多轮时沿用主题并标明日期或轮次。敏捷计划及其材料沿用敏捷专题目录和三位编号。中文方案链接英文版及本轮记录，记录链接回方案。
+以下记录对应的 Issue 均已 `CLOSED (COMPLETED)`，仅因既有 TUI 文档、运行手册或 benchmark 脚本/文档仍直接引用其原路径而暂留本目录，不代表活动工作；保留原记录与证据正文不改写。
+
+| 组别 | 暂留原因 | 关联文件 |
+| --- | --- | --- |
+| `#79`–`#84`、`#91`–`#94`、`#106` | 已结束历史引用（PR `#85`–`#102`、`#110` 已合并；因既有 [docs/tui/](../tui/run-and-test.md) 与 [docs/operations.md](../operations.md) 链接暂留原位） | [issue79](fix_20261023_issue79_Tauri退役.md) · [issue80](fix_20261023_issue80_回复终态与推理预览.md) · [issue81](fix_20261023_issue81_附件闭环.md) · [issue82](fix_20261030_issue82_terminal.md) · [issue83](fix_20261031_issue83_task_browser.md) · [issue84](fix_20261105_issue84_combined.md) · [issue91](fix_20261030_issue91_main_history.md) · [issue92](fix_20261102_issue92_attention.md) · [issue93](fix_20261102_issue93_failure_handling.md) · [issue94](fix_20261105_issue94_delivery.md) · [issue106](fix_20261107_issue106_guide.md)（及对应 `.en.md` 与 `evidence/`） |
+| `#121` | 已结束历史引用（PR `#134` 已合并；因既有 [benchmark 脚本](../../test_case/online/benchmark/grading-migration.ts) 与 [benchmark README](../../test_case/online/benchmark/README.md) 直接引用 `issue121-*.json` 与迁移计划而暂留原位） | [memory_benchmark](fix_20261114_issue121_memory_benchmark.md) · [judge_migration](fix_20261116_issue121_judge_migration.md) · [opus_delivery](fix_20261117_issue121_opus_delivery.md) · [questionnaire](issue121_private_scenarios_questionnaire.md)（及对应 `.en.md` 与 `evidence/issue121-*.json`） |
+
+## 持续文档语言、双语记录与归档规则
+
+1. **语言边界**：项目首页 `README*.md` 保留 4 语入口（`README.zh-CN.md` 生成 `README.md`、`README.ja.md`、`README.fr.md`，其中日/法文技术文档链接指向 `docs/en/...`）；其余持续维护的技术、运行、API、数据模型与子目录文档统一为中英文双语（中文源文档 + `docs/en/**` 英文生成副本），不再维护 `docs/ja/` 与 `docs/fr/`。每次文档变更均须通过 `npm run docs:check`。
+2. **命名与双语记录**：常规计划沿用 `fix_YYYYMMDD_issue编号_主题.md`，英文版同名加 `.en.md`；配套材料放 `evidence/issue编号-主题/`；同一议题有多轮时沿用主题并标明日期或轮次。敏捷计划及其材料沿用敏捷专题目录和三位编号。中文方案链接英文版及本轮记录，记录链接回方案。
+3. **收尾更新与周期归档**：每个 issue 收尾须同步更新受影响的现行中英文文档与本页状态，禁止遗留过时“当前入口”或“待实施”。已确认结束且无外部源码/手册断链风险的成组记录定期使用 `git mv` 迁入 `docs/fix/archive/` 与 `docs/fix/archive/evidence/`，保留原文件名、原语言、原始成绩、首次失败与证据正文不改写，并同步更新 `docs/migration-map.json`、`docs/fix/archive/index.md` 与 `docs/fix/archive/index.en.md`；本批 `#119` 串行队列结束时由 `#126` 统一汇总核对与归档。
 
 | 每轮材料 | 至少写清 |
 | --- | --- |

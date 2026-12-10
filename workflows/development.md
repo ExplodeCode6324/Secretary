@@ -12,8 +12,9 @@
    - 调度 agent 在所有工作包完成后按计划做整体验收，检查各包的实际改动和测试证据，并验证各包合在一起后能从正常入口工作。
    - 使用 Gemini 桌面应用时，通过 Codex_Work/gemini-app-cli 调起
 
-5. 从正常入口验证。功能逻辑运行 correctness，记忆机制运行 memory benchmark 和相关 correctness 回归。跨范围两者都运行；文档变更检查链接、命令、配置入口与项目文档检查。
-6. 本轮全部工作包完成并通过整体验证后提本地pull request交给独立 reviewer复核。通过后交 Master 终审确认，确认后由reviewer按[复核与验收](review.md)办理合并，并清理除main外的多余分支。
+5. 从正常入口验证。功能逻辑运行 correctness，记忆机制运行 memory benchmark 和相关 correctness 回归。跨范围两者都运行；文档变更须同步受影响的现行中英文文档（中文源 + `docs/en/**`，项目首页 `README*.md` 保持多语入口，禁止再生 `docs/ja/` 与 `docs/fr/`），并运行 `npm run docs:check` 校验链接、配置入口与翻译同步。
+6. 每个 issue 收尾须同步更新 `docs/fix/README.md` 中本轮状态，避免遗留过时“当前入口”或“待实施”；已结束且无外部断链风险的成组记录定期迁入 `docs/fix/archive/`（保留原文件名、原语言、原始成绩与证据正文，并同步 `docs/migration-map.json` 与归档索引），本批修复结束由 `#126` 汇总核对及归档。
+7. 本轮全部工作包完成并通过整体验证后提本地pull request交给独立 reviewer复核。通过后交 Master 终审确认，确认后由reviewer按[复核与验收](review.md)办理合并，并清理除main外的多余分支。
 
 ## 隔离 benchmark
 

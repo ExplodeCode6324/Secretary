@@ -19,18 +19,18 @@ node --import tsx src/pi_secretary/src/tui-cli.ts
 node --import tsx src/pi_secretary/src/core-cli.ts stop
 ```
 
-Ces commandes lancent Core en arrière-plan avec le modèle fixture et `.demo-data` par défaut, puis connectent le TUI natif. À la racine, `npm start`, `npm stop`, `npm run core` et `npm run tui` sont routés via `scripts/agile.mjs` vers l’instance agile persistante (`data/core`) ; voir le [guide de l’instance agile](docs/agile-attention/README.md). Pour les modèles réels, PostgreSQL, les sauvegardes et l’administration, voir le [guide d’exploitation](docs/fr/operations.md) ; lancez `npm run verify` pour les contrôles de développement (configuration PostgreSQL dans [vérifications de développement](docs/fr/operations.md#vérifications-de-développement)).
+Ces commandes lancent Core en arrière-plan avec le modèle fixture et `.demo-data` par défaut, puis connectent le TUI natif. À la racine, `npm start`, `npm stop`, `npm run core` et `npm run tui` sont routés via `scripts/agile.mjs` vers l’instance agile persistante (`data/core`) ; voir le [guide de l’instance agile](docs/agile-attention/README.md). Pour les modèles réels, PostgreSQL, les sauvegardes et l’administration, voir le [guide d’exploitation](docs/en/operations.md) ; lancez `npm run verify` pour les contrôles de développement (configuration PostgreSQL dans [vérifications de développement](docs/en/operations.md#development-checks)).
 
 ## Documentation
 
-- [Architecture](docs/fr/architecture.md) : Responsabilités des modules, ordre de démarrage, concurrence et limites de stockage.
-- [Flux de données](docs/fr/data-flow.md) : Chemins principaux des entrées, tâches, maintenance mémoire, paramètres et notifications.
-- [Invariants du système](docs/fr/invariants.md) : Contraintes appliquées par le code hôte et vérifiées par les tests.
-- [Mémoire et invites](docs/fr/memory-and-prompts.md) : Assemblage des requêtes, mémoire de travail, sortie des sources brutes, budgets et défauts suivis.
-- [Mémoire World](docs/fr/world-memory.md) : Stockage des faits journal+CAS, validation atomique, profils de rôles et rappel automatique.
-- [Core API v1](docs/fr/api/v1/README.md) : Commandes client, requêtes, synchronisation incrémentale, guidage et pièces jointes.
+- [Architecture](docs/en/architecture.md) : Responsabilités des modules, ordre de démarrage, concurrence et limites de stockage.
+- [Flux de données](docs/en/data-flow.md) : Chemins principaux des entrées, tâches, maintenance mémoire, paramètres et notifications.
+- [Invariants du système](docs/en/invariants.md) : Contraintes appliquées par le code hôte et vérifiées par les tests.
+- [Mémoire et invites](docs/en/memory-and-prompts.md) : Assemblage des requêtes, mémoire de travail, sortie des sources brutes, budgets et défauts suivis.
+- [Mémoire World](docs/en/world-memory.md) : Stockage des faits journal+CAS, validation atomique, profils de rôles et rappel automatique.
+- [Core API v1](docs/en/api/v1/README.md) : Commandes client, requêtes, synchronisation incrémentale, guidage et pièces jointes.
 - [Exécution et vérification du terminal](docs/tui/run-and-test.md) : Démarrage, interactions et vérifications du TUI natif macOS (conception historique dans [Exigences TUI](docs/tui/requirements-and-backend-plan.md)).
-- [Index de la documentation](docs/fr/README.md) : Référence des champs, schéma de base de données, suites de tests et archives.
+- [Index de la documentation](docs/en/README.md) : Référence des champs, schéma de base de données, suites de tests et archives.
 
 ## Feuille de route
 

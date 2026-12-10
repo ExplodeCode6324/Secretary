@@ -2,6 +2,8 @@
 
 本目录维护 Secretary Core 与原生 TUI 的现行技术文档。开始部署或开发请先阅读[运行手册](operations.md)与[终端运行与验证](tui/run-and-test.md)；基准评测设施位于独立仓库 [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark)，当前串行修复队列见 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)。
 
+项目首页 `README*.md` 保留多语入口，其余现行技术、运行、API、数据模型与子目录文档统一采用中文源文档加 `docs/en/` 英文生成副本的双语维护方式。
+
 | 文档 | 内容 |
 | --- | --- |
 | [运行手册](operations.md) | 安装、启停、真实模型与数据库配置、备份、排障和开发验证 |
