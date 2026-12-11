@@ -57,6 +57,7 @@ const freeze = JSON.parse(fs.readFileSync(freezePath, "utf8")) as {
   ledger: string;
   database: string;
   scenarioIDs: string[];
+  scenarioLimits?: Record<string, number>;
 };
 assert.equal(freeze.code, code, "CODE_FREEZE_MISMATCH");
 assert.equal(freeze.sourceHash, sourceHash, "HARNESS_FREEZE_MISMATCH");
@@ -182,6 +183,24 @@ assert(
     !ledger.runs.includes(freeze.runID),
   "RUN_ALREADY_USED_OR_INVALID_LEDGER",
 );
+const scenarioLimits = Object.fromEntries(
+  selected.map((s) => [s.id, freeze.scenarioLimits?.[s.id] ?? 8]),
+);
+assert(
+  Object.values(scenarioLimits).every(
+    (n) => Number.isSafeInteger(n) && n >= 1 && n <= 12,
+  ),
+  "INVALID_SCENARIO_LIMIT",
+);
+assert(
+  Object.values(scenarioLimits).reduce((a, b) => a + b, 0) <=
+    ledger.limit - ledger.reservations.length,
+  "FREEZE_EXCEEDS_REMAINING_BUDGET",
+);
+assert(
+  !ledger.reservations.some((r) => r.status === "RESERVED_UNCERTAIN"),
+  "UNCERTAIN_RESERVATION_REQUIRES_REVIEW",
+);
 ledger.runs.push(freeze.runID);
 saveLedger();
 process.env.SECRETARY_MAX_OUTPUT_TOKENS = "2048";
@@ -202,11 +221,12 @@ const stream: StreamFn = async (m, c, o) => {
       AbortSignal.timeout(90000),
     ]),
     fetch: async (url, init) => {
+      assert(!transportStopped, "TRANSPORT_STOPPED_NO_FURTHER_DISPATCH");
       assert(ledger.reservations.length < ledger.limit, "GLOBAL_CALL_LIMIT");
       assert(
         ledger.reservations.filter(
           (r) => r.runID === freeze.runID && r.scenario === active,
-        ).length < 8,
+        ).length < scenarioLimits[active],
         "SCENARIO_CALL_LIMIT",
       );
       reservation = {
