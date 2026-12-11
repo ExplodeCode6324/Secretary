@@ -14,6 +14,7 @@ import type {
 import { terminal } from "./execution-utils.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, now, revise, type Stored } from "./store.ts";
+import { evaluateConditions, sameConditions } from "./task-conditions.ts";
 import { effectiveTaskMode } from "./task-mode.ts";
 
 type TaskTriggersContext = Pick<
@@ -32,6 +33,7 @@ type TaskTriggersContext = Pick<
   | "removePending"
   | "reportMissed"
   | "requestStatus"
+  | "rootFor"
   | "run"
   | "running"
   | "safePath"
@@ -465,41 +467,21 @@ export function tick(this: TaskTriggersContext, at = Date.now()) {
 }
 
 export function ready(this: TaskTriggersContext, eid: string) {
-  const e = this.store.get<Execution>("Execution", eid),
-    p = this.store.get<TaskPlan>("TaskPlan", e.task_id);
+  const e = this.store.get<Execution>("Execution", eid);
   const checks = this.conditions(e);
-  this.store.commit([
-    revise(e, {
-      condition_results: checks,
-      state: checks.every((c) => c.status === "MET")
-        ? "READY"
-        : "WAIT_PRECONDITION",
-    }),
-  ]);
+  const state: Execution["state"] = checks.every((c) => c.status === "MET")
+    ? "READY"
+    : "WAIT_PRECONDITION";
+  // Persist only a first observation or an actual status/code/fingerprint/
+  // evidence change. checked_at stays at the check that established the
+  // persisted result, so a stable check never grows revisions or events.
+  if (e.state === state && sameConditions(e.condition_results, checks)) return;
+  this.store.commit([revise(e, { condition_results: checks, state })]);
 }
 
 export function conditions(
   this: TaskTriggersContext,
   e: Execution,
 ): ConditionResult[] {
-  const p = this.store.get<TaskPlan>("TaskPlan", e.task_id);
-  return this.proposalFor(e).preconditions.map((c) => {
-    let met = false;
-    try {
-      if (c.kind === "EXECUTION_SUCCEEDED")
-        met =
-          this.store.get<Execution>("Execution", c.target).state ===
-          "SUCCEEDED";
-      else if (c.kind === "RESOURCE_PRESENT")
-        met = fs.existsSync(this.safePath(e, c.target));
-      else if (c.kind === "DEVICE_AVAILABLE") met = c.target === "local";
-    } catch {}
-    return {
-      condition_id: c.condition_id,
-      status: met ? "MET" : "NOT_MET",
-      checked_at: now(),
-      evidence: [],
-      reason: met ? null : "Registered precondition not met",
-    };
-  });
+  return evaluateConditions(this, e);
 }
