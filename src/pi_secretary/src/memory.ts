@@ -339,7 +339,11 @@ export function reconcileCommitments(
         !original.some((body) => body.includes(text)) ||
         ledger.some(
           (c) =>
-            c.state !== "OPEN" ||
+            (c.state !== "OPEN" &&
+              (c.text === text ||
+                c.source_batch?.source_event_ids.some((id) =>
+                  sourceBatch?.source_event_ids.includes(id),
+                ))) ||
             (c.text === text &&
               (sourceBatch?.owner_type !== "MemoryExtractionJob" ||
                 !c.source_batch ||

@@ -1,4 +1,8 @@
+import type { ConstraintRetraction } from "./summary.ts";
 import type {
+  CompactionJob,
+  MemoryExtractionJob,
+  SettingsApplication,
   Consciousness,
   Input,
   Feedback,
@@ -94,6 +98,8 @@ export function selectMemoryProjection(
           : 2;
     return (
       priority(a) - priority(b) ||
+      ("tier" in a ? { ACTIVE: 0, QUIET: 1, MINIMAL: 2 }[a.tier] : 0) -
+        ("tier" in b ? { ACTIVE: 0, QUIET: 1, MINIMAL: 2 }[b.tier] : 0) ||
       (b.last_source_sequence ?? 0) - (a.last_source_sequence ?? 0) ||
       ("item_id" in a ? a.item_id : a.id).localeCompare(
         "item_id" in b ? b.item_id : b.id,
@@ -575,10 +581,100 @@ function shapeDelta(d: Delta) {
     fail("MEMORY_INVALID_DELTA");
 }
 
+/** Deferred proposals remain evidence, never executable obligations. Bounded and read-only. */
+function queryMemoryProposals(
+  store: Store,
+  sessionID: string,
+  cursor?: string,
+  limit = 20,
+) {
+  const rows: {
+    proposal_id: string;
+    kind: string;
+    text: string;
+    candidate_ref: ObjectRef;
+  }[] = [];
+  for (const job of [
+    ...store.all<CompactionJob>("CompactionJob"),
+    ...store.all<MemoryExtractionJob>("MemoryExtractionJob"),
+    ...store.all<SettingsApplication>("SettingsApplication"),
+  ]) {
+    if (
+      job.session_id !== sessionID ||
+      !job.candidate_ref ||
+      !(
+        job.state === "COMMITTED" ||
+        job.state === "APPLIED" ||
+        (job.state === "SUCCEEDED" && "merged" in job && job.merged)
+      )
+    )
+      continue;
+    const candidate = store.read<{
+      unresolved_item_ids?: string[];
+      proposed_items?: WorkItem[];
+      unresolved_quotes?: string[];
+    }>(job.candidate_ref);
+    for (const target of candidate.unresolved_item_ids ?? []) {
+      const item = candidate.proposed_items?.find((i) => i.item_id === target);
+      if (item && !store.find("MemoryItemState", target))
+        rows.push({
+          proposal_id: target,
+          kind: "item",
+          text: item.summary.slice(0, 1800),
+          candidate_ref: job.candidate_ref,
+        });
+    }
+    for (const [n, quote] of (candidate.unresolved_quotes ?? []).entries())
+      rows.push({
+        proposal_id: `${job.id}:${n}`,
+        kind: "commitment",
+        text: quote.slice(0, 1200),
+        candidate_ref: job.candidate_ref,
+      });
+  }
+  const fingerprint = hash(JSON.stringify([sessionID, rows]));
+  let offset = 0;
+  if (cursor) {
+    try {
+      const saved = JSON.parse(Buffer.from(cursor, "base64url").toString());
+      if (
+        saved.fingerprint !== fingerprint ||
+        !Number.isSafeInteger(saved.offset) ||
+        saved.offset < 0
+      )
+        fail("MEMORY_STALE_CURSOR");
+      offset = saved.offset;
+    } catch {
+      fail("MEMORY_STALE_CURSOR");
+    }
+  }
+  const results: typeof rows = [];
+  for (const row of rows.slice(
+    offset,
+    offset + Math.max(1, Math.min(20, limit)),
+  )) {
+    if (bytes(results) + bytes(row) > MEMORY_LIMITS.readBytes - 1024) break;
+    results.push(row);
+  }
+  return {
+    view: "proposals",
+    status: "UNRESOLVED_NOT_AUTHORITY",
+    total: rows.length,
+    results,
+    next_cursor:
+      offset + results.length < rows.length
+        ? Buffer.from(
+            JSON.stringify({ fingerprint, offset: offset + results.length }),
+          ).toString("base64url")
+        : null,
+  };
+}
+
 export function queryMemoryState(
   store: Store,
   sessionID: string,
   query: {
+    view?: "authority" | "proposals";
     target_kind?: "item" | "commitment";
     target_id?: string;
     state?: "OPEN" | "COMPLETED" | "CANCELLED";
@@ -590,6 +686,8 @@ export function queryMemoryState(
     .all<Consciousness>("Consciousness")
     .find((c) => c.session_id === sessionID);
   if (!cs) fail("MEMORY_SESSION_NOT_FOUND");
+  if (query.view === "proposals")
+    return queryMemoryProposals(store, sessionID, query.cursor, query.limit);
   const fingerprint = hash(
     JSON.stringify([
       sessionID,
@@ -688,6 +786,11 @@ export function mergeMemoryCandidate(
   frozen: Consciousness,
   candidates: WorkItem[],
   proposedCommitments: MemoryCommitment[],
+  evidence: {
+    sourceEnd?: number;
+    sourceIDs?: string[];
+    retractions?: ConstraintRetraction[];
+  } = {},
 ) {
   const all = memoryItems(store, current),
     byID = new Map(all.map((i) => [i.item_id, i]));
@@ -713,14 +816,23 @@ export function mergeMemoryCandidate(
         last_activity_at: old.last_activity_at,
         source_refs: old.source_refs,
         constraints: [
-          ...new Set([...old.constraints, ...proposal.constraints]),
+          ...new Set([
+            ...old.constraints.filter(
+              (value) =>
+                !evidence.retractions?.some(
+                  (r) => r.item_id === old.item_id && r.constraint === value,
+                ),
+            ),
+            ...proposal.constraints,
+          ]),
         ],
         ...(old.source_event_ids
           ? { source_event_ids: old.source_event_ids }
           : {}),
-        ...(old.last_source_sequence !== undefined
-          ? { last_source_sequence: old.last_source_sequence }
-          : {}),
+        last_source_sequence: Math.max(
+          old.last_source_sequence ?? 0,
+          evidence.sourceEnd ?? 0,
+        ),
         ...(old.last_receipt_id
           ? { last_receipt_id: old.last_receipt_id }
           : {}),
@@ -732,31 +844,71 @@ export function mergeMemoryCandidate(
             }
           : {}),
       };
+      if (merged.constraints.length > Math.max(16, old.constraints.length))
+        fail("MEMORY_CONSTRAINT_LIMIT");
       if (JSON.stringify(merged) !== JSON.stringify(old))
         merged.revision = revision(old) + 1;
       byID.set(old.item_id, merged);
     } else {
-      // A candidate without identity cannot prove it is a new obligation when
-      // terminal targets or concurrent deltas exist. Retain it as an unresolved
-      // proposal in the job's immutable candidate instead of creating OPEN state.
+      // Only shared historical lineage is ambiguous, never unrelated terminal targets.
+      const overlaps = (i: WorkItem | MemoryCommitment) =>
+        evidence.sourceIDs?.some((source) =>
+          i.source_event_ids?.includes(source),
+        ) && (evidence.sourceEnd ?? 0) <= (i.last_source_sequence ?? 0);
       if (
-        all.some(
-          (i) =>
-            (i.state ?? "OPEN") !== "OPEN" ||
-            (i.last_source_sequence ?? 0) >
-              (frozen.covered_event_sequence ?? 0),
-        ) ||
-        migrateCommitments(current).some((c) => c.state !== "OPEN")
+        all.some((i) => (i.state ?? "OPEN") !== "OPEN" && overlaps(i)) ||
+        migrateCommitments(current).some(
+          (c) => c.state !== "OPEN" && overlaps(c),
+        )
       ) {
         unresolved.push(proposal.item_id);
         continue;
       }
-      byID.set(proposal.item_id, { ...proposal, revision: 1, state: "OPEN" });
+      const next = {
+        ...proposal,
+        revision: 1,
+        state: "OPEN" as const,
+        last_source_sequence: evidence.sourceEnd ?? 0,
+        ...(evidence.sourceIDs?.length
+          ? { source_event_ids: evidence.sourceIDs }
+          : {}),
+      };
+      try {
+        admit(
+          current,
+          [...byID.values(), next],
+          migrateCommitments(current),
+          true,
+        );
+      } catch (error) {
+        if (!String(error).includes("MEMORY_")) throw error;
+        // Preserve the proposal in the job candidate, readable through memory_state.
+        // Capacity blocks admission, not compaction/Settings of existing authority.
+        unresolved.push(proposal.item_id);
+        continue;
+      }
+      byID.set(proposal.item_id, next);
+    }
+  }
+  if (evidence.sourceEnd !== undefined) {
+    const retained = new Set(candidates.map((i) => i.item_id));
+    for (const [key, old] of byID) {
+      if (
+        !retained.has(key) &&
+        frozenByID.has(key) &&
+        !old.obligation_scope &&
+        !old.constraints.length &&
+        !old.unfulfilled_commitments.length &&
+        revision(old) === revision(frozenByID.get(key)!) &&
+        old.tier !== "MINIMAL"
+      )
+        byID.set(key, { ...old, tier: "MINIMAL", revision: revision(old) + 1 });
     }
   }
   for (const item of byID.values()) {
     const old = store.find<MemoryItemState>("MemoryItemState", item.item_id);
-    if (old && JSON.stringify(old.item) === JSON.stringify(item)) continue;
+    const prior = old?.item ?? all.find((i) => i.item_id === item.item_id);
+    if (prior && JSON.stringify(prior) === JSON.stringify(item)) continue;
     records.push({
       ...(old ? revise(old, {}) : base(item.item_id)),
       schema_version: 1,

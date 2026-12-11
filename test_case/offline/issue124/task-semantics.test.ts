@@ -1,3 +1,4 @@
+import { conversation } from "../../../src/pi_secretary/src/conversation.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -90,6 +91,19 @@ async function fixture(
       .indexed<Feedback>("Feedback", "execution_id", [execution.id])
       .find((f) => f.kind === "RESULT")!;
     assert(feedback, "task result feedback exists");
+    const messages = conversation(app);
+    assert.equal(
+      messages.filter(
+        (m) =>
+          m.text.includes(`任务反馈 · ${feedback.summary}`) &&
+          m.text.includes(execution.id),
+      ).length,
+      1,
+    );
+    assert(
+      !messages.some((m) => m.text.includes('"feedback_kind"')),
+      "internal input anchor is not a second conversation message",
+    );
     return { task, execution, feedback };
   };
   const claimFeedback = (feedback: Feedback) => {

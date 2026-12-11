@@ -429,7 +429,8 @@ export class Settings {
       )
         throw Error("INSTRUCTIONS_CONFLICT");
       // Build and capacity-check before database writes. Orphan snapshots are immutable audit only.
-      const summary = candidate;
+      const mergedMemory = mergeMemoryCandidate(this.store, current, source.consciousness, candidate.items, candidate.commitments, { sourceEnd: source.end_sequence, sourceIDs: source.extraction_messages.map((m) => m.id), retractions: candidate.constraint_retractions });
+      const summary = { ...candidate, items: mergedMemory.patch.items, commitments: mergedMemory.patch.commitments };
       const prepareContext = async () => {
         if (
           a.context_id &&
@@ -479,7 +480,6 @@ export class Settings {
         this.store,
         source.extraction_messages.map((m) => m.id),
       );
-      const mergedMemory = mergeMemoryCandidate(this.store, current, source.consciousness, candidate.items, candidate.commitments);
       const mutations: Stored[] = [
         ...mergedMemory.records,
         revise(current, {
@@ -523,7 +523,7 @@ export class Settings {
           recovery_error: null,
           runtime_settings_hash: this.runtimeHash,
         }),
-        revise(a, { state: "APPLIED", error: null }),
+        revise(a, { state: "APPLIED", error: null, candidate_ref: this.store.put({ ...candidate, unresolved_item_ids: mergedMemory.unresolved, proposed_items: candidate.items }) }),
       ];
       if (changes.instructions)
         mutations.push(

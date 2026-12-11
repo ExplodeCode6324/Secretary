@@ -8,6 +8,7 @@ export type Step = {
   answer?: string;
 };
 export const scenarios: { id: string; marker: string; steps: Step[] }[] = [
+  { id: "constraint-authority-correction", marker: "JADE", steps: [] },
   {
     id: "item-complete",
     marker: "ORCHID",

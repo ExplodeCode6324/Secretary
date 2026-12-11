@@ -9,7 +9,15 @@ import { contentText } from "@earendil-works/pi-ai";
 import { getModel } from "@earendil-works/pi-ai/compat";
 import { App } from "../../src/pi_secretary/src/app.ts";
 import { roleModel, type StreamFn } from "../../src/pi_secretary/src/model.ts";
-import { memoryItems } from "../../src/pi_secretary/src/memory-state.ts";
+import {
+  createSummaryPlan,
+  runSummary,
+} from "../../src/pi_secretary/src/summary.ts";
+import { id, revise } from "../../src/pi_secretary/src/store.ts";
+import {
+  memoryItems,
+  mergeMemoryCandidate,
+} from "../../src/pi_secretary/src/memory-state.ts";
 import { migrateCommitments } from "../../src/pi_secretary/src/memory.ts";
 import type {
   Consciousness,
@@ -310,6 +318,95 @@ try {
         app = await open();
         await app.world!.migrate();
         try {
+          // A narrowly isolated real summary call verifies the post-review correction
+          // protocol. This seeded fixture is not evidence of normal Main selection.
+          if (scenario.id === "constraint-authority-correction") {
+            stage = 1;
+            const text =
+              "JADE explicit correction: replace budget <= 300 with budget <= 450. Keep no debt unchanged.";
+            const ref = app.store.put(text, "text/plain");
+            const old: WorkItem = {
+              item_id: id(),
+              tier: "ACTIVE",
+              summary: "JADE budget planning",
+              goals: [],
+              constraints: ["budget <= 300", "no debt"],
+              decisions: [],
+              open_questions: [],
+              unfulfilled_commitments: [],
+              task_refs: [],
+              source_refs: [ref],
+              last_activity_at: null,
+              pending_owner: null,
+            };
+            let cs = app.store.get<Consciousness>(
+              "Consciousness",
+              app.host.session.consciousness_id,
+            );
+            app.store.commit([revise(cs, { items: [old] })]);
+            cs = app.store.get<Consciousness>("Consciousness", cs.id);
+            const plan = createSummaryPlan({
+              model,
+              refs: [ref],
+              items: [old],
+              commitments: [],
+              sources: [{ id: "synthetic-correction", text }],
+            });
+            const candidate = await runSummary({
+              store: app.store,
+              model,
+              stream,
+              sessionID: cs.session_id,
+              loopID: id(),
+              consciousnessRevision: cs.revision,
+              refs: [ref],
+              plan,
+              commitments: [],
+              candidate: { items: [old], completed: 0 },
+              checkpoint: (c) =>
+                fs.writeFileSync(
+                  path.join(dir, "summary-candidate.json"),
+                  JSON.stringify(c),
+                  { mode: 0o600 },
+                ),
+            });
+            const merged = mergeMemoryCandidate(
+              app.store,
+              cs,
+              cs,
+              candidate.items,
+              [],
+              {
+                retractions: candidate.constraint_retractions,
+                sourceEnd: app.store.eventSequence,
+              },
+            );
+            app.store.commit([...merged.records, revise(cs, merged.patch)]);
+            const value = memoryItems(
+              app.store,
+              app.store.get<Consciousness>("Consciousness", cs.id),
+            ).find((i) => i.item_id === old.item_id)!;
+            assert(
+              !value.constraints.some((c) => c.includes("300")),
+              "OLD_CONSTRAINT_MUST_BE_REMOVED_FROM_AUTHORITY",
+            );
+            assert(
+              value.constraints.some((c) => c.includes("450")),
+              "CORRECTED_CONSTRAINT_REQUIRED",
+            );
+            assert(
+              value.constraints.some((c) => /no debt/i.test(c)),
+              "UNRELATED_CONSTRAINT_MUST_SURVIVE",
+            );
+            checks.push({
+              stage,
+              state: value.state,
+              targetID: value.item_id,
+              constraints: value.constraints,
+              retractions: candidate.constraint_retractions?.length ?? 0,
+              mode: "SEEDED_REAL_SUMMARY_NOT_MAIN",
+            });
+          }
           for (const step of scenario.steps) {
             stage++;
             if (step.compact) await app.host.compact();

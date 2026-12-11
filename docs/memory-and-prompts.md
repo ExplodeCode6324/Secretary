@@ -46,6 +46,8 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 请求上下文另存不可变记忆快照 `memory_snapshot_ref` 并记录 `current_authority_revision`；增量已提交而工具结果尚未落盘时，恢复重放已保存的结果并按快照重建请求，不重复提交回执。Settings 独占门禁期间延迟宿主投影，任务回执照常持久化，门禁解除后按回执幂等追赶。
 
+复核修订：显式约束纠正使用 `constraint_retractions`（原约束、目标 ID、当前来源或 Settings 变更中的原文引文）；宿主校验引用并只移除明确撤回项，遗漏仍保留其他有效约束。无关终态不会阻止新主题或新承诺。摘要按来源顺序和 tier 排序，遗漏的无义务、无约束背景降为 MINIMAL，权威仍可查。达到准入容量时保留候选而不使整理失败；`memory_state view=proposals` 按页读取未决候选及来源引用（不是权威或当前指令），游标绑定候选内容。Task 来源接受事件保留用于校验，会话只显示一次可读反馈。
+
 ## 原文退出与历史找回
 
 [selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 与重启后的输入投影。同时满足以下条件的旧输入才有资格退出工作上下文：身份唯一、完整进入已提交摘要或 `APPLIED` Settings、处于当前轮次与工具协议保护区之外，且 PostgreSQL 检索水位已追平。近期原文保留窗口默认最多 12 条，并受可用预算 15% 与剩余整理目标约束。

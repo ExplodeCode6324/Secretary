@@ -2380,5 +2380,8 @@
   ],
   "旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。": [
     "When a legacy embedded item view is first bounded, its full array is retained in immutable `legacy_items_ref`. Per-item authority records override that snapshot, preserving omitted items without eagerly backfilling thousands of records. A legacy commitment ledger already above 512 KiB still permits closing or bounded updates of existing obligations, with at most 16 KiB growth per update; creation remains subject to admission limits."
+  ],
+  "复核修订：显式约束纠正使用 `constraint_retractions`（原约束、目标 ID、当前来源或 Settings 变更中的原文引文）；宿主校验引用并只移除明确撤回项，遗漏仍保留其他有效约束。无关终态不会阻止新主题或新承诺。摘要按来源顺序和 tier 排序，遗漏的无义务、无约束背景降为 MINIMAL，权威仍可查。达到准入容量时保留候选而不使整理失败；`memory_state view=proposals` 按页读取未决候选及来源引用（不是权威或当前指令），游标绑定候选内容。Task 来源接受事件保留用于校验，会话只显示一次可读反馈。": [
+    "Review refinements: explicit constraint corrections use `constraint_retractions` (old constraint, target ID and an exact quote from current source or Settings changes); the host validates the reference and removes only explicit retractions, preserving other effective constraints on omission. Unrelated terminal targets do not block new topics or promises. Summary projection ranks by source order and tier; omitted background without obligations or constraints becomes MINIMAL while authority remains queryable. Admission capacity defers candidates rather than failing maintenance; `memory_state view=proposals` pages unresolved candidates and source references (not authority or current instructions), with cursors bound to candidate content. Task source acceptance events remain for validation; conversation shows one readable feedback entry."
   ]
 }

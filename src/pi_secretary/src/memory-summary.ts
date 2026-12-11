@@ -334,6 +334,11 @@ export async function maintain(
       cs,
       items,
       commitments,
+      {
+        sourceEnd,
+        sourceIDs: sources,
+        retractions: candidate.constraint_retractions,
+      },
     );
     this.store.commit(
       [
