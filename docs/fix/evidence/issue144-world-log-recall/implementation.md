@@ -15,11 +15,11 @@
 
 | Package | State | Executor / evidence |
 | --- | --- | --- |
-| WP1 shared source contract | In progress | GPT-6 Astra; new isolated agent session |
-| WP2 lexical search | Pending WP1 | Complex executor |
+| WP1 shared source contract | Complete | GPT-6 Astra; product `e81a991`, [receipt](wp1-sources.md); focused tests pass, PG deferred to WP2 |
+| WP2 lexical search | In progress | Fresh GPT-6 Astra session; actual isolated PG required |
 | WP3 Main integration | Pending WP2 | Complex executor |
 | WP4 ordinary maintenance | Pending WP2 | Complex executor |
 | WP5 observation | Pending source/consumer contracts | Scoped executor |
-| WP6 verification and docs | Pending implementation | Fresh testing/documentation sessions |
+| WP6 verification and docs | Evidence preparation in progress; execution pending implementation | Fresh Sol session for historical traces/facility inventory; no live calls yet |
 
 No product testing result is claimed at authorization time. Preserve first failures and later reruns in package receipts.
