@@ -79,3 +79,15 @@ Typecheck first exposed other in-progress harness fields (`campaignLimit`, later
 ## 剩余边界 / Remaining limits
 
 No online semantic scoring or provider-network verification was performed in WP5. No full benchmark gate, Task sandbox retest, UI manual test or deployment occurred. WP3 owns the earlier #146 isolation regressions; WP6/final integration owns actual DeepSeek request/source joins and answer/constraint judgments. Read receipts are observational metadata, not a second source authority or writer.
+
+## 集成修正：owner 分类 / Integration correction: owner identity
+
+WP6's typed Task original read exposed a WP5 defect: the owner row merged source metadata after owner metadata, so a `SourceRead.kind=task` replaced `owner.kind=tool`. A consumer that used the returned kind to query observations received `INVALID_QUERY`. The source's generic `id` could similarly override the receipt identity. This was an implementation defect, not a harness-only issue.
+
+The owner projection now applies immutable owner identity/classification after source metadata for both Main and tool owners. Source kind remains independently visible in the `tool.result` observation; API/schema versions and route parameters are unchanged. No source, Task, model or maintenance consumer code changed.
+
+新增回归通过真实 Main 工具入口读取 typed `TaskResult` 的 `execution.finished` 原文：确认 owner 保持 `tool` 和工具回执 event ID、来源观察仍为 `task`，并可使用返回的 owner kind/id 分页读取观察与实际下游请求。正文保密和只读水位断言同时保留。
+
+- Before fix: isolated new regression **0/1 passed**, expected `tool`, observed `task`; first failure retained in `.local/issue144-wp5/owner-kind-first.log`.
+- After fix: focused diagnostics file **8/8 passed**, zero failures/skips, using the existing owned 55477 runner (`owner-kind-fixed`). No broader suite repeated. Typecheck and owned-file formatting/diff checks passed; PG stopped with cleanup receipt.
+- This correction supersedes the earlier seven-test count for the diagnostics file. The earlier integrated 30/30 result remains historical evidence, not a rerun claim.

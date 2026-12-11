@@ -534,9 +534,9 @@ function ownerRow(app: App, p: Projection, owner: Owner): Row {
     return row(
       "owner",
       {
-        ...common,
         status: v.status ?? "unknown",
         ...metadata(v),
+        ...common,
         profile_count: v.profile_refs?.length ?? v.profile_ids?.length ?? null,
         selected_count: v.world_selected?.length ?? v.fact_ids?.length ?? null,
         injected_count: v.injected_fact_ids?.length ?? null,
@@ -547,8 +547,9 @@ function ownerRow(app: App, p: Projection, owner: Owner): Row {
     return row(
       "owner",
       {
-        ...common,
         ...metadata(v),
+        // Owner identity is independent of the source kind/id in a read result.
+        ...common,
         tool_name: owner.tool,
         argument_hash: owner.argumentHash,
         tool_call_id: owner.toolCall,

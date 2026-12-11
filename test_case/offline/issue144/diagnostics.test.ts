@@ -19,6 +19,7 @@ import type {
   MainPromptSnapshot,
   Input,
   CompactionJob,
+  TaskResult,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import type { DiagnosticsRecall } from "../../../src/pi_secretary/src/api/contracts.ts";
 import { contentText } from "@earendil-works/pi-ai";
@@ -440,6 +441,94 @@ test("proactive tool read receipt joins its actual downstream final payload", as
                 id: "read-test",
                 name: "memory_list",
                 arguments: { source: "log", event_kinds: ["input.accepted"] },
+              },
+            ]
+          : [{ type: "text", text: "done" }],
+        model,
+      ),
+  );
+});
+
+test("typed Task original read keeps diagnostic owner classification separate from source kind", async () => {
+  let step = 0,
+    eventID = "";
+  await scenario(
+    undefined,
+    async (app) => {
+      const result: TaskResult = {
+        schema_version: 1,
+        record_type: "TaskResult",
+        ...base(),
+        task_id: id(),
+        execution_id: id(),
+        scope_id: id(),
+        outcome: "SUCCEEDED",
+        summary: "detail omitted",
+        limitations: [],
+        evidence: [app.store.put("fixture")],
+        artifacts: [],
+        detail_ref: app.store.put(SECRET, "text/plain"),
+        needs_action: false,
+        verified_by: "NOT_VERIFIED",
+        observed_at: now(),
+      };
+      const event = app.store.event(
+        "execution.finished",
+        result,
+        {
+          session_id: app.host.sessionID,
+          task_id: result.task_id,
+          execution_id: result.execution_id,
+        },
+        "EXECUTOR",
+      );
+      app.store.commit([result], [event]);
+      eventID = event.event_id;
+      app.host.accept("inspect the Task original");
+      await app.host.drain();
+      const owner = query(app, { kind: "tool" }).items.find(
+        (r) => r.metadata.tool_name === "memory_read",
+      )!;
+      assert(owner);
+      assert.equal(owner.metadata.kind, "tool");
+      assert(
+        app.store.eventById(owner.metadata.id!),
+        "owner ID remains the receipt event ID",
+      );
+      const before = stamp(app);
+      const rows = all(app, {
+        kind: owner.metadata.kind!,
+        id: owner.metadata.id!,
+        view: "observations",
+      });
+      const source = rows.find((r) => r.category === "tool.result")!;
+      assert.equal(source.metadata.kind, "task");
+      assert.equal(source.metadata.event_id, eventID);
+      assert.equal(source.metadata.status, "ready");
+      const requests = all(app, {
+        kind: owner.metadata.kind!,
+        id: owner.metadata.id!,
+        view: "requests",
+      });
+      assert(
+        requests.some(
+          (r) =>
+            r.metadata.carrier_status ===
+            "verified_tool_result_in_final_payload",
+        ),
+      );
+      assert(!JSON.stringify([owner, rows, requests]).includes(SECRET));
+      assert.deepEqual(stamp(app), before);
+    },
+    (model) =>
+      replyStream(
+        step++ === 0
+          ? [
+              {
+                type: "toolCall",
+                id: "typed-task-read",
+                name: "memory_read",
+                arguments: { source: "log", event_id: eventID },
               },
             ]
           : [{ type: "text", text: "done" }],
