@@ -429,7 +429,22 @@ export class Settings {
       )
         throw Error("INSTRUCTIONS_CONFLICT");
       // Build and capacity-check before database writes. Orphan snapshots are immutable audit only.
-      const mergedMemory = mergeMemoryCandidate(this.store, current, source.consciousness, candidate.items, candidate.commitments, { sourceEnd: source.end_sequence, sourceIDs: source.extraction_messages.map((m) => m.id), retractions: candidate.constraint_retractions, additions: candidate.constraint_additions });
+      const mergedMemory = mergeMemoryCandidate(
+        this.store, current, source.consciousness, candidate.items, candidate.commitments,
+        {
+          sourceEnd: source.end_sequence,
+          // Settings snapshots also contain hash:index message keys. Only
+          // authenticated journal events belong in source_event_ids.
+          sourceIDs: source.extraction_messages.map((m) => m.id).filter((eventID) => {
+            const event = this.store.eventById(eventID);
+            return event?.event_type === "main.message" &&
+              event.scope.session_id === source.consciousness.session_id &&
+              event.sequence <= source.end_sequence;
+          }),
+          retractions: candidate.constraint_retractions,
+          additions: candidate.constraint_additions,
+        },
+      );
       const summary = { ...candidate, items: mergedMemory.patch.items, commitments: mergedMemory.patch.commitments };
       const prepareContext = async () => {
         if (
