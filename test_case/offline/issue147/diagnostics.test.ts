@@ -106,8 +106,8 @@ test("maintenance diagnostics are versioned, watermark-consistent, read-only and
     const body = query(app);
     validate("DiagnosticsMaintenance", body);
 
-    assert.equal(body.diagnostics_schema_version, "2");
-    assert.equal(body.capability_version, 2);
+    assert.equal(body.diagnostics_schema_version, "3");
+    assert.equal(body.capability_version, 3);
     assert.equal(body.maintenance_capability_version, 1);
     assert.equal(body.session_id, app.host.sessionID);
     assert.equal(body.total, 2);

@@ -1956,5 +1956,62 @@
         }
       }
     ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/recall",
+    "response": "DiagnosticsRecall",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "kind",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "main",
+            "tool",
+            "maintenance"
+          ]
+        }
+      },
+      {
+        "name": "id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "view",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "owners",
+            "observations",
+            "requests"
+          ],
+          "default": "owners"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "default": 20
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
   }
 ]

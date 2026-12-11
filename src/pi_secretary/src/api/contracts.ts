@@ -21,7 +21,8 @@ export type ApiV1 =
   | FailureDetail
   | GuidanceCommand
   | Guidance
-  | GuidancePage;
+  | GuidancePage
+  | DiagnosticsRecall;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "Json".
@@ -270,8 +271,8 @@ export interface DiagnosticsCapability {
   state: "supported";
   allowed: true;
   reason: null;
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -468,6 +469,186 @@ export interface GuidancePage {
   items: Guidance[];
   next_cursor: string | null;
   version: string;
+}
+/**
+ * Owner-only recorded recall/supplement witnesses. Queries do not search, refresh, call a model or change product state. Read/injection evidence never establishes semantic correctness. Non-owner views require id. Cursors bind the exact journal watermark and become stale on change.
+ *
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsRecall".
+ */
+export interface DiagnosticsRecall {
+  diagnostics_schema_version: "3";
+  capability_version: 3;
+  watermark: DiagnosticsWatermark;
+  recall_capability_version: 1;
+  session_id: string;
+  view: "owners" | "observations" | "requests";
+  status: "available" | "unavailable" | "capacity_unavailable";
+  total: number;
+  /**
+   * @maxItems 20
+   */
+  items: RecallObservation[];
+  next_cursor: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsWatermark".
+ */
+export interface DiagnosticsWatermark {
+  journal_sequence: string;
+  event_sequence: string;
+  journal_digest: string;
+  owner_epoch: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "RecallObservation".
+ */
+export interface RecallObservation {
+  category: string;
+  metadata: RecallMetadata;
+  reference: RecallReference | null;
+}
+/**
+ * Allowlisted recorded metadata only. Absent fields are unknown. Source status/current fields describe the captured read, not a new source read. Nested arrays cap at 20 and metadata_truncated marks omissions.
+ *
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "RecallMetadata".
+ */
+export interface RecallMetadata {
+  status?: string;
+  source_status?: string;
+  role?: string;
+  facts?: string;
+  logs?: string;
+  source?: string;
+  event_id?: string;
+  fact_id?: string;
+  id?: string;
+  domain?: string;
+  genesis?: string;
+  payload_hash?: string;
+  body_hash?: string;
+  query_hash?: string;
+  policy?: string | number;
+  profile_mode?: string;
+  recall_mode?: string;
+  trigger?: string;
+  selection_hash?: string;
+  source_hash?: string;
+  supplement_hash?: string;
+  supplement_policy?: string;
+  version?: string | number;
+  mode?: string;
+  as_of?: string;
+  journal_digest?: string;
+  filter_digest?: string;
+  through_id?: string;
+  after_id?: string;
+  match_field?: string;
+  kind?: string;
+  provenance?: string;
+  evidence_status?: string;
+  replaces_id?: string;
+  source_id?: string;
+  item_id?: string;
+  source_ref?: string;
+  semantic_at?: string;
+  text_hash?: string;
+  tool_name?: string;
+  session_id?: string;
+  task_id?: string;
+  scope_id?: string;
+  from?: string;
+  to?: string;
+  argument_hash?: string;
+  tool_call_id?: string;
+  reference_status?: string;
+  carrier_status?: string;
+  request_status?: string;
+  observation?: string;
+  meaning?: string;
+  reason_hash?: string;
+  continuation_event_id?: string;
+  contract_version?: number | null;
+  revision?: number | null;
+  journal_sequence?: number | null;
+  world_journal_sequence?: number | null;
+  indexed_journal_sequence?: number | null;
+  upper_event_sequence?: number | null;
+  source_upper_journal_sequence?: number | null;
+  current_journal_sequence?: number | null;
+  current_upper_event_sequence?: number | null;
+  after_sequence?: number | null;
+  through_sequence?: number | null;
+  offset?: number | null;
+  next_offset?: number | null;
+  total_length?: number | null;
+  read_offset?: number | null;
+  match_offset?: number | null;
+  score?: number | null;
+  scanned?: number | null;
+  returned?: number | null;
+  count?: number | null;
+  end?: number | null;
+  source_end?: number | null;
+  completed?: number | null;
+  batch?: number | null;
+  chunks?: number | null;
+  hit_count?: number | null;
+  read_count?: number | null;
+  selected_count?: number | null;
+  injected_count?: number | null;
+  profile_count?: number | null;
+  range_count?: number | null;
+  entry_count?: number | null;
+  observation_count?: number | null;
+  slice_count?: number | null;
+  page_count?: number | null;
+  request_count?: number | null;
+  policy_version?: number | null;
+  segment_index?: number | null;
+  effective?: boolean;
+  same_revision?: boolean;
+  constraint_authority?: boolean;
+  derived?: boolean;
+  complete?: boolean;
+  partial?: boolean;
+  truncated?: boolean;
+  unread?: boolean;
+  index_lag?: boolean;
+  required?: boolean;
+  injection_capacity_deferred?: boolean;
+  has_more?: boolean;
+  metadata_truncated?: boolean;
+  /**
+   * @maxItems 20
+   */
+  original_event_ids?: string[];
+  /**
+   * @maxItems 20
+   */
+  replaced_by_ids?: string[];
+  /**
+   * @maxItems 20
+   */
+  item_ids?: string[];
+  ref?: RecallMetadata;
+  current?: RecallMetadata;
+  range?: RecallMetadata;
+  coverage?: RecallMetadata;
+  filters?: RecallMetadata;
+  sources?: RecallMetadata;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "RecallReference".
+ */
+export interface RecallReference {
+  content_version: string;
+  bytes: string;
+  media_type: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -2276,16 +2457,6 @@ export interface WorldUndoCommand {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "DiagnosticsWatermark".
- */
-export interface DiagnosticsWatermark {
-  journal_sequence: string;
-  event_sequence: string;
-  journal_digest: string;
-  owner_epoch: string;
-}
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "DiagnosticsBudget".
  */
 export interface DiagnosticsBudget {
@@ -2364,8 +2535,8 @@ export interface DiagnosticsEvidence {
  * via the `definition` "DiagnosticsCall".
  */
 export interface DiagnosticsCall {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   id: string;
   session_id: string | null;
@@ -2418,8 +2589,8 @@ export interface DiagnosticsCall {
  * via the `definition` "DiagnosticsCalls".
  */
 export interface DiagnosticsCalls {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   items: DiagnosticsCall[];
   next_cursor: string | null;
@@ -2429,8 +2600,8 @@ export interface DiagnosticsCalls {
  * via the `definition` "DiagnosticsOverview".
  */
 export interface DiagnosticsOverview {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   session_id: string;
   roles: {
@@ -2474,8 +2645,8 @@ export interface DiagnosticsOverview {
  * via the `definition` "DiagnosticsTask".
  */
 export interface DiagnosticsTask {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   task_id: string;
   executions: {
@@ -2497,8 +2668,8 @@ export interface DiagnosticsTask {
  * via the `definition` "DiagnosticsMemory".
  */
 export interface DiagnosticsMemory {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   consciousness_revision: number;
@@ -2547,8 +2718,8 @@ export interface DiagnosticsMemory {
  * via the `definition` "DiagnosticsMemoryReceipts".
  */
 export interface DiagnosticsMemoryReceipts {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   total: number;
@@ -2619,8 +2790,8 @@ export interface DiagnosticsMaintenanceRef {
  * via the `definition` "DiagnosticsMaintenance".
  */
 export interface DiagnosticsMaintenance {
-  diagnostics_schema_version: "2";
-  capability_version: 2;
+  diagnostics_schema_version: "3";
+  capability_version: 3;
   watermark: DiagnosticsWatermark;
   maintenance_capability_version: 1;
   session_id: string;

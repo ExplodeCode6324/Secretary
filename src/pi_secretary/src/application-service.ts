@@ -949,8 +949,8 @@ export class ApplicationService {
             state: "supported",
             allowed: true,
             reason: null,
-            diagnostics_schema_version: "2",
-            capability_version: 2,
+            diagnostics_schema_version: "3",
+            capability_version: 3,
           },
           ...Object.fromEntries(
             [
