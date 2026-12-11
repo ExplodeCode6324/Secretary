@@ -41,3 +41,11 @@ Removed the redundant fixed half-coverage gate from automatic Log selection: the
 ## #145 会话 / Follow-up thread
 
 Master-requested follow-up thread was created with verified `gpt-6-astra` / `high`: `01a2676c-e092-7193-8376-df5a92e18e49`. It must wait for #144 accepted merge/closure before its new implementation baseline. It received the same scheduler/model/full-benchmark scope and the current workflow references; it must not modify this checkout or facilities.
+
+## 整合读取回归 / Integrated read-regression update
+
+The frozen `7c756ff` integrated offline run preserved 165/168 PASS and three failures, no skips, before any live request. The three issue21/read tests still assumed the old top-level Log-only search, arbitrary-event raw-payload fallback, and body-only capacity response. The reviewed #144 contract deliberately replaces those behaviors. Codex personally updated the tests to assert `logs.status`, read authenticated typed Master originals, explicitly reject unsupported arbitrary events / report missing_event, and validate that a capacity response preserves the complete body/source identity and next offset behind its captured-result continuation. Product code and protections were unchanged.
+
+The first update passed two cases but the capacity case returned the legitimate `tool_result_capacity` continuation rather than inline body; that result was retained and the final assertion verifies the captured complete 4,000-code-point original plus its remaining next offset. Padding was adjusted from 26,000 to 24,000 chars to admit the initial request with the expanded tool schema.
+
+Final `npm exec -- tsx --test --test-concurrency=1 test_case/offline/issue21/read.test.ts`: **3/3 PASS, 0 skip**; `npm run check` and `git diff --check` PASS. No unchanged passing suites need rerun; the new exact HEAD still requires a fresh all-case frozen prepare before live.

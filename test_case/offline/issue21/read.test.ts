@@ -8,6 +8,33 @@ import {
   fixtureModel,
 } from "../../../src/pi_secretary/src/model.ts";
 import { requestBudget } from "../../../src/pi_secretary/src/budget.ts";
+import { base, id, now } from "../../../src/pi_secretary/src/store.ts";
+import type { Input } from "../../../src/pi_secretary/src/contracts.ts";
+import type { App } from "../../../src/pi_secretary/src/app.ts";
+
+function original(app: App, body: string) {
+  const input: Input = {
+    schema_version: 1,
+    record_type: "Input",
+    ...base(),
+    session_id: app.host.sessionID,
+    dedupe_key: id(),
+    producer: "MASTER",
+    state: "HANDLED",
+    payload: app.store.put(body, "text/plain"),
+    loop_id: null,
+    received_at: now(),
+    feedback_id: null,
+  };
+  const event = app.store.event(
+    "input.accepted",
+    input,
+    { session_id: input.session_id, task_id: null, execution_id: null },
+    "MASTER_UI",
+  );
+  app.store.commit([input], [event]);
+  return event;
+}
 
 test("S5: unconfigured search is explicit and the ordinary main loop still finishes", () =>
   scenario(
@@ -22,7 +49,7 @@ test("S5: unconfigured search is explicit and the ordinary main loop still finis
       assert(tool);
       assert.equal(
         JSON.parse(app.store.read<any>(tool.payload).result.content[0].text)
-          .status,
+          .logs.status,
         "not_configured",
       );
     },
@@ -44,8 +71,7 @@ test("S5: unconfigured search is explicit and the ordinary main loop still finis
 
 test("S2: log reads stay bounded without PG, preserve Unicode and reject invalid ranges", () =>
   scenario(undefined, async (app) => {
-    const event = app.store.event("synthetic.evidence", "😀杭州".repeat(2000));
-    app.store.commit([], [event]);
+    const event = original(app, "😀杭州".repeat(2000));
     const page = readLog(app.store, event.event_id, 1, 3);
     assert("body" in page);
     assert.equal(page.body, "杭州😀");
@@ -60,9 +86,20 @@ test("S2: log reads stay bounded without PG, preserve Unicode and reject invalid
     );
     assert.throws(
       () => readLog(app.store, event.event_id, 6001),
-      /INVALID_LOG_OFFSET/,
+      /INVALID_SOURCE_OFFSET/,
     );
-    assert.throws(() => readLog(app.store, "missing"), /LOG_EVENT_NOT_FOUND/);
+    const missing = readLog(app.store, "missing");
+    assert("status" in missing && missing.status === "missing_event");
+    const unsupported = app.store.event(
+      "synthetic.evidence",
+      "private metadata",
+    );
+    app.store.commit([], [unsupported]);
+    const suppressed = readLog(app.store, unsupported.event_id);
+    assert(
+      "status" in suppressed && suppressed.status === "unsupported_source",
+    );
+    assert(!("body" in suppressed) || suppressed.body === undefined);
     for (let n = 0; n < 30; n++)
       app.store.commit([], [app.store.event("synthetic.evidence", "row " + n)]);
     const recent = readLog(app.store);
@@ -71,18 +108,18 @@ test("S2: log reads stay bounded without PG, preserve Unicode and reject invalid
     assert.equal(recent.truncated, true);
   }));
 
-test("S2: actual Host tool slice shrinks to the remaining request budget with a continuation offset", async () => {
+test("S2: actual Host source reads fit the remaining budget and preserve a complete continuation", async () => {
   let eventID = "",
     requests = 0;
   await scenario(
     undefined,
     async (app) => {
-      const event = app.store.event("synthetic.evidence", "😀中".repeat(5000));
-      app.store.commit([], [event]);
+      const event = original(app, "😀中".repeat(5000));
       eventID = event.event_id;
       // Reserve first-turn tool-call overhead for the expanded domain-tool schema.
-      // The large requested page must still be shrunk and expose a continuation.
-      app.host.accept("Read evidence, then say done. " + "x".repeat(26000));
+      // The large requested page must shrink or use the captured-result
+      // continuation when its identity metadata itself cannot fit.
+      app.host.accept("Read evidence, then say done. " + "x".repeat(24000));
       await app.host.drain();
       assert.equal(
         app.host.session.state,
@@ -96,9 +133,23 @@ test("S2: actual Host tool slice shrinks to the remaining request budget with a 
       const page = JSON.parse(
         app.store.read<any>(receipt.payload).result.content[0].text,
       );
-      assert(page.body && Array.from(page.body).length < 4000);
       assert.equal(page.truncated, true);
-      assert.equal(page.next_offset, Array.from(page.body).length);
+      if (page.body) {
+        assert(Array.from(page.body).length < 4000);
+        assert.equal(page.next_offset, Array.from(page.body).length);
+      } else {
+        assert.equal(page.status, "tool_result_capacity");
+      }
+      assert.equal(page.continuation.source, "tool_result");
+      assert.equal(page.continuation.offset, 0);
+      const saved = app.store.eventById(page.continuation.event_id)!;
+      assert.equal(saved.event_type, "main.memory.continuation");
+      const captured = app.store.read<any>(saved.payload);
+      assert(captured.sources.some((ref: any) => ref.id === eventID));
+      const full = app.store.read<any>(captured.ref);
+      assert.equal(full.event_id, eventID);
+      assert.equal(full.body, "😀中".repeat(2000));
+      assert.equal(full.next_offset, 4000);
       assert.equal(requests, 2);
     },
     (model, context) => {
