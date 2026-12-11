@@ -47,3 +47,7 @@ All 18 saved R5 wire requests were re-metered; all 17 fallback estimates exactly
 ## CI total-job timeout follow-up
 
 At `5506600`, macOS run [48672385973](https://github.com/ExplodeCode6324/Secretary/actions/runs/48672385973) passed the formerly failing startup/restore paths and reached test 759 without an assertion failure, then was cancelled by its 20-minute total job deadline. Successful restoration fixtures perform more work than their former first-startup failures. The CI job allowances are increased to 30 minutes for macOS and 40 minutes for Linux (including PostgreSQL setup and the broader correctness suite). Individual test/startup timeouts and test coverage remain unchanged. This is a CI allowance, not a product latency acceptance or full benchmark run. The original timeout log is retained; new exact-head CI remains required.
+
+## Acceptance receipt
+
+Code/CI candidate `c2b1dcc` received independent PASS after Linux 1400 pass /2 platform skips, macOS 780/780 and aggregate verify succeeded in run 48676935354 attempt 2. The original macOS whole-fixture timeout and unchanged retry, plus remaining latency/cache limits, are recorded in [final independent acceptance](implementation-review.md#final-independent-acceptance-and-ci). Any following documentation receipt is reviewed separately, with its current-head checks visible on PR #178. Master final review remains outstanding.
