@@ -257,6 +257,32 @@ export class Store {
   firstSequence(type: string, objectID: string) {
     return this.firstSequences.get(type + ":" + objectID) ?? 0;
   }
+  /** Read-only reconstruction from committed projection frames. No mutable-record
+   * fallback: an unavailable historical object must invalidate the caller's range. */
+  recordsAt<T extends Stored>(type: T["record_type"], sequence: number): T[] {
+    this.journalDigestAt(sequence);
+    const refs = new Map<string, ObjectRef>();
+    for (const frame of this.projectionFrames) {
+      if (frame.sequence > sequence) break;
+      for (const mutation of frame.mutations)
+        if (mutation.object_type === type)
+          refs.set(mutation.object_id, mutation.snapshot);
+    }
+    return [...refs.values()].map((ref) => this.read<T>(ref));
+  }
+  journalDigestAt(sequence: number): string {
+    if (
+      !Number.isSafeInteger(sequence) ||
+      sequence < 0 ||
+      sequence > this.sequence
+    )
+      throw Error("HISTORICAL_WATERMARK_UNAVAILABLE");
+    if (sequence === 0) return "0".repeat(64);
+    const frame = this.projectionFrames[sequence - 1];
+    if (frame?.sequence !== sequence)
+      throw Error("HISTORICAL_WATERMARK_UNAVAILABLE");
+    return frame.digest;
+  }
   private owner: JournalOwner;
   private closed = false;
   private healthy = true;

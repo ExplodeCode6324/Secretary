@@ -1,3 +1,4 @@
+import { readLogSource } from "./memory-sources.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import type { Pool, PoolClient } from "pg";
 import type { AgentMessage } from "./model.ts";
@@ -141,26 +142,7 @@ export function readLog(
       })),
       truncated: store.logs.length > 20,
     };
-  const event = store.logs.find((e) => e.event_id === eventID);
-  if (!event) throw Error("LOG_EVENT_NOT_FOUND");
-  const doc = searchDocument(store, event);
-  const body = doc?.body ?? store.bytes(event.payload).toString();
-  const chars = Array.from(body);
-  if (offset > chars.length) throw Error("INVALID_LOG_OFFSET");
-  const end = Math.min(chars.length, offset + length);
-  return {
-    event_id: eventID,
-    event_type: event.event_type,
-    occurred_at: event.occurred_at,
-    scope: event.scope,
-    kind: doc?.kind ?? null,
-    body: chars.slice(offset, end).join(""),
-    offset,
-    total_length: chars.length,
-    body_hash: hash(body),
-    next_offset: end < chars.length ? end : null,
-    truncated: end < chars.length,
-  };
+  return readLogSource(store, eventID, offset, length);
 }
 
 export function searchQuery(sourceID: string, options: SearchOptions) {
