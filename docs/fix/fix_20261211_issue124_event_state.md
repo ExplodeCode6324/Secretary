@@ -100,3 +100,7 @@ Settings 保留已选的进展/活动持久投影延迟及幂等追赶；reviewe
 A 冻结、C 在 READY 与最终派发一致映射：SCOPE_ARCHIVED/SCOPE_ROOT_CONFLICT → NOT_MET/OUT_OF_SCOPE，指纹含 scope、拒绝种类及有效权限版本；SCOPE_BUSY → NOT_MET/SCOPE_BUSY，按占用 execution ID 排序，不含时间；非法路径/INVALID_SCOPE_ROOT/SCOPE_ROOT_RESERVED/符号链接策略拒绝 → UNKNOWN/INVALID_PATH；EACCES/EPERM → UNKNOWN/PERMISSION_DENIED；必要 Scope 根 ENOENT → UNKNOWN/RESOURCE_NOT_READY（不同于已成功确认 RESOURCE_PRESENT=false）；EIO/其他文件系统检查失败 → UNKNOWN/IO_ERROR；已成功检查设备不可用 → NOT_MET/DEVICE_UNAVAILABLE，无法检查设备 → UNKNOWN/DEVICE_UNAVAILABLE。稳定依据使用真实目标及错误类，不制造新来源。
 
 每一类稳定拒绝/UNKNOWN 均测试不增长记录；修复根目录/权限/I/O、释放 busy 后合法复查可推进。此表覆盖此前 blanket OUT_OF_SCOPE 描述，最终鉴权仍保留。Main 查询游标失效明确要求重读；测试 Task 进展频繁时可用准确 ID 有界查询取得进展，不依赖完整分页稳定。
+
+## Master 执行阶段调整：真实模型验收
+
+Master 明确：真实模型测试阶段不要求通过 benchmark，当前其基建尚不完善。F 改用隔离开发域、正常 Main 入口的定向真实模型测试，验证本 issue 的行为和状态证据，不以 benchmark runner、基建或评分通过为门槛。保留已批准的模型身份核实、96 次总调用上限、冻结及防重复派发、首次失败和隐私隔离。历史 benchmark 轨迹可作参考，不作为启动或交付的阻断依赖。程序正确性测试与真实模型证据仍分别报告；不宣称完整 benchmark 通过。

@@ -343,7 +343,9 @@ export async function runSummary({
             `SUMMARY_AGGREGATE_LIMIT: items_bytes=${rawBytes}, candidate_byte_limit=${rawLimit}; shorten items while preserving effective constraints`,
           );
         const sourceTimes = (
-          JSON.parse(plan.chunks[index]) as { id?: string; source_id: string }[]
+          (plan.chunks[index].startsWith("[")
+            ? JSON.parse(plan.chunks[index])
+            : []) as { id?: string; source_id: string }[]
         ).flatMap((source) => {
           const event = store.eventById(source.source_id ?? source.id!);
           return event ? [Date.parse(event.occurred_at)] : [];

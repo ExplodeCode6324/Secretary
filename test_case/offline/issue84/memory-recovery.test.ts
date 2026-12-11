@@ -459,7 +459,7 @@ test("issue84 explicit target pins new summary but never rewrites a pending job 
     assert.equal(memory(app).covered_event_sequence, latest);
   }));
 
-test("issue84 stale runtime changes throttle critical feedback and pressure across restart", async () =>
+test("issue84 stale source coverage throttles critical feedback and pressure across restart", async () =>
   fixture(async (app, counts, directory, stream) => {
     counts.mainText = "Synthetic short reply";
     app.host.accept("Synthetic source");
@@ -467,8 +467,8 @@ test("issue84 stale runtime changes throttle critical feedback and pressure acro
     counts.taskGate = new Promise<void>((resolve) => {
       counts.releaseTasks = resolve;
     });
-    // Real planner creates a queued execution; the test changes its revision during
-    // summary, equivalent to scheduler progress racing a frozen Task snapshot.
+    // A running Task is independent of the frozen summary source. The test
+    // races a source-coverage change, which is an actual v4 dependency.
     app.scheduler.propose(
       "Synthetic concurrent task",
       id(),
@@ -482,10 +482,11 @@ test("issue84 stale runtime changes throttle critical feedback and pressure acro
     let summaryApp = app;
     counts.onSummary = () => {
       const current = summaryApp;
-      const e = current.store.get<Execution>("Execution", execution.id);
+      // Only a real candidate dependency invalidates v4, not Task bookkeeping.
+      const cs = memory(current);
       current.store.commit([
-        revise(e, {
-          updated_at: new Date(Date.parse(e.updated_at) + 1).toISOString(),
+        revise(cs, {
+          covered_event_sequence: (cs.covered_event_sequence ?? 0) + 1,
         }),
       ]);
       return JSON.stringify({ items: [item] });
@@ -594,10 +595,10 @@ test("issue84 a stale capacity recovery waits one interval then handles the orig
     const execution = app.store.all<Execution>("Execution")[0];
     assert.equal(execution.state, "RUNNING");
     counts.onSummary = () => {
-      const e = app.store.get<Execution>("Execution", execution.id);
+      const cs = memory(app);
       app.store.commit([
-        revise(e, {
-          updated_at: new Date(Date.parse(e.updated_at) + 1).toISOString(),
+        revise(cs, {
+          covered_event_sequence: (cs.covered_event_sequence ?? 0) + 1,
         }),
       ]);
       return JSON.stringify({ items: [item] });
@@ -821,4 +822,19 @@ test("issue84 recovery preserves commitment source batches and extracts each com
     } finally {
       await restored.close();
     }
+  }));
+
+test("v4 commits across unrelated consciousness bookkeeping revisions", async () =>
+  fixture(async (app, counts) => {
+    app.host.accept("Synthetic source for unrelated revision");
+    await app.host.drain();
+    counts.onSummary = () => {
+      const cs = memory(app);
+      app.store.commit([
+        revise(cs, { pending_raw_refs: [...cs.pending_raw_refs] }),
+      ]);
+      return JSON.stringify({ items: [item] });
+    };
+    await app.host.compact();
+    assert.equal(jobs(app).at(-1)!.state, "COMMITTED");
   }));

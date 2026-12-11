@@ -114,3 +114,7 @@ Package A also freezes these Scope codes/statuses; C maps both ready and final d
 | device inspection cannot be completed | UNKNOWN / DEVICE_UNAVAILABLE | device identity + failure class |
 
 These replace the blanket NOT_MET/OUT_OF_SCOPE phrase for thrown check failures. Stable denial/unknown of EACH class must not grow records, and repaired roots/permissions/I/O and released busy scope must be re-evaluated to READY as appropriate. Preserve final execution-time checks and their source-authority provenance. Main read-tool cursor expiry returns a clear reread diagnostic; test task-progress churn and exact-ID lookup as a bounded way to make progress without requiring stable multi-page enumeration.
+
+## Master's execution-stage adjustment: real-model acceptance
+
+Master explicitly does not require passing the benchmark during real-model testing because its infrastructure is not yet mature. Package F uses focused real-model tests through the normal Main entrance in an isolated development domain. Issue behavior and durable state evidence are the gates; benchmark runner infrastructure and scores are not. Keep the approved identity verification, 96-call total ceiling, freeze/duplicate-dispatch guard, first failures and privacy isolation. Historical benchmark trajectories may inform cases but do not block execution or delivery. Report correctness fixtures and real-model evidence separately; do not claim full benchmark success.

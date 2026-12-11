@@ -9,6 +9,7 @@ import { Store, base, id, now } from "../../../src/pi_secretary/src/store.ts";
 import { saveContext } from "../../../src/pi_secretary/src/context.ts";
 import {
   WORKING_MEMORY_PREFIX,
+  canonicalHeader,
   buildCompaction,
   projectContext,
 } from "../../../src/pi_secretary/src/context-projection.ts";
@@ -311,8 +312,7 @@ test("projectContext keeps one current header, drops stale attested headers, kee
       memory_updated_at: now(),
       memory_source_ref: store.put([]),
     });
-    const canonical4 =
-      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
+    const canonical4 = canonicalHeader(consciousness(sessionID));
     const out = projectContext({
       store,
       sessionID,
@@ -345,10 +345,7 @@ test("projectContext keeps one current header, drops stale attested headers, kee
     assert.equal(later.length, out.length);
     assert.equal(countText(later, canonical4), 1);
     assert.equal(
-      countText(
-        later,
-        WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] }),
-      ),
+      countText(later, canonicalHeader(consciousness(sessionID))),
       1,
     );
     assert.equal(countText(later, fake), 1);
@@ -358,8 +355,7 @@ test("projectContext keeps one current header, drops stale attested headers, kee
 
 test("a real input equal to the canonical header keeps one host header across repeated projection", async () => {
   await withStore(async (store, sessionID) => {
-    const canonical4 =
-      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
+    const canonical4 = canonicalHeader(consciousness(sessionID));
     const record = seedInput(store, sessionID, canonical4);
     const inputMsg = inputMessage(store, record);
     const cs = consciousness(sessionID, {
@@ -464,13 +460,7 @@ test("a real input equal to the canonical header keeps one host header across re
       1,
       "exactly one host header remains after revision advance",
     );
-    assert.equal(
-      countText(
-        p5,
-        WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] }),
-      ),
-      2,
-    );
+    assert.equal(countText(p5, canonicalHeader(consciousness(sessionID))), 2);
   });
 });
 
@@ -494,8 +484,7 @@ test("projectContext reads no Context bodies when there are no stale-header cand
       memory_source_ref: store.put([]),
     });
     // (c) canonical-only: the only header-shaped message is the current one.
-    const canonical2 =
-      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
+    const canonical2 = canonicalHeader(consciousness(sessionID));
     const m3 = [systemMessage("p"), userMessage(canonical2, 123)];
     // (d) a stale header with honest host evidence resolves without body reads.
     const staleText =
@@ -971,8 +960,7 @@ test("legacy header-shaped real Input occurrences survive mismatched timestamps 
 
 test("partial same-text Input history cannot adopt generated headers after JSON/CAS round trips", async () => {
   await withStore(async (store, sessionID) => {
-    const canonical =
-      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
+    const canonical = canonicalHeader(consciousness(sessionID));
     const records = Array.from({ length: 5 }, () =>
       seedInput(store, sessionID, canonical),
     );
