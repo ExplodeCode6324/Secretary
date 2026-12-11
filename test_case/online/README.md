@@ -30,6 +30,28 @@ node --import tsx test_case/online/test-api-v1-live.ts --live --scenario memory-
 
 上述脚本支持 `--self-check`（零模型调用验证正负对照）；`test-api-v1-live.ts` 另支持 `--memory-settings-only` 与 `--retry-compaction-from`。
 
+## Issue #147 定向维护验证
+
+从非部署检出的仓库根目录运行 [test-issue147-live.ts](test-issue147-live.ts)。先准备 PostgreSQL 服务端工具（`initdb`、`pg_ctl`、`pg_dump`）与本地 `.local/issue147` 目录。使用未设置 `SECRETARY_*`、`PG*` 或 `*_API_KEY` 环境变量的 shell。
+
+```sh
+mkdir -p .local/issue147
+node --import tsx test_case/online/test-issue147-live.ts --describe
+node --import tsx test_case/online/test-issue147-live.ts --prepare r147-prepare1
+```
+
+`--describe` 输出源码与语料冻结摘要、模型目录限制和实际预算。`--prepare <run>` 通过生产适配器连接本地 SSE 夹具，核对四个场景的请求打包与观察条件。准备阶段不读取测试凭据，也不向模型提供方派发。准备编号必须唯一。
+
+调度者核对准备回执、源码冻结与剩余预算后，才使用 `--live <run> <preparation>`。该命令要求新运行编号和同一源码与语料冻结下的完整准备回执。真实运行使用 `.local/test-credentials/` 中独立的测试凭据，目录权限为 `0700`、文件为 `0600`。
+
+```sh
+node --import tsx test_case/online/test-issue147-live.ts --live r147-live1 r147-prepare1
+```
+
+四个场景分别检验普通整理与原文实际退出、终态更新与并行维护、Settings 生效与提取恢复，以及成功结果落盘后的重启复用。Main、摘要与提取采用 65,536 token 的生效窗口，每个场景最多观察 45 分钟。跨运行持久台账统一计入各角色请求和重试，每场景上限 24 次，合计上限 96 次。结果不明的派发仍计入额度，暂停继续发送并保留台账供对账。
+
+脚本启动自有 PostgreSQL，为每个场景创建独立数据库，并保留数据库转储与首错证据。所有运行使用独立数据域，敏捷实例保留在原有数据域。准备结果与真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。
+
 ## 其他专题在线脚本
 
 | 入口 | 用途 |

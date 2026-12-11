@@ -1,0 +1,43 @@
+**Verdict: CHANGES_REQUIRED.**
+
+Master, this was a read-only review. I read both complete plans, including the R3 disposition, and my R3 log. I checked the plan against `memory-state.ts` (`admit`, `applyMemoryDelta`, `resolveCommitmentUI`, merge lines 859–910), `memory.ts:migrateCommitments` and `main-tools.ts`. No files changed, no tests or product calls, no git. Implementation approval still waits for you.
+
+## What R4 resolves
+
+- **R3-B1 item 1 is met in both language versions.** `adopt_into_authority` is owner-only and needs no model call, so it works while Main is CAPACITY_BLOCKED. The fresh Master evidence is a journaled control event that the host verifies, scoped to the Operation and proposal. Lookalike events (Task, replayed or forged) are rejected.
+- **Exactly-once behaviour is specified.** It uses an idempotency key plus the existing atomic journal staging, or a prepare-and-reconcile Operation where staging can't cover both. Completion waits for reconciliation, not the prepare marker.
+- **The R3 clarification is fixed.** Replan for both deterministic codes is now unconditional, in both versions.
+
+Two concrete contradictions remain. Both affect items 2–4 of my R3 requirement. In part they come from my own R3 suggestion and a wrong premise in it, which I correct below.
+
+## R4-B1. The "release capacity, then adopt" path doesn't exist while `admit()` stays unchanged
+
+- **`admit()` counts terminal targets too** (`memory-state.ts:171-186`):
+  - `MEMORY_CAPACITY` counts every item and commitment.
+  - `MEMORY_AUTHORITY_CAPACITY` measures the bytes of all items and commitments.
+  - `MEMORY_COMMITMENT_CAPACITY` measures the bytes of all commitments.
+  - None of them filters on `state === "OPEN"`.
+- **The existing owner route frees nothing.** `resolveCommitmentUI` (`:976-1011`) changes an OPEN commitment to COMPLETED or CANCELLED in place. The commitment stays in the ledger, and its bytes go up because it gains `resolution_event_ids`. No existing route terminalizes items or removes targets.
+- **So the R3 text is false.** It says resolving other obligations through their lawful path "can free the applicable capacity". A proposal blocked at `:897-909` stays blocked forever, and the fixture step "rejection before capacity release, successful admission afterwards" can't pass. My R3 item 3 suggested this mechanism; that was my error.
+- **Required (both versions):** choose one option and state it.
+  - **(a) Add a real release mechanism.** For example, move verified terminal targets out of the admission count into an archive. Keep it readable and source-linked, and never revive anything. This is an explicit, scoped change to #124's `admit()` semantics. It needs its own tests and should not be described as "unchanged".
+  - **(b) Make admission-limit a stated permanent blocked reason.** Record it as a `CAPACITY_BLOCKED` cause with explicit Master options (defer, or withdraw the source). The fixture then asserts the error, preserved candidate, diagnostics and the blocked state. Drop the "succeeds after release" claim.
+
+## R4-B2. The constraint-update branch has no existing #124 mechanism or guard to reuse
+
+- **There is no constraint update in the existing code.** `Delta` (`:33-52`) has no constraint field, and its `change` values are only create, progress, waiting, partial, complete, cancel and reopen. `memory_update` has no constraint operation either; the `constraints` field in `main-tools.ts` belongs to task proposals.
+- **The premise from my R3 was wrong.** I wrote "Main can use `memory_update` … or a constraint update", which is incorrect. The only constraint guard is the cap at merge time (`:859`), which allows at most `max(16, old.constraints.length)` constraints.
+- **The R3 disposition therefore leaves two things undefined:**
+  - Which operation applies the constraint: a new `Delta` change kind, or a merge path with Master evidence. Either one also has to update `shapeDelta` and the receipt or validation.
+  - What happens to drift caused by going over the cap (`:859`). Under an unchanged cap, adoption is permanently denied, and the plan forbids deleting constraints. That is the same kind of dead end as R4-B1.
+- **Required (both versions):**
+  - Name the mechanism.
+  - State its guards: revision, stale source, terminal target, scope mismatch, and the cap.
+  - Give the outcome for the over-cap case, as an explicit blocked reason with Master options or a defined replace-with-Master-evidence rule.
+  - Split the fixture's "constraint drift" into the `:859` (over cap) and `:862-867` (not included) cases.
+
+## Clarification (not blocking)
+
+`sourceFor` (`:189-276`) requires each source event to be an `input.accepted` event of a CLAIMED Input in the active `loopID`. It also requires `source_quote` to appear in the source texts. The owner path has no loop, and the control event won't contain the original quote. State that the quote is still checked against the proposal's original frozen source refs, while the control event only supplies the Master evidence. Without that, the "narrow" extension could weaken the quote-in-source check.
+
+Once R4-B1 and R4-B2 are fixed in both versions, I expect a PASS.

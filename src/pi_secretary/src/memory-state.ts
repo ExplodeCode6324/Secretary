@@ -1,3 +1,4 @@
+import { proposalsForCycle, type Disposition } from "./maintenance-cycle.ts";
 import type { ConstraintRetraction } from "./summary.ts";
 import type {
   CompactionJob,
@@ -593,7 +594,50 @@ function queryMemoryProposals(
     kind: string;
     text: string;
     candidate_ref: ObjectRef;
+    cycle_id?: string;
+    cycle_revision?: number;
+    memory_revision?: number;
+    disposition?: string;
   }[] = [];
+  const cycles = store
+    .all<import("./contracts.ts").MaintenanceCycle>("MaintenanceCycle")
+    .filter((c) => c.session_id === sessionID);
+  const linked = new Set(
+    cycles.flatMap((c) => [c.owner_id, ...c.extraction_job_ids]),
+  );
+  const cs = store
+    .all<Consciousness>("Consciousness")
+    .find((c) => c.session_id === sessionID)!;
+  for (const cycle of cycles) {
+    if (["COMPLETE", "SUPERSEDED"].includes(cycle.state)) continue;
+    const dispositions = store.read<Record<string, Disposition>>(
+      cycle.dispositions_ref,
+    );
+    for (const p of proposalsForCycle(store, cycle)) {
+      const disposition = dispositions[p.id];
+      if (
+        disposition &&
+        disposition.action !== "defer" &&
+        disposition.resolved !== false
+      )
+        continue;
+      rows.push({
+        proposal_id: p.id,
+        kind: p.kind,
+        text: (
+          p.quote ??
+          p.item!.summary +
+            "\nProposed constraints: " +
+            JSON.stringify(p.item!.constraints)
+        ).slice(0, 4000),
+        candidate_ref: p.candidate_ref,
+        cycle_id: cycle.id,
+        cycle_revision: cycle.revision,
+        memory_revision: cs.revision,
+        disposition: disposition?.action ?? "pending",
+      });
+    }
+  }
   for (const job of [
     ...store.all<CompactionJob>("CompactionJob"),
     ...store.all<MemoryExtractionJob>("MemoryExtractionJob"),
@@ -601,6 +645,7 @@ function queryMemoryProposals(
   ]) {
     if (
       job.session_id !== sessionID ||
+      linked.has(job.id) ||
       !job.candidate_ref ||
       !(
         job.state === "COMMITTED" ||
@@ -810,8 +855,11 @@ export function mergeMemoryCandidate(
         !before ||
         revision(old) !== revision(before) ||
         (old.state ?? "OPEN") !== "OPEN"
-      )
+      ) {
+        if (proposal.constraints.some((c) => !old.constraints.includes(c)))
+          unresolved.push(old.item_id);
         continue;
+      }
       // Only semantic presentation changes here. Main/host owns activity and lifecycle.
       const merged: WorkItem = {
         ...proposal,
@@ -1171,4 +1219,217 @@ export function projectTaskMemory(store: Store, sessionID: string) {
         ],
       );
   }
+}
+
+/** Narrow explicit Master-authorized candidate admission. Caller independently
+ * authenticates the decision and original source; this helper retains #124's
+ * full authority limits, lifecycle guards and existing constraint merge path. */
+export function adoptMaintenanceAuthority(
+  store: Store,
+  cs: Consciousness,
+  args: {
+    action:
+      | "create_item"
+      | "create_commitment"
+      | "adopt_constraint"
+      | "retract_constraint"
+      | "replace_constraint";
+    target_id: string;
+    target_revision: number;
+    value?: string;
+    old_constraint?: string;
+    source_quote: string;
+    source_refs: ObjectRef[];
+    source_event_ids: string[];
+    source_end: number;
+    cycle_id: string;
+    decision_event_id: string;
+    operation_id: string;
+    proposal_item?: WorkItem;
+  },
+) {
+  const all = memoryItems(store, cs),
+    commitments = migrateCommitments(cs);
+  const stamp = new Date().toISOString();
+  if (args.action === "create_commitment") {
+    if (
+      args.target_revision !== 0 ||
+      commitments.some((c) => c.id === args.target_id) ||
+      all.some((i) => i.item_id === args.target_id)
+    )
+      fail("MEMORY_TARGET_CONFLICT");
+    const value = args.value ?? args.source_quote;
+    if (!value || value.length > 1200 || !args.source_quote.includes(value))
+      fail("MEMORY_INVALID_SOURCE_QUOTE");
+    const next: MemoryCommitment = {
+      id: args.target_id,
+      revision: 1,
+      state: "OPEN",
+      text: value,
+      source_refs: args.source_refs,
+      task_refs: [],
+      resolution_event_ids: [],
+      source_event_ids: [...args.source_event_ids, args.decision_event_id],
+      last_source_sequence: store.eventSequence + 1,
+      last_activity_at: stamp,
+      obligation_scope: value,
+      residual_scope: value,
+      last_receipt_id: args.operation_id,
+    };
+    const list = [...commitments, next];
+    admit(cs, all, list, true);
+    return {
+      records: [] as MemoryItemState[],
+      patch: projectedMemory(store, cs, list, all),
+      target_revision: 1,
+    };
+  }
+  if (args.action === "create_item") {
+    if (
+      args.target_revision !== 0 ||
+      all.some((i) => i.item_id === args.target_id) ||
+      commitments.some((c) => c.id === args.target_id)
+    )
+      fail("MEMORY_TARGET_CONFLICT");
+    const proposed = args.proposal_item;
+    if (
+      !proposed ||
+      proposed.constraints.some((c) => !args.source_quote.includes(c))
+    )
+      fail("MEMORY_INVALID_SOURCE_QUOTE");
+    const item: WorkItem = {
+      ...proposed,
+      item_id: args.target_id,
+      summary: args.source_quote.slice(0, 1800),
+      state: "OPEN",
+      revision: 1,
+      goals: [],
+      decisions: [],
+      open_questions: [],
+      unfulfilled_commitments: [],
+      task_refs: [],
+      source_refs: args.source_refs,
+      source_event_ids: [...args.source_event_ids, args.decision_event_id],
+      last_source_sequence: store.eventSequence + 1,
+      last_activity_at: stamp,
+      last_receipt_id: args.operation_id,
+    };
+    admit(cs, [...all, item], commitments, true);
+    return {
+      records: [
+        {
+          schema_version: 1,
+          record_type: "MemoryItemState",
+          ...base(item.item_id),
+          session_id: cs.session_id,
+          state: "OPEN",
+          item,
+        },
+      ] as MemoryItemState[],
+      patch: projectedMemory(store, cs, commitments, [...all, item]),
+      target_revision: 1,
+    };
+  }
+  const old = all.find((i) => i.item_id === args.target_id);
+  if (!old || revision(old) !== args.target_revision)
+    fail("MEMORY_TARGET_CONFLICT");
+  if ((old.state ?? "OPEN") !== "OPEN") fail("MEMORY_TERMINAL_TARGET");
+  const priorControl = old.last_receipt_id
+    ? store.find<Operation>("Operation", old.last_receipt_id)
+    : undefined;
+  if (
+    (old.last_source_sequence ?? 0) > args.source_end &&
+    !(
+      priorControl?.action.action === "memory.maintenance.control" &&
+      priorControl.action.resource === args.cycle_id
+    )
+  )
+    fail("MEMORY_NEWER_AUTHORITY");
+  const removing = args.action !== "adopt_constraint",
+    adding = args.action !== "retract_constraint";
+  if (
+    removing &&
+    (!args.old_constraint ||
+      !old.constraints.includes(args.old_constraint) ||
+      !args.source_quote.includes(args.old_constraint))
+  )
+    fail("MEMORY_INVALID_RETRACTION");
+  if (
+    adding &&
+    (!args.value ||
+      !args.source_quote.includes(args.value) ||
+      !args.proposal_item?.constraints.includes(args.value))
+  )
+    fail("MEMORY_INVALID_SOURCE_QUOTE");
+  const constraints = [
+    ...new Set([
+      ...old.constraints.filter((c) => !removing || c !== args.old_constraint),
+      ...(adding ? [args.value!] : []),
+    ]),
+  ];
+  if (constraints.length > Math.max(16, old.constraints.length))
+    fail("MEMORY_CONSTRAINT_CAPACITY");
+  const proposal = { ...old, constraints };
+  const merged = mergeMemoryCandidate(
+    store,
+    cs,
+    { ...cs, items: all },
+    [proposal],
+    commitments,
+    {
+      // Do not demote unrelated items in this explicitly scoped operation.
+      additions: adding
+        ? [
+            {
+              item_id: old.item_id,
+              constraint: args.value!,
+              source_quote: args.source_quote,
+            },
+          ]
+        : [],
+      retractions: removing
+        ? [
+            {
+              item_id: old.item_id,
+              constraint: args.old_constraint!,
+              source_quote: args.source_quote,
+            },
+          ]
+        : [],
+    },
+  );
+  if (merged.unresolved.includes(old.item_id))
+    fail("MEMORY_CONSTRAINT_CAPACITY");
+  const updated = merged.records.find((r) => r.id === old.item_id)?.item ?? old;
+  const item = {
+    ...updated,
+    revision: revision(old) + 1,
+    last_activity_at: stamp,
+    last_source_sequence: store.eventSequence + 1,
+    last_receipt_id: args.operation_id,
+    source_event_ids: [...(old.source_event_ids ?? []), args.decision_event_id],
+    source_refs: [
+      ...new Map(
+        [...old.source_refs, ...args.source_refs].map((r) => [r.sha256, r]),
+      ).values(),
+    ],
+  };
+  const record = store.find<MemoryItemState>("MemoryItemState", item.item_id);
+  const records = [
+    {
+      ...(record ? revise(record, {}) : base(item.item_id)),
+      schema_version: 1,
+      record_type: "MemoryItemState",
+      session_id: cs.session_id,
+      state: "OPEN",
+      item,
+    },
+  ] as MemoryItemState[];
+  const items = all.map((i) => (i.item_id === item.item_id ? item : i));
+  admit(cs, items, commitments, false);
+  return {
+    records,
+    patch: projectedMemory(store, cs, commitments, items),
+    target_revision: item.revision,
+  };
 }

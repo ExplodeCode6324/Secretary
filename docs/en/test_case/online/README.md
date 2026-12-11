@@ -34,6 +34,28 @@ node --import tsx test_case/online/test-api-v1-live.ts --live --scenario memory-
 
 Both scripts support `--self-check` (zero model calls validating positive/negative controls); `test-api-v1-live.ts` also supports `--memory-settings-only` and `--retry-compaction-from`.
 
+## Issue #147 focused maintenance verification
+
+Run [test-issue147-live.ts](../../../../test_case/online/test-issue147-live.ts) from the repository root of a non-deployment checkout. Have the PostgreSQL server tools (`initdb`, `pg_ctl`, `pg_dump`) and local `.local/issue147` directory available. Use a shell free of preset `SECRETARY_*`, `PG*` and `*_API_KEY` variables.
+
+```sh
+mkdir -p .local/issue147
+node --import tsx test_case/online/test-issue147-live.ts --describe
+node --import tsx test_case/online/test-issue147-live.ts --prepare r147-prepare1
+```
+
+`--describe` prints the source and corpus freeze, model catalog limits and effective budgets. `--prepare <run>` exercises the production adapter against a local SSE fixture to verify request packing and observation conditions for all four scenarios. Preparation uses no test credentials and sends zero provider requests. Use a unique preparation ID.
+
+The coordinator reviews the preparation receipt, source freeze and remaining budget before using `--live <run> <preparation>`. The command requires a fresh run ID and a complete preparation receipt for the same source and corpus freeze. Live runs use dedicated test credentials under `.local/test-credentials/` with directory mode `0700` and file mode `0600`.
+
+```sh
+node --import tsx test_case/online/test-issue147-live.ts --live r147-live1 r147-prepare1
+```
+
+The four scenarios exercise ordinary maintenance and observed raw exit, terminal updates during maintenance, Settings application and extraction recovery, and restart reuse of a durable successful response. Main, summary and extraction use an effective window of 65,536 tokens, with an observation limit of 45 minutes per scenario. A persistent cross-run ledger counts all roles and retries against limits of 24 requests per scenario and 96 overall. An uncertain dispatch still consumes budget and stops further sends pending reconciliation.
+
+The script starts its own PostgreSQL instance, creates a separate database per scenario and retains database dumps and first-failure evidence. All runs use isolated domains, leaving the agile instance in its existing domain. See the [implementation record](../../../fix/evidence/issue147-maintenance-cycle/implementation.md) for preparation results and real-model acceptance status.
+
 ## Other live topic scripts
 
 | Entry point | Purpose |

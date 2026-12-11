@@ -12,7 +12,7 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import {
   settingsSource,
-  summarizeSettings,
+  type SettingsSource,
 } from "../../../src/pi_secretary/src/settings-memory.ts";
 import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts";
 import { getInstructions } from "../../../src/pi_secretary/src/instructions.ts";
@@ -20,7 +20,12 @@ import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import { extractNewCommitments } from "../../../src/pi_secretary/src/memory-extraction.ts";
 import { messageIdentityHash } from "../../../src/pi_secretary/src/message-identity.ts";
 import type { AgentMessage } from "../../../src/pi_secretary/src/model.ts";
-import type { SettingsApplication } from "../../../src/pi_secretary/src/contracts.ts";
+import type {
+  CompactionJob,
+  MaintenanceCycle,
+  MemoryExtractionJob,
+  SettingsApplication,
+} from "../../../src/pi_secretary/src/contracts.ts";
 
 const answer = "Synthetic assistant review. ".repeat(615);
 const input = "Synthetic user material. ".repeat(460);
@@ -89,7 +94,10 @@ async function fixture(
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-async function failSettings(app: App) {
+async function applySettings(
+  app: App,
+  expected: SettingsApplication["state"] = "APPLIED",
+) {
   app.settings.save(
     {
       ...emptySettings(),
@@ -105,11 +113,12 @@ async function failSettings(app: App) {
     id(),
   ) as SettingsApplication;
   await app.settings.tick();
-  assert.equal(
-    app.store.get<SettingsApplication>("SettingsApplication", request.id).state,
-    "APPLIED",
+  const application = app.store.get<SettingsApplication>(
+    "SettingsApplication",
+    request.id,
   );
-  return request.id;
+  assert.equal(application.state, expected, application.error ?? undefined);
+  return application;
 }
 
 test("settings uses exactly the main event IDs despite assistant display metadata", () =>
@@ -128,7 +137,7 @@ test("settings uses exactly the main event IDs despite assistant display metadat
 
 test("failed settings extraction remains queued independently through Settings, compact and restart", () =>
   fixture(async ({ app, calls, fail, reopen }) => {
-    const applicationID = await failSettings(app);
+    const { id: applicationID } = await applySettings(app);
     assert.equal(calls.sources.length, 1);
     fail(false);
     await app.host.compact();
@@ -163,13 +172,59 @@ test("failed settings extraction remains queued independently through Settings, 
 test("successful settings extraction is reused by main across a restart", () =>
   fixture(async ({ app, calls, fail, reopen }) => {
     fail(false);
-    const source = settingsSource(app.host, { world: [], instructions: null });
-    await summarizeSettings(app.host, id(), source, null, () => {});
+    // Settings enqueues extraction before preparing the replacement context.
+    // Fail at that boundary so ordinary Main still needs to cover these events.
+    const prepare = app.host.prepareSettingsInputs;
+    let application: SettingsApplication;
+    app.host.prepareSettingsInputs = () => {
+      throw new Error("SYNTHETIC_SETTINGS_CONTEXT_FAILURE");
+    };
+    try {
+      application = await applySettings(app, "FAILED");
+    } finally {
+      app.host.prepareSettingsInputs = prepare;
+    }
+    assert.match(application.error ?? "", /SYNTHETIC_SETTINGS_CONTEXT_FAILURE/);
+    assert(application.source_ref);
+    const source = app.store.read<SettingsSource>(application.source_ref);
+    const sourceIDs = source.extraction_messages.map((message) => message.id);
+    const staged = app.store.all<MemoryExtractionJob>("MemoryExtractionJob");
+    assert(staged.length > 0);
+    assert(staged.every((job) => job.state === "QUEUED"));
+
     await app.host.extractPending();
     const count = calls.sources.length;
     assert(count > 0);
+    assert.deepEqual(
+      calls.sources.flat().map((message) => message.id),
+      sourceIDs,
+    );
+    for (const job of staged) {
+      const stored = app.store.get<MemoryExtractionJob>(
+        "MemoryExtractionJob",
+        job.id,
+      );
+      assert.equal(stored.state, "SUCCEEDED");
+      assert.equal(stored.merged, true);
+    }
+
     app = await reopen();
     await app.host.compact();
+    const summary = app.store
+      .all<CompactionJob>("CompactionJob")
+      .find((job) => job.mode === "WORKING_MEMORY");
+    assert(summary);
+    assert.equal(summary.state, "COMMITTED");
+    assert.deepEqual(summary.source_event_ids, sourceIDs);
+    const cycle = app.store
+      .all<MaintenanceCycle>("MaintenanceCycle")
+      .find((cycle) => cycle.owner_id === summary.id);
+    assert(cycle);
+    assert.equal(cycle.state, "COMPLETE", cycle.reason ?? undefined);
+    assert.deepEqual(
+      cycle.extraction_job_ids,
+      staged.map((job) => job.id),
+    );
     assert.equal(
       calls.sources.length,
       count,

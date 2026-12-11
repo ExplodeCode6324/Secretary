@@ -1,0 +1,44 @@
+**Verdict: CHANGES_REQUIRED.** One narrow blocker is left. Approval still waits for Master.
+
+This review was read-only. I read both plans in full and `.local/issue147/claude-plan-r2.log`, and checked the plan against `memory-state.ts:859-910`, `main-tools.ts` (`memory_state` and `memory_update`), `api/routes.ts` and `application-service.ts:630-637`. I made no edits, ran no tests or product calls, and did no git operations.
+
+## Does the alternative resolve R2-B1?
+
+**Yes, in principle.** My R2 offered two options: let raw content exit with a durable disposition, or add a narrow disposition entry keyed to `proposal_id` that Main can reach. Codex chose the second, and I accept that. Live issue147 requires processing and merge to finish before exit proof, and the new design is consistent with that.
+
+- **Deterministic failures:** marking them non-retryable, adding a replan into a versioned manifest within the same cycle, and processing in bounded batches is feasible. It reuses the frozen CAS. It avoids an unbounded loop because an unchanged plan is never retried.
+- **historical-unresolved:** it either gets a verified identity repair, or it stays blocked with a specific reason until Master explicitly withdraws the source. Both are legitimate, and neither fakes success.
+- **Owner path while Main is blocked:** this is credible. Core already has authenticated owner routes (`memory/extraction/retry`, `inputs/:id/withdraw`, `memory/commitments/:id/resolve`, `settings/*`), so adding one narrow route fits the existing pattern.
+- **Other R2 items:** the exact retained field, the post-APPLIED capacity gate, the retained summary gate, the 20-batch fixtures and the restriction-versus-contrary-history check all resolve my earlier clarifications. ZH item 4 is fixed.
+
+## Remaining blocker
+
+### R3-B1. While Main is blocked, a valid proposal can't be adopted, so owner control ends in a dead end
+
+The proposals that end up pinned include genuinely valid new or changed obligations:
+- a new item withheld because a later terminal item overlaps it (`memory-state.ts:876-886`)
+- a new item that failed `MEMORY_*` admission (`:897-909`)
+- a constraint that drifted out of an existing item (`:859-868`)
+
+In normal Main this is fine. Main can use `memory_update` `create`, or a constraint update, with fresh Master evidence, then call `link_current`. That matches the #124 rule in `memory_state` that adopting an obligation needs fresh Master evidence.
+
+When Main is CAPACITY_BLOCKED, though, the plan gives owner control only `link_current`, `reject_candidate` or `defer`. The existing route `memory/commitments/:id/resolve` can only set an existing commitment to COMPLETED or CANCELLED (`application-service.ts:630-635`). Nothing on that path can create or update a target. That leaves Master with three bad options for a valid proposal:
+- **`defer`:** the source stays pinned and Main stays blocked.
+- **Withdraw or reject:** this discards a valid obligation, which the plan itself forbids.
+- **Raise the budget:** this is the dead end R2 flagged.
+
+The plan's claim that every recoverable hole clears through an authorized entry is therefore false in exactly the case owner control exists for.
+
+**Required change (both language versions):**
+1. Add an owner-control decision such as `adopt_into_authority` (create, or add a constraint to a target ID). The Master-authenticated Operation counts as the fresh Master evidence, recorded as a journaled event ID that later `link_current` or `reject_candidate` validation can cite.
+2. It goes through the existing #124 `admit()`, terminal and constraint checks, unchanged.
+3. A `MEMORY_*` admission failure returns a specific error, and Master clears it by resolving other commitments through the existing route. Don't bypass the error.
+4. The 20-batch fixture must clear a valid proposal of each of the three origins through this path while Main is blocked, and then show Main unblocks.
+
+Alternatively, specify a different mechanism that lets a Master-authorized adoption land while Main can't run. Either way, the plan must state one.
+
+## Clarification to fix in the same revision (not a blocker)
+
+- **R2 item 2 contradicts item 4.** Item 2 says replan is built only "for exercised paths". Item 4 requires replan in the mandatory fixture. Both `SOURCE_CAPACITY_BLOCKED` and `SEGMENT_LIMIT` can be reached from the code by construction, whatever the archive shows. Make replan unconditional for these two codes. Otherwise a WP A finding of "not observed" brings R2-B1 back.
+
+Once R3-B1 is fixed in both versions, I expect a PASS.

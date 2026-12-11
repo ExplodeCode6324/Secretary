@@ -64,7 +64,8 @@ export type SecretaryDemoV1 =
   | WorldAssertion
   | WorldGenesis
   | MemoryItemState
-  | MemoryDeltaReceipt;
+  | MemoryDeltaReceipt
+  | MaintenanceCycle;
 /**
  * 宿主产生的 UUID；模型不可冒充宿主或 Master 身份。
  */
@@ -881,6 +882,7 @@ export interface CompactionJob {
   retry_round?: number;
   retry_generation?: number;
   next_attempt_at?: Time | null;
+  final_candidate_ref?: ObjectRef;
 }
 /**
  * 主会话只提出任务；不接受 authorized、grant 等模型声明。
@@ -1966,7 +1968,8 @@ export interface Mutation {
     | "WorldAssertion"
     | "WorldGenesis"
     | "MemoryItemState"
-    | "MemoryDeltaReceipt";
+    | "MemoryDeltaReceipt"
+    | "MaintenanceCycle";
   object_id: ID;
   expected_revision: number;
   new_revision: number;
@@ -2225,6 +2228,13 @@ export interface MemoryExtractionJob {
   progress_ref?: ObjectRef;
   task_refs?: ID[];
   policy_id?: string;
+  packing_ref?: ObjectRef;
+  ambiguous_quotes?: string[];
+  merge_error?: string | null;
+  merge_next_attempt_at?: Time | null;
+  merge_attempts?: number;
+  repaired_by?: ID;
+  repaired_from?: ID;
 }
 /**
  * 主会话持久定时唤醒；FIRED 与唯一 TIMER Input 同事务提交。
@@ -2560,6 +2570,37 @@ export interface MemoryDeltaReceipt {
     | "complete"
     | "cancel"
     | "reopen";
+}
+export interface MaintenanceCycle {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "MaintenanceCycle";
+  owner_type: "CompactionJob" | "SettingsApplication";
+  owner_id: ID;
+  source_manifest_ref: ObjectRef;
+  base_authority_ref: ObjectRef;
+  source_start_sequence: number;
+  source_end_sequence: number;
+  policy_id: string;
+  state: "PENDING" | "COMPLETE" | "SUPERSEDED" | "TERMINAL_FAILED";
+  summary_state: "PENDING" | "SAVED" | "COMMITTED" | "NOT_REQUIRED";
+  extraction_job_ids: ID[];
+  required_source_keys: Digest[];
+  dispositions_ref: ObjectRef;
+  proof_ref: ObjectRef | null;
+  completion_journal_sequence: number | null;
+  superseded_by: ID | null;
+  reason: string | null;
+  first_error: string | null;
+  next_attempt_at: Time | null;
+  finalize_attempts: number;
+  withdrawn_source_ids?: string[];
 }
 
 export interface ScopeImportParameters {

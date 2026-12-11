@@ -9,6 +9,14 @@ import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts
 import { getInstructions } from "../../../src/pi_secretary/src/instructions.ts";
 import { base, id, revise } from "../../../src/pi_secretary/src/store.ts";
 import { inputMessage } from "../../../src/pi_secretary/src/input-projection.ts";
+import {
+  freezeCycle,
+  withCyclePublication,
+} from "../../../src/pi_secretary/src/maintenance-cycle.ts";
+import {
+  enqueueExtractions,
+  mergeExtraction,
+} from "../../../src/pi_secretary/src/memory-extraction.ts";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import type {
   CompactionJob,
@@ -110,5 +118,37 @@ export function covered(
     source_end_sequence: app.store.eventSequence,
   };
   app.store.commit([job]);
+  const extractionMessages = messages.map((m, n) => ({
+    id: sourceIDs[n],
+    role: "user" as const,
+    text: contentText(m.content),
+  }));
+  freezeCycle(app.store, {
+    owner: job,
+    consciousness: cs,
+    start: 0,
+    end: job.source_end_sequence!,
+    refs: [ref],
+    sources: messages.map((message, n) => ({ id: sourceIDs[n], message })),
+    extractionMessages,
+  });
+  if (state === "COMMITTED") {
+    // Unit fixture: an explicitly successful extraction stage, not a summary
+    // watermark pretending that extraction and authority merge already ran.
+    for (const extraction of enqueueExtractions({
+      store: app.store,
+      sessionID: app.host.sessionID,
+      loopID: job.id,
+      source: null,
+      completeMessages: extractionMessages,
+    })) {
+      const succeeded = revise(extraction, {
+        state: "SUCCEEDED" as const,
+        quotes: [],
+      });
+      app.store.commit(withCyclePublication(app.store, [succeeded]));
+      mergeExtraction(app.store, succeeded);
+    }
+  }
   return messages;
 }

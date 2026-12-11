@@ -7,3 +7,7 @@
 See [architecture: data and commits](architecture.md#data-and-commits), [data flow: tasks](data-flow.md#from-task-proposal-to-result), and [system invariants](invariants.md) for state persistence and transition checks. The executable transition catalog lives at [src/state_machine/catalog.json](../../src/state_machine/catalog.json).
 
 `catalog.json` also registers the two host state machines `MemoryItemState` and `MemoryCommitment`: initial `OPEN`, terminal `COMPLETED` and `CANCELLED`; `progress`, `waiting` and `partial` keep `OPEN`, and a terminal state returns to `OPEN` only through `reopen` with a new valid source; every transition is guarded by a validated source plus the expected target revision.
+
+## Durable maintenance-cycle stages
+
+`MaintenanceCycle` states are `PENDING`, `COMPLETE`, `SUPERSEDED` and `TERMINAL_FAILED`. The summary stage independently records `PENDING`, `SAVED`, `COMMITTED` or `NOT_REQUIRED`. An extraction in `SUCCEEDED` still awaits its local merge, and required proposals must be disposed. Once requirements are met, an idempotent finalizer can publish completion proof on its own without a model call. An observation timeout describes the observation only. For recovery from a `STALE` or `FAILED` summary or Settings owner, an older cycle can become `SUPERSEDED` only after an explicitly linked `COMPLETE` replacement covers the same unprocessed sources.

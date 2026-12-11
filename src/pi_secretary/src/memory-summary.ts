@@ -1,3 +1,4 @@
+import { freezeCycle, withCyclePublication } from "./maintenance-cycle.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   summaryMessage,
@@ -25,7 +26,7 @@ import { migrateCommitments, reconcileCommitments } from "./memory.ts";
 import { maintenanceRetryAt, retryNow } from "./model-retry.ts";
 import { type AgentMessage } from "./model.ts";
 import { presentedNotification } from "./notification-service.ts";
-import { base, hash, now, revise } from "./store.ts";
+import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
   createSummaryPlan,
@@ -70,93 +71,131 @@ export async function maintain(
   const sourceEnd =
     pending?.source_end_sequence ?? Math.min(target, this.completedSequence());
   if (!sourceRef || sourceEnd <= (cs.covered_event_sequence ?? 0)) return;
-  const delta = this.store
-    .eventsSince("main.message", cs.covered_event_sequence ?? 0)
-    .filter(
-      (l) =>
-        l.scope.session_id === this.sessionID &&
-        l.event_type === "main.message" &&
-        l.sequence > (cs.covered_event_sequence ?? 0) &&
-        l.sequence <= sourceEnd &&
-        summaryMessage(this.store, this.store.read<AgentMessage>(l.payload)) !==
-          null,
-    );
-  const sources = delta.map((l) => l.event_id);
-  const evidence = putEvidence(
-    this.store,
-    delta.map((l) => this.store.read<AgentMessage>(l.payload)),
-  );
-  let job: CompactionJob = pending
-    ? revise(pending, {
-        state: "SUMMARIZING",
-        base_revision: cs.revision,
-        retry_round:
-          pending.state === "FAILED"
-            ? (pending.retry_round ?? 0) + 1
-            : (pending.retry_round ?? 0),
-        next_attempt_at: null,
-      })
-    : {
-        retry_round: 0,
-        retry_generation: 0,
-        schema_version: 1,
-        record_type: "CompactionJob",
-        ...base(),
-        state: "SUMMARIZING",
-        session_id: this.sessionID,
-        base_revision: cs.revision,
-        source_event_ids: sources,
-        source_refs: [sourceRef, evidence],
-        candidate_ref: null,
-        covered_event_ids: [],
-        validation_errors: [],
-        memory_version: 2,
-        attempt: 1,
-        source_start_sequence: cs.covered_event_sequence ?? 0,
-        source_end_sequence: sourceEnd,
-        mode: "WORKING_MEMORY",
-        policy_id: SUMMARY_POLICY,
-      };
-  this.store.commit(
-    [job],
-    [
-      this.store.event("consciousness.started", {
-        job_id: job.id,
-        base_revision: cs.revision,
-        source_end_sequence: sourceEnd,
-      }),
-    ],
-  );
+  const jobID = pending?.id ?? id();
   const activity = activitiesFor(this.store),
-    activityID = "compaction:" + job.id;
-  activity.start(
-    activityID,
-    { session_id: this.sessionID, task_id: null, execution_id: null },
-    "compaction",
-    "正在更新工作记忆",
-  );
-  const runtimeTasks = () =>
-    this.store
-      .all<Execution>("Execution")
-      .filter((e) => {
-        const plan = this.store.find<TaskPlan>("TaskPlan", e.task_id);
-        return (
-          !!plan &&
-          this.store.read<TaskProposal>(e.proposal_ref ?? plan.proposal_ref)
-            .session_id === this.sessionID
-        );
-      })
-      .map((e) => ({
-        execution_id: e.id,
-        task_id: e.task_id,
-        state: e.state,
-        updated_at: e.updated_at,
-        result: e.result_id
-          ? this.store.get<TaskResult>("TaskResult", e.result_id).summary
-          : null,
-      }));
-  const tasks = runtimeTasks();
+    activityID = "compaction:" + jobID;
+  let freezingSource = true;
   try {
+    const delta = this.store
+      .eventsSince(
+        "main.message",
+        pending?.source_start_sequence ?? cs.covered_event_sequence ?? 0,
+      )
+      .filter(
+        (l) =>
+          l.scope.session_id === this.sessionID &&
+          l.event_type === "main.message" &&
+          (pending
+            ? pending.source_event_ids.includes(l.event_id)
+            : l.sequence > (cs.covered_event_sequence ?? 0)) &&
+          l.sequence <= sourceEnd &&
+          summaryMessage(
+            this.store,
+            this.store.read<AgentMessage>(l.payload),
+          ) !== null,
+      );
+    const sources = delta.map((l) => l.event_id);
+    const evidence = putEvidence(
+      this.store,
+      delta.map((l) => this.store.read<AgentMessage>(l.payload)),
+    );
+    let job: CompactionJob = pending
+      ? revise(pending, {
+          state: "SUMMARIZING",
+          base_revision: cs.revision,
+          retry_round:
+            pending.state === "FAILED"
+              ? (pending.retry_round ?? 0) + 1
+              : (pending.retry_round ?? 0),
+          next_attempt_at: null,
+        })
+      : {
+          retry_round: 0,
+          retry_generation: 0,
+          schema_version: 1,
+          record_type: "CompactionJob",
+          ...base(jobID),
+          state: "SUMMARIZING",
+          session_id: this.sessionID,
+          base_revision: cs.revision,
+          source_event_ids: sources,
+          source_refs: [sourceRef, evidence],
+          candidate_ref: null,
+          covered_event_ids: [],
+          validation_errors: [],
+          memory_version: 2,
+          attempt: 1,
+          source_start_sequence: cs.covered_event_sequence ?? 0,
+          source_end_sequence: sourceEnd,
+          mode: "WORKING_MEMORY",
+          policy_id: SUMMARY_POLICY,
+        };
+    this.store.commit(
+      [job],
+      [
+        this.store.event("consciousness.started", {
+          job_id: job.id,
+          base_revision: cs.revision,
+          source_end_sequence: sourceEnd,
+        }),
+      ],
+    );
+    activity.start(
+      activityID,
+      { session_id: this.sessionID, task_id: null, execution_id: null },
+      "compaction",
+      "正在更新工作记忆",
+    );
+    for (const ref of job.source_refs) this.store.bytes(ref);
+    const extractionMessages = delta.flatMap((l) => {
+      const m = this.store.read<AgentMessage>(l.payload);
+      return (m.role === "user" || m.role === "assistant") &&
+        !isHostNoticeMessage(this.store, m) &&
+        !!typedMessageText(this.store, m)
+        ? [
+            {
+              id: l.event_id,
+              role: m.role,
+              text: typedMessageText(this.store, m)!,
+            },
+          ]
+        : [];
+    });
+    const cycle = freezeCycle(this.store, {
+      owner: job,
+      consciousness: cs,
+      start: job.source_start_sequence ?? 0,
+      end: sourceEnd,
+      refs: job.source_refs,
+      sources: delta.map((l) => ({
+        id: l.event_id,
+        message: this.store.read<AgentMessage>(l.payload),
+      })),
+      extractionMessages,
+    });
+    const frozen = this.store.read<Consciousness>(cycle.base_authority_ref);
+    freezingSource = false;
+    const runtimeTasks = () =>
+      this.store
+        .all<Execution>("Execution")
+        .filter((e) => {
+          const plan = this.store.find<TaskPlan>("TaskPlan", e.task_id);
+          return (
+            !!plan &&
+            this.store.read<TaskProposal>(e.proposal_ref ?? plan.proposal_ref)
+              .session_id === this.sessionID
+          );
+        })
+        .map((e) => ({
+          execution_id: e.id,
+          task_id: e.task_id,
+          state: e.state,
+          updated_at: e.updated_at,
+          result: e.result_id
+            ? this.store.get<TaskResult>("TaskResult", e.result_id).summary
+            : null,
+        }));
+    const tasks = runtimeTasks();
     const saved = job.progress_ref
       ? this.store.read<{
           plan: SummaryPlan;
@@ -169,8 +208,8 @@ export async function maintain(
       createSummaryPlan({
         model: this.model,
         refs: [sourceRef, evidence],
-        items: cs.items,
-        commitments: migrateCommitments(cs),
+        items: frozen.items,
+        commitments: migrateCommitments(frozen),
         sources: delta.map((l) => ({
           id: l.event_id,
           text: JSON.stringify({
@@ -211,7 +250,7 @@ export async function maintain(
             .slice(-12),
         },
       });
-    const commitmentsBefore = saved?.commitments ?? migrateCommitments(cs);
+    const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
     this.store.commit(
       [],
       [
@@ -226,78 +265,79 @@ export async function maintain(
         ),
       ],
     );
-    const candidate = await runSummary({
-      store: this.store,
-      model: this.model,
-      stream: this.stream,
-      sessionID: this.sessionID,
-      loopID: job.id,
-      consciousnessRevision: cs.revision,
-      refs: [sourceRef, evidence],
-      plan,
-      commitments: commitmentsBefore,
-      round: job.retry_round ?? 0,
-      generation: job.retry_generation ?? 0,
-      candidate: saved?.candidate ?? { items: cs.items, completed: 0 },
-      checkpoint: (candidate) => {
-        job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
-          progress_ref: this.store.put({
-            plan,
-            candidate,
-            commitments: commitmentsBefore,
-          }),
-        });
-        this.store.commit([job]);
-      },
-      progress: (index, attempt, error) => {
-        job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
-          attempt,
-          validation_errors: error
-            ? [...job.validation_errors, error]
-            : job.validation_errors,
-        });
-        this.store.commit(
-          [job],
-          [
-            this.store.event(
-              attempt > 1 ? "consciousness.retry" : "consciousness.segment",
+    const candidate = job.final_candidate_ref
+      ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
+      : await runSummary({
+          store: this.store,
+          model: this.model,
+          stream: this.stream,
+          sessionID: this.sessionID,
+          loopID: job.id,
+          consciousnessRevision: cs.revision,
+          refs: [sourceRef, evidence],
+          plan,
+          commitments: commitmentsBefore,
+          round: job.retry_round ?? 0,
+          generation: job.retry_generation ?? 0,
+          candidate: saved?.candidate ?? { items: frozen.items, completed: 0 },
+          checkpoint: (candidate) => {
+            job = revise(
+              this.store.get<CompactionJob>("CompactionJob", job.id),
               {
-                job_id: job.id,
-                segment: index,
-                attempt,
-                previous_error: error,
+                progress_ref: this.store.put({
+                  plan,
+                  candidate,
+                  commitments: commitmentsBefore,
+                }),
               },
-            ),
-          ],
-        );
-        activity.step(activityID, "正在更新工作记忆", {
-          attempt,
-          max_attempts: 4,
+            );
+            this.store.commit([job]);
+          },
+          progress: (index, attempt, error) => {
+            job = revise(
+              this.store.get<CompactionJob>("CompactionJob", job.id),
+              {
+                attempt,
+                validation_errors: error
+                  ? [...job.validation_errors, error]
+                  : job.validation_errors,
+              },
+            );
+            this.store.commit(
+              [job],
+              [
+                this.store.event(
+                  attempt > 1 ? "consciousness.retry" : "consciousness.segment",
+                  {
+                    job_id: job.id,
+                    segment: index,
+                    attempt,
+                    previous_error: error,
+                  },
+                ),
+              ],
+            );
+            activity.step(activityID, "正在更新工作记忆", {
+              attempt,
+              max_attempts: 4,
+            });
+          },
         });
-      },
-    });
+    if (!job.final_candidate_ref) {
+      job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+        final_candidate_ref: this.store.put(candidate),
+      });
+      this.store.commit(withCyclePublication(this.store, [job]));
+    }
     assertActiveSourceEvents(this.store, job.source_event_ids);
-    const items = candidate.items;
+    const items = structuredClone(candidate.items);
     enqueueExtractions({
       store: this.store,
       sessionID: this.sessionID,
       loopID: job.id,
       taskRefs: items[0]?.task_refs ?? [],
       source: null,
-      completeMessages: delta.flatMap((l) => {
-        const m = this.store.read<AgentMessage>(l.payload);
-        return (m.role === "user" || m.role === "assistant") &&
-          !isHostNoticeMessage(this.store, m) &&
-          !!typedMessageText(this.store, m)
-          ? [
-              {
-                id: l.event_id,
-                role: m.role,
-                text: typedMessageText(this.store, m)!,
-              },
-            ]
-          : [];
-      }),
+      completeMessages: extractionMessages,
     });
     const current = this.memory(),
       latest = this.store.get<CompactionJob>("CompactionJob", job.id);
@@ -331,7 +371,7 @@ export async function maintain(
     const merged = mergeMemoryCandidate(
       this.store,
       current,
-      cs,
+      frozen,
       items,
       commitments,
       {
@@ -342,7 +382,7 @@ export async function maintain(
       },
     );
     this.store.commit(
-      [
+      withCyclePublication(this.store, [
         ...merged.records,
         revise(current, {
           ...merged.patch,
@@ -366,7 +406,7 @@ export async function maintain(
           }),
           covered_event_ids: sources,
         }),
-      ],
+      ]),
       [
         this.store.event("consciousness.committed", {
           job_id: job.id,
@@ -375,42 +415,73 @@ export async function maintain(
       ],
     );
   } catch (error) {
-    const latest = this.store.get<CompactionJob>("CompactionJob", job.id);
-    this.store.commit(
-      [
-        revise(latest, {
-          state: "FAILED",
-          validation_errors: [...latest.validation_errors, String(error)],
-          next_attempt_at: maintenanceRetryAt(
-            this.store,
-            latest.retry_round ?? 0,
-            error,
+    const latest = this.store.find<CompactionJob>("CompactionJob", jobID);
+    if (!latest || latest.state === "COMMITTED" || !this.store.writable)
+      throw error;
+    const failure = freezingSource
+      ? "SUMMARY_SOURCE_INTEGRITY_BLOCKED: " + String(error)
+      : String(error);
+    try {
+      this.store.commit(
+        withCyclePublication(this.store, [
+          revise(latest, {
+            state: "FAILED",
+            validation_errors: [...latest.validation_errors, failure],
+            next_attempt_at: freezingSource
+              ? null
+              : maintenanceRetryAt(this.store, latest.retry_round ?? 0, error),
+          }),
+        ]),
+        [
+          this.store.event("consciousness.failed", {
+            job_id: jobID,
+            error: failure,
+          }),
+        ],
+      );
+    } catch (writeError) {
+      if (
+        !freezingSource ||
+        !this.store.writable ||
+        summaryRefsReadable(this.store, latest)
+      )
+        throw writeError;
+      // Store cannot write a new revision that references an absent object.
+      // Record the blocker against the current revision without changing its sources.
+      this.store.commit(
+        [],
+        [
+          this.store.event(
+            "memory.maintenance.integrity_blocked",
+            {
+              owner_id: latest.id,
+              owner_type: latest.record_type,
+              job_revision: latest.revision,
+              reason: failure,
+              next_action: "RESTORE_VERIFIED_SOURCE_THEN_OWNER_RETRY",
+            },
+            { session_id: this.sessionID, task_id: null, execution_id: null },
           ),
-        }),
-      ],
-      [
-        this.store.event("consciousness.failed", {
-          job_id: job.id,
-          error: String(error),
-        }),
-      ],
-    );
-    const failed = this.store.get<CompactionJob>("CompactionJob", job.id);
+        ],
+      );
+      return latest;
+    }
+    const failed = this.store.get<CompactionJob>("CompactionJob", jobID);
     if (!failed.next_attempt_at)
       this.notifyFailure(
-        `summary:${job.id}:${job.retry_generation ?? 0}`,
-        String(error),
+        `summary:${jobID}:${latest.retry_generation ?? 0}`,
+        failure,
       );
   } finally {
     activity.end(
       activityID,
-      this.store.get<CompactionJob>("CompactionJob", job.id).state ===
+      this.store.find<CompactionJob>("CompactionJob", jobID)?.state ===
         "COMMITTED"
         ? "succeeded"
         : "failed",
     );
   }
-  return this.store.get<CompactionJob>("CompactionJob", job.id);
+  return this.store.get<CompactionJob>("CompactionJob", jobID);
 }
 
 /** Durable throttling also applies to critical feedback and pressure triggers. */
@@ -492,14 +563,41 @@ export function pendingSummary(this: MemorySummaryContext) {
     );
 }
 
+function summaryRefsReadable(store: Store, job: CompactionJob) {
+  try {
+    for (const ref of [
+      ...job.source_refs,
+      job.candidate_ref,
+      job.progress_ref,
+      job.final_candidate_ref,
+    ]) {
+      if (ref) store.bytes(ref);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function summaryDue(
   this: MemorySummaryContext,
   job = this.pendingSummary(),
 ) {
-  return (
-    !!job &&
-    (job.state === "SUMMARIZING" ||
-      (!!job.next_attempt_at &&
-        Date.parse(job.next_attempt_at) <= retryNow(this.store)))
-  );
+  if (!job) return false;
+  const due =
+    job.state === "SUMMARIZING" ||
+    (!!job.next_attempt_at &&
+      Date.parse(job.next_attempt_at) <= retryNow(this.store));
+  if (!due) return false;
+  const blocked = this.store
+    .events("memory.maintenance.integrity_blocked")
+    .some((event) => {
+      if (event.scope.session_id !== this.sessionID) return false;
+      const notice = this.store.read<{
+        owner_id: string;
+        job_revision?: number;
+      }>(event.payload);
+      return notice.owner_id === job.id && notice.job_revision === job.revision;
+    });
+  return !blocked || summaryRefsReadable(this.store, job);
 }

@@ -34,6 +34,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `retry_round` | integer | No |  {"minimum": 0, "maximum": 3} |
 | `retry_generation` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
 | `next_attempt_at` | Time or null | No |  Related: [Time](Time.md) |
+| `final_candidate_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 

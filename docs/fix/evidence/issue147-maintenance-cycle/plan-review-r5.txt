@@ -1,0 +1,37 @@
+**Verdict: CHANGES_REQUIRED.** One concrete blocker is left.
+
+This was a read-only review. I read both complete plans, including the R4 dispositions, and my R4 log. I checked them against `src/pi_secretary/src/memory-state.ts` (`admit`, `sourceFor`, `mergeMemoryCandidate`) and `summary.ts`. I made no edits and ran no tests, product calls or git commands. I couldn't write the plan-mode file because there's no write tool in this session. Implementation still waits for your approval, Master.
+
+## What R4 resolves
+
+- **R4-B1 is resolved, in both languages.** The plan picks option (b) and keeps the #124 aggregate limits unchanged: finishing or cancelling an item does not free capacity. Fixture (b) now checks that adoption stays blocked, authority is unchanged and repeats take effect once. It no longer claims success after a release that can't happen. The "release capacity" promises in R3 are explicitly overridden, and the 20-batch guarantee now only covers cases within the limits. This matches `admit()` at `memory-state.ts:171-186`.
+- **R4-B2 is mostly resolved.**
+  - `adopt_constraint` and `retract_constraint` are named as new, guarded owner actions.
+  - Their guards are listed: revision, stale or contradicting authority, terminal target, scope, duplicates and the cap.
+  - Going over the cap returns a stated error, `MEMORY_CONSTRAINT_CAPACITY`, with options for you.
+  - The fixtures are split into within-cap and over-cap cases.
+- **The `sourceFor` clarification is resolved.** `sourceFor` stays unchanged. The control event only authorizes the action. The quoted text must still match the original source, so the quote check doesn't get weaker.
+
+## R5-B1. Over the constraint limit, "retract one, then adopt" never frees a slot for items that already have more than 16 constraints
+
+- **The limit is set by the item's current count** (`memory-state.ts:859`). An item may hold at most `max(16, old.constraints.length)` constraints.
+- **Items with more than 16 constraints exist.** Creating an item doesn't limit its constraints (`:888-896`), and nothing else checks the count. So there are legal items with 17 or more.
+- **R4 makes retraction and adoption two separate actions.** The plan says to retract, then check the adoption again against the limit. For an item with 20 constraints:
+  - retraction leaves 19, so the limit drops to `max(16, 19) = 19`;
+  - adopting one makes 20, which is over 19, so it is refused again.
+
+  Each retraction lowers the limit by one, so it never makes room. Fixture (d) would only pass for items that start at 16 or fewer. Above that, its claim that only an explicit retraction can free a slot is a dead end.
+- **I also need to correct my R4 premise.** I said there was no existing constraint-update mechanism. That's true for `Delta`/`memory_update`, but `mergeMemoryCandidate` already applies source-quoted `evidence.additions` and `evidence.retractions` (`memory-state.ts:793-868`). These are validated in `summary.ts:352-411` and also wired through `settings.ts:444-445`. In that path, a retraction and an addition are applied in one merge and checked against the count from before the retraction, so the limit doesn't shrink.
+- **Required (both language versions):** state how the limit is measured when a retraction is followed by an adoption. The simplest fix is to reuse the existing path:
+  - The over-limit resolution is one atomic replace (retract a named constraint and adopt the new one) through the guarded helper.
+  - The helper feeds `mergeMemoryCandidate`'s existing `additions` and `retractions` evidence, so the limit is checked against the count before the retraction.
+  - The new parts stay: your authenticated control event, the Operation receipt and the tombstone.
+  - If they stay separate steps instead, the plan must say how much room each retraction frees.
+
+  Either way, fixture (d) needs a case with more than 16 constraints. Reusing the existing path also avoids a second, slightly different set of constraint rules (my simplicity standard: reuse over adding).
+
+## Non-blocking
+
+The R3 sections still contain the superseded wording about releasing capacity. The R4 statement that it overrides them is enough. You could mark those R3 lines as superseded when the docs are archived, so nobody reads them on their own later.
+
+Once R5-B1 is fixed in both versions, I expect a PASS.

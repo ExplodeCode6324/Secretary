@@ -97,7 +97,7 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 以下限制反映当前代码现状，对应修复计划已登记在 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列或 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) 条件清单：
 
 - **条件诊断与事项/承诺语义（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 本轮实现）**：前置条件检查已区分 `MET`、`NOT_MET`、`UNKNOWN` 与 `reason_code`、`error_fingerprint`，摘要保留稳定 `item_id` 与真实来源时间，一般承诺可由当前轮有来源增量完成或取消；在线证据与验收仍属后续工作包，未合并、未部署。
-- **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。
+- **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现将摘要覆盖、完整处理证明和实际 Main 请求中的退出观察分别持久化或诊断。实现与验证状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。
 - **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。
 - **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。

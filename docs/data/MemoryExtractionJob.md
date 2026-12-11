@@ -31,6 +31,13 @@
 | `progress_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 | `task_refs` | array<ID> | 否 |  关联：[ID](ID.md) |
 | `policy_id` | string | 否 |  |
+| `packing_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `ambiguous_quotes` | array<string> | 否 |  |
+| `merge_error` | string 或 null | 否 |  |
+| `merge_next_attempt_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
+| `merge_attempts` | integer | 否 |  {"minimum": 0, "maximum": 9007199254740991} |
+| `repaired_by` | ID | 否 |  关联：[ID](ID.md) |
+| `repaired_from` | ID | 否 |  关联：[ID](ID.md) |
 
 ## 组合约束
 

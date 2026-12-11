@@ -30,6 +30,7 @@
 | `retry_round` | integer | 否 |  {"minimum": 0, "maximum": 3} |
 | `retry_generation` | integer | 否 |  {"minimum": 0, "maximum": 9007199254740991} |
 | `next_attempt_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
+| `final_candidate_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 
 ## 组合约束
 

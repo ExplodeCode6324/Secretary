@@ -17,3 +17,7 @@
 逐字段定义见 [MemoryItemState](data/MemoryItemState.md)、[MemoryDeltaReceipt](data/MemoryDeltaReceipt.md)、[WorkItem](data/WorkItem.md) 与 [MemoryCommitment](data/MemoryCommitment.md)，行为约束见[系统不变量](invariants.md)与[记忆与提示词](memory-and-prompts.md)。
 
 旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。
+
+## 完整周期与退出回执
+
+[MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。

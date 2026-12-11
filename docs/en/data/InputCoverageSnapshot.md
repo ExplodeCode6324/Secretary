@@ -8,18 +8,138 @@ Structure or shared type in the current runtime contract.
 
 Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$defs/InputCoverageSnapshot). This generated page describes the internal contract; clients use [API v1 DTO](../api/v1/README.md). For behavior, see [Data model](../data-model.md).
 
-| Field | Type / value range | Required | Description and constraints |
-| --- | --- | --- | --- |
-| `version` | 1 | Yes |  |
-| `session_id` | ID | Yes |  Related: [ID](ID.md) |
-| `journal_sequence` | integer | Yes |  {"minimum": 0} |
-| `journal_digest` | Digest | Yes |  Related: [Digest](Digest.md) |
-| `settings_application_id` | ID | No |  Related: [ID](ID.md) |
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "settings_application_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cycle_proof_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest",
+        "cycle_proof_refs"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
 
 ## Combined constraints
 
 ```json
 {
-  "additionalProperties": false
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "settings_application_id": {
+          "$ref": "#/$defs/ID"
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cycle_proof_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest",
+        "cycle_proof_refs"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```

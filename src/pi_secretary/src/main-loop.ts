@@ -881,8 +881,22 @@ export async function run(this: MainLoopContext) {
           );
           await this.maintain(true);
           await this.world?.memorySearch?.catchUp();
-          projected = this.crop(agent.state.messages, protectedFromIndex);
-          requestMemory = this.memory();
+          this.crop(agent.state.messages, protectedFromIndex);
+          const afterMaintenance = this.memory();
+          // Current tool receipts already deliver semantic deltas. A pressure
+          // check/crop alone must not replace this loop's frozen memory header.
+          // Adopt a genuinely new summary, otherwise carry only exit mappings.
+          requestMemory =
+            afterMaintenance.last_job_id !== requestMemory.last_job_id ||
+            afterMaintenance.settings_application_id !==
+              requestMemory.settings_application_id
+              ? afterMaintenance
+              : {
+                  ...requestMemory,
+                  context_compaction: afterMaintenance.context_compaction,
+                  input_projection_ref: afterMaintenance.input_projection_ref,
+                };
+          projected = projectForRequest(agent.state.messages);
         }
         if (batch.some((i) => i.attachments?.length))
           assertRequestBudget(this.model, projected, {

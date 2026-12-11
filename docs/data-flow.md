@@ -73,7 +73,7 @@ flowchart LR
 
 [记忆维护](../src/pi_secretary/src/memory-maintenance.ts) 分别推进工作记忆摘要（`CompactionJob`）与承诺提取（`MemoryExtractionJob`），失败分段按保存的进度与退避策略补试。[Settings](../src/pi_secretary/src/settings.ts) 生效时会固定草稿与来源、暂停主会话与新任务领取（新输入继续排队、运行中任务可自然完成），在校验摘要与预算后原子激活新的 `UserInstructions`、`Consciousness` 与 `Context`。
 
-World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。
+World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。逐来源完整维护证明、原文退出规则、容量配置及相关修复状态见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。
 
 ## 同步、提醒与通知
 

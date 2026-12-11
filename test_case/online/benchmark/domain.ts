@@ -1,3 +1,4 @@
+import { tracedSync } from "./trace.ts";
 import { initializeGuard, forbiddenPayload } from "./payload-guard.ts";
 import { fingerprint } from "./source.ts";
 import fs from "node:fs";
@@ -44,7 +45,7 @@ import {
   verifyDatabase,
   type Database,
 } from "./postgres.ts";
-import { restorePreflight } from "./snapshot.ts";
+import { restorePreflight as originalRestorePreflight } from "./snapshot.ts";
 import {
   validateLiveConfiguration,
   type LiveConfiguration,
@@ -55,6 +56,9 @@ import {
   assertCampaignSource,
   closeCampaign,
 } from "./campaign.ts";
+
+const restorePreflight: typeof originalRestorePreflight = (...args) =>
+  tracedSync("restore.preflight", () => originalRestorePreflight(...args));
 
 export type Run = {
   version: 1;
@@ -394,16 +398,18 @@ export class Domains {
       "a",
       0o600,
     );
-    const child = fork(
-      path.join(repository, "test_case/online/benchmark/worker.ts"),
-      ["--run", run.id],
-      {
-        execArgv: ["--import", "tsx"],
-        cwd: repository,
-        env: cleanEnvironment(path.join(run.active, "tmp")),
-        detached: true,
-        stdio: ["ignore", output, output, "ipc"],
-      },
+    const child = tracedSync("worker.fork", () =>
+      fork(
+        path.join(repository, "test_case/online/benchmark/worker.ts"),
+        ["--run", run.id],
+        {
+          execArgv: ["--import", "tsx"],
+          cwd: repository,
+          env: cleanEnvironment(path.join(run.active, "tmp")),
+          detached: true,
+          stdio: ["ignore", output, output, "ipc"],
+        },
+      ),
     );
     fs.closeSync(output);
     try {

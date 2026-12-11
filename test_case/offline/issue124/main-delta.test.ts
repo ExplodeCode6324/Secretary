@@ -101,7 +101,8 @@ for (const mode of ["fresh", "v3", "v2"] as const)
           app.store.commit([revise(legacy, {})]);
         }
       }
-      const summaryBefore = app.store.all("CompactionJob").length;
+      const jobsBefore = new Set(app.store.all("CompactionJob").map(j => j.id));
+      const summaryBefore = app.store.all<import("../../../src/pi_secretary/src/contracts.ts").CompactionJob>("CompactionJob").filter(j => j.mode !== "CONTEXT_COMPACTION").length;
       const callStart = calls.length;
       app.host.accept("cancel both parts");
       await app.host.drain();
@@ -117,7 +118,11 @@ for (const mode of ["fresh", "v3", "v2"] as const)
       );
       app.host.accept("What is the state now?");
       await app.host.drain();
-      assert.equal(app.store.all("CompactionJob").length, summaryBefore);
+      // Additional tool schemas can cause real capacity pressure. Cropping is
+      // independent of ordinary summary work; no semantic delta may trigger a
+      // new summary or change this turn's frozen header.
+      assert.equal(app.store.all<import("../../../src/pi_secretary/src/contracts.ts").CompactionJob>("CompactionJob").filter(j => j.mode !== "CONTEXT_COMPACTION").length, summaryBefore);
+      assert(app.store.all<import("../../../src/pi_secretary/src/contracts.ts").CompactionJob>("CompactionJob").filter(j => !jobsBefore.has(j.id)).every(j => j.mode === "CONTEXT_COMPACTION" && j.state === "COMMITTED"));
       assert.equal(
         app.store.get<Consciousness>("Consciousness", app.host.session.consciousness_id).maintenance_version,
         mode === "v3" ? 3 : undefined,

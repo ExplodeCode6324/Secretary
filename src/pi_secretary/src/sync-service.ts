@@ -131,6 +131,7 @@ export const mutationMappings = {
   AssistantProfile: mapping("assistant"),
   ClientRegistration: mapping("clients"),
   ApiCommand: mapping("requests"),
+  MaintenanceCycle: mapping(null, "diagnostics", "memory", "memory/summary"),
   MemoryExtractionJob: mapping(
     null,
     "diagnostics",

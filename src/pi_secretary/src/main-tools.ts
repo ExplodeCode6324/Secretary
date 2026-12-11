@@ -1,4 +1,8 @@
 import {
+  maintenanceControl,
+  type MaintenanceCommand,
+} from "./maintenance-control.ts";
+import {
   applyMemoryDelta,
   queryMemoryState,
   type Delta,
@@ -264,6 +268,61 @@ export function tools(
       ),
       execute: async (_call, args) =>
         result(queryMemoryState(this.store, this.sessionID, args)),
+    }),
+    tool({
+      name: "memory_candidate_resolve",
+      label: "Resolve a source-bound maintenance proposal",
+      description:
+        "Resolve a proposal from memory_state view=proposals. Requires current claimed Master input explicitly naming this proposal ID and action (link_current, reject, defer, adopt_into_authority); quote that authorization and separately quote the original frozen source. Never use historical text as current permission. Read cycle/memory/target revisions first. Deferral keeps the source pending. Constraint replacement names the old and new exact values; terminal targets cannot reopen. Owner control remains available if Main is capacity blocked.",
+      parameters: Type.Object(
+        {
+          cycle_id: Type.String(),
+          expected_cycle_revision: Type.Integer({ minimum: 1 }),
+          expected_memory_revision: Type.Integer({ minimum: 1 }),
+          proposal_id: Type.String(),
+          action: Type.Union(
+            ["link_current", "reject", "defer", "adopt_into_authority"].map(
+              (v) => Type.Literal(v),
+            ),
+          ),
+          source_quote: Type.String({ minLength: 1, maxLength: 4000 }),
+          note: Type.String({ minLength: 1, maxLength: 4000 }),
+          target_id: Type.Optional(Type.String()),
+          target_revision: Type.Optional(Type.Integer({ minimum: 0 })),
+          authority_action: Type.Optional(
+            Type.Union(
+              [
+                "create_item",
+                "create_commitment",
+                "adopt_constraint",
+                "retract_constraint",
+                "replace_constraint",
+              ].map((v) => Type.Literal(v)),
+            ),
+          ),
+          value: Type.Optional(Type.String({ minLength: 1, maxLength: 1200 })),
+          old_constraint: Type.Optional(
+            Type.String({ minLength: 1, maxLength: 1200 }),
+          ),
+          authorization_event_ids: Type.Array(Type.String(), {
+            minItems: 1,
+            maxItems: 20,
+          }),
+          authorization_quote: Type.String({ minLength: 1, maxLength: 4000 }),
+        },
+        { additionalProperties: false },
+      ),
+      execute: async (call, args) =>
+        result(
+          maintenanceControl(
+            this.store,
+            this.model,
+            this.sessionID,
+            { kind: "main", loop_id: loopID },
+            call,
+            args as MaintenanceCommand,
+          ),
+        ),
     }),
     tool({
       name: "memory_update",

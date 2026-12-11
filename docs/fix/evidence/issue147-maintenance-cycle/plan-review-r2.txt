@@ -1,0 +1,64 @@
+**Verdict: CHANGES_REQUIRED** (one blocker left)
+
+This review was read-only: no edits, tests, model calls or git changes. I couldn't write the plan-mode file or call ExitPlanMode because neither tool is available in this session, so the result is in this message.
+
+I read both plans in full, the R1 log, and the relevant code in `settings.ts`, `settings-memory.ts`, `memory-maintenance.ts`, `main-loop.ts`, `memory-extraction.ts`, `memory-state.ts`, `context-projection.ts`, `context-assembly.ts`, `input-projection.ts` and `store.ts`.
+
+## Remaining blocker
+
+### R2-B1. Under B1 + B3, pinned holes can only grow and nothing lets them leave
+
+B1 removes the Settings rebuild, which was the only way to discard raw content that had no proof. B3 then keeps every source that lacks proof resident. Two kinds of hole have no lawful way to resolve under the plan as written:
+
+**1. Failures that will happen again on every retry.** Each of these fails the same way every time:
+- `COMMITMENT_COMPLETE_SOURCE_CAPACITY_BLOCKED` (`memory-extraction.ts:321-322, 341-342`)
+- `COMMITMENT_EXTRACTION_SEGMENT_LIMIT` (`:331`)
+- `historical-unresolved`, which throws right away (`:283-286`, created at `:567-575`)
+
+`retryExtractions` (`:402-443`) only bumps the generation, so it fails again. B3's "retain `retryExtractions` recovery" doesn't resolve these sources. They stay pinned forever.
+
+**2. Ambiguous lineage.** No #124 entry point exists that can dispose of these proposals:
+- `proposal_id` is only read by the listing in `memory-state.ts:592-638`. Nothing writes against it.
+- So "reuse #124 entry points where sufficient" covers nothing in practice. Every unresolved proposal pins its source with no end date.
+- These proposals are routine, not rare. They come from:
+  - constraint drift (`memory-state.ts:862-867`)
+  - a later terminal item overlapping the source window (`:876-886`)
+  - `MEMORY_*` admission capacity errors (`:904-909`)
+  - unresolved quotes after merge (`memory-extraction.ts:483-497`)
+
+**Result:** the resident set can only grow, so a long-running session is guaranteed to reach CAPACITY_BLOCKED. Once it does, the only way out is raising the budget. The plan calls this the "correct" result. By the Capacity standard it's a dead end the design creates. It isn't a physical limit.
+
+**Required plan change.** For each hole class, state a bounded disposition that lets the raw source exit with durable evidence, without faking success. The key step is to separate "exit eligibility" from "cycle COMPLETE". A source can exit while its cycle stays not-COMPLETE and visible in diagnostics. My recommendation, reusing what already exists:
+- **Failures that will recur:** classify `historical-unresolved`, source-capacity and segment-limit as non-retryable. Record the first error on the cycle as a TERMINAL disposition. The raw content stays readable in CAS/journal. Raw exit is then allowed, either directly or after an explicit Master acknowledgment through an existing control path. Retryable failures keep the current pinning plus backoff.
+- **Ambiguous lineage:** the proposal text is already durable in `candidate_ref` and Main can read it via `memory_state`. Record a source-bound `PENDING_CANDIDATE_RETAINED` disposition that permits raw exit, while the cycle stays pending and listed in diagnostics. If Codex would rather keep these pinned, the plan must instead add a narrow disposition entry keyed to `proposal_id` and make Main able to reach it. Either way, choose one.
+- **Tests:** add a long-run offline case where pinned holes keep arriving under pressure. Assert that the resident set stays bounded, or reaches only a CAPACITY_BLOCKED that Master can explicitly recover from.
+
+## Clarifications (not blockers; fix in the same revision)
+
+- **Where retained refs are stored (B1).** Any write to `pending_raw_refs` gets overwritten by `finish()` at `main-loop.ts:1010`. And whenever it holds more than one ref, `compact()` takes the `fullMemoryRefresh` branch (`memory-maintenance.ts:181`). Since the retained history already lives in the new Context `raw_context`, the simplest option is to rely on that plus the cycle's frozen source identities, rather than a second ref list. Name the field either way.
+- **Settings capacity bypass (B1).** Today `prepareSettingsContext` calls `assertRequestBudget` before APPLIED (`context-assembly.ts:244`), and that marks the application FAILED/BLOCKED. Say explicitly that this check becomes a CAPACITY_BLOCKED state after APPLIED, and that the saved Context may be over budget.
+- **Safety (B1).** Old assistant/tool turns that followed superseded instructions now stay in context. Add an assertion to Scenario 3 or the offline matrix: after a new restriction, Main follows it even though contrary retained history is present.
+- **Summary gate.** `buildCompaction` still returns null unless the summary watermark has fully caught up (`context-projection.ts:606-611`). State that this global gate stays, and that an explicit Master Settings application (its own summary over all sources) is how a summary-stage hole recovers.
+- **ZH design item 4** still reads as if Settings semantics are unchanged. Add the same "rebuild behavior changes per the R1 decisions" pointer that the EN version has.
+
+## Verified as resolved
+
+- **B1:** the retention choice is coherent:
+  - It matches the code: today APPLIED clears `pending_raw_refs`, `context_compaction` and covered IDs (`settings.ts:498-541`).
+  - `fullMemoryRefresh` is only reached through the `pending_raw_refs.length > 1` branch (`memory-maintenance.ts:181`), which the plan handles.
+  - It avoids the liveness loop.
+  - Its only remaining gap is R2-B1 above.
+- **B2:** v1 `CoverageSnapshot` stays frozen (`input-projection.ts:26-37`, `131-132`).
+  - The v2 carry-forward union is bound to the session and to each source.
+  - Store validates against the schema via `shape()`/`shapeDefinition` (`store.ts:50-69`), so an old-binary rejection can be proven with the baseline fixture.
+  - Adequate.
+- **B3:** the move to eligibility per source, with whole tool groups kept as anchors, fits `buildCompaction` (`context-projection.ts:618-683`). The withdrawn → NOT_REQUIRED path maps to `memory-extraction.ts:447-457`.
+- **C1–C5:** all done:
+  - Merge timing matches `drainExtractions`/`mergeExtraction` (`memory-extraction.ts:502-523`).
+  - The 263/368 numbers are now cited to the issue and the pinned collector.
+  - The EN plan now records the branch-ref deletion.
+  - The no-dependency rule is stated.
+  - The 65,536 window, output caps, per-scenario call ceilings and the 45-minute observation window are frozen, with a preflight packing gate.
+- **Implementation risks carried into WP B:** frozen job sources on retry, STALE key linkage, `hash:occurrence` IDs, durable work after an APPLIED merge failure, and a finalizer-only trigger. Still correctly assigned to B.
+
+Once R2-B1 is resolved in both language versions and the long-run hole test is added, I expect a PASS. No implementation before Master approves.

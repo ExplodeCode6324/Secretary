@@ -117,7 +117,7 @@ npm run api:generate
 
 `npm run verify` 依次执行 TypeScript 类型检查（`npm run check`）、文档链接与多语言同步检查（`npm run docs:check`）和全量离线回归（`test_case/offline/**/*.test.ts`）。PostgreSQL 场景要求测试角色具备 `CREATEDB`，[postgres helper](../test_case/offline/helpers/postgres.ts) 会按场景创建并清理独立的 `secretary_test_` 测试库（未配 `SECRETARY_TEST_DATABASE_URL` 时自动跳过）；`npm run test:db:clean` 列出遗留测试库，追加 `-- --apply` 清理。
 
-[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线：Linux 运行完整 `npm run verify` 与 PostgreSQL 18；macOS 安装 PostgreSQL 18 服务端工具并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断、`issue124/` 事项状态与 benchmark 离线套件。新增文档须先纳入 Git 再执行 `npm run docs:check`。真实模型测试见 [online 测试说明](../test_case/online/README.md)。
+[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线。Linux 运行完整 `npm run verify` 与 PostgreSQL 18。macOS 安装 PostgreSQL 18 服务端工具，并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断、事项状态（`issue124/`）、完整维护（`issue147/`）与 benchmark 离线套件。其中需要真实 PostgreSQL 的 issue147 压力用例由 Linux 全量 CI 执行。运行 `npm run docs:check` 前先将新增文档纳入 Git。真实模型测试见[在线测试说明](../test_case/online/README.md)。
 
 ## 执行中指导
 
@@ -127,6 +127,12 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 
 - 当前正式客户端为原生 macOS TUI 与 Core CLI/API；Tauri/Svelte 与 SwiftUI 客户端均已退役（历史记录见[旧客户端退役记录](frontend/README.md)）。
 - 手机端真实推送送达归冻结中的设备线 [#11](https://github.com/ExplodeCode6324/Secretary/issues/11)，系统级通知展示取决于本地权限。
-- 当前代码中的容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。
+- 容量计量、完整维护、双源召回与定期对齐的当前状态见 [#119 串行队列](https://github.com/ExplodeCode6324/Secretary/issues/119)和[修复计划索引](fix/README.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
+
+## 完整维护故障的处理
+
+先读取[维护诊断](api/v1/diagnostics-contract.md#完整维护与实际退出观察)核对具体周期、首错、缺失阶段和下一动作。暂时提取失败按既有退避处理。确定性容量或分段错误使用 owner `replan`，已成功提取的本地合并失败使用 `retry_merge`。来源证据损坏或缺失时，恢复与原 SHA-256 相符的 CAS 对象。已完成周期只恢复原始证据；仍待处置且缺少历史关联的周期可在满足命令前置条件时使用 `repair_source` 核验关联。合法撤回沿用来源认证入口，仅免除该来源的处理义务；完成或取消既有义务仍占用权威总量。
+
+写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。验证使用隔离数据域。真实模型场景另行记录。按 Master 批准范围，本轮完整 benchmark 标记为 `NOT_RUN_BY_MASTER_SCOPE`。

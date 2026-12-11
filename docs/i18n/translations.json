@@ -895,9 +895,6 @@
   "- **条件诊断与事项/承诺语义缺陷（计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：前置条件检查异常当前统一折叠为 `NOT_MET`；每次摘要都会重新生成 `WorkItem.item_id` 并刷新 `last_activity_at`；一般承诺尚不能通过普通对话完成/取消或权威任务回执自动关闭。": [
     "- **Condition diagnostics and item/commitment semantics (planned in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: Precondition check errors currently collapse into `NOT_MET`; every summary regenerates `WorkItem.item_id` and overwrites `last_activity_at`; general commitments cannot yet close via ordinary Master completion/cancellation or authoritative task receipts."
   ],
-  "- **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。": [
-    "- **Ordinary maintenance reliability and raw-source exit handoff (planned in [#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**: Known blockers remain across ordinary working-memory summary commits, commitment extraction merges, coverage watermarks, STALE/retry recovery, and raw-source exit handoff."
-  ],
   "- **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。": [
     "- **Missing unified dual-source recall and fixed-period reconciliation (planned in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144), [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Log search currently supports only single-string `ILIKE` ordered by timestamp, ordinary maintenance does not yet read World and raw logs, and fixed-period bidirectional Consciousness reconciliation is not yet implemented."
   ],
@@ -1144,18 +1141,6 @@
   "    实现：[ApplicationService](../src/pi_secretary/src/application-service.ts)。测试：[API](../test_case/offline/issue8/api.test.ts)（`two clients: concurrent dedup, cross-command conflict`）、[admission-boundary](../test_case/offline/issue8/admission-boundary.test.ts)。": [
     "    Implementation: [ApplicationService](../src/pi_secretary/src/application-service.ts). Tests: [API](../test_case/offline/issue8/api.test.ts) (`two clients: concurrent dedup, cross-command conflict`), [admission-boundary](../test_case/offline/issue8/admission-boundary.test.ts)."
   ],
-  "12. **摘要与承诺提取分别提交。** 承诺提取失败不撤销已提交摘要，保留冻结来源与分段进度，补提结果与当前承诺账本合并并保留已解决状态。": [
-    "12. **Summaries and commitment extraction commit separately.** Extraction failures never roll back a committed summary; frozen sources and chunk progress are retained, and retried extractions merge into the latest ledger while preserving resolved states."
-  ],
-  "    实现：[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)。测试：[retry](../test_case/offline/issue19/retry.test.ts)（`summary coverage and Settings commit survive extraction failure`）。": [
-    "    Implementation: [memory-summary](../src/pi_secretary/src/memory-summary.ts), [memory-extraction](../src/pi_secretary/src/memory-extraction.ts). Tests: [retry](../test_case/offline/issue19/retry.test.ts) (`summary coverage and Settings commit survive extraction failure`)."
-  ],
-  "13. **旧输入退出依赖成功覆盖与检索水位。** 仅身份唯一、完整进入已提交摘要或 `APPLIED` Settings、处于当前轮次与工具保护区之外，且 PostgreSQL 检索水位已追平的原文可退出上下文；检索不可用时保留既有退出回执并暂停新增退出。": [
-    "13. **Raw-input exit requires committed coverage and search watermark catch-up.** Only uniquely identified inputs fully covered by a committed summary or `APPLIED` Settings, outside the active turn and tool-protocol guard, and indexed in PostgreSQL may exit context; search outages keep prior receipts and pause new exits."
-  ],
-  "    实现：[selectInputProjection](../src/pi_secretary/src/input-projection.ts)。测试：[projection](../test_case/offline/issue28/projection.test.ts)（`FAILED/STALE, uncovered and current Inputs survive`、`unavailable search freezes previous coverage`）、[settings](../test_case/offline/issue28/settings.test.ts)（`E4: repeated Settings and restart authenticate a bounded wrapper`）。": [
-    "    Implementation: [selectInputProjection](../src/pi_secretary/src/input-projection.ts). Tests: [projection](../test_case/offline/issue28/projection.test.ts) (`FAILED/STALE, uncovered and current Inputs survive`, `unavailable search freezes previous coverage`), [settings](../test_case/offline/issue28/settings.test.ts) (`E4: repeated Settings and restart authenticate a bounded wrapper`)."
-  ],
   "14. **World 变更与 Scope 导入单帧原子提交。** `world.change` 与 `scope.import` 均通过受限迁移边 `AUTHORIZED → SUCCEEDED` 在单笔 journal 事务内消费一次性精确授权并写入事实/Scope、Operation 与回执；两者各自执行独立的整帧结构与来源校验，不经过 Settings，外部副作用操作禁止使用该迁移边。": [
     "14. **World edits and Scope imports commit atomically in one journal frame.** Both `world.change` and `scope.import` use the restricted `AUTHORIZED → SUCCEEDED` edge to consume a one-shot exact grant and write facts/Scope, Operation, and receipt together; each uses its own whole-frame validator, bypasses Settings, and rejects external side-effect actions."
   ],
@@ -1267,17 +1252,11 @@
   "- 存在待运行或已到重试时间的 `MemoryExtractionJob`。": [
     "- A pending or retry-due `MemoryExtractionJob` exists."
   ],
-  "一次整理先恢复未完成的旧前缀，再推进到开始时捕获的已完成边界，期间新输入继续排队。来源最多拆分为 64 段，成功候选跨重启复用；摘要成功后即可提交，承诺提取独立推进并与当前承诺账本合并。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。": [
-    "Each compaction first recovers any unfinished prefix, then advances to the completed boundary captured at start while newer inputs stay queued. Sources split into at most 64 chunks and succeeded candidates survive restarts; summaries commit upon success while commitment extraction advances and merges independently. `RECOVERY_BLOCKED` rejects explicit `compact`."
-  ],
   "[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决。": [
     "[MemoryCommitment](../src/pi_secretary/src/memory.ts) stores stable ID, quote, status, source batch, and resolution evidence. In current code, automatic resolution only covers result-reporting commitments backed by a matching `TaskResult` and same-session `notification.presented`; general commitments require explicit `POST /api/v1/memory/commitments/{id}/resolve`."
   ],
   "[selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 与重启后的输入投影。同时满足以下条件的旧输入才有资格退出工作上下文：身份唯一、完整进入已提交摘要或 `APPLIED` Settings、处于当前轮次与工具协议保护区之外，且 PostgreSQL 检索水位已追平。近期原文保留窗口默认最多 12 条，并受可用预算 15% 与剩余整理目标约束。": [
     "[selectInputProjection](../src/pi_secretary/src/input-projection.ts) handles input selection consistently across ordinary compaction, Settings, and restarts. An older input is eligible to exit working context only when it has a unique identity, is fully covered by a committed summary or `APPLIED` Settings, lies outside the current turn and tool-protocol guard, and is caught up in PostgreSQL search. The recent raw-input window defaults to 12 items, bounded by 15% of usable budget and the compaction target."
-  ],
-  "已退出原文仍保存在 journal/CAS，退出回执记录冻结覆盖引用与保留窗口 ID；PostgreSQL 检索不可用时保留既有回执并暂停新增退出。": [
-    "Exited raw inputs remain in journal/CAS while the exit receipt freezes coverage references and retained window IDs; when PostgreSQL search is unavailable, prior receipts remain intact and new exits pause."
   ],
   "| 工具 | 当前读取方式 |": [
     "| Tool | Current read behavior |"
@@ -2069,9 +2048,6 @@
   "- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档，保留 `FAILED` 历史与血缘关系并继承 `task_mode`。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。": [
     "- **Task continuation**: `reuse_task_id + parent_execution_id` creates an immediate continuation under the same `TaskPlan`, requiring the parent execution to be latest, terminal, and non-retired, preserving `FAILED` history and lineage while inheriting `task_mode`. The new `Execution` freezes the current proposal and workspace root while retaining prior records."
   ],
-  "World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST /api/v1/world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。输入退出规则、容量配置及记忆链路待修项（`#123`、`#124`、`#147`、`#144`、`#145`）详见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。": [
-    "World fact mutations take an independent path: submitted via `memory_propose_change` (layered auto-admission or nonblocking pending under `world-admission-v1`, with version-safe compensating undo via `memory_undo_change`) or `POST /api/v1/world/changes` in a single atomic journal frame — **bypassing Settings, never rebuilding Consciousness, and never waking Main**; Settings rejects any non-empty legacy World edit request. See [Memory and prompts](memory-and-prompts.md) and [World memory](world-memory.md) for raw-input exit rules, capacity settings, and remaining memory-pipeline follow-ups (`#123`, `#124`, `#147`, `#144`, `#145`)."
-  ],
   "10. **文件工具与 Task OS 沙箱隔离 World/Store。** `read`、`write` 和 `submit_result` 产物通过 `safePath`/`relativePath` 与 `O_NOFOLLOW`/硬链接检查拒绝绝对路径、越界路径、符号链接与硬链接；`bash` 与登记 `PROGRAM` 在 `default` 与 `strict` 两种模式下均运行于宿主强制的 OS 沙箱（macOS Seatbelt / Linux Landlock LSM + 独立 `HOME`/`TMPDIR`），阻断访问 `<store.dir>`（本任务 `work/` 之外）、兄弟工作区、宿主凭据及本机 Core/PostgreSQL 服务；沙箱或适配器能力不满足时 fail-closed 返回 `TASK_SANDBOX_UNAVAILABLE` 或 `ADAPTER_ISOLATION_UNSUPPORTED`。": [
     "10. **File tools and Task OS sandbox isolate World/Store.** `read`, `write`, and `submit_result` artifacts reject absolute paths, escapes, symlinks, and hardlinks via `safePath`/`relativePath` and `O_NOFOLLOW`/hardlink checks; `bash` and registered `PROGRAM` runs execute inside a host-enforced OS sandbox (macOS Seatbelt / Linux Landlock LSM + isolated `HOME`/`TMPDIR`) in both `default` and `strict` modes, blocking access to `<store.dir>` (outside the task's `work/`), sibling workspaces, host credentials, and local Core/PostgreSQL services, failing closed with `TASK_SANDBOX_UNAVAILABLE` or `ADAPTER_ISOLATION_UNSUPPORTED` if sandbox or adapter capabilities are unavailable."
   ],
@@ -2150,9 +2126,6 @@
   "升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。存储细节见[架构：数据与提交](architecture.md#数据与提交)。": [
     "Verify replay and startup on an isolated copy before upgrading. **One-way replay asymmetry warning**: new code can replay and upgrade older journals directly, but once a persistent data domain records new World frames (including `#146` auto-admission frames and fields such as `task_mode`/`external_session`), new prompt snapshots, or task-identity migration events, older binaries can no longer replay that domain. Stop the service and take a verified full snapshot before upgrading any persistent data domain (including the agile instance); rolling back to a pre-`#146` binary requires stopping the service and restoring the pre-upgrade snapshot rather than reopening the upgraded journal with older code. See [Architecture: Data and commits](architecture.md#数据与提交) for storage details."
   ],
-  "- 当前代码中的容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。": [
-    "- Remaining known defects in capacity accounting, maintenance closure, dual-source recall, and periodic alignment are being fixed serially under [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)."
-  ],
   "Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 104 个端点（65 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。": [
     "Core exposes command, query, and incremental sync endpoints for the local owner. The [operation table](operations.json) registers 104 endpoints (65 GET / 39 POST), with [JSON Schema](schema.json), [OpenAPI 3.1](openapi.json), and [TypeScript DTOs](../../../src/pi_secretary/src/api/contracts.ts) defining the public contract. [CoreClient](../../../src/pi_secretary/src/core-client.ts) wraps endpoint discovery and requests; [examples](examples.json) and [Swift decoding examples](decode-examples.swift) illustrate string precision, Unicode, and extension fields."
   ],
@@ -2206,9 +2179,6 @@
   ],
   "版本与权限": [
     "Version and access"
-  ],
-  "所有路由沿用本机 owner Bearer token 和回环地址边界。`diagnostics_schema_version=\"1\"`、`capability_version=1` 与 journal/event 水位和摘要标识一次已提交观察。Task 不获得诊断端口、World 或 Store 旁路。": [
-    "All routes retain the local-owner Bearer token and loopback boundary. `diagnostics_schema_version=\"1\"`, `capability_version=1`, journal/event watermarks and the digest identify a committed observation. Tasks gain no diagnostic port, World, or Store bypass."
   ],
   "调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件与 journal 摘要；数据变更后返回 `STALE_OR_INVALID_CURSOR`，消费者应重新读取。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。": [
     "Call pages support `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 items. Cursors bind filters and the journal digest; changes return `STALE_OR_INVALID_CURSOR`, requiring a fresh read. Raw requests remain in private CAS; the API returns references, statistics and hashes, without a raw-body download route."
@@ -2279,9 +2249,6 @@
   "    实现：[task-conditions](../src/pi_secretary/src/task-conditions.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[execution-runner](../src/pi_secretary/src/execution-runner.ts)。测试：[conditions](../test_case/offline/issue124/conditions.test.ts)。": [
     "    Implementation: [task-conditions](../src/pi_secretary/src/task-conditions.ts), [task-triggers](../src/pi_secretary/src/task-triggers.ts), [execution-runner](../src/pi_secretary/src/execution-runner.ts). Tests: [conditions](../test_case/offline/issue124/conditions.test.ts)."
   ],
-  "[主会话工具](../src/pi_secretary/src/main-tools.ts)共 14 项：": [
-    "There are 14 [main-session tools](../src/pi_secretary/src/main-tools.ts):"
-  ],
   "[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决，或由主会话在当前轮用有来源增量关闭。": [
     "[MemoryCommitment](../src/pi_secretary/src/memory.ts) keeps the stable ID, original text, state, source batch and handling credentials. In current code automatic closure covers only result-reporting commitments with a matching `TaskResult` and same-session `notification.presented` evidence; general commitments are resolved manually through `POST /api/v1/memory/commitments/{id}/resolve` or closed by a sourced main-session delta in the current turn."
   ],
@@ -2314,9 +2281,6 @@
   ],
   "升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。事项与承诺的权威记录（`MemoryItemState`、`MemoryDeltaReceipt`）与可选字段同属附加变更：写入前旧代码仍可重放旧 journal，写入后回退同样只能恢复升级前完整快照；本轮未对任何部署实例执行升级。存储细节见[架构：数据与提交](architecture.md#数据与提交)。": [
     "Verify replay and startup on an isolated copy before upgrading. **One-way replay asymmetry warning**: new code can replay and upgrade older journals directly, but once a persistent data domain records new World frames (including `#146` auto-admission frames and fields such as `task_mode`/`external_session`), new prompt snapshots, or task-identity migration events, older binaries can no longer replay that domain. Stop the service and take a verified full snapshot before upgrading any persistent data domain (including the agile instance); rolling back afterwards requires stopping the service and restoring the pre-upgrade snapshot rather than reopening the upgraded domain with older code or overwriting unexpected new writes with an old backup. The item and commitment authority records (`MemoryItemState`, `MemoryDeltaReceipt`) and their optional fields are additive in the same way: before any new record is written older code still replays the old journal, and afterwards rollback can only restore the complete pre-upgrade snapshot; this round performed no upgrade on any deployed instance. See [Architecture: Data and commits](architecture.md#数据与提交) for storage details."
-  ],
-  "[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线：Linux 运行完整 `npm run verify` 与 PostgreSQL 18；macOS 安装 PostgreSQL 18 服务端工具并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断、`issue124/` 事项状态与 benchmark 离线套件。新增文档须先纳入 Git 再执行 `npm run docs:check`。真实模型测试见 [online 测试说明](../test_case/online/README.md)。": [
-    "[GitHub Actions CI](../.github/workflows/verify.yml) runs two jobs: Linux executes full `npm run verify` with PostgreSQL 18; macOS installs PostgreSQL 18 server tools and runs process recovery, push, Store lock, TUI, World/Scope/Shared, agile diagnostics, the `issue124/` item-state suite, and benchmark offline suites. Track new docs in Git before running `npm run docs:check`. See [online tests](../test_case/online/README.md) for live model checks."
   ],
   "## 有来源的事项与承诺状态": [
     "## Sourced item and commitment state"
@@ -2360,9 +2324,6 @@
   "`#124` 已加入事项事件、来源与版本的可选字段及上述两条只读路由，`#147` 扩充完整维护阶段与退出资格，`#144`/`#145` 扩充召回与对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。本轮不运行完整 benchmark。新增字段应为可选或升级 capability，不改写历史 unknown。": [
     "`#124` adds optional item event, provenance and version fields plus the two read-only routes above; `#147` adds complete maintenance stages and exit eligibility; `#144`/`#145` add recall and alignment. Benchmark `#7` migrates the new batch read-only consumer, `#125` handles integration, and formal scoring stays with benchmark `#8`. This round runs no full benchmark. New fields should be optional or bump the capability, never rewriting historical unknown values."
   ],
-  "预算策略与系统提示词变更会改变 Settings runtimeHash。升级前须 Main IDLE 且无未完成 SettingsApplication，备份完整数据域；首次启动会排队记忆重算。旧代码不能回放已写入新字段或新增记录（`MemoryItemState`、`MemoryDeltaReceipt`）的数据，回退必须恢复升级前完整快照。": [
-    "Budget policy and system prompt changes alter the Settings runtimeHash. Before upgrading, Main must be IDLE with no unfinished SettingsApplication and the complete data domain must be backed up; the first start queues memory recomputation. Old code cannot replay data that already contains new fields or the new records (`MemoryItemState`, `MemoryDeltaReceipt`), so rollback must restore the complete pre-upgrade snapshot."
-  ],
   "真实来源活动时间；旧数据无可证时间时为 null，整理不能制造活动。": [
     "Real source activity time; null when legacy data has no provable time, and summarizing cannot manufacture activity."
   ],
@@ -2386,5 +2347,143 @@
   ],
   "补充保护：既有约束仅改写措辞时不累加到权威；新增约束使用带原文依据的 `constraint_additions`，纠正仍使用 `constraint_retractions`。未核实改写或超出条目限额的候选可从 proposals 查询，维护和重放继续完成。迟到摘要或提取若其 journal 来源截止序号早于当前终态更新，新的身份保留为未决候选；这避免把 `main.message` 与 `input.accepted` 两种事件 ID 直接比较。之后的新来源仍可正常准入。": [
     "Additional guards: rewording existing constraints does not accumulate authority; new constraints use source-quoted `constraint_additions`, while corrections retain `constraint_retractions`. Unverified rewordings or candidates exceeding the item allowance remain readable through proposals, without blocking maintenance or replay. A new identity from a late summary/extraction whose journal source cut precedes a current terminal update is deferred; this avoids comparing `main.message` and `input.accepted` IDs from different event namespaces. Later fresh sources remain admissible."
+  ],
+  "`diagnostics_schema_version=\"2\"`、`capability_version=2`": [
+    "`diagnostics_schema_version=\"2\"`, `capability_version=2`"
+  ],
+  "[主会话工具](../src/pi_secretary/src/main-tools.ts)共 15 项。": [
+    "The [Main tool set](../src/pi_secretary/src/main-tools.ts) contains 15 tools."
+  ],
+  "- **记忆**：`memory_state`、`memory_update`、`memory_candidate_resolve`、`memory_search`、`memory_read`、`memory_propose_change`、`memory_undo_change`": [
+    "- **Memory**: `memory_state`, `memory_update`, `memory_candidate_resolve`, `memory_search`, `memory_read`, `memory_propose_change`, `memory_undo_change`"
+  ],
+  "普通整理先恢复未完成的旧前缀，再推进至开始时捕获的已完成边界。期间新输入继续排队。摘要结果先保存再提交，提取按冻结来源独立推进，成功响应跨重启复用。摘要提交后，相关原文仍按完整周期及投影规则保留。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。": [
+    "Ordinary maintenance resumes unfinished earlier work before processing the completed boundary captured at startup. New inputs continue to queue. The host saves summary results before committing them. Extraction proceeds independently against frozen sources and reuses successful responses across restarts. After a summary commits, the existing raw history remains subject to cycle completion and projection rules. `RECOVERY_BLOCKED` rejects explicit `compact`."
+  ],
+  "约束改写仅改变措辞时保留现有权威。新增约束使用带原文依据的 `constraint_additions`，纠正使用 `constraint_retractions`。未核实改写或达到条目限额的候选保留在 proposals 中，等待处置期间仍可重放和处理其他来源。宿主用 journal 序号识别晚于摘要或提取来源的终态更新，过期的新身份保持未决。之后的新来源仍可正常准入。": [
+    "A wording-only change preserves the existing authoritative constraint. Source-grounded additions use `constraint_additions` and corrections use `constraint_retractions`. Unverified rewrites and candidates at the item limit remain in proposals. Replay and maintenance of other sources can continue while disposition is pending. The host compares journal sequences to identify terminal updates that postdate a summary or extraction source. A stale proposed identity remains pending, and subsequent new sources may still be admitted."
+  ],
+  "[selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 与重启后的输入投影。新增退出要求可唯一识别的 `HANDLED` Input、覆盖该来源的完整周期证明、已追平的 PostgreSQL 检索水位，并遵守当前轮次、近期尾部与整个工具协议组的保护。近期原文保留窗口默认最多 12 条，还受可用预算 15% 与剩余整理目标约束。": [
+    "[selectInputProjection](../src/pi_secretary/src/input-projection.ts) applies the same input projection rules to ordinary maintenance, Settings and restart. A new exit requires a uniquely identified `HANDLED` Input, a complete-cycle proof covering that source and caught-up PostgreSQL search. Current-turn, recent-tail and whole-tool-group protections still apply. The recent raw-input window defaults to at most 12 inputs and is bounded by 15% of the usable budget and the remaining compaction target."
+  ],
+  "已退出原文仍可通过 journal/CAS 找回。v2 回执绑定冻结的周期证明、保留窗口与已发布的前序回执。检索不可用时沿用已验证的历史退出并暂停新增退出。普通裁剪仍要求摘要覆盖就绪。完整处理按来源独立判定，较早未完成的来源可以与较晚已退出的来源同时存在。": [
+    "Exited text remains retrievable from the journal and CAS. A v2 receipt binds frozen cycle proofs, the retention window and a published predecessor receipt. While search is unavailable, verified historical exits still apply and new exits pause. Ordinary cropping still requires summary coverage to be ready. Complete processing is evaluated per source, so earlier unfinished sources can remain resident after later sources exit."
+  ],
+  "- **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。": [
+    "- **Ordinary maintenance and raw-history exit ([#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**. The candidate implementation provides per-source complete-cycle proofs, stage recovery and explicit owner repair. See the [current fix record](fix/fix_20261211_issue147_maintenance_cycle.en.md) for implementation review and real-model acceptance status."
+  ],
+  "`MaintenanceCycle` 绑定摘要或 Settings owner，冻结来源身份、范围和基线权威。摘要覆盖用于调度摘要，完整处理证明用于判定新退出。Settings `APPLIED` 发布新指令与限制，同时在 `Context.raw_context` 保留未合格原文及其顺序和工具协议组。必要驻留内容超出预算时，Main 进入 `CAPACITY_BLOCKED`，仍可使用 owner 控制。": [
+    "`MaintenanceCycle` binds its summary or Settings owner and freezes source identities, range and base authority. Summary coverage drives summary scheduling. Complete-processing proof determines new exit eligibility. An `APPLIED` Settings update publishes new instructions and restrictions while `Context.raw_context` retains unqualified history in order and keeps its tool protocol groups intact. When mandatory resident content exceeds the budget, Main enters `CAPACITY_BLOCKED` and owner control remains reachable."
+  ],
+  "`memory_state view=proposals` 提供稳定提案与周期 ID。Main 的 `memory_candidate_resolve` 要求当前 `CLAIMED` Master Input 明确命名提案、动作和适用的目标及约束值。认证 owner 可通过[维护控制](api/v1/README.md#owner-维护控制)显式选择 `link_current`、`reject`、`defer` 或 `adopt_into_authority`。宿主记录决定并独立查验冻结原文、版本与幂等键。`defer` 使提案保持未决。": [
+    "`memory_state view=proposals` provides stable proposal and cycle IDs. Main's `memory_candidate_resolve` requires a current `CLAIMED` Master Input explicitly naming the proposal, action and any applicable target and constraint values. An authenticated owner can explicitly select `link_current`, `reject`, `defer` or `adopt_into_authority` through [maintenance control](api/v1/README.md#owner-维护控制). The host journals the decision and independently verifies the frozen source, revisions and idempotency key. `defer` leaves the proposal pending."
+  ],
+  "普通提取方案最多 64 组。确定性 `COMPLETE_SOURCE_CAPACITY_BLOCKED` 或 `EXTRACTION_SEGMENT_LIMIT` 需要 owner 显式 `replan`，按原始 CAS 构建最多 4096 组的范围清单。每次调度最多处理 16 组，超长文本按原始 UTF-16 偏移切分并保留 1200 单元重叠。仅在来源、冻结依赖与成功前缀范围一致时复用已完成结果。边界含糊的引文保持待处置。`retry_merge` 重试已成功提取的本地合并，`repair_source` 按已核实的原始证据修复历史来源关联。": [
+    "The ordinary extraction plan allows up to 64 groups. Deterministic `COMPLETE_SOURCE_CAPACITY_BLOCKED` or `EXTRACTION_SEGMENT_LIMIT` requires an explicit owner `replan` to build a manifest of up to 4096 groups from the original CAS. A scheduler pass processes at most 16 groups. Oversized text is split at original UTF-16 offsets with 1200 units of overlap. Completed results are reusable only when the source, frozen dependencies and successful prefix ranges match. Quotes with ambiguous boundaries remain pending. `retry_merge` retries the local merge of a successful extraction, and `repair_source` repairs historical source linkage against verified original evidence."
+  ],
+  "12. **阶段成功独立持久化，完整周期提供新退出证明。** 摘要先保存成功响应，提取失败时已提交摘要仍有效。冻结来源、分段进度和已成功响应可跨重启复用。周期须等摘要、必要合并与提案处置全部完成。使最后一个条件成立的事务同时发布 `MaintenanceCycle.COMPLETE` 证明，先前所有条件已满足时可由 finalizer 单独发布。": [
+    "12. **Stage successes persist independently and a complete cycle provides proof for new exits.** A successful summary response is saved first, and a committed summary remains effective when extraction fails. Frozen sources, segment progress and successful responses can survive restart. A cycle requires the summary, necessary merges and proposal dispositions to be complete. The transaction satisfying the last condition also publishes its `MaintenanceCycle.COMPLETE` proof. A finalizer may publish the proof on its own when all prerequisites have already committed."
+  ],
+  "    实现：[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)、[maintenance-cycle](../src/pi_secretary/src/maintenance-cycle.ts)。测试：[cycle-core](../test_case/offline/issue147/cycle-core.test.ts)、[regression-recovery](../test_case/offline/issue147/regression-recovery.test.ts)。": [
+    "    Implementation: [memory-summary](../src/pi_secretary/src/memory-summary.ts), [memory-extraction](../src/pi_secretary/src/memory-extraction.ts) and [maintenance-cycle](../src/pi_secretary/src/maintenance-cycle.ts). Tests: [cycle-core](../test_case/offline/issue147/cycle-core.test.ts) and [regression-recovery](../test_case/offline/issue147/regression-recovery.test.ts)."
+  ],
+  "13. **新退出逐来源验证完整处理与检索水位。** 每个新退出的 Input 均须具有可校验的唯一身份和不可变完整周期证明，状态为 `HANDLED`，检索水位已追平，并处于当前输入、近期尾部与整个工具协议组保护之外。较晚合格来源可退出，较早未处理来源仍驻留。连续处理边界供诊断。检索不可用时沿用已校验的历史退出，暂停新增退出。": [
+    "13. **New exits verify complete processing and search readiness per source.** Every newly exiting Input requires a verifiable unique identity, immutable complete-cycle proof, `HANDLED` state and caught-up search. Current-input, recent-tail and whole-tool-group protections still apply. Later qualified sources can exit while earlier unprocessed sources remain resident. The contiguous processing boundary is diagnostic. While search is unavailable, verified historical exits still apply and new exits pause."
+  ],
+  "    实现：[selectInputProjection](../src/pi_secretary/src/input-projection.ts)、[context-projection](../src/pi_secretary/src/context-projection.ts)。测试：[regression-exit](../test_case/offline/issue147/regression-exit.test.ts)、[regression-settings](../test_case/offline/issue147/regression-settings.test.ts)、[兼容性](../test_case/offline/issue147/compatibility.test.ts)。": [
+    "    Implementation: [selectInputProjection](../src/pi_secretary/src/input-projection.ts) and [context-projection](../src/pi_secretary/src/context-projection.ts). Tests: [regression-exit](../test_case/offline/issue147/regression-exit.test.ts), [regression-settings](../test_case/offline/issue147/regression-settings.test.ts) and [compatibility](../test_case/offline/issue147/compatibility.test.ts)."
+  ],
+  "`MaintenanceCycle` 的状态为 `PENDING`、`COMPLETE`、`SUPERSEDED` 或 `TERMINAL_FAILED`。摘要阶段单独记录 `PENDING`、`SAVED`、`COMMITTED` 或 `NOT_REQUIRED`。提取达到 `SUCCEEDED` 后仍须等待本地合并；必要提案也须完成处置。条件已齐备时，幂等 finalizer 可独立发布完整证明，无需调用模型。观察超时只描述观察结果。对旧摘要或 Settings owner 的 `STALE`、`FAILED` 恢复，旧周期仅可在显式关联的 `COMPLETE` 替代周期覆盖相同未处理来源后标为 `SUPERSEDED`。": [
+    "`MaintenanceCycle` states are `PENDING`, `COMPLETE`, `SUPERSEDED` and `TERMINAL_FAILED`. The summary stage independently records `PENDING`, `SAVED`, `COMMITTED` or `NOT_REQUIRED`. An extraction in `SUCCEEDED` still awaits its local merge, and required proposals must be disposed. Once requirements are met, an idempotent finalizer can publish completion proof on its own without a model call. An observation timeout describes the observation only. For recovery from a `STALE` or `FAILED` summary or Settings owner, an older cycle can become `SUPERSEDED` only after an explicitly linked `COMPLETE` replacement covers the same unprocessed sources."
+  ],
+  "[MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。": [
+    "[MaintenanceCycle](data/MaintenanceCycle.md) lives in the existing Store and journal and supports lookup by session, owner and state. Its immutable manifest records source identities, original references, extraction keys and ranges. `base_authority_ref` freezes semantic dependencies. Completion proof binds the commit sequence, owner, required extraction snapshots and proposal dispositions. Historical v1 [coverage snapshots](data/InputCoverageSnapshot.md) and [exit receipts](data/InputProjectionReceipt.md) retain their original interpretation. A new v2 snapshot references cycle proofs, and a v2 receipt carries forward verified historical exits by referencing a published predecessor in the same session. Rollback after writing these records or v2 structures requires restoring the complete pre-upgrade snapshot."
+  ],
+  "所有路由沿用本机 owner Bearer token 与回环地址边界。`diagnostics_schema_version=\"2\"`、`capability_version=2`、journal/event 水位与摘要共同标识一次已提交观察。Task 无权访问诊断端口、World 或 Store。": [
+    "All routes retain the local owner Bearer token and loopback boundary. `diagnostics_schema_version=\"2\"`, `capability_version=2`, the journal and event watermarks and the digest identify a committed observation. Tasks lack access to the diagnostic port, World and Store."
+  ],
+  "`GET /api/v1/diagnostics/maintenance` 在全局版本 2 下返回 `maintenance_capability_version=1`。可按 `state` 或 `id` 过滤，每页最多 20 个周期。游标绑定会话、过滤条件、epoch 和已提交 journal 水位，提交后旧游标返回 `409 STALE_OR_INVALID_CURSOR`。结果提供摘要、提取与合并阶段、必要键及关联、提案处置、首错、来源完整性、摘要与完整处理边界及下一动作。未知计数返回 `null`。连续处理边界保留先前空洞，较晚完整来源仍可独立判定新退出资格。": [
+    "`GET /api/v1/diagnostics/maintenance` reports `maintenance_capability_version=1` under global diagnostics version 2. Filter by `state` or `id`, with at most 20 cycles per page. The cursor binds the session, filters, epoch and committed journal watermark. An intervening commit invalidates it with `409 STALE_OR_INVALID_CURSOR`. The response reports summary, extraction and merge stages, required keys and associations, proposal dispositions, first error, source integrity, summary and complete-processing boundaries, and the next action. Unknown counts are `null`. The contiguous processing boundary preserves earlier holes while later completed sources can be evaluated for new exits independently."
+  ],
+  "预算策略与系统提示词变更会改变 Settings runtimeHash。升级前确认 Main 为 `IDLE` 且无未完成 SettingsApplication，备份完整数据域。首次启动会排队记忆重算。新增记录（含 `MaintenanceCycle`）与 v2 退出结构写入后，旧代码无法安全回放，回退必须恢复升级前完整快照。": [
+    "Changes to budget policy and system prompts change the Settings runtimeHash. Before upgrade, confirm Main is `IDLE` and no SettingsApplication is unfinished, then back up the complete data domain. First startup queues memory recomputation. Once new records such as `MaintenanceCycle` or v2 exit structures have been written, rollback to old code requires restoring the complete pre-upgrade snapshot."
+  ],
+  "`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。": [
+    "`POST /api/v1/memory/maintenance/control` uses local owner Bearer authentication and standard command receipts. It remains reachable while Main is `CAPACITY_BLOCKED`. Common fields are `request_id`, `cycle_id`, `expected_cycle_revision`, `expected_memory_revision`, `action`, `source_quote` and `note`. Repeating an accepted intent with the same key returns its existing receipt. Reusing a key for a different intent or submitting a stale revision is rejected. See the [schema](schema.json) and [operation inventory](operations.json) for field definitions."
+  ],
+  "提案动作 `link_current`、`reject`、`defer`、`adopt_into_authority` 需要 `proposal_id` 和冻结来源的原文引文。涉及现有目标时带 `target_id`、`target_revision`。`adopt_into_authority` 通过 `authority_action` 指定创建事项或承诺，或增加、撤回、原子替换约束。原子替换提交 `old_constraint` 与 `value`。owner 显式决定由宿主记录，独立于候选原文的来源核验。": [
+    "Proposal actions `link_current`, `reject`, `defer` and `adopt_into_authority` require `proposal_id` and a quote from the frozen source. Include `target_id` and `target_revision` for an existing target. The `authority_action` for `adopt_into_authority` selects creation of an item or commitment, constraint addition, retraction or atomic replacement. Atomic replacement supplies both `old_constraint` and `value`. The host records the owner's explicit decision separately from verification of the candidate's original source."
+  ],
+  "修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。": [
+    "Repair actions `replan`, `retry_merge` and `repair_source` require `extraction_job_id` and `expected_job_revision`. Read the cycle, stages and next action from [maintenance diagnostics](diagnostics-contract.md#完整维护与实际退出观察)."
+  ],
+  "`node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` 运行来源证明、诊断、历史分类、16/20 条约束原子替换、Settings 原文保留、崩溃恢复及显式修复的离线用例。首次失败、复测和真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。": [
+    "`node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` runs offline cases for source proofs, diagnostics, historical classification, atomic replacement at the 16- and 20-constraint caps, Settings raw-history retention, crash recovery and explicit repairs. See the [implementation record](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md) for first failures, retests and real-model acceptance status."
+  ],
+  "- **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现将摘要覆盖、完整处理证明和实际 Main 请求中的退出观察分别持久化或诊断。实现与验证状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。": [
+    "- **Ordinary maintenance and raw-history exit ([#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**. The candidate implementation persists summary coverage and complete-processing proofs and reports observed exits in actual Main requests. See the [current fix record](fix/fix_20261211_issue147_maintenance_cycle.en.md) for implementation and verification status."
+  ],
+  "World 事实变更是独立路径：通过 `memory_propose_change`（按 `world-admission-v1` 分层自动准入或非阻塞待审，并支持 `memory_undo_change` 版本安全补偿撤销）或 `POST world/changes` 在单笔 journal 事务直接提交，**不经过 Settings、不重建 Consciousness、也不唤醒主会话**；Settings 入口会拒绝任何非空的旧 World 编辑请求。逐来源完整维护证明、原文退出规则、容量配置及相关修复状态见[记忆与提示词](memory-and-prompts.md)与[World 记忆](world-memory.md)。": [
+    "World fact changes use a separate path. Submit them through `memory_propose_change` under the tiered automatic admission or nonblocking review policy `world-admission-v1`, with revision-safe compensation through `memory_undo_change`, or submit them directly in one journal transaction through `POST world/changes`. This path bypasses Settings and leaves Consciousness and the Main wakeup state unchanged. The Settings entry point rejects any nonempty legacy World edits. See [Memory and prompts](memory-and-prompts.md) and [World memory](world-memory.md) for per-source complete maintenance proof, raw-history exit, capacity configuration and the related fix status."
+  ],
+  "完整维护周期与有限修复": [
+    "Complete maintenance cycles and bounded repair"
+  ],
+  "维护周期的持久阶段": [
+    "Durable maintenance-cycle stages"
+  ],
+  "完整周期与退出回执": [
+    "Complete cycles and exit receipts"
+  ],
+  "完整维护与实际退出观察": [
+    "Complete maintenance and observed exits"
+  ],
+  "owner 维护控制": [
+    "Owner maintenance control"
+  ],
+  "完整维护故障的处理": [
+    "Handling complete-maintenance failures"
+  ],
+  "issue147 完整维护周期": [
+    "issue147 complete maintenance cycles"
+  ],
+  "- 容量计量、完整维护、双源召回与定期对齐的当前状态见 [#119 串行队列](https://github.com/ExplodeCode6324/Secretary/issues/119)和[修复计划索引](fix/README.md)。": [
+    "- See the [#119 queue](https://github.com/ExplodeCode6324/Secretary/issues/119) and [fix plan index](fix/README.md) for the current status of capacity accounting, complete maintenance, dual-source recall and periodic alignment."
+  ],
+  "| `issue147/` | 完整维护、来源退出、历史回执兼容、Settings 保护、诊断与显式修复 |": [
+    "| `issue147/` | Complete maintenance, raw-source exit, historical receipt compatibility, Settings protection, diagnostics and explicit repair |"
+  ],
+  "`processing_completion.verified` 表示周期证明与来源均通过核验。新退出资格还受输入状态、保护区及检索水位约束。`actual_exit` 则观察同会话 Main 最终 `model.payload`，最新请求可提供 `resident_input_ids`，与其关联的前一 Main 请求均有证据时才报告 `exited_input_ids`。缺少前一请求时退出差异为 `null`，无法观察最新请求时状态为 `unavailable`、观察为 `unknown`。来源或证明损坏时，下一动作优先为 `OWNER_SOURCE_REPAIR`，表示应恢复可核验的原始证据。已完成周期保持不可变，`repair_source` 仅适用于符合该命令前置条件的未完成或失败周期。此路由只读。": [
+    "`processing_completion.verified` indicates that both the cycle proof and its sources were verified. New exit eligibility additionally depends on input state, protection and search readiness. `actual_exit` observes recorded final Main `model.payload` evidence in the same session. The latest request can supply `resident_input_ids`, while `exited_input_ids` requires evidence from its linked previous Main request as well. An absent previous request leaves the exit difference `null`. Missing evidence for the latest request yields status `unavailable` and observation `unknown`. Source or proof integrity failures prioritize `OWNER_SOURCE_REPAIR`, which calls for restoration of verifiable original evidence. Completed cycles remain immutable. `repair_source` applies only to unfinished or failed cycles that meet the command's prerequisites. The route is read-only."
+  ],
+  "先读取[维护诊断](api/v1/diagnostics-contract.md#完整维护与实际退出观察)核对具体周期、首错、缺失阶段和下一动作。暂时提取失败按既有退避处理。确定性容量或分段错误使用 owner `replan`，已成功提取的本地合并失败使用 `retry_merge`。来源证据损坏或缺失时，恢复与原 SHA-256 相符的 CAS 对象。已完成周期只恢复原始证据；仍待处置且缺少历史关联的周期可在满足命令前置条件时使用 `repair_source` 核验关联。合法撤回沿用来源认证入口，仅免除该来源的处理义务；完成或取消既有义务仍占用权威总量。": [
+    "Read [maintenance diagnostics](api/v1/diagnostics-contract.md#完整维护与实际退出观察) for the exact cycle, first error, missing stage and next action. Transient extraction failures follow existing backoff. Use owner `replan` for deterministic capacity or segment failures and `retry_merge` if a successful extraction's local merge fails. For missing or damaged source evidence, restore CAS objects that match the original SHA-256. For a completed cycle, restore the original evidence only. A pending cycle with missing historical linkage can use `repair_source` when the command prerequisites are met. A lawful withdrawal uses the source-authenticated entry point and waives processing for that source only. Completed and cancelled obligations still count toward aggregate authority limits."
+  ],
+  "约束 `replace_constraint` 在一次操作中删除指定旧值、加入有原文依据的新值并记录撤回，全部修改共享同一预期目标 revision。提交后的条数上限按操作前计算为 `max(16, 操作前条数)`。因此，已有 16 或 20 条的目标可在各自上限内原子替换。独立撤回后再次新增按当时条数重算上限。例如从 20 条减到 19 条后，独立新增的上限是 19 条。终态事项和权威总量限制仍受既有准入守卫约束。": [
+    "A `replace_constraint` operation removes the named old value, adds a source-grounded new value and records the retraction against a single expected target revision. The resulting count is capped at `max(16, pre-operation count)`. Targets with 16 or 20 constraints can therefore replace a value atomically within their respective cap. An independent addition after a retraction uses the count immediately before that addition. For example, retracting one of 20 constraints makes the cap for the next independent addition 19. Existing admission guards still apply to terminal items and aggregate authority limits."
+  ],
+  "[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线。Linux 运行完整 `npm run verify` 与 PostgreSQL 18。macOS 安装 PostgreSQL 18 服务端工具，并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断、事项状态（`issue124/`）、完整维护（`issue147/`）与 benchmark 离线套件。其中需要真实 PostgreSQL 的 issue147 压力用例由 Linux 全量 CI 执行。运行 `npm run docs:check` 前先将新增文档纳入 Git。真实模型测试见[在线测试说明](../test_case/online/README.md)。": [
+    "[GitHub Actions CI](../.github/workflows/verify.yml) has two jobs. Linux runs the full `npm run verify` with PostgreSQL 18. macOS installs PostgreSQL 18 server tools and runs the focused offline suites for process recovery, push, Store locking, TUI, World/Scope/Shared, agile diagnostics, item state (`issue124/`), complete maintenance (`issue147/`) and benchmark tooling. The issue147 pressure test uses PostgreSQL and runs in the full Linux CI job. Include new documents in Git before running `npm run docs:check`. See the [online test guide](../test_case/online/README.md) for real-model testing."
+  ],
+  "写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。验证使用隔离数据域。真实模型场景另行记录。按 Master 批准范围，本轮完整 benchmark 标记为 `NOT_RUN_BY_MASTER_SCOPE`。": [
+    "After writing `MaintenanceCycle` records or v2 exit receipts, rollback requires stopping the facility and restoring the complete pre-upgrade [backup](#备份与升级). Verification uses an isolated data domain. Real-model scenarios have their own evidence record. Master's approved scope records the full benchmark as `NOT_RUN_BY_MASTER_SCOPE`."
+  ],
+  "Issue #147 定向维护验证": [
+    "Issue #147 focused maintenance verification"
+  ],
+  "从非部署检出的仓库根目录运行 [test-issue147-live.ts](test-issue147-live.ts)。先准备 PostgreSQL 服务端工具（`initdb`、`pg_ctl`、`pg_dump`）与本地 `.local/issue147` 目录。使用未设置 `SECRETARY_*`、`PG*` 或 `*_API_KEY` 环境变量的 shell。": [
+    "Run [test-issue147-live.ts](test-issue147-live.ts) from the repository root of a non-deployment checkout. Have the PostgreSQL server tools (`initdb`, `pg_ctl`, `pg_dump`) and local `.local/issue147` directory available. Use a shell free of preset `SECRETARY_*`, `PG*` and `*_API_KEY` variables."
+  ],
+  "`--describe` 输出源码与语料冻结摘要、模型目录限制和实际预算。`--prepare <run>` 通过生产适配器连接本地 SSE 夹具，核对四个场景的请求打包与观察条件。准备阶段不读取测试凭据，也不向模型提供方派发。准备编号必须唯一。": [
+    "`--describe` prints the source and corpus freeze, model catalog limits and effective budgets. `--prepare <run>` exercises the production adapter against a local SSE fixture to verify request packing and observation conditions for all four scenarios. Preparation uses no test credentials and sends zero provider requests. Use a unique preparation ID."
+  ],
+  "调度者核对准备回执、源码冻结与剩余预算后，才使用 `--live <run> <preparation>`。该命令要求新运行编号和同一源码与语料冻结下的完整准备回执。真实运行使用 `.local/test-credentials/` 中独立的测试凭据，目录权限为 `0700`、文件为 `0600`。": [
+    "The coordinator reviews the preparation receipt, source freeze and remaining budget before using `--live <run> <preparation>`. The command requires a fresh run ID and a complete preparation receipt for the same source and corpus freeze. Live runs use dedicated test credentials under `.local/test-credentials/` with directory mode `0700` and file mode `0600`."
+  ],
+  "四个场景分别检验普通整理与原文实际退出、终态更新与并行维护、Settings 生效与提取恢复，以及成功结果落盘后的重启复用。Main、摘要与提取采用 65,536 token 的生效窗口，每个场景最多观察 45 分钟。跨运行持久台账统一计入各角色请求和重试，每场景上限 24 次，合计上限 96 次。结果不明的派发仍计入额度，暂停继续发送并保留台账供对账。": [
+    "The four scenarios exercise ordinary maintenance and observed raw exit, terminal updates during maintenance, Settings application and extraction recovery, and restart reuse of a durable successful response. Main, summary and extraction use an effective window of 65,536 tokens, with an observation limit of 45 minutes per scenario. A persistent cross-run ledger counts all roles and retries against limits of 24 requests per scenario and 96 overall. An uncertain dispatch still consumes budget and stops further sends pending reconciliation."
+  ],
+  "脚本启动自有 PostgreSQL，为每个场景创建独立数据库，并保留数据库转储与首错证据。所有运行使用独立数据域，敏捷实例保留在原有数据域。准备结果与真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。": [
+    "The script starts its own PostgreSQL instance, creates a separate database per scenario and retains database dumps and first-failure evidence. All runs use isolated domains, leaving the agile instance in its existing domain. See the [implementation record](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md) for preparation results and real-model acceptance status."
   ]
 }

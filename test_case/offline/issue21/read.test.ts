@@ -82,7 +82,7 @@ test("S2: actual Host tool slice shrinks to the remaining request budget with a 
       eventID = event.event_id;
       // Reserve first-turn tool-call overhead for the expanded domain-tool schema.
       // The large requested page must still be shrunk and expose a continuation.
-      app.host.accept("Read evidence, then say done. " + "x".repeat(28000));
+      app.host.accept("Read evidence, then say done. " + "x".repeat(26000));
       await app.host.drain();
       assert.equal(
         app.host.session.state,

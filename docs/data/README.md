@@ -51,7 +51,7 @@
 | [ModelCall](ModelCall.md) | 18 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
-| [CompactionJob](CompactionJob.md) | 24 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
+| [CompactionJob](CompactionJob.md) | 25 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
 | [TaskProposal](TaskProposal.md) | 26 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
 | [TaskPlan](TaskPlan.md) | 29 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |
 | [Execution](Execution.md) | 35 | 执行生命周期与短期留存是独立维度；终结历史不可回到 RUNNING。 |
@@ -104,10 +104,10 @@
 | [AssistantProfile](AssistantProfile.md) | 6 |  |
 | [ClientRegistration](ClientRegistration.md) | 7 |  |
 | [ApiCommand](ApiCommand.md) | 13 |  |
-| [MemoryExtractionJob](MemoryExtractionJob.md) | 25 | 冻结的承诺提取来源与有界维护重试；独立于摘要覆盖水位。 |
+| [MemoryExtractionJob](MemoryExtractionJob.md) | 32 | 冻结的承诺提取来源与有界维护重试；独立于摘要覆盖水位。 |
 | [WorkScope](WorkScope.md) | 12 |  |
-| [InputCoverageSnapshot](InputCoverageSnapshot.md) | 5 |  |
-| [InputProjectionReceipt](InputProjectionReceipt.md) | 6 |  |
+| [InputCoverageSnapshot](InputCoverageSnapshot.md) | 0 |  |
+| [InputProjectionReceipt](InputProjectionReceipt.md) | 0 |  |
 | [WakeTimer](WakeTimer.md) | 13 | 主会话持久定时唤醒；FIRED 与唯一 TIMER Input 同事务提交。 |
 | [PushTarget](PushTarget.md) | 12 |  |
 | [PushDispatch](PushDispatch.md) | 15 |  |
@@ -126,3 +126,5 @@
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
 | [MemoryItemState](MemoryItemState.md) | 8 |  |
 | [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |
+| [MaintenanceCycle](MaintenanceCycle.md) | 26 |  |
+| [MaintenanceControlArguments](MaintenanceControlArguments.md) | 16 |  |

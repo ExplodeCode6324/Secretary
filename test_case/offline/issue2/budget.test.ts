@@ -9,7 +9,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeContext, Type } from "@earendil-works/pi-ai";
+import { contentText, normalizeContext, Type } from "@earendil-works/pi-ai";
 import { getModel } from "@earendil-works/pi-ai/compat";
 import {
   assertFinalPayload,
@@ -25,13 +25,18 @@ import {
   roleModel,
   type AgentMessage,
 } from "../../../src/pi_secretary/src/model.ts";
-import { Store } from "../../../src/pi_secretary/src/store.ts";
+import { id, Store } from "../../../src/pi_secretary/src/store.ts";
+import { getInstructions } from "../../../src/pi_secretary/src/instructions.ts";
+import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts";
 import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
 import type {
   Context,
+  Input,
   Session,
   ModelCall,
+  SettingsApplication,
 } from "../../../src/pi_secretary/src/contracts.ts";
+import { countStream, textReply } from "../issue147/helpers/regression-harness.ts";
 const model = { ...fixtureModel, contextWindow: 1_000_000, maxTokens: 65536 };
 const user: AgentMessage[] = [
   { role: "user", content: "Synthetic amber condition 中文", timestamp: 1 },
@@ -475,48 +480,85 @@ test("BUDGET normalized request lands precisely below and at 60/80 percent bound
   );
 });
 
-test("HOST settings candidate capacity preflight precedes snapshot and Context commits", async () => {
+test("HOST applies Settings and retains over-budget raw history without dispatching Main", async () => {
   const dir = fs.mkdtempSync(
     path.join(os.tmpdir(), "secretary-settings-preflight-"),
   );
-  const app = await App.open(dir, {
-    model: { ...fixtureModel, contextWindow: 32768 },
-    stream: (m) => replyStream([{ type: "text", text: "synthetic" }], m),
+  const stream = countStream({
+    main: () => textReply("noted"),
+    extraction: () => textReply("invalid extraction response"),
   });
+  const app = await App.open(dir, {
+    model: { ...fixtureModel, contextWindow: 131072 },
+    stream: stream.stream,
+  });
+  const previousMainWindow = process.env.SECRETARY_MAIN_CONTEXT_WINDOW;
   try {
-    const before = {
-      contexts: app.store.all("Context").length,
-      prompts: app.store.all("MainPromptSnapshot").length,
-      sequence: app.store.sequence,
-      revision: app.host.session.revision,
-    };
+    const original = "Synthetic retained Master history: " + "x".repeat(50000);
+    const source = app.host.accept(original);
+    await app.host.drain();
+    assert.equal(app.store.get<Input>("Input", source.id).state, "HANDLED");
+    assert.equal(stream.counts.main, 1);
+
+    // Settings must still apply under a valid smaller Main budget, even while
+    // required extraction has yet to finish and keeps the original resident.
+    process.env.SECRETARY_MAIN_CONTEXT_WINDOW = "32768";
+    const instructions = "Do not disclose the synthetic originals.";
+    app.settings.save(
+      {
+        ...emptySettings(),
+        instructions: {
+          content: instructions,
+          expected_revision: getInstructions(app.store).revision,
+        },
+      },
+      app.settings.draft().revision,
+    );
+    const request = app.settings.request(app.settings.draft().revision, id());
+    assert("id" in request);
+    await app.settings.tick();
+    const applied = app.store.get<SettingsApplication>(
+      "SettingsApplication",
+      request.id,
+    );
+    assert.equal(applied.state, "APPLIED", applied.error ?? "");
+    assert.equal(getInstructions(app.store).content, instructions);
+    assert(applied.context_id);
+    assert.equal(app.host.session.last_context_id, applied.context_id);
+    assert.equal(app.host.session.state, "CAPACITY_BLOCKED");
+    assert.match(
+      app.host.session.recovery_error ?? "",
+      /MAINTENANCE_SOURCE_PENDING_CAPACITY/,
+    );
+
+    const context = app.store.get<Context>("Context", applied.context_id);
+    const retained = app.store.read<AgentMessage[]>(context.raw_context);
+    assert(
+      retained.some(
+        (message) =>
+          message.role === "system" &&
+          contentText(message.content).includes(instructions),
+      ),
+    );
+    assert(
+      retained.some(
+        (message) =>
+          message.role === "user" && contentText(message.content) === original,
+      ),
+    );
     assert.throws(
-      () =>
-        app.host.prepareSettingsContext(
-          "00000000-0000-4000-8000-000000000004",
-          "Synthetic candidate settings",
-          2,
-          [
-            {
-              role: "user",
-              content:
-                "Synthetic retained Master constraints:" + "x".repeat(50000),
-              timestamp: 1,
-            },
-          ],
-          2,
-        ),
+      () => assertRequestBudget(app.host.model, retained),
       /CAPACITY_BLOCKED/,
     );
-    assert.equal(app.store.all("Context").length, before.contexts);
-    assert.equal(app.store.all("MainPromptSnapshot").length, before.prompts);
-    assert.equal(
-      app.store.sequence,
-      before.sequence,
-      "no journal commit may precede failing candidate budget",
-    );
-    assert.equal(app.host.session.revision, before.revision);
+
+    app.host.accept("A new input waits for Main capacity.");
+    await app.host.drain();
+    assert.equal(app.host.session.state, "CAPACITY_BLOCKED");
+    assert.equal(stream.counts.main, 1, "an oversized Main request must not send");
   } finally {
+    if (previousMainWindow === undefined)
+      delete process.env.SECRETARY_MAIN_CONTEXT_WINDOW;
+    else process.env.SECRETARY_MAIN_CONTEXT_WINDOW = previousMainWindow;
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }

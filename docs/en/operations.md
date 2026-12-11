@@ -121,7 +121,7 @@ npm run api:generate
 
 `npm run verify` runs TypeScript checks (`npm run check`), doc link and localization checks (`npm run docs:check`), and all offline tests (`test_case/offline/**/*.test.ts`). PostgreSQL suites require a role with `CREATEDB`; [postgres helper](../../test_case/offline/helpers/postgres.ts) creates and drops isolated `secretary_test_` databases per suite (skipped locally when `SECRETARY_TEST_DATABASE_URL` is unset). Use `npm run test:db:clean` (`-- --apply` to drop) for leftover databases.
 
-[GitHub Actions CI](../../.github/workflows/verify.yml) runs two jobs: Linux executes full `npm run verify` with PostgreSQL 18; macOS installs PostgreSQL 18 server tools and runs process recovery, push, Store lock, TUI, World/Scope/Shared, agile diagnostics, the `issue124/` item-state suite, and benchmark offline suites. Track new docs in Git before running `npm run docs:check`. See [online tests](test_case/online/README.md) for live model checks.
+[GitHub Actions CI](../../.github/workflows/verify.yml) has two jobs. Linux runs the full `npm run verify` with PostgreSQL 18. macOS installs PostgreSQL 18 server tools and runs the focused offline suites for process recovery, push, Store locking, TUI, World/Scope/Shared, agile diagnostics, item state (`issue124/`), complete maintenance (`issue147/`) and benchmark tooling. The issue147 pressure test uses PostgreSQL and runs in the full Linux CI job. Include new documents in Git before running `npm run docs:check`. See the [online test guide](test_case/online/README.md) for real-model testing.
 
 ## Guidance during execution
 
@@ -131,6 +131,12 @@ Core provides targeted in-flight guidance for active AGENT Executions via `POST 
 
 - Active clients are the native macOS TUI and Core CLI/API; Tauri/Svelte and SwiftUI clients are retired ([retired clients](frontend/README.md)).
 - Real mobile push delivery acceptance belongs to the frozen device track [#11](https://github.com/ExplodeCode6324/Secretary/issues/11); OS banner display depends on local permissions.
-- Remaining known defects in capacity accounting, maintenance closure, dual-source recall, and periodic alignment are being fixed serially under [#119](https://github.com/ExplodeCode6324/Secretary/issues/119).
+- See the [#119 queue](https://github.com/ExplodeCode6324/Secretary/issues/119) and [fix plan index](../fix/README.md) for the current status of capacity accounting, complete maintenance, dual-source recall and periodic alignment.
 
 See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.
+
+## Handling complete-maintenance failures
+
+Read [maintenance diagnostics](api/v1/diagnostics-contract.md#complete-maintenance-and-observed-exits) for the exact cycle, first error, missing stage and next action. Transient extraction failures follow existing backoff. Use owner `replan` for deterministic capacity or segment failures and `retry_merge` if a successful extraction's local merge fails. For missing or damaged source evidence, restore CAS objects that match the original SHA-256. For a completed cycle, restore the original evidence only. A pending cycle with missing historical linkage can use `repair_source` when the command prerequisites are met. A lawful withdrawal uses the source-authenticated entry point and waives processing for that source only. Completed and cancelled obligations still count toward aggregate authority limits.
+
+After writing `MaintenanceCycle` records or v2 exit receipts, rollback requires stopping the facility and restoring the complete pre-upgrade [backup](#backup-and-upgrades). Verification uses an isolated data domain. Real-model scenarios have their own evidence record. Master's approved scope records the full benchmark as `NOT_RUN_BY_MASTER_SCOPE`.

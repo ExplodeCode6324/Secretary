@@ -141,6 +141,13 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/memory/maintenance/control",
+    "request": "MaintenanceControlCommand",
+    "response": "Receipt",
+    "status": 202
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/operations/{id}/verify-write",
     "request": "EmptyCommand",
     "response": "Receipt",
@@ -1891,6 +1898,42 @@
     "response": "DiagnosticsMemoryReceipts",
     "status": 200,
     "parameters": [
+      {
+        "name": "id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/maintenance",
+    "response": "DiagnosticsMaintenance",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "state",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       {
         "name": "id",
         "in": "query",

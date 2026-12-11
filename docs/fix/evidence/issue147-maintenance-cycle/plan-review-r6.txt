@@ -1,0 +1,30 @@
+**Verdict: PASS.** In your review format that's `PASS_PENDING_CI`: no code exists yet, so CI starts only after implementation. I found no remaining plan blocker, Master.
+
+This was a read-only review. I read both complete plans, including R5, and `.local/issue147/claude-plan-r5-retry.log`. I checked them against `src/pi_secretary/src/memory-state.ts:790-871`. I made no edits and ran no tests, product calls or git commands. I couldn't write the plan-mode file because this session has no write tool. Implementation still waits for your approval.
+
+## R5-B1 is resolved in both languages
+
+R5-B1 was the limit problem: retracting a constraint and then adopting one never frees a slot on an item that already has more than 16 constraints.
+
+- **One atomic replace replaces the two-step promise.** A single Operation names the exact old constraint and the sourced replacement. It requires fresh authenticated Master authorization and checks the expected target and cycle revisions.
+- **It goes through the existing merge path.** The guarded helper uses the `additions`/`retractions` evidence path of `mergeMemoryCandidate`, with the existing quote checks in `summary.ts`. The plan explicitly rules out a second constraint engine.
+- **The limit is fixed before anything changes.** It is `max(16, pre-operation constraints.length)`, taken from the same frozen revision before the removal or the addition. This matches the code: line 859 compares against `old.constraints.length`, and lines 806-814 skip the item if the frozen revision has changed. The final set, including every kept old constraint, must fit that limit and the aggregate admission limits.
+- **The new owner pieces are kept.** The authenticated control event, the Operation receipt and the tombstone for the named retraction commit atomically with the target and projected memory. The alternative is the existing prepare/reconcile protocol, which can't publish completion before the final authority commit.
+- **The negative fixtures you asked for are there.**
+  - Fixture (d) tests the atomic replace starting at 16 and at 20 constraints, with the total count unchanged.
+  - A standalone test goes from 20 to 19 by retraction, then rejects adding back to 20 and reports why.
+  - Plan text states that a standalone `retract_constraint` doesn't promise a free slot for later, and that the system never assumes a retraction just because of the limit.
+  - Also covered: missing consent, an unrelated old constraint, a fake replacement quote, a stale revision, a repeated key with a different intent, and a crash or lost acknowledgement around the combined commit.
+
+## All earlier blockers stay resolved
+
+- **R1 (B1–B3, C1–C5), R2 and R3:** R2 to R5 confirmed these, and R5 doesn't touch them.
+- **R4-B1:** the #124 aggregate limits stay unchanged.
+- **R4-B2:** `adopt_constraint` and `retract_constraint` are named, guarded owner actions, and `sourceFor` is left unchanged.
+- **R5-B1:** resolved as described above.
+
+## Non-blocking notes for implementation (package B)
+
+1. **Treat "over the limit" as a rejection.** When the limit is exceeded, `mergeMemoryCandidate` quietly restores the old constraints and adds the item to an "unresolved" list (`memory-state.ts:859-861`). It doesn't throw. The helper should map that result to `MEMORY_CONSTRAINT_CAPACITY` and write no tombstone or receipt. The plan's "final set checked against that cap" already requires this.
+2. **Build the proposed constraint list exactly.** Once any retraction exists for an item, every proposed constraint passes the filter (`memory-state.ts:834`). So the helper must propose exactly "old constraints minus the named one, plus the replacement". That way nothing unauthorised slips in through the replace.
+3. **Mark the old wording as superseded when the docs are archived.** The R3 wording about releasing capacity and the R4 fixture (d) wording about freeing a slot by retraction are still in the text. R4 and R5 explicitly override them, but marking those lines keeps anyone from reading them on their own later.
