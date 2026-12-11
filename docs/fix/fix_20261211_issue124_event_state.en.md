@@ -1,6 +1,6 @@
 # Issue #124: sourced event-time item and commitment state
 
-Status: A–F implementation and focused verification complete; independent implementation review, PR CI and Master final review pending. Eight live scenarios have passing evidence across two runs (91/96 calls); first failures remain recorded. No benchmark gate. See [live results](evidence/issue124-event-state/online-r2.md).
+Status: A–F implementation and focused verification complete; R1 findings fixed; independent re-review, PR CI and Master final review pending. Eight live scenarios have passing evidence across two runs (92/96 calls); first failures remain recorded. No benchmark gate. See [live results](evidence/issue124-event-state/online-r3.md).
 Chinese: [plan](fix_20261211_issue124_event_state.md). Review: [receipt](evidence/issue124-event-state/plan-review.md). Implementation: [record](evidence/issue124-event-state/implementation.md). Conditions: [receipt](evidence/issue124-event-state/conditions.md). Documentation and tests: [receipt](evidence/issue124-event-state/documentation.md).
 
 Only this header changed after R4; the reviewed plan body below is unchanged, and the SHA-256 fingerprints recorded in the review receipt describe the whole file as reviewed.

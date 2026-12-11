@@ -1,6 +1,6 @@
 # Issue #124：有来源的事件驱动事项状态与承诺终态
 
-状态：A–F 实施和定向验证完成，待独立实现复核、PR CI 与 Master 终审。两轮真实模型共 91/96 次调用，八个场景均有通过证据；首轮失败保留，不设置 benchmark 门槛。[英文合同](fix_20261211_issue124_event_state.en.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [在线结果](evidence/issue124-event-state/online-r2.md)。
+状态：A–F 实施和定向验证完成，R1 四项阻断已修复，待独立回审、PR CI 与 Master 终审。两轮真实模型共 92/96 次调用，八个场景均有通过证据；首轮失败保留，不设置 benchmark 门槛。[英文合同](fix_20261211_issue124_event_state.en.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [在线结果](evidence/issue124-event-state/online-r3.md)。
 
 本次仅更新本文件顶部状态；下方计划正文与 R4 复核时一致，[计划复核](evidence/issue124-event-state/plan-review.md) 记录的 SHA-256 指纹对应复核当时的整文件（含当时头部）。
 
