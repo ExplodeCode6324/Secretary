@@ -16,8 +16,19 @@
 | `unfulfilled_commitments` | array<string> | 是 |  {"minItems": 0} |
 | `task_refs` | array<ID> | 是 |  {"minItems": 0} 关联：[ID](ID.md) |
 | `source_refs` | array<ObjectRef> | 是 |  {"minItems": 1} 关联：[ObjectRef](ObjectRef.md) |
-| `last_activity_at` | Time | 是 |  关联：[Time](Time.md) |
+| `last_activity_at` | Time 或 null | 是 | 真实来源活动时间；旧数据无可证时间时为 null，整理不能制造活动。 关联：[Time](Time.md) |
 | `pending_owner` | MAIN / SCHEDULER 或 null | 是 |  |
+| `revision` | integer | 否 |  {"minimum": 1} |
+| `progress` | NONE / PARTIAL / WAITING | 否 |  |
+| `obligation_scope` | string | 否 |  {"maxLength": 4000} |
+| `residual_scope` | string | 否 |  {"maxLength": 4000} |
+| `source_event_ids` | array<ID> | 否 |  关联：[ID](ID.md) |
+| `last_source_sequence` | integer | 否 |  {"minimum": 0} |
+| `last_operation_id` | ID | 否 |  关联：[ID](ID.md) |
+| `semantic_at` | Time | 否 |  关联：[Time](Time.md) |
+| `interpretation` | string | 否 |  {"maxLength": 4000} |
+| `last_receipt_id` | ID | 否 |  关联：[ID](ID.md) |
+| `state` | OPEN / COMPLETED / CANCELLED | 否 |  |
 
 ## 组合约束
 

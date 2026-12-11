@@ -14,6 +14,7 @@
 | `issue112/`、`issue113/`、`issue114/` | journal+CAS World 存储与召回、Scope 导入原子事务、Shared 工作区投影 |
 | `agile-diagnostics/`、`agile-diagnostics-ci/` | 敏捷实例只读诊断与 CI 校验 |
 | `benchmark/` | 隔离 benchmark 控制器、checkpoint/restore、恢复与归档离线验证 |
+| `issue124/` | 前置条件分类与有界落盘、有来源事项/承诺权威、当前轮增量、崩溃恢复重放与只读诊断 |
 
 ## PostgreSQL 与环境要求
 

@@ -1,6 +1,8 @@
 # Issue #124：有来源的事件驱动事项状态与承诺终态
 
-状态：仅计划，等待独立复核及 Master 明确批准实施。[完整英文合同](fix_20261211_issue124_event_state.en.md) · [计划复核](evidence/issue124-event-state/plan-review.md)。
+状态：实施进行中（Master 已在 R4 计划复核后批准实施）。A/B/C/D 已实现并集成，E 文档与测试接线进行中，F 在线验证未开始；尚无 PR，独立实现复核与 Master 终审待办，在线证据 NOT_TESTED。[完整英文合同](fix_20261211_issue124_event_state.en.md) · [计划复核](evidence/issue124-event-state/plan-review.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [条件回执](evidence/issue124-event-state/conditions.md) · [文档与测试回执](evidence/issue124-event-state/documentation.md)。
+
+本次仅更新本文件顶部状态；下方计划正文与 R4 复核时一致，[计划复核](evidence/issue124-event-state/plan-review.md) 记录的 SHA-256 指纹对应复核当时的整文件（含当时头部）。
 
 ## 基线与职责
 

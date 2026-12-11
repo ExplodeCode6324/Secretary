@@ -20,8 +20,19 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `unfulfilled_commitments` | array<string> | Yes |  {"minItems": 0} |
 | `task_refs` | array<ID> | Yes |  {"minItems": 0} Related: [ID](ID.md) |
 | `source_refs` | array<ObjectRef> | Yes |  {"minItems": 1} Related: [ObjectRef](ObjectRef.md) |
-| `last_activity_at` | Time | Yes |  Related: [Time](Time.md) |
+| `last_activity_at` | Time or null | Yes | Real source activity time; null when legacy data has no provable time, and summarizing cannot manufacture activity. Related: [Time](Time.md) |
 | `pending_owner` | MAIN / SCHEDULER or null | Yes |  |
+| `revision` | integer | No |  {"minimum": 1} |
+| `progress` | NONE / PARTIAL / WAITING | No |  |
+| `obligation_scope` | string | No |  {"maxLength": 4000} |
+| `residual_scope` | string | No |  {"maxLength": 4000} |
+| `source_event_ids` | array<ID> | No |  Related: [ID](ID.md) |
+| `last_source_sequence` | integer | No |  {"minimum": 0} |
+| `last_operation_id` | ID | No |  Related: [ID](ID.md) |
+| `semantic_at` | Time | No |  Related: [Time](Time.md) |
+| `interpretation` | string | No |  {"maxLength": 4000} |
+| `last_receipt_id` | ID | No |  Related: [ID](ID.md) |
+| `state` | OPEN / COMPLETED / CANCELLED | No |  |
 
 ## Combined constraints
 

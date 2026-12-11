@@ -11,6 +11,8 @@
 | `checked_at` | Time | 是 |  关联：[Time](Time.md) |
 | `evidence` | array<ObjectRef> | 是 |  {"minItems": 0} 关联：[ObjectRef](ObjectRef.md) |
 | `reason` | string 或 null | 是 |  |
+| `reason_code` | MET / PREDICATE_FALSE / RESOURCE_NOT_READY / INVALID_REFERENCE / INVALID_PATH / OUT_OF_SCOPE / PERMISSION_DENIED / IO_ERROR / DEVICE_UNAVAILABLE / UPSTREAM_TERMINAL_NOT_SUCCEEDED / SCOPE_BUSY | 否 |  |
+| `error_fingerprint` | Digest | 否 |  关联：[Digest](Digest.md) |
 
 ## 组合约束
 

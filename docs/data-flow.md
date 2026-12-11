@@ -45,7 +45,7 @@ flowchart LR
   Result --> Feedback[Feedback / 主会话输入]
 ```
 
-[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查。
+[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查；条件由 [task-conditions](../src/pi_secretary/src/task-conditions.ts) 以真实 lookup/stat 评估，区分 `MET`、`NOT_MET`、`UNKNOWN` 与可选 `reason_code`、`error_fingerprint`，稳定结果不重复落盘。
 
 执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`，无任何 World 工具或 Store 句柄：
 - **Task 工作模式（`task_mode=default|strict`）与 OS 沙箱隔离**：未指定的新任务由 Core 规范化为 `default`（非法值显式报 `INVALID_TASK_MODE`）。`default` 模式在 OS 沙箱与工作区边界内放行常规 `read`、工作区 `write`（`DIRECTORY` Scope 设 `default_write=ask` 时除外）、沙箱内 `bash`（`builtin:task-default-shell`）与已启用 `PROGRAM`（`builtin:task-default-program`）；`strict` 模式关闭自动放行，所有受控写入/命令/程序必须匹配 Master `AuthorizationRule` 或一次性精确 `MASTER_UI` 批准。非 Master 轮次与任务侧禁止降级或改模式；Master 可经 `POST /api/v1/tasks/{id}/mode` 调整模式并在下个未执行操作/恢复边界生效。两模式均由 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 强制 OS 级 World/Store、凭据与本地服务隔离。
@@ -55,7 +55,6 @@ flowchart LR
 - **结果与留存**：执行器调用 `submit_result` 提交逐项自评（当前固定 `verified_by=NOT_VERIFIED`）及带说明的 CAS 产物快照；执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
 
 **当前已知缺陷与修复计划**：
-- `task-triggers.ts` 的前置条件检查异常目前统一返回 `NOT_MET`、未区分 `UNKNOWN` 与具体故障原因，将在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复。
 - `TaskResult` 尚无逐项客观核验机制（均为 `NOT_VERIFIED`），将在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 交付。
 - Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
 

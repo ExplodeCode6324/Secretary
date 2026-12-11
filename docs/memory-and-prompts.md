@@ -13,10 +13,10 @@
 
 Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本、召回诊断、工具声明与 Scope 快照；续跑与恢复沿用该快照。
 
-[主会话工具](../src/pi_secretary/src/main-tools.ts)共 12 项：
+[主会话工具](../src/pi_secretary/src/main-tools.ts)共 14 项：
 - **Scope**：`scope_import`、`scope_query`
 - **任务**：`task_propose`、`task_query`、`task_control`
-- **记忆**：`memory_search`、`memory_read`、`memory_propose_change`、`memory_undo_change`
+- **记忆**：`memory_state`、`memory_update`、`memory_search`、`memory_read`、`memory_propose_change`、`memory_undo_change`
 - **唤醒**：`schedule_wakeup`、`cancel_wakeup`
 - **沟通**：`MasterInteract`
 
@@ -34,7 +34,17 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 一次整理先恢复未完成的旧前缀，再推进到开始时捕获的已完成边界，期间新输入继续排队。来源最多拆分为 64 段，成功候选跨重启复用；摘要成功后即可提交，承诺提取独立推进并与当前承诺账本合并。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
 
-[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决。
+[MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决，或由主会话在当前轮用有来源增量关闭。
+
+## 有来源的当前轮更新
+
+主会话通过 `memory_state` 与 `memory_update` 两个正常工具读写事项和承诺权威。`memory_state` 按 ID、种类或状态有界读取权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），不写记录、不刷新活动。`memory_update` 提交目标种类、目标 ID、预期 `target_revision`、变更类型（`create`、`progress`、`waiting`、`partial`、`complete`、`cancel`、`reopen`）、来源事件 ID、原文引文、解释、义务范围与剩余范围；宿主从持久工具操作派生操作身份，只接受本轮已领取输入的真实接受事件及其时间，Master 文本保持 `MASTER_UI` 来源，主会话回执记 `MAIN`，宿主任务投影记 `HOST`，不伪造 UI 来源。
+
+工具结果返回已提交的权威状态、目标 revision、剩余范围与回执 ID；本轮冻结头部不改写，下一轮按已提交投影重建。头部最多渲染 12 个事项槽与 12 个承诺槽并共享 32 KiB，省略的目标用 `memory_state` 查询；`memory_projection` 记录总数、OPEN、已选与省略计数，`commitment_projection` 是有界投影而 `cs.commitments` 仍是完整权威。
+
+摘要、提取与 Settings 统一经 [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts) 合并当前权威：候选只能提出语义表述，不能覆盖冻结基线之后的终态、进展与活动；无法证明来源沿袭的候选保留为未决提案（提取记 `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`），不新建 OPEN 权威。[summary](../src/pi_secretary/src/summary.ts) 现为 `bounded-summary-v4`：已有主题必须沿用 `previous_items` 中的 `item_id`，新主题由宿主分配稳定 ID，来源时间取真实来源事件时间，无法证明时 `last_activity_at` 为 `null`。
+
+请求上下文另存不可变记忆快照 `memory_snapshot_ref` 并记录 `current_authority_revision`；增量已提交而工具结果尚未落盘时，恢复重放已保存的结果并按快照重建请求，不重复提交回执。Settings 独占门禁期间延迟宿主投影，任务回执照常持久化，门禁解除后按回执幂等追赶。
 
 ## 原文退出与历史找回
 
@@ -44,6 +54,8 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 | 工具 | 当前读取方式 |
 | --- | --- |
+| `memory_state` | 按 ID、种类或状态有界读取事项与承诺权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），返回 revision、义务范围与来源关联；不写记录、不刷新活动 |
+| `memory_update` | 提交有来源的创建、进展、等待、部分完成、完成、取消或重启，返回已提交状态、目标 revision 与回执；不改变 World 与任务执行状态 |
 | `memory_search` | 查日志时使用 [PostgreSQL 字面子串检索](../src/pi_secretary/src/memory-search.ts)（`pg_trgm` + 单串 `ILIKE`），覆盖 Master 输入、最终回复、任务摘要与通知正文，按事件时间倒序返回最多 20 条（默认 10）；传入 `kinds:["fact"]` 时检索 World 事实 |
 | `memory_read source=log` | 按 `event_id` 分片读取 journal/CAS 原文（Unicode 码点偏移，默认 2000、最多 4000，带 `next_offset` 与 `body_hash`）；不传 `event_id` 返回最近 20 条事件摘要 |
 | `memory_read source=consciousness` | 读取当前工作记忆 |
@@ -85,10 +97,10 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 ## 当前已知缺陷与修复计划
 
-以下缺陷均对应当前代码行为，已纳入 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行修复队列：
+以下条目对应 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行修复队列中的已知缺陷与处理状态：
 
 - **有效容量计量失真（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前仅用 UTF-8 字节上界估算输入，未结合真实 provider token usage 修正预算，也未在全链路观测中清晰区分模型目录窗口与按角色生效窗口。
-- **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：[summary.ts](../src/pi_secretary/src/summary.ts) 每次摘要都会给所有 `WorkItem` 重新生成新 `item_id` 并将 `last_activity_at` 覆写为当前时间；一般承诺无法通过普通对话中 Master 的明确完成/取消或权威任务回执自动关闭，且存在已完结事项被旧摘要复活的风险。
+- **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：本轮已实现有来源的事项与承诺权威、稳定身份、真实活动时间与只读观察，见上文“有来源的当前轮更新”；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护推进与原文退出可靠性（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复以及合格原文向后续请求退出的交接仍存在待修阻断。
 - **日志召回单一且普通维护未接入双源（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 修复）**：`memory_search` 日志查询目前仅做单串 `ILIKE` 时间倒序匹配，缺少多词词汇排序、来源展开与按范围确定性分页枚举；World recall 默认 `shadow`；普通 Consciousness 维护尚未读取 World 与原始 Log。
 - **缺少固定周期双向回源对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：当前仅在有新输入、反馈或容量压力时增量维护，尚无固定时间周期的双向对齐机制在无新输入时核验旧状态并从 World/原始日志中查漏。

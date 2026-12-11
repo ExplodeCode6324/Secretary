@@ -9,3 +9,13 @@ See [architecture: data and commits](architecture.md#data-and-commits) and [syst
 See [local image attachments](api/v1/attachments.md) for the import ledger, vision budgets, and withdrawal contract.
 
 See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.
+
+## Sourced item and commitment state
+
+Authoritative state for ordinary items lives in the new `MemoryItemState` record (session, lifecycle and the complete `item`, keyed by the stable `item_id`), and every sourced delta also writes one `MemoryDeltaReceipt` (`operation_id`, `payload_hash`, target, expected and actual revision, source events, `semantic_at`, actor and change type). Both are additive records inside the existing Store/journal contract, require no external storage migration, and legacy records stay readable without backfill.
+
+`Consciousness.items` and the new optional `commitment_projection` and `memory_projection` are bounded projections selected deterministically at commit time, while `Consciousness.commitments` remains the single authoritative commitment ledger. Omission from the projection never deletes authority, and the complete set is read by stable ID through the main-session read-only tool and owner diagnostics.
+
+`WorkItem` and `MemoryCommitment` gain optional `revision` (legacy records count as 1), `progress`, `obligation_scope`, `residual_scope`, `source_event_ids`, `last_source_sequence`, `last_operation_id`, `last_receipt_id`, `semantic_at` and `interpretation`. `last_activity_at` allows `null`: when no historical source time can be proved it stays unknown, and summarizing, checking or rewriting never manufactures activity.
+
+Field definitions are in [MemoryItemState](data/MemoryItemState.md), [MemoryDeltaReceipt](data/MemoryDeltaReceipt.md), [WorkItem](data/WorkItem.md) and [MemoryCommitment](data/MemoryCommitment.md); behavioural constraints are in [system invariants](invariants.md) and [memory and prompts](memory-and-prompts.md).

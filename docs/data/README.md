@@ -41,16 +41,16 @@
 | [EvidenceRef](EvidenceRef.md) | 2 | World Model 证据引用；同时定位原始事件与字节。 |
 | [Provenance](Provenance.md) | 7 |  |
 | [Precondition](Precondition.md) | 4 | 运行前提只引用已登记检查器，禁止运行模型提交的表达式。 |
-| [ConditionResult](ConditionResult.md) | 5 |  |
+| [ConditionResult](ConditionResult.md) | 7 |  |
 | [Trigger](Trigger.md) | 9 |  |
 | [FeedbackPolicy](FeedbackPolicy.md) | 5 |  |
 | [ExecutorSpec](ExecutorSpec.md) | 5 |  |
 | [Session](Session.md) | 16 | 逻辑主会话；状态变化由宿主单写，进程停止仍保留。 |
 | [Input](Input.md) | 18 | 外部输入；工具返回不创建此对象。 |
-| [Context](Context.md) | 32 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
+| [Context](Context.md) | 34 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
 | [ModelCall](ModelCall.md) | 18 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
-| [WorkItem](WorkItem.md) | 12 | 事项不等于任务；未履行且无人承接的事项不退出。 |
-| [Consciousness](Consciousness.md) | 19 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
+| [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
+| [Consciousness](Consciousness.md) | 21 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 24 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
 | [TaskProposal](TaskProposal.md) | 26 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
 | [TaskPlan](TaskPlan.md) | 29 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |
@@ -89,7 +89,7 @@
 | [ProgramResult](ProgramResult.md) | 11 | 必须校验登记 result_schema；退出码 0 不足以证明业务成功。 |
 | [Mutation](Mutation.md) | 5 | 服务端加载 snapshot 后按 object_type 校验并执行状态 guards；revision 必须 +1。 |
 | [JournalTransaction](JournalTransaction.md) | 10 | 单写事务，frame 原始 payload 字节 checksum 外包；同帧全生效或全不生效。 |
-| [MemoryCommitment](MemoryCommitment.md) | 7 |  |
+| [MemoryCommitment](MemoryCommitment.md) | 18 |  |
 | [UserInstructions](UserInstructions.md) | 7 | 当前有效的 Master 说明；UI 先保存草稿，完整摘要并重建 context 后与应用状态一次提交。 |
 | [MainPromptSnapshot](MainPromptSnapshot.md) | 14 |  |
 | [SettingsDraft](SettingsDraft.md) | 6 | Master 待应用修改；payload 为 SettingsPayload，不是有效设置。 |
@@ -124,3 +124,5 @@
 | [WorldGenesis](WorldGenesis.md) | 10 |  |
 | [ScopeImportProposal](ScopeImportProposal.md) | 6 |  |
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
+| [MemoryItemState](MemoryItemState.md) | 8 |  |
+| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |

@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [验证回执](evidence/issue146-task-mode-world-admission/verification.md) · [复核记录](evidence/issue146-task-mode-world-admission/implementation-review.md) | 本机 Claude Code R2 实现复核 `PASS_PENDING_CI`（`36ca72e2`），待 PR CI 与 Master 终审 |
 | [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) | [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md) · [English](fix_20261211_issue123_capacity_request_diagnostics.en.md) | [草稿 PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178)；实现与专项验证完成；代码候选独立复核 PASS、双平台 CI 通过；最终回执及当前提交检查见 PR；待 Master 终审；未合并/部署 |
-| [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) | [中文计划](fix_20261211_issue124_event_state.md) · [English](fix_20261211_issue124_event_state.en.md) · [计划复核](evidence/issue124-event-state/plan-review.md) | 已领取；本机 Claude Code 计划 R4 PASS；待 Master 确认实施；尚未编码/真实实验 |
+| [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) | [中文计划](fix_20261211_issue124_event_state.md) · [English](fix_20261211_issue124_event_state.en.md) · [计划复核](evidence/issue124-event-state/plan-review.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [条件回执](evidence/issue124-event-state/conditions.md) · [文档与测试回执](evidence/issue124-event-state/documentation.md) | 实施进行中：Master 已在 R4 计划复核后批准实施；A/B/C/D 已实现并集成，E 文档与测试接线进行中，F 在线验证未开始；尚无 PR，独立实现复核与 Master 终审待办；在线 NOT_TESTED |
 
 ## 唯一持久敏捷实例专题
 
