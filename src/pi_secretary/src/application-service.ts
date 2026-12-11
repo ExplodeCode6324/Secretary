@@ -1068,6 +1068,9 @@ export class ApplicationService {
             task_ids: item.task_refs,
             sources: item.source_refs.map((ref) => this.sourceView(ref)),
             updated_at: item.last_activity_at,
+            state: item.state ?? "OPEN",
+            revision: item.revision ?? null,
+            progress: item.progress ?? "NONE",
           }),
         ),
         q,
@@ -1089,7 +1092,10 @@ export class ApplicationService {
             sources: c.source_refs.map((ref: ObjectRef) =>
               this.sourceView(ref),
             ),
-            source_event_ids: c.source_batch?.source_event_ids ?? [],
+            source_event_ids: c.source_event_ids ?? c.source_batch?.source_event_ids ?? [],
+            revision: c.revision ?? null,
+            progress: c.progress ?? "NONE",
+            last_activity_at: c.last_activity_at ?? null,
           }),
         ),
       };

@@ -287,3 +287,37 @@ test("thirteen open obligations remain readable and cancellable through bounded 
       /STALE_CURSOR/,
     );
   }));
+
+test("one sourced creation deduplicates distinct tool operations and failed atomic commit leaves no authority", async () =>
+  fixture(async (f) => {
+    const source = f.source("prepare two parts");
+    const delta = create(source.eventID, "item");
+    const context = {
+      sessionID: f.sessionID,
+      loopID: source.loopID,
+      operationID: id(),
+    };
+    const before = [f.store.sequence, f.store.eventSequence, f.store.digest];
+    const commit = f.store.commit.bind(f.store);
+    f.store.commit = (() => {
+      throw Error("INJECTED_BEFORE_COMMIT");
+    }) as typeof f.store.commit;
+    assert.throws(
+      () => applyMemoryDelta(f.store, context, delta),
+      /INJECTED_BEFORE_COMMIT/,
+    );
+    assert.deepEqual(
+      [f.store.sequence, f.store.eventSequence, f.store.digest],
+      before,
+    );
+    assert.equal(f.store.all("MemoryItemState").length, 0);
+    assert.equal(f.store.all("MemoryDeltaReceipt").length, 0);
+    f.store.commit = commit;
+    const result = applyMemoryDelta(f.store, context, delta);
+    const committed = f.store.sequence;
+    assert.deepEqual(
+      applyMemoryDelta(f.store, { ...context, operationID: id() }, delta),
+      result,
+    );
+    assert.equal(f.store.sequence, committed);
+  }));

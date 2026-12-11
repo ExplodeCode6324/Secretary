@@ -13,7 +13,7 @@ import type {
   WorkItem,
   ObjectRef,
 } from "./contracts.ts";
-import { base, hash, revise, shapeDefinition, type Store } from "./store.ts";
+import { base, hash, id, revise, next, type Store } from "./store.ts";
 import { stableID } from "./execution-utils.ts";
 import { migrateCommitments } from "./memory.ts";
 
@@ -170,9 +170,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     fail("MEMORY_INVALID_SOURCES");
   const claimed = store
     .indexed<Input>("Input", "loop_id", [context.loopID])
-    .filter(
-      (i) => i.session_id === context.sessionID && i.state !== "WITHDRAWN",
-    );
+    .filter((i) => i.session_id === context.sessionID && i.state === "CLAIMED");
   const refs: ObjectRef[] = [],
     taskRefs = new Set<string>();
   let sequence = 0,
@@ -194,6 +192,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
       event.scope.session_id !== context.sessionID
     )
       fail("MEMORY_SOURCE_OUTSIDE_ACTIVE_BATCH", { event_id: eventID });
+    let semanticAt = event.occurred_at;
     if (input.producer === "MASTER") {
       if (event.actor !== "MASTER_UI" || input.failure_action)
         fail("MEMORY_INVALID_MASTER_SOURCE");
@@ -202,6 +201,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
       refs.push(input.payload);
     } else if (input.feedback_id) {
       const feedback = store.get<Feedback>("Feedback", input.feedback_id);
+      semanticAt = feedback.created_at;
       const plan = store.get<TaskPlan>("TaskPlan", feedback.task_id);
       if (
         feedback.input_id !== input.id ||
@@ -230,7 +230,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     } else fail("MEMORY_SOURCE_NOT_AUTHORITATIVE");
     if (event.sequence > sequence) {
       sequence = event.sequence;
-      at = event.occurred_at;
+      at = semanticAt;
     }
   }
   if (
@@ -322,7 +322,11 @@ export function applyMemoryDelta(
       expected: delta.target_revision,
       actual: revision(old),
     });
-  if (old && sources.sequence <= (old.last_source_sequence ?? 0))
+  if (
+    old &&
+    (sources.sequence <= (old.last_source_sequence ?? 0) ||
+      (old.semantic_at && sources.at < old.semantic_at))
+  )
     fail("MEMORY_STALE_SOURCE");
   if (old && (old.state ?? "OPEN") !== "OPEN" && delta.change !== "reopen")
     fail("MEMORY_TERMINAL_TARGET");
@@ -387,12 +391,15 @@ export function applyMemoryDelta(
     )
       fail("MEMORY_INVALID_TASK_LINK");
   }
-  const state =
-    delta.change === "complete"
-      ? "COMPLETED"
-      : delta.change === "cancel"
-        ? "CANCELLED"
-        : "OPEN";
+  const state = (
+    delta.change === "create"
+      ? "OPEN"
+      : next(
+          delta.target_kind === "item" ? "MemoryItemState" : "MemoryCommitment",
+          old?.state ?? "OPEN",
+          delta.change,
+        )
+  ) as "OPEN" | "COMPLETED" | "CANCELLED";
   const receiptID = stableID(
     `memory-delta:${context.sessionID}:${context.operationID}`,
   );
@@ -780,24 +787,55 @@ export function resolveCommitmentUI(
     { session_id: cs.session_id, task_id: null, execution_id: null },
     "MASTER_UI",
   );
+  const expectedRevision = revision(target),
+    receiptID = id(),
+    operationID = id();
   Object.assign(target, {
     state,
-    revision: revision(target) + 1,
+    revision: expectedRevision + 1,
+    progress: "NONE",
+    residual_scope: "",
     resolution_event_ids: [event.event_id],
     source_event_ids: [event.event_id],
     last_source_sequence: event.sequence,
     last_activity_at: event.occurred_at,
     semantic_at: event.occurred_at,
+    last_receipt_id: receiptID,
+    last_operation_id: operationID,
   });
-  store.commit(
-    [
-      revise(cs, {
-        ...projectedMemory(store, cs, commitments),
-        memory_updated_at: event.occurred_at,
-      }),
-    ],
-    [event],
-  );
+  const postState = revise(cs, {
+    ...projectedMemory(store, cs, commitments),
+    memory_updated_at: event.occurred_at,
+  });
+  const result: MemoryDeltaResult = {
+    target_kind: "commitment",
+    target_id: targetID,
+    revision: expectedRevision + 1,
+    consciousness_revision: postState.revision,
+    receipt_id: receiptID,
+    state,
+    post_state: target,
+    source_event_ids: [event.event_id],
+    semantic_at: event.occurred_at,
+  };
+  const receipt: MemoryDeltaReceipt = {
+    ...base(receiptID),
+    schema_version: 1,
+    record_type: "MemoryDeltaReceipt",
+    session_id: cs.session_id,
+    operation_id: operationID,
+    payload_hash: hash(JSON.stringify({ targetID, state, note })),
+    target_kind: "commitment",
+    target_id: targetID,
+    source_event_ids: [event.event_id],
+    expected_revision: expectedRevision,
+    actual_revision: expectedRevision + 1,
+    result_ref: store.put(result),
+    semantic_at: event.occurred_at,
+    actor: "MASTER_UI",
+    change: state === "COMPLETED" ? "complete" : "cancel",
+  };
+  store.commit([postState, receipt], [event]);
 }
 
 /** Called only outside Settings' exclusive gate; durable feedback is the catch-up cursor. */

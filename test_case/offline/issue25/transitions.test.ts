@@ -255,6 +255,8 @@ test("Authorization next preserves event semantics; only enforced or called mach
     "Execution",
     "Feedback",
     "Input",
+    "MemoryCommitment",
+    "MemoryItemState",
     "Operation",
   ]);
   assert.equal(next("Authorization", "PENDING", "approve"), "APPROVED");

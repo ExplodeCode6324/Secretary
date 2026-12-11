@@ -1841,5 +1841,77 @@
     "path": "/api/v1/diagnostics/executions/{id}",
     "response": "DiagnosticsTask",
     "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/memory",
+    "response": "DiagnosticsMemory",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "kind",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "state",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/memory-receipts",
+    "response": "DiagnosticsMemoryReceipts",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
   }
 ]

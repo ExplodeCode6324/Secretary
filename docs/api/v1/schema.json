@@ -2291,7 +2291,10 @@
           }
         },
         "updated_at": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -4223,6 +4226,25 @@
             "null"
           ],
           "minLength": 1
+        },
+        "reason_code": {
+          "enum": [
+            "MET",
+            "PREDICATE_FALSE",
+            "RESOURCE_NOT_READY",
+            "INVALID_REFERENCE",
+            "INVALID_PATH",
+            "OUT_OF_SCOPE",
+            "PERMISSION_DENIED",
+            "IO_ERROR",
+            "DEVICE_UNAVAILABLE",
+            "UPSTREAM_TERMINAL_NOT_SUCCEEDED",
+            "SCOPE_BUSY"
+          ]
+        },
+        "error_fingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       },
       "required": [
@@ -8440,6 +8462,20 @@
             "source_context_id",
             "compaction_job_id"
           ]
+        },
+        "projected_consciousness_revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "current_authority_revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
         }
       },
       "required": [
@@ -8801,6 +8837,362 @@
         "watermark",
         "task_id",
         "executions"
+      ]
+    },
+    "DiagnosticsMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "memory_state_capability_version": {
+          "const": 1
+        },
+        "consciousness_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "item",
+                  "commitment"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "OPEN",
+                  "COMPLETED",
+                  "CANCELLED"
+                ]
+              },
+              "progress": {
+                "enum": [
+                  "NONE",
+                  "PARTIAL",
+                  "WAITING"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "projected": {
+                "type": "boolean"
+              },
+              "last_activity_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "semantic_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_event_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "source_events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "occurred_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "actor",
+                    "type",
+                    "occurred_at"
+                  ]
+                }
+              },
+              "source_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "content_version": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "bytes": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "media_type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content_version",
+                    "bytes",
+                    "media_type"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "sources_truncated": {
+                "type": "boolean"
+              },
+              "linkage": {
+                "enum": [
+                  "sourced",
+                  "legacy_unresolved"
+                ]
+              },
+              "task_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "receipt_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "receipts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "enum": [
+                        "MAIN",
+                        "HOST",
+                        "MASTER_UI"
+                      ]
+                    },
+                    "change": {
+                      "type": "string"
+                    },
+                    "expected_revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "actual_revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "source_event_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "semantic_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operation_id",
+                    "actor",
+                    "change",
+                    "expected_revision",
+                    "actual_revision",
+                    "source_event_ids",
+                    "semantic_at"
+                  ]
+                }
+              },
+              "receipts_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "state",
+              "progress",
+              "revision",
+              "projected",
+              "last_activity_at",
+              "semantic_at",
+              "source_event_ids",
+              "source_events",
+              "source_refs",
+              "sources_truncated",
+              "linkage",
+              "task_ids",
+              "receipt_count",
+              "receipts",
+              "receipts_truncated"
+            ]
+          }
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "memory_state_capability_version",
+        "consciousness_revision",
+        "total",
+        "next_cursor",
+        "targets"
+      ]
+    },
+    "DiagnosticsMemoryReceipts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "1"
+        },
+        "capability_version": {
+          "const": 1
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "memory_state_capability_version": {
+          "const": 1
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "operation_id": {
+                "type": "string"
+              },
+              "actor": {
+                "enum": [
+                  "MAIN",
+                  "HOST",
+                  "MASTER_UI"
+                ]
+              },
+              "change": {
+                "type": "string"
+              },
+              "expected_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "actual_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "source_event_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "semantic_at": {
+                "type": "string"
+              },
+              "target_kind": {
+                "enum": [
+                  "item",
+                  "commitment"
+                ]
+              },
+              "target_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "operation_id",
+              "actor",
+              "change",
+              "expected_revision",
+              "actual_revision",
+              "source_event_ids",
+              "semantic_at",
+              "target_kind",
+              "target_id"
+            ]
+          }
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "memory_state_capability_version",
+        "total",
+        "next_cursor",
+        "receipts"
       ]
     }
   },

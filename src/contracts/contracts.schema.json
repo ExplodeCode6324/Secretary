@@ -1576,6 +1576,9 @@
             "null"
           ],
           "minimum": 1
+        },
+        "memory_snapshot_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [

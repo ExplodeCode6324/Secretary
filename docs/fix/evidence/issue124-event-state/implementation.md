@@ -16,3 +16,11 @@ Baseline: `308e3015f0111b3d8651e54625836a6aef1ddf67`. Dedicated development chec
 - Existing issue3 commitment regressions plus state tests: 12/12 PASS.
 - A/B focused first batch: 9 failures among 56, due to invented activity-time assumptions in synthetic summary sources and the tool schema parameter colliding with the Settings metadata test. Fixed by truthful unknown activity, using actual `source_id` times, and `target_revision`; original assertions retained. R2: 56/56 PASS.
 - Normal Main entrance with summary disabled: fresh, v3 and v2 session variants PASS (3/3), including same-turn authoritative tool result, next-turn terminal visibility, frozen in-flight header and old snapshot protection.
+
+## C/D integration and recovery
+
+- Hermes C accepted at `a201bf6be28fcd52642bab87fdf02876717083ad`, integrated as `9a0fe75`; see conditions receipt. D synchronizes the public ConditionResult contract and new machine catalog with A/C. Integrated affected API/task/diagnostics/state-machine tests: 44/44 PASS.
+- Owner-only memory and receipt routes return bounded state, source metadata, revisions and receipts without raw source bodies. Auth/read-only/privacy test PASS. Existing API memory timestamps admit truthful null legacy activity.
+- Main checkpoints now persist the frozen memory snapshot in CAS. Recovery after a delta commit and before tool-result logging restores that snapshot while the tool result exposes current authority. Subprocess kill/restart tests pass both before first summary and after summary; receipts are not duplicated. First summarized fixture count assertion incorrectly ignored the preexisting summary item; fixed to compare before/after counts, preserving failure evidence.
+- Current source validation requires CLAIMED input. Delayed Task feedback uses original feedback time and cannot overwrite a target with a newer semantic time. UI resolutions now produce atomic MASTER_UI receipts; Main receipts remain MAIN.
+- Focused D final batch: 19/19 PASS. Additional failed-commit/no-residue and same-source/different-operation creation deduplication batch: 4/4 PASS. Earlier API test type errors and missing import were corrected; `npm run check` PASS. No online calls yet.

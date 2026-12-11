@@ -617,6 +617,7 @@ export interface Context {
   compaction_job_id?: ID | null;
   protected_from_index?: number;
   current_authority_revision?: number | null;
+  memory_snapshot_ref?: ObjectRef;
 }
 /**
  * 逻辑消息；provider 扩展块由原始 context 对象保留。

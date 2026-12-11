@@ -34,6 +34,7 @@ export function buildContext(
   metadata: {
     consciousnessRevision?: number | null;
     currentAuthorityRevision?: number | null;
+    memorySnapshotRef?: Context["memory_snapshot_ref"];
     inputIDs?: string[];
     captureKind?: "CHECKPOINT" | "MODEL_REQUEST";
     budget?: RequestBudget;
@@ -171,6 +172,9 @@ export function buildContext(
       source_event_ids: [],
     })),
     raw_context: raw,
+    ...(metadata.memorySnapshotRef
+      ? { memory_snapshot_ref: metadata.memorySnapshotRef }
+      : {}),
     provider_profile: profile,
     adapter_version: "pi-0.87.0",
     tools_schema: store.put(effectiveTools(messages)),

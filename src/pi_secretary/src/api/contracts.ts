@@ -842,6 +842,19 @@ export interface ConditionResult {
     media_type: string;
   }[];
   reason: string | null;
+  reason_code?:
+    | "MET"
+    | "PREDICATE_FALSE"
+    | "RESOURCE_NOT_READY"
+    | "INVALID_REFERENCE"
+    | "INVALID_PATH"
+    | "OUT_OF_SCOPE"
+    | "PERMISSION_DENIED"
+    | "IO_ERROR"
+    | "DEVICE_UNAVAILABLE"
+    | "UPSTREAM_TERMINAL_NOT_SUCCEEDED"
+    | "SCOPE_BUSY";
+  error_fingerprint?: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1002,7 +1015,7 @@ export interface MemoryItem {
   open_questions: string[];
   task_ids: string[];
   sources: Source[];
-  updated_at: string;
+  updated_at: string | null;
   [k: string]: unknown;
 }
 /**
@@ -2397,6 +2410,8 @@ export interface DiagnosticsCall {
     source_context_id: string | null;
     compaction_job_id: string | null;
   };
+  projected_consciousness_revision?: number | null;
+  current_authority_revision?: number | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -2474,5 +2489,79 @@ export interface DiagnosticsTask {
       state: string;
       mode: string;
     }[];
+  }[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsMemory".
+ */
+export interface DiagnosticsMemory {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  memory_state_capability_version: 1;
+  consciousness_revision: number;
+  total: number;
+  next_cursor: string | null;
+  targets: {
+    kind: "item" | "commitment";
+    id: string;
+    state: "OPEN" | "COMPLETED" | "CANCELLED";
+    progress: "NONE" | "PARTIAL" | "WAITING";
+    revision: number | null;
+    projected: boolean;
+    last_activity_at: string | null;
+    semantic_at: string | null;
+    source_event_ids: string[];
+    source_events: {
+      id: string;
+      actor: string | null;
+      type: string | null;
+      occurred_at: string | null;
+    }[];
+    source_refs: {
+      content_version: string;
+      bytes: string;
+      media_type: string;
+    }[];
+    sources_truncated: boolean;
+    linkage: "sourced" | "legacy_unresolved";
+    task_ids: string[];
+    receipt_count: number;
+    receipts: {
+      id: string;
+      operation_id: string;
+      actor: "MAIN" | "HOST" | "MASTER_UI";
+      change: string;
+      expected_revision: number;
+      actual_revision: number;
+      source_event_ids: string[];
+      semantic_at: string;
+    }[];
+    receipts_truncated: boolean;
+  }[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsMemoryReceipts".
+ */
+export interface DiagnosticsMemoryReceipts {
+  diagnostics_schema_version: "1";
+  capability_version: 1;
+  watermark: DiagnosticsWatermark;
+  memory_state_capability_version: 1;
+  total: number;
+  next_cursor: string | null;
+  receipts: {
+    id: string;
+    operation_id: string;
+    actor: "MAIN" | "HOST" | "MASTER_UI";
+    change: string;
+    expected_revision: number;
+    actual_revision: number;
+    source_event_ids: string[];
+    semantic_at: string;
+    target_kind: "item" | "commitment";
+    target_id: string;
   }[];
 }

@@ -739,7 +739,10 @@ export async function run(this: MainLoopContext) {
         if (turnMessage) messages.push(turnMessage);
         messages.push(...batch.map((i) => inputMessage(this.store, i)));
       }
-      let requestMemory = this.memory();
+      let requestMemory =
+        replaying && savedContext?.memory_snapshot_ref
+          ? this.store.read<Consciousness>(savedContext.memory_snapshot_ref)
+          : this.memory();
       const projectForRequest = (input: AgentMessage[]) =>
         projectContext({
           store: this.store,
@@ -789,7 +792,10 @@ export async function run(this: MainLoopContext) {
           this.model.id,
           loopID,
           this.model.contextWindow,
-          { protectedFromIndex },
+          {
+            protectedFromIndex,
+            memorySnapshotRef: this.store.put(requestMemory),
+          },
         );
         this.store.commit([revise(this.session, { last_context_id: c.id })]);
       }
@@ -807,7 +813,10 @@ export async function run(this: MainLoopContext) {
             this.model.id,
             loopID,
             this.model.contextWindow,
-            { protectedFromIndex },
+            {
+              protectedFromIndex,
+              memorySnapshotRef: this.store.put(requestMemory),
+            },
           );
           const messageEvent = this.store.event(
             "main.message",
@@ -843,7 +852,10 @@ export async function run(this: MainLoopContext) {
           this.model.id,
           loopID,
           this.model.contextWindow,
-          { protectedFromIndex },
+          {
+            protectedFromIndex,
+            memorySnapshotRef: this.store.put(requestMemory),
+          },
         );
         this.store.commit([
           revise(this.session, { last_context_id: checkpoint.id }),
