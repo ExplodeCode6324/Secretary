@@ -37,6 +37,8 @@ export const mutationMappings = {
   WakeTimer: mapping("wakeups", "wakeups"),
   Context: mapping(null, "diagnostics"),
   ModelCall: mapping(null, "timeline", "activities", "diagnostics"),
+  MemoryItemState: mapping(null, "memory", "diagnostics"),
+  MemoryDeltaReceipt: mapping(null, "memory", "diagnostics"),
   Consciousness: mapping(
     null,
     "memory",

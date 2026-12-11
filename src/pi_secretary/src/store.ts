@@ -77,6 +77,8 @@ function syncDir(dir: string) {
   }
 }
 const indexFields: Record<string, string[]> = {
+  MemoryItemState: ["session_id"],
+  MemoryDeltaReceipt: ["session_id", "target_id"],
   AuthorizationRequest: ["state"],
   Guidance: ["execution_id", "request_id"],
   GuidanceInjection: ["execution_id"],

@@ -33,6 +33,7 @@ export function buildContext(
   budget = 32768,
   metadata: {
     consciousnessRevision?: number | null;
+    currentAuthorityRevision?: number | null;
     inputIDs?: string[];
     captureKind?: "CHECKPOINT" | "MODEL_REQUEST";
     budget?: RequestBudget;
@@ -173,6 +174,7 @@ export function buildContext(
     provider_profile: profile,
     adapter_version: "pi-0.87.0",
     tools_schema: store.put(effectiveTools(messages)),
+    current_authority_revision: metadata.currentAuthorityRevision ?? null,
     consciousness_revision:
       metadata.consciousnessRevision === undefined
         ? memoryRevision

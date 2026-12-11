@@ -1,3 +1,4 @@
+import { mergeMemoryCandidate } from "./memory-state.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import {
   typedMessageText,
@@ -479,9 +480,23 @@ export function mergeExtraction(store: Store, job: MemoryExtractionJob) {
       source_end_sequence: job.source_end_sequence,
     },
   );
+  const unresolvedQuotes = job.quotes.filter(
+    (quote) => !commitments.some((c) => c.text === quote),
+  );
+  const merged = mergeMemoryCandidate(store, cs, cs, [], commitments);
   store.commit([
-    revise(cs, { commitments }),
-    revise(job, { merged: true, candidate_ref: store.put({ commitments }) }),
+    ...merged.records,
+    revise(cs, merged.patch),
+    revise(job, {
+      merged: true,
+      candidate_ref: store.put({
+        commitments,
+        unresolved_quotes: unresolvedQuotes,
+        unresolved_reason: unresolvedQuotes.length
+          ? "TARGET_LINEAGE_REQUIRES_MAIN_REVIEW"
+          : null,
+      }),
+    }),
   ]);
 }
 export async function drainExtractions(

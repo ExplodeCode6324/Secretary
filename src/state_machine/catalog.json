@@ -757,6 +757,148 @@
           "commit": "reason and time; no Input"
         }
       ]
+    },
+    "MemoryItemState": {
+      "owner": "host",
+      "initial": "OPEN",
+      "terminal": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "states": [
+        "OPEN",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "id": "MemoryItemState-01",
+          "from": "OPEN",
+          "event": "progress",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-02",
+          "from": "OPEN",
+          "event": "waiting",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-03",
+          "from": "OPEN",
+          "event": "partial",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-04",
+          "from": "OPEN",
+          "event": "complete",
+          "to": "COMPLETED",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-05",
+          "from": "OPEN",
+          "event": "cancel",
+          "to": "CANCELLED",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-06",
+          "from": "COMPLETED",
+          "event": "reopen",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryItemState-07",
+          "from": "CANCELLED",
+          "event": "reopen",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        }
+      ]
+    },
+    "MemoryCommitment": {
+      "owner": "host",
+      "initial": "OPEN",
+      "terminal": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "states": [
+        "OPEN",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "id": "MemoryCommitment-01",
+          "from": "OPEN",
+          "event": "progress",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-02",
+          "from": "OPEN",
+          "event": "waiting",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-03",
+          "from": "OPEN",
+          "event": "partial",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-04",
+          "from": "OPEN",
+          "event": "complete",
+          "to": "COMPLETED",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-05",
+          "from": "OPEN",
+          "event": "cancel",
+          "to": "CANCELLED",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-06",
+          "from": "COMPLETED",
+          "event": "reopen",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        },
+        {
+          "id": "MemoryCommitment-07",
+          "from": "CANCELLED",
+          "event": "reopen",
+          "to": "OPEN",
+          "guard": "validated_source_and_expected_revision",
+          "commit": "有来源增量与当前工作记忆投影原子提交；重启须新依据"
+        }
+      ]
     }
   }
 }

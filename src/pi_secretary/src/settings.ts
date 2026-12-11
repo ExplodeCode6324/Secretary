@@ -1,3 +1,4 @@
+import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   authenticatedIdentityHash,
   assertActiveSourceEvents,
@@ -478,10 +479,11 @@ export class Settings {
         this.store,
         source.extraction_messages.map((m) => m.id),
       );
+      const mergedMemory = mergeMemoryCandidate(this.store, current, source.consciousness, candidate.items, candidate.commitments);
       const mutations: Stored[] = [
+        ...mergedMemory.records,
         revise(current, {
-          items: candidate.items,
-          commitments: candidate.commitments,
+          ...mergedMemory.patch,
           pending_raw_refs: [],
           covered_event_ids: [],
           covered_event_sequence: source.end_sequence,

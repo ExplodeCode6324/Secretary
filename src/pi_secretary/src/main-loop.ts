@@ -1,3 +1,9 @@
+import { projectContext } from "./context-projection.ts";
+import {
+  recoveredMemoryDelta,
+  projectTaskMemory,
+  type Delta,
+} from "./memory-state.ts";
 import {
   turnContextMessage,
   isVerifiedTurnContextMessage,
@@ -254,6 +260,16 @@ export function deliverFeedback(this: MainLoopContext) {
       [i, revise(f, { state: "DELIVERED", input_id: i.id })],
       [
         this.store.event(
+          "input.accepted",
+          i,
+          {
+            session_id: this.sessionID,
+            task_id: f.task_id,
+            execution_id: f.execution_id,
+          },
+          "SCHEDULER",
+        ),
+        this.store.event(
           "feedback.delivered",
           f,
           {
@@ -370,6 +386,32 @@ export function recoverTools(
             ],
           );
           log = this.store.logs.at(-1)!;
+        }
+      }
+      if (!log && call.name === "memory_update") {
+        const recovered = recoveredMemoryDelta(
+          this.store,
+          this.sessionID,
+          `${loopID}:${index}:${call.id}`,
+          call.arguments as Delta,
+        );
+        if (recovered) {
+          this.store.commit(
+            [],
+            [
+              this.store.event(
+                "main.tool.result",
+                { key, result: result(recovered) },
+                {
+                  session_id: this.sessionID,
+                  task_id: null,
+                  execution_id: null,
+                },
+                "MAIN",
+              ),
+            ],
+          );
+          log = this.store.eventByPayloadKey("main.tool.result", key);
         }
       }
       // Scheduler acceptance and Host tool-result are distinct journal commits.
@@ -510,6 +552,7 @@ export async function run(this: MainLoopContext) {
     // batches instead of awaiting it here (which would wait on ourselves).
     if (this.maintenance) return;
     this.deliverFeedback();
+    projectTaskMemory(this.store, this.sessionID);
     if (this.memoryDue()) await this.maintain();
     let s = this.session;
     const pending = this.store
@@ -586,6 +629,15 @@ export async function run(this: MainLoopContext) {
                       i.state !== "WITHDRAWN",
                   )
                   .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
+              ) +
+              "\nCurrent Task feedback source event IDs: " +
+              JSON.stringify(
+                batch
+                  .filter((i) => i.feedback_id)
+                  .map((i) => ({
+                    event_ids: this.store.inputAcceptedEventIDs(i.id),
+                    feedback_id: i.feedback_id,
+                  })),
               ),
           );
       snapshot = {
@@ -687,6 +739,14 @@ export async function run(this: MainLoopContext) {
         if (turnMessage) messages.push(turnMessage);
         messages.push(...batch.map((i) => inputMessage(this.store, i)));
       }
+      let requestMemory = this.memory();
+      const projectForRequest = (input: AgentMessage[]) =>
+        projectContext({
+          store: this.store,
+          sessionID: this.sessionID,
+          consciousness: requestMemory,
+          messages: input,
+        });
       let displayCallID: string | undefined;
       const agent = new Agent({
         initialState: {
@@ -710,7 +770,7 @@ export async function run(this: MainLoopContext) {
             requestMetadata: () => ({
               sourceContextID: this.session.last_context_id,
               compactionJobID: this.memory().context_compaction?.job_id,
-              consciousnessRevision: this.memory().revision,
+              currentAuthorityRevision: this.memory().revision,
             }),
             observe: (update) => {
               if (update.type === "start") displayCallID = update.id;
@@ -788,7 +848,7 @@ export async function run(this: MainLoopContext) {
         this.store.commit([
           revise(this.session, { last_context_id: checkpoint.id }),
         ]);
-        let projected = this.project(agent.state.messages);
+        let projected = projectForRequest(agent.state.messages);
         const beforeBudget = requestBudget(this.model, projected);
         if (
           beforeBudget.occupancy >= budgetConfig().normal &&
@@ -810,6 +870,7 @@ export async function run(this: MainLoopContext) {
           await this.maintain(true);
           await this.world?.memorySearch?.catchUp();
           projected = this.crop(agent.state.messages, protectedFromIndex);
+          requestMemory = this.memory();
         }
         if (batch.some((i) => i.attachments?.length))
           assertRequestBudget(this.model, projected, {
