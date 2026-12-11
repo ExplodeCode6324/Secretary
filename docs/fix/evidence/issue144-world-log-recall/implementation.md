@@ -23,3 +23,9 @@
 | WP6 verification and docs | Online harness and current docs in progress; live execution pending frozen candidate | Sol preparation `ed5ad0b`, [preparation](online-preparation.md); fresh harness/docs sessions |
 
 No product testing result is claimed at authorization time. Preserve first failures and later reruns in package receipts.
+
+## Master 后续授权 / Later authorization (2026-12-12)
+
+Master explicitly authorized this thread, after all scoped work and independent review pass, to merge #144 directly, back up necessary data, clean task branches/files and close the issue without another confirmation. This supersedes the earlier pending-final-confirmation boundary for this task; it does not waive failing checks or review. Preserve unrelated working trees/data and the new workflow. No deployment was requested.
+
+Master also requested a separate GPT-6-Astra / high thread for #145 under the same scheduler/executor/model and non-gating-full-benchmark requirements. #145 must wait for #144's accepted merge/closure, then start from latest main while retaining the new workflows.
