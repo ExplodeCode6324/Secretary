@@ -64,6 +64,36 @@ Log 列举按事件序号升序、稳定 event_id 补充排序；支持时间半
 
 Main/宿主维护可访问；Task default/strict 均无 World/Log 查询代理、工具或底层凭据；Main 精选材料交 Task 时保留出处与最小必要内容。继续验证 #146 直接/间接隔离和 owner-only 诊断，不因新增 API 产生旁路。
 
+### 4.6 首轮复核后的明确合同（覆盖前述概述中的歧义）
+
+**F1：补充材料不是约束授权。** 新增具名 `supplemental_context` carrier，条目标记 source ref、角色、状态、选择理由、独立 hash 和分片进度。它独立分页/分段，不能放入现有不分段的 `plan.extra`，也不混入原始 `sources`、`source_hash`、covered IDs、sourceTime 或活动时点。`plan.extra` 中已有 Task 摘要和通知同样不能凭“包含引文”授权约束增删。变更 `summary.ts` 的引文校验为按来源引用和权限检查，保留 main.message 源的既有合法路径；提升 SUMMARY_POLICY，持久化补充材料 policy/hash/进度，重试不临时重新选材。
+
+| 补充来源 | 能否支持 Consciousness 约束增删 | 必需证据/限制 |
+| --- | --- | --- |
+| 当前已提交、MASTER 来源的 World 事实 | 可以，但仅限其来源确证的明确陈述/纠正/撤回与适用范围 | 引用 fact ID/revision、有效原始证据 ID；发布时重新认证当前状态和证据，保留 authorizing ref；事实不能授权其未表达的撤回 |
+| 认证后的原始 Master 事件 | 可以，仅限明确有效陈述/纠正/撤回 | 原始 event ID/hash、引文、对象/范围和语义时间匹配；不能用已被替代/撤回的旧文本推翻当前事实 |
+| MODEL_INFERENCE、TASK_REPORT、Task 摘要、普通第三方材料 | 不可以 | 只能作为带标签背景；不得因为引文匹配而授权约束修改 |
+| pending、superseded、withdrawn、证据不可用的 World/Log | 不可以 | 按需显示历史/状态，不作为现行约束授权 |
+
+这仅规定既有 Consciousness 约束合并的合法依据，不赋予 World 写权限。每类允许与禁止来源分别有 fixture；至少包括“已纠正 World + 旧摘要”正例，以及 Task/推断/候选/失效文本中的同样引文不能撤销约束的反例。
+
+必要补充超过单次容量时持久化未读范围并分片继续，不计入固定 extra。现有 64-segment 限制不得成为整项工作总额：需要时改为可恢复的单批处理边界，沿同一 job/cycle 保存下一批位置与已完成候选，全部必要批完成前不授予完整提交/退出资格。不可分割的必要内容仍超窗口时明确 capacity-blocked/未完成，不能裁掉后报成功；可选材料延后并标注，不阻塞可完成的维护。测试超过单页/单批、可选超大材料、必要不可读，以及恢复不重复合并。
+
+**F2：普通维护只读 World。** 本项维护只通过现有 Consciousness/承诺合并更新工作记忆；它没有 World proposal/commit caller，不提交 World 纠正。发现疑似 World 问题仅保留有出处的 deferred finding，交现有 Main/Master 路径判断，不自动调用或引入周期调度。Main 原有 #146 写入不变。前文“需要变更沿 #146/#124”仅指合法 Main 路径及既有状态合并，不扩展维护写权限。
+
+**F3：World 不存在可恢复快照，需要明确实现。** 当前 browse 的 filter+last ID 和进程内 worldSnapshot 不满足合同，WP1 必须补齐：游标包含 contract/query policy 版本、domain/genesis 身份、过滤摘要、固定 journal transaction watermark、固定 `as_of` 与 last ID。基于既有历史/projection frames 读出水位时的事实版本与成员资格，不能只用创建序号加当前状态假装历史快照；Store.firstSequence 可用于排除水位之后创建的事实。冻结 as_of 判定时效，ID 顺序分页，纠正/撤回不改变该轮成员集合，返回另带读取时 current status/revision 并使失效内容不再被当当前权威。水位后创建的事实排除，读完由调用方用返回上界开始新范围。policy/genesis 改变或历史水位不可重建时明确拒绝旧游标并要求重开范围，不静默跳页。测试跨页 valid_to 到期、较小 ID 的新事实、纠正、撤回和重启。Log 则按 sequence 扫描再用 occurred_at 过滤，不假设事件时间随序号递增。
+
+**F4：原文与索引内容清单。** 撤回检查覆盖 input.accepted 与关联附件来源的 main.message，复用 assertActiveSourceEvents/withdrawnSource；撤回后只返回身份/状态、不返回正文或包含私有数据的 payload metadata，删除 searchDocument=null 时的无条件原始 payload 回退。host-turn-context、工具投影和摘要标记 derived、链接原始证据，不当独立原件。已 retired 的 Task 输出与 missing CAS 分别报告。
+
+索引正文包含可认证且未撤回的 Master 输入文本、最终公开回复、TaskResult/Feedback 的 typed detail_ref 原始可读文本、通知正文，以及现有附件处理已提供的合法可读文本/已检查描述；未展开二进制附件只保留可定位元数据，不作为内容命中。Task 摘要为独立关联字段，不能代替 detail 正文，TaskResult/Feedback 重复通过来源关系去重。派生 host 注入不进入独立原件索引。提升 SEARCH_POLICY，使用现有重建机制，旧索引在追平之前报告 policy/coverage 不足。增加“只有 detail 中才有关键词”、撤回后已索引内容不泄漏、附件 main.message 撤回、host 注入不冒充原件、通知/附件可读与不可读、retired Task 测试。
+
+**非阻塞实施决定也纳入验收。**
+
+- memoryToolResult 对组合 facts/logs、超大单事实和 World 页保留来源/状态及继续指针；不得整体替换成无从续读的容量错误。新增 memory_list 时加入 failure-action/environment 的只读 allowlist 与 activity label。
+- 自动 Log 查询发生在异步 Main 编排阶段，提交 prompt snapshot 前冻结结果；重放/重组只用已保存 recall_ref，不再次查询。Settings 组装的新语义请求可以重新选材并冻结，但恢复同一请求必须重用原证据。
+- 补充选择必须早于 summary plan，且不混入 version-1 cycle manifest/hash。测试 pre-144 progress_ref 有/无、final_candidate_ref、提取待完成、TERMINAL_FAILED 和 restoreMaintenanceCycles legacy owner；明确保留旧合同或重建选择阶段，不改同一周期身份、不捏造新来源证明。
+- Settings `fullMemoryRefresh` 纳入受影响回归：继续其已有全量刷新合同，复用共享 read 与补充 carrier，不能因 Settings 绕过来源/约束授权；不新增另一套选择/写入器。此路径与普通维护涉及共享 summary/schema，串行集成。
+
 ## 5. 工作包与执行顺序
 
 | 包 | 责任与文件范围 | 交付与可验收条件 | 依赖/并行 |
