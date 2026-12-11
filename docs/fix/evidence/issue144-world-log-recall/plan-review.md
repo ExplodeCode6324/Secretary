@@ -8,7 +8,7 @@
 - Reviewed HEAD `f81806bca2c5ac7ec717f0047bf59402b0905428`, product base `14c8b8d`, workflow `8be8e4d`.
 - Read-only tools (Read/Glob/Grep); no implementation, product tests, online workload, merge or deployment.
 - Reviewer received the full English plan and issue snapshot; inspected actual sources listed below. Chinese/English equivalence was not independently checked in R1.
-- 调度处置 / Disposition: F1–F4 全部采纳，双语计划新增 §4.6；8 项非阻塞意见也纳入合同/验收（历史材料限制已存在）。All four blockers accepted and resolved in bilingual §4.6; nonblocking implementation decisions are also recorded. Re-review pending.
+- 调度处置 / Disposition: F1–F4 全部采纳，双语计划新增 §4.6；8 项非阻塞意见也纳入合同/验收（历史材料限制已存在）。All four blockers accepted and resolved in bilingual §4.6; nonblocking implementation decisions are also recorded. R2 below resolves all plan blockers.
 - 文档首错 / First docs check: missing two existing links into uninitialized `src/pi_resource`; initialized locally at the exact pinned `16787ad5b2dc748047f314ca1bfe7708f30f54f3`. Retest passed: 634 Markdown files, 4467 links; 140 sources / 142 localized pages / 815 translation units current. No tracked product files changed.
 
 ### Reviewer result (verbatim public conclusion)
@@ -109,3 +109,68 @@
 - Master's executor override for this round and the version-controlled workflow files are recorded and respected.
 
 Once F1–F4 are written into both plan files, I'll re-review. A pass then would approve only the plan for Master's decision; implementation CI, PG, online evidence and implementation review remain future gates.
+
+## R2 — PASS_PENDING_CI (plan accepted for Master)
+
+- Reviewed HEAD: `abd423726c689b39a6948f33255e41fcdbda5670`; same independent local Claude Code reviewer/session, served `claude-opus-5-5`.
+- 计划无剩余阻塞；Master 实施确认仍未收到。此结论不代表产品测试或 CI 已通过。
+- No plan blockers remain. Master's implementation approval has not been received. Product implementation, CI, PostgreSQL, online evidence and independent implementation review are future gates; full benchmark remains non-gating.
+- R2 confirmed Chinese/English §4.6 parity. Rechecked the summary/Settings source paths. Reviewer performed no tests, edits or network writes.
+
+### Accepted implementation checklist / 已采纳的实施检查点
+
+1. 保留认证 Settings changes 的合法约束权限；禁止普通 extra 引文授权不等于禁止 Settings 指令。Preserve authenticated settings_changes as a distinct existing authority, not generic quote authority.
+2. 明确运行 Settings 专项：`test_case/offline/issue147/regression-settings.test.ts` 和 `test_case/offline/issue124/settings-catchup.test.ts`，使用计划中的 `npm exec -- tsx --test --test-concurrency=1`。Add these exact impacted regressions to WP6's run list.
+3. World 疑点只记观察/诊断，不写为会卡住周期的 proposal，不新增 PROPOSAL_DISPOSITION_REQUIRED gate。Deferred World findings are observations, not cycle-blocking proposals.
+4. 撤回附件时删除相应新索引文本并按实际事件状态复核读结果；测试既有 projector 只处理 input.accepted 的缺口。Delete newly indexed attachment-derived text on withdrawal and verify it cannot leak from stale index rows.
+5. §4.6 明确覆盖 §4.1 中“既有快照”的概述；实施以 watermark/frozen as_of 历史成员合同为准。The explicit §4.6 contract supersedes the earlier snapshot shorthand.
+6. World 历史页性能用相关数据核对；必要缓存/派生索引可复用且不改变冻结成员及当前状态合同。Measure relevant history paging cost and reuse minimal caching/indexing if needed.
+
+### Reviewer result (verbatim public conclusion)
+
+**Conclusion: `PASS_PENDING_CI`.** The plan is approved for Master's decision. Implementation, CI, PG tests, online evidence and the independent implementation review are all still future gates. No plan blockers remain.
+
+## What I reviewed
+
+- **HEAD:** `abd423726c689b39a6948f33255e41fcdbda5670`. I read it directly from the worktree's branch ref (`.git/worktrees/secretary-core/HEAD` points to `refs/heads/codex/issue144-world-log-recall`).
+- **Plan:** §4.6 of both committed files, `fix_20261212_issue144_world_log_recall.en.md:69-97` and `fix_20261212_issue144_world_log_recall.md:67-95`, plus the full updated English plan you supplied.
+- **Parity:** The Chinese and English §4.6 match point for point: F1 including its authority table, the 64-segment rule, F2, F3, F4, and the four non-blocking items. Both headings say §4.6 overrides the earlier overview text.
+- **Source re-checked:** `summary.ts` (where `plan.extra` is copied in, the quote checks, the segment limit), `settings-memory.ts:150-159`, and how `createSummaryPlan` is called. I didn't diff the code. The lines I re-checked still match R1, which is consistent with your statement that source is unchanged.
+- **Not run:** no tests, edits or network writes.
+
+## R1 blockers
+
+- **F1: resolved.**
+  - Supplements get their own labelled carrier, which is paged and segmented separately. It stays out of `plan.extra`, `sources`, `source_hash`, covered IDs, `sourceTime` and activity time.
+  - The quote-only check is replaced by checking each source's reference and authority. The table allows only a current MASTER-source World fact (with revision and evidence re-checked at publication) and an authenticated original Master event. Inference, Task reports, Task summaries, pending, superseded, withdrawn and unavailable-evidence material are explicitly forbidden.
+  - `SUMMARY_POLICY` is bumped, and supplements are persisted so a retry doesn't pick new material.
+  - The 64-segment limit becomes a resumable batch boundary inside the same job/cycle. Exit is withheld until every required batch is done, a required unit that can't fit is reported as unfinished, and optional material is deferred with a label.
+  - Each allowed and forbidden class gets its own fixture.
+- **F2: resolved.** Maintenance only reads World. It gets no World proposal or commit caller, and the earlier #146/#124 wording is explicitly narrowed.
+- **F3: resolved.**
+  - The plan now says outright that resumable World snapshots don't exist yet.
+  - The cursor holds: versions, domain/genesis identity, filter digest, journal watermark, frozen `as_of`, and last ID.
+  - Which facts are in the set is rebuilt from projection frames at the watermark. "Creation sequence plus today's state" is rejected as a substitute.
+  - Each row separately reports its current status and revision.
+  - Facts created after the watermark are excluded and an upper bound is returned for the next range. Old cursors are rejected when they can't be rebuilt.
+  - Tests cover a `valid_to` boundary between pages, a new fact with a smaller ID, a correction, a retraction and a restart. Log is scanned by sequence and then filtered by time.
+- **F4: resolved.**
+  - Withdrawal is checked through `assertActiveSourceEvents`/`withdrawnSource` for both input types, and reads return status without a body. The raw-payload fallback is removed.
+  - Host turn-context messages, tool projections and summaries are labelled derived. Retired Task output is reported separately from missing CAS.
+  - The list of indexed text is explicit: Task `detail_ref` text is indexed, the Task summary becomes a separate linked field, and binary attachments contribute only locator metadata.
+  - `SEARCH_POLICY` is bumped, with a rebuild and a truthful "not caught up" status in the meantime. The matching tests are named.
+
+The in-scope items you listed are all present in §4.6: Settings `fullMemoryRefresh`, snapshot replay through `recall_ref`, pre-#144 cycle identity (supplements kept out of the version-1 manifest, with each legacy state tested), and nested tool-result capacity. The full benchmark stays non-gating as Master directed. I'm not expanding scope beyond the issue.
+
+## Safe implementation follow-ups (non-blocking; record how each is handled in the implementation record)
+
+1. **Keep `settings_changes` as a valid authority.** The Settings path passes its changes through `extra` (`settings-memory.ts:159`), and the current check accepts quotes from it (`summary.ts:376`, `:407`). §4.6 keeps only "the existing main.message path" explicitly and says plan.extra content can't authorize constraint changes. The new check must still accept `settings_changes`, or the Settings regressions will fail.
+2. **Add the Settings regression tests to the run list.** `test_case/offline/issue147/regression-settings.test.ts` and `issue124/settings-catchup.test.ts` aren't in the focused command list, even though `fullMemoryRefresh` is now in scope. The plan's "select by actual impact" rule covers this, but they should be named explicitly.
+3. **Don't let F2's deferred finding block cycle completion.** If the "sourced deferred finding" is stored as a cycle proposal, it would hold the cycle at `PROPOSAL_DISPOSITION_REQUIRED` until Master acts (`maintenance-cycle.ts:531`). That would silently add a new completion gate. Keep it as an observation or diagnostic unless that gate is chosen deliberately.
+4. **Remove withdrawn attachment text from the index.** The current projector only deletes `input.accepted` entries on withdrawal (`memory-search.ts:308-323`). Readable attachment text indexed under F4 must also be deleted. The planned "no leaked withdrawn indexed content" test should cover this path.
+5. **Tidy the superseded §4.1 wording.** It still says "use an existing snapshot/fact revision". §4.6 governs, so this is a wording cleanup only. The §6 table could also point to the §4.6 tests.
+6. **Watch the cost of rebuilding World history.** Rebuilding membership from projection frames on every page is linear in history length. Cache or index it if needed. This is an implementation detail with no contract impact.
+
+## Final handoff / 最终交付
+
+This receipt and the docs/fix status update only record R2 and its nonblocking implementation checklist; the reviewed plan remains at `abd4237`. No product code/schema/test edits, product tests, PG/live runs, merge or deployment occurred. Only documentation integrity checks ran. Master is asked to approve the reviewed implementation and focused-test scope next.
