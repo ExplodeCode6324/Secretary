@@ -21,3 +21,5 @@
 ## 验证边界 / Verification scope
 
 记录时首轮离线基础矩阵为 60/60 PASS，补充验证进行中。真实模型派发为 0/96，完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。待独立实施复核、PR 与 CI，尚未合并或部署。The initial offline matrix passed 60/60, with additional verification in progress. Live dispatch stood at 0/96. The full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. Independent implementation review, the PR and CI remain pending, and no merge or deployment has occurred.
+
+后续定向真实验证已完成；当前状态见[真实验证回执](live-verification.md)与修复索引，以上 0/96 为本次文档工作包初验时的历史观察。Subsequent focused live verification is complete; the linked receipt and fix index carry the current status. The 0/96 observation above records the earlier documentation-package check.

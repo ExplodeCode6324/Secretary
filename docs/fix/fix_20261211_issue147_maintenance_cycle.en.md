@@ -1,6 +1,6 @@
 # Issue #147 — Source-bounded maintenance completion and recovery
 
-**Status `IMPLEMENTING`**. Master approved implementation and bounded focused verification. The initial offline matrix passed 60/60 tests. Additional cases are in verification. Live model dispatch stands at 0/96, and the full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. Independent implementation review, the PR and CI remain pending. Merge and deployment have not occurred. [中文](fix_20261211_issue147_maintenance_cycle.md).
+**Status `IMPLEMENTATION_REVIEW_PENDING`**. The authorized implementation and focused verification are complete: issue147 integration 67/67, four additional harness guard tests 4/4, and all four real-model scenarios PASS using 42/96 calls ([live evidence](evidence/issue147-maintenance-cycle/live-verification.md)). The full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. Independent implementation review, PR creation and exact-HEAD CI remain pending; no merge or deployment. [中文](fix_20261211_issue147_maintenance_cycle.md).
 
 ## Baseline and authority
 

@@ -12,13 +12,13 @@ Master 于 2026-12-11 批准实施及计划内有界验证。后续由独立 rev
 - B: Codex personally; implementation in progress with focused correctness evidence below.
 - C: WorkBuddy MiniMax M4 delivered diagnostics; Codex corrected findings after quota exhaustion. Focused diagnostics/API retests passed; final integration pending.
 - D: Hermes fixture regressions independently passed in the 60-test matrix; Codex and an authorized Sol executor finish remaining repair, pressure and source cases after Hermes rate limits.
-- E: Sol finishes current bilingual documentation after external-executor rate limits.
-- Live harness: Sol prepares offline validation only; Codex must inspect the freeze and harness before any of the approved live calls.
+- E: Sol completed current bilingual documentation and publication preflight; scheduler docs checks passed.
+- Live harness: Sol prepared and validated the isolated harness; Codex reviewed it, fixed the clean-environment PG locale prerequisite, re-froze the candidate and completed all four approved live scenarios (42/96 calls, LIVE_PASS).
 - Independent implementation review/PR/CI: not yet started; local Claude reviewer remains required.
 
 ## Verification ledger
 
-Product live dispatches: 0 / 96 (four scenarios, at most 24 each; all roles/retries/probes included). No provider configuration or deployed agile state changed. Local private orchestration logs are under `.local/issue147/`; public receipts use sanitized evidence only.
+Product live dispatches: **42 / 96**, all settled successfully (S1=12, S2=18, S3=8, S4=4; at most 24 each; all roles/retries/probes included). See [focused live verification](live-verification.md). Historical observations of 0/96 below identify their earlier preparation stage. No provider configuration or deployed agile state changed. Local private orchestration logs are under `.local/issue147/`; public receipts use sanitized evidence only.
 
 ## Baseline preparation
 
