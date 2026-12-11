@@ -1,0 +1,66 @@
+**Verdict: CHANGES_REQUIRED**
+
+R2's three blockers are mostly fixed. Two gaps are left, one in the header fix and one in the Scope fix. Each needs only a few lines of plan text. This review covers whether the plan is ready for approval, not whether an implementation is acceptable. I made no edits and ran no tests.
+
+## R2 blockers
+
+| R2 blocker | Result |
+|---|---|
+| 1. Atomic cs projection and header attestation | **Mostly resolved.** The header stays a pure function of one cs record. The projection is chosen at commit time, and every change to a target bumps `cs.revision`. I checked that `store.commit` writes several records atomically with a revision check (`store.ts:466-489`). The `finish()` writer re-reads cs before it writes (`main-loop.ts:933-937`), so it doesn't overwrite with stale data. **One gap remains (Blocker A).** |
+| 2. Overflow that doesn't block, plus a Main lookup | **Resolved.** Item slots and commitment slots are each capped at 12, with a shared 32 KiB limit. `canonicalHeader` no longer serializes the whole ledger. Header overflow never sets `CAPACITY_BLOCKED`. Package A owns a Main-only read tool, bounded at 20 items and 16 KiB per response, that doesn't write or mark activity. There is a 512 KiB cap on the embedded commitments, and real #123 token failures have a named way out. |
+| 3. Scope denial oscillating, and who owns `run()` | **The oscillation and ownership are resolved; the classification is not (Blocker B).** `ready()` and the final check in `run()` now use the same canonical set of conditions, so the READY ↔ WAIT_PRECONDITION loop between `ready()` (`task-triggers.ts:467-479`) and `run()` (`execution-runner.ts:126-145`) is gone. Hermes owns that part of `run()`, and Codex reviews it. |
+
+## Remaining blockers
+
+**A. Sessions with no enabled header have no defined path to "next loop sees the snapshot".**
+- `headerIndex.enabled` (`context-projection.ts:171-176`) needs `maintenance_version === 3` and either `last_job_id` or `settings_application_id`.
+- Only summary (`memory-summary.ts:341`) and Settings apply (`settings.ts:507`) set these fields.
+- So a session that has never been summarized has no header at all. That includes the required test "update before next loop with summary disabled". If that test starts from a fresh session, it can't pass as written.
+- The obvious workaround is to set the v3 marker on a Main delta. That would break legacy sessions: `history()` (`context-assembly.ts:48-77`) only builds the v2 header and covered prefix when `maintenance_version !== 3`. Setting the marker would silently switch v2 sessions to the v3 path, against R1 #1's "no silent rewrite of v2 marker semantics".
+- **Required:** say that item and commitment deltas never change `maintenance_version`, `last_job_id` or `settings_application_id`. Then define how the next turn sees the new state in each case:
+  - **v3 with header enabled:** the regenerated header.
+  - **v2 legacy:** `workingMemoryMessage(cs)` at the new revision.
+  - **No header enabled yet:** the durable tool result in raw history, with no header.
+- Write the summary-disabled test for each of these three cases.
+
+**B. Scope denials collapsed to NOT_MET/OUT_OF_SCOPE, contradicting R1 #7 and issue condition 1.**
+The code being moved returns several different kinds of reason, not just "out of scope":
+- `SCOPE_ARCHIVED` and `SCOPE_ROOT_CONFLICT` (`scopes.ts:262-269`).
+- `SCOPE_BUSY` (`scopes.ts:270-281`). This is temporary contention, and it depends on the in-memory `isRunning` and `occupies` checks.
+- Errors thrown by `directoryRoot` and `rootFor`, which `run()` (`execution-runner.ts:127-131`) records as the reason string:
+  - `INVALID_PATH`, `INVALID_SCOPE_ROOT`, `SCOPE_ROOT_RESERVED` (`scopes.ts:28-36`).
+  - Symlink-check failures from `noLinks`.
+  - Filesystem errors such as ENOENT, EACCES and EIO.
+
+If all of these are written as NOT_MET/OUT_OF_SCOPE, permission and I/O failures look like "checked and not met". That is exactly what issue condition 1 forbids.
+
+**Required:** add an explicit mapping table:
+- `SCOPE_ARCHIVED` and `SCOPE_ROOT_CONFLICT` → OUT_OF_SCOPE.
+- `SCOPE_BUSY` → its own temporary NOT_MET code, or RESOURCE_NOT_READY. Its fingerprint should be the ID of the occupying execution, not a timestamp.
+- Path and filesystem errors → INVALID_PATH, PERMISSION_DENIED, IO_ERROR or DEVICE_UNAVAILABLE, using the R1 #7 status classes.
+
+Add tests for a stable denial of each class, and for a busy scope being released.
+
+## Residual implementation risks (not blocking)
+
+- **Cursors may expire often.** Lookup cursors are tied to a revision, and Task receipt projections bump `cs.revision`. While Tasks are active, cursors may be invalidated repeatedly. Main has to start the read again from the beginning, and the tests need to show it still makes progress.
+- **Upgrade changes existing headers.** The new `canonicalHeader` format (counts plus bounded commitments) changes the bytes of every existing v3 header after upgrade, so headers already stored in raw context get replaced. Expect request-fingerprint and cache changes once. Rollback is safe because the new fields are optional and old code serializes the full ledger.
+- **"Current turn" wording.** R1 #5's ordering says "current-turn/recent", but R2 selects at commit time. "Current-turn" should be read as "most recently committed". This needs to be clear when Package A is frozen.
+- **Write amplification and summary contention.** Each Task receipt and each Main delta rewrites the cs record, up to 512 KiB. Summary and extraction commits always merge onto current authority, so this costs throughput rather than correctness.
+- **Settings deferral kept.** The deferral and catch-up stay, with crash tests. Their extra complexity is accepted.
+- **Carried over from R2:** the tight online budget, legacy IDs showing as unresolved, and the `bounded-summary-v3` policy-mismatch recovery.
+- **Stale index.** `plan-review.md` still shows "R2 — pending". The R2 result and this R3 receipt need to be recorded.
+
+## Materials reviewed
+
+- **Plans:** both plan files (`fix_20261211_issue124_event_state.md` and `.en.md`), including the R1 and R2 frozen dispositions.
+- **Prior reviews:** `plan-review-r2.txt` and `plan-review.md` (both read in full). I did not open `plan-review-r1.txt` directly; I covered R1 through R2's summary of it and the plans' R1 dispositions.
+- **Code** under `src/pi_secretary/src/`:
+  - `execution-runner.ts:55-160`
+  - `task-triggers.ts:420-505`
+  - `scopes.ts:28-53, 67-80, 120-150, 242-283`
+  - `context-projection.ts:125-185, 280-440, 530-600`
+  - `context-assembly.ts:40-100, 120-175`
+  - `main-loop.ts:915-945`
+  - `store.ts` commit and revision checks (grep around 466-565)
+  - cs `revise()` writers (grep) and all `maintenance_version` assignments

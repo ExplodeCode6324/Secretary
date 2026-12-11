@@ -1,0 +1,61 @@
+**Verdict: PASS. The complete plan is ready for Master's approval.**
+
+This review only decides whether the plan is ready for approval. It does not accept any implementation. I made no edits and ran no tests; I only read files.
+
+## The two R3 blockers
+
+**A. How the next turn sees a fresh, v2 or v3 session: resolved.**
+- Both plans now say that item and commitment updates never change `maintenance_version`, `last_job_id` or `settings_application_id`. That keeps a Main update from quietly switching a legacy v2 session onto the v3 path.
+- The three cases match how the code actually behaves:
+  - **v3 with its header enabled:** the next turn rebuilds the committed, bounded header from one cs record. The header is only enabled when `maintenance_version === 3` and either `last_job_id` or `settings_application_id` is set (`context-projection.ts:171-176`). Only summary (`memory-summary.ts:339-341`) and Settings (`settings.ts:505-507`) set those fields.
+  - **Legacy v2:** the next turn uses `workingMemoryMessage(cs)` at the new revision. This only happens when the old covered prefix still matches exactly (`context-assembly.ts:48-76`). If it doesn't match, the raw history is used, and that history still contains the tool result. The plan keeps this behaviour unchanged.
+  - **Fresh session with no header yet:** the next turn sees the saved tool result in the raw history (the raw context is saved at `main-loop.ts:937`). No fake maintenance header is made.
+- The required tests cover all three cases with summary turned off, for both item and commitment updates.
+- "Current/recent" ordering now means the order of committed events, never the wall clock or the current turn. That closes the R3 wording risk.
+
+**B. Exact status for each Scope error: resolved.**
+- The 8-row table maps every way the moved code can fail:
+  - Returned reasons: `SCOPE_ARCHIVED`, `SCOPE_ROOT_CONFLICT` and `SCOPE_BUSY` (`scopes.ts:262-281`).
+  - Thrown path errors: `INVALID_PATH`, `INVALID_SCOPE_ROOT`, `SCOPE_ROOT_RESERVED` and symlink-check rejections (`scopes.ts:28-36`, `noLinks`).
+  - Errno failures: `ENOENT`, `EACCES`, `EPERM` and `EIO`.
+  - Device checks: one row for a device checked and found unavailable, one for a device that couldn't be checked.
+- Permission and I/O failures now come out as UNKNOWN, not "checked and not met", which is what issue condition 1 requires.
+- `ready()` and the final dispatch check in `run()` use the same mapping, so a task no longer flips back and forth between READY and waiting.
+- The basis used to recognise a repeated error leaves out timestamps, and for `SCOPE_BUSY` it uses the IDs of the occupying executions instead.
+- Each class gets a test that a stable failure adds no new records, plus a test that fixing the root, permission or I/O problem, or freeing a busy Scope, lets the task proceed.
+- The table replaces the old blanket NOT_MET/OUT_OF_SCOPE wording, and the final authorization check at execution time stays in place.
+- The Chinese and English plans say the same thing on both points.
+
+R2's settled points still hold and are unchanged: overflow never blocks Main, the cs projection is committed atomically, and the Main-only lookup tool stays bounded.
+
+## Remaining blockers
+
+None.
+
+## Residual implementation risks (not blocking)
+- **A fresh session depends on the saved raw history.** With no header, the only way the next turn sees the new state is the tool result in raw history. Two things could hide it:
+  - **A crash** after the update is committed but before the turn finishes saving (`main-loop.ts:937`). The recovery replay has to bring that tool result back.
+  - **Cropping** by #123's capacity handling before any summary runs.
+
+  Package A should test both.
+- **`SCOPE_BUSY` is only tracked in memory.** It comes from `isRunning`/`occupies`, so after a restart the busy state disappears and the scope gets checked again. That is acceptable, but no stale busy record should be read back as authoritative.
+- **A missing Scope root becomes UNKNOWN/RESOURCE_NOT_READY.** R1 #7 limited RESOURCE_NOT_READY to outputs that a saved plan proves are expected. The plan should write down this extra use for Scope roots when A is frozen, so the two meanings don't drift apart.
+- **Carried over from earlier rounds:**
+  - Lookup cursors may expire often while Tasks are active.
+  - Every existing v3 header changes bytes once after upgrade.
+  - Each update rewrites the cs record, up to 512 KiB.
+  - The Settings deferral and catch-up add complexity.
+  - The live-model budget is tight.
+  - Old item IDs show as unresolved.
+  - Old `bounded-summary-v3` jobs need the policy-mismatch recovery path.
+- **Bookkeeping:** `plan-review.md` still shows "R4 — pending". This result needs to be recorded there, and `git diff --check` run again, before the plan goes to Master.
+
+## Files inspected
+- **Plans:** `docs/fix/fix_20261211_issue124_event_state.md` (full) and `.en.md` (lines 80-114: the R1 #4-#7 decisions plus the R2 and R3 sections).
+- **Prior reviews:** `plan-review-r3.txt` and `plan-review.md` (both in full).
+- **Source** in `src/pi_secretary/src/`:
+  - `context-assembly.ts:35-110`
+  - `context-projection.ts:160-185`
+  - every assignment of `maintenance_version`, `last_job_id` and `settings_application_id` (grep)
+  - `raw_context` writes in `main-loop.ts` and `context.ts`
+  - the Scope reason and throw sites in `scopes.ts` (grep)
