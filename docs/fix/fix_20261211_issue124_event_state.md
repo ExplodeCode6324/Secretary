@@ -1,6 +1,6 @@
 # Issue #124：有来源的事件驱动事项状态与承诺终态
 
-状态：A–F 已实施并完成定向验证；独立实施复核 R4 结论 **PASS_PENDING_CI**（源提交 `91ae877526a6b005ed43891c57b62171a10af0b2`；R1、R2 为 CHANGES_REQUIRED 且已修复，首轮 PR CI 失败已修复，见 [CI 回执](evidence/issue124-event-state/ci-first-failure.md) 与 [R4 回执](evidence/issue124-event-state/implementation-review-r4.md)）。PR [#179](https://github.com/ExplodeCode6324/Secretary/pull/179) 的准确 HEAD 检查结果为 CI 权威状态；待 Master 终审，未授权合并、部署或关闭 issue。真实模型共三轮定向运行、92/96 次调用：R1/R2 覆盖八个常规 Main 场景，R3 为一次预置的真实摘要更正检查；首轮失败保留，不设置 benchmark 门槛。正文中“目前构建/测试均未开始”为计划阶段历史表述，以本状态为准。[英文合同](fix_20261211_issue124_event_state.en.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [在线结果](evidence/issue124-event-state/online-r3.md)。
+**状态 CLOSED / 已验收关闭（2026-12-12）**。PR [#179](https://github.com/ExplodeCode6324/Secretary/pull/179) 已合并为 `6b26b4c`；Master 授权按验收结果关闭，九项逐条核对通过，见[独立结项审计](evidence/issue124-147-closeout/acceptance.md)。准确 PR CI 与当前 main CI 通过；原合并后 macOS 首错保留并交 #182 跟踪。真实证据仍为三轮 92/96 次；M3/M6 仅离线，原生视觉与 Settings 原子提交期间真实 SIGKILL 为 NOT_TESTED。Master 的 F 阶段修订及历史首错保留，非阻塞后续项归 #130。未部署或同步 agile；以下计划和实施阶段表述作为历史记录保留。
 
 本次仅更新本文件顶部状态；下方计划正文与 R4 复核时一致，[计划复核](evidence/issue124-event-state/plan-review.md) 记录的 SHA-256 指纹对应复核当时的整文件（含当时头部）。
 
