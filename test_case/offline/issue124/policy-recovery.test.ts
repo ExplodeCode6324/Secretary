@@ -65,7 +65,7 @@ test("an old bounded-summary-v3 job fails closed and preserves its frozen eviden
       plan: SummaryPlan;
       candidate: SummaryCandidate;
     }>(failed.progress_ref!);
-    assert.equal(frozen.plan.version, "bounded-summary-v4");
+    assert.equal(frozen.plan.version, "bounded-summary-v5");
     // Simulate an in-flight job created by the older policy version.
     const legacy = {
       ...frozen,

@@ -1,3 +1,14 @@
+import {
+  createMaintenanceSupplements,
+  readMaintenanceSupplements,
+  supplementFragments,
+  revalidateSupplements,
+  type MaintenanceSupplements,
+} from "./maintenance-supplements.ts";
+import {
+  summaryAuthorities,
+  revalidateConstraintChanges,
+} from "./summary-authority.ts";
 import { freezeCycle, withCyclePublication } from "./maintenance-cycle.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
@@ -203,10 +214,38 @@ export async function maintain(
           commitments?: ReturnType<typeof migrateCommitments>;
         }>(job.progress_ref)
       : null;
+    // A pre-144 plan/final candidate finishes its frozen contract without
+    // fabricating supplemental reads. A legacy job with no plan starts selection.
+    let supplements: MaintenanceSupplements | undefined;
+    if (job.supplement_ref || (!saved && !job.final_candidate_ref)) {
+      supplements = job.supplement_ref
+        ? this.store.read<MaintenanceSupplements>(job.supplement_ref)
+        : createMaintenanceSupplements(this.store, frozen, delta, sourceEnd);
+      supplements = readMaintenanceSupplements(
+        this.store,
+        supplements,
+        (state) => {
+          job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+            supplement_ref: this.store.put(state),
+          });
+          this.store.commit([job]);
+        },
+      );
+    }
+    const fragments = supplements
+      ? supplementFragments(this.store, supplements)
+      : [];
     const plan =
       saved?.plan ??
       createSummaryPlan({
         model: this.model,
+        supplements: fragments,
+        authorities: summaryAuthorities(
+          this.store,
+          frozen.items,
+          sources,
+          fragments,
+        ),
         refs: [sourceRef, evidence],
         items: frozen.items,
         commitments: migrateCommitments(frozen),
@@ -251,6 +290,16 @@ export async function maintain(
         },
       });
     const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
+    if (!saved && !job.final_candidate_ref) {
+      job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+        progress_ref: this.store.put({
+          plan,
+          candidate: { items: frozen.items, completed: 0 },
+          commitments: commitmentsBefore,
+        }),
+      });
+      this.store.commit([job]);
+    }
     this.store.commit(
       [],
       [
@@ -276,6 +325,10 @@ export async function maintain(
           consciousnessRevision: cs.revision,
           refs: [sourceRef, evidence],
           plan,
+          validateSources: () => {
+            assertActiveSourceEvents(this.store, job.source_event_ids);
+            if (supplements) revalidateSupplements(this.store, supplements);
+          },
           commitments: commitmentsBefore,
           round: job.retry_round ?? 0,
           generation: job.retry_generation ?? 0,
@@ -330,6 +383,18 @@ export async function maintain(
       this.store.commit(withCyclePublication(this.store, [job]));
     }
     assertActiveSourceEvents(this.store, job.source_event_ids);
+    if (supplements) revalidateSupplements(this.store, supplements);
+    if (
+      plan.version === SUMMARY_POLICY &&
+      !(
+        pending?.final_candidate_ref &&
+        pending.policy_id !== SUMMARY_POLICY &&
+        !pending.supplement_ref
+      )
+    ) {
+      revalidateConstraintChanges(this.store, candidate.constraint_retractions);
+      revalidateConstraintChanges(this.store, candidate.constraint_additions);
+    }
     const items = structuredClone(candidate.items);
     enqueueExtractions({
       store: this.store,
@@ -570,6 +635,7 @@ function summaryRefsReadable(store: Store, job: CompactionJob) {
       job.candidate_ref,
       job.progress_ref,
       job.final_candidate_ref,
+      job.supplement_ref,
     ]) {
       if (ref) store.bytes(ref);
     }

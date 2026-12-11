@@ -1,3 +1,14 @@
+import {
+  createMaintenanceSupplements,
+  readMaintenanceSupplements,
+  supplementFragments,
+  revalidateSupplements,
+  type MaintenanceSupplements,
+} from "./maintenance-supplements.ts";
+import {
+  summaryAuthorities,
+  revalidateConstraintChanges,
+} from "./summary-authority.ts";
 import { freezeCycle } from "./maintenance-cycle.ts";
 import type { Store } from "./store.ts";
 import { selectMemoryProjection } from "./memory-state.ts";
@@ -39,6 +50,7 @@ import {
 import type { SettingsPayload } from "./settings-payload.ts";
 export type SettingsSource = {
   retained_ref?: ObjectRef;
+  supplement_ref?: ObjectRef;
   attachment_boundary?: import("./attachment-form.ts").FormBoundary;
   consciousness: Consciousness;
   context_id: string | null;
@@ -64,7 +76,12 @@ export type SettingsCandidate = SummaryCandidate & {
   commitments: MemoryCommitment[];
   extraction_complete?: boolean;
 };
-export function settingsSource(host: Host, changes: unknown): SettingsSource {
+export function settingsSource(
+  host: Host,
+  changes: unknown,
+  checkpoint?: (ref: ObjectRef) => void,
+  supplementRef?: ObjectRef,
+): SettingsSource {
   const store = host.store,
     session = host.session;
   const cs = store.get<Consciousness>(
@@ -147,7 +164,32 @@ export function settingsSource(host: Host, changes: unknown): SettingsSource {
   const evidence = putEvidence(store, [...messages.values()]);
   // An empty current batch is still evidence; never substitute an older Context.
   uniqueRefs.push(evidence);
+  let supplements = supplementRef
+    ? store.read<MaintenanceSupplements>(supplementRef)
+    : createMaintenanceSupplements(
+        store,
+        cs,
+        [...messages.keys()].flatMap((id) => {
+          const e = store.eventById(id);
+          return e ? [e] : [];
+        }),
+        store.eventSequence,
+      );
+  supplements = readMaintenanceSupplements(store, supplements, (value) => {
+    supplementRef = store.put(value);
+    checkpoint?.(supplementRef);
+  });
+  const fragments = supplementFragments(store, supplements);
+  const notice = settingsNotice(changes);
   const plan = createSummaryPlan({
+    supplements: fragments,
+    authorities: summaryAuthorities(
+      store,
+      cs.items,
+      [...messages.keys()],
+      fragments,
+      notice,
+    ),
     model: host.model,
     refs: uniqueRefs,
     items: cs.items,
@@ -160,6 +202,7 @@ export function settingsSource(host: Host, changes: unknown): SettingsSource {
   });
   const chunks = plan.chunks;
   return {
+    supplement_ref: supplementRef,
     ...(Array.from(messages.values()).some((m) => attachmentForm(store, m)) ||
     store
       .all<Input>("Input")
@@ -393,6 +436,17 @@ export async function summarizeSettings(
     consciousnessRevision: source.consciousness.revision,
     refs: source.refs,
     plan: source.plan,
+    validateSources: () => {
+      assertActiveSourceEvents(
+        host.store,
+        source.extraction_messages.map((m) => m.id),
+      );
+      if (source.supplement_ref)
+        revalidateSupplements(
+          host.store,
+          host.store.read<MaintenanceSupplements>(source.supplement_ref),
+        );
+    },
     commitments: migrateCommitments(source.consciousness),
     candidate: current,
     checkpoint: (value) => {
@@ -455,7 +509,23 @@ export async function summarizeSettings(
     host.store,
     source.extraction_messages.map((m) => m.id),
   );
+  validateSettingsSummary(host.store, source, current);
   return current;
+}
+export function validateSettingsSummary(
+  store: Store,
+  source: SettingsSource,
+  candidate: SettingsCandidate,
+) {
+  if (source.supplement_ref)
+    revalidateSupplements(
+      store,
+      store.read<MaintenanceSupplements>(source.supplement_ref),
+    );
+  if (source.plan.version === "bounded-summary-v5") {
+    revalidateConstraintChanges(store, candidate.constraint_additions);
+    revalidateConstraintChanges(store, candidate.constraint_retractions);
+  }
 }
 export function rebuiltMessages(
   store: Store,

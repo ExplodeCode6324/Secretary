@@ -879,7 +879,6 @@ export function mergeMemoryCandidate(
             ...proposal.constraints.filter(
               (value) =>
                 old.constraints.includes(value) ||
-                evidence.retractions?.some((r) => r.item_id === old.item_id) ||
                 evidence.additions?.some(
                   (r) => r.item_id === old.item_id && r.constraint === value,
                 ),

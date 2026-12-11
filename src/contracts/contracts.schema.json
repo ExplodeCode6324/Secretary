@@ -2244,6 +2244,10 @@
         },
         "final_candidate_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "supplement_ref": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "#144 independent read-only supplemental selection, ranges and progress; never part of raw cycle coverage."
         }
       },
       "required": [
@@ -6737,6 +6741,10 @@
         },
         "input_projection_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "supplement_ref": {
+          "$ref": "#/$defs/ObjectRef",
+          "description": "#144 resumable read-only supplemental selection frozen before the Settings summary plan."
         }
       },
       "required": [

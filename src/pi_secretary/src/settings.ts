@@ -29,6 +29,7 @@ import { EXECUTOR_SYSTEM } from "./task-prompt.ts";
 import { getInstructions, BASE_SYSTEM } from "./instructions.ts";
 import {
   settingsSource,
+  validateSettingsSummary,
   summarizeSettings,
   rebuiltMessages,
   type SettingsSource,
@@ -378,15 +379,22 @@ export class Settings {
       if (a.source_ref) source = this.store.read<SettingsSource>(a.source_ref);
       else {
         const changes = await this.changes(a, payload);
-        source = settingsSource(this.host, {
-          ...changes,
-          ...(this.host.session.runtime_settings_hash !== this.runtimeHash
-            ? {
-                runtime_change:
-                  "Model, base prompt or database configuration changed. Re-query current World facts; historical database results are not current authority.",
-              }
-            : {}),
-        });
+        source = settingsSource(
+          this.host,
+          {
+            ...changes,
+            ...(this.host.session.runtime_settings_hash !== this.runtimeHash
+              ? {
+                  runtime_change:
+                    "Model, base prompt or database configuration changed. Re-query current World facts; historical database results are not current authority.",
+                }
+              : {}),
+          },
+          (ref) => {
+            a = this.update(key, { supplement_ref: ref });
+          },
+          a.supplement_ref,
+        );
         a = this.update(key, {
           state: "SUMMARIZING",
           source_ref: this.store.put(source),
@@ -414,6 +422,7 @@ export class Settings {
         this.store,
         source.extraction_messages.map((m) => m.id),
       );
+      validateSettingsSummary(this.store, source, candidate);
       const changes = source.changes as Changes;
       const current = this.store.get<Consciousness>(
         "Consciousness",
