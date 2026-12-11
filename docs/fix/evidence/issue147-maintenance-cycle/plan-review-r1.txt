@@ -1,0 +1,97 @@
+# Issue #147 plan review: CHANGES_REQUIRED
+
+I reviewed the plan at baseline `6b26b4c9`, on branch `codex/issue147-maintenance-cycle`. This was read-only: no edits, tests, provider calls or git changes.
+
+**What I read:** `AGENTS.md`, `workflows/review.md`, both plan files (EN and ZH), `memory-summary.ts`, `memory-extraction.ts`, `memory-maintenance.ts`, `input-projection.ts`, `context-projection.ts` (projection and `buildCompaction`), `settings.ts` (apply path), `settings-memory.ts`, `context-assembly.ts:prepareSettingsInputs`, `diagnostics.ts`, the `store.ts` CAS and indexes, `verify.yml`, `package.json`, the Stage E archive (`docs/fix/archive/evidence/issue122-capability/stage-e*.md`) and `test_case/online/benchmark/live-model.ts`.
+
+The overall direction is sound: a narrow cycle record on the existing Store, CAS and journal; atomic final publication; summary coverage kept separate from processing proof; no backfill; and WP A as the gate for root cause. Three plan-level contradictions need fixing before Master approves. Each is a dead end or broken promise that the implementation can't settle without a design decision.
+
+## Blocking findings
+
+### B1. The Settings / full-refresh rebuild already removes content before proof, which contradicts design items 4 and 6
+
+**Evidence**
+- `settings.ts:498-541`: when a Settings application is APPLIED, the new context is built from `rebuiltMessages()`. It also sets `covered_event_sequence = source.end_sequence`, `context_compaction: null` and `pending_raw_refs: []`.
+- `settings-memory.ts:416-449`: `rebuiltMessages` contains only the working-memory message, the Settings notice and the Master anchor text.
+  - All raw assistant and tool messages leave the model payload at that moment.
+  - The extraction model calls only run afterwards, in `await this.host.extractPending()` (`settings.ts:558`).
+- This also happens automatically: `compact()` calls `fullMemoryRefresh` whenever `pending_raw_refs.length > 1` (`memory-maintenance.ts:181-185`). That is an empty Settings application (`settings.ts:108-111`).
+
+**Why it blocks:** The plan says Settings APPLIED publishes promptly "under existing semantics" (item 4). It also says no exit may happen without completed proof, and lists `fullMemoryRefresh`, `settingsSource` and `prepareSettingsInputs` among the paths it covers (items 4 and 6). Both can't be true for non-input content.
+
+**Required change:** State the decision explicitly. My recommendation:
+- Treat the Settings/full-refresh rebuild as a separate host-authority replacement. Its exit of non-Master-input content is recorded as `SETTINGS_REBUILD`, is not a #147 processed-coverage exit, and sources stay in CAS/journal with their extraction jobs.
+- Apply the proof gate only to Master input projection (`prepareSettingsInputs` anchors) and to the general `buildCompaction` / `coveredInputs` paths.
+- Live scenario 1 ("natural capacity exit") must show exit through ordinary crop or input projection, not through a full refresh. Diagnostics must tell the two apart.
+
+The alternative is holding raw content until proof. That changes Settings semantics and would need Master's decision.
+
+### B2. Tightening `coveredInputs` would rewrite how old receipts are read, so already-removed inputs would come back
+
+**Evidence**
+- `applyInputProjection` recomputes coverage on every projection from the stored `CoverageSnapshot` (`version: 1`). It does this through `coveredInputs`, which replays owner frames up to `journal_sequence` (`input-projection.ts:144-294`, `348-371`). It is called for every request view (`context-projection.ts:555`).
+- If `coveredInputs` starts requiring cycle proof (item 6), the same v1 snapshot gives a smaller set. Inputs removed under v1 then return `keep = true`, so they reappear.
+- Concretely, after receipt N (v1) removed input X: receipt N+1 is built over the already-projected messages, so it won't re-add X. But from request N+2 onward, `applyInputProjection(v2 receipt)` runs over raw history and puts X back.
+- That changes the model-visible prefix, which is exactly the cache-stability problem in Stage E (`stage-e.md:208`, 32.7% vs 92.3% cache hit). It can also push upgraded domains back into CAPACITY_BLOCKED. Item 7 promises historical receipts are "not rewritten", but nothing in the plan provides a mechanism for that.
+
+**Required change:**
+- Version the coverage snapshot. v1 keeps its owner-based semantics frozen; v2 requires cycle proof.
+- Define how a v2 receipt carries forward inputs already exited under v1 as historically exited — not newly qualified and not resurrected.
+- Add offline tests:
+  - upgrade a domain that has v1 receipts, then compare the emitted provider payload before and after the upgrade and across later requests: no resurrection, prefix unchanged;
+  - rolling an old binary back against a domain that has v2 receipts must fail explicitly (`shapeDefinition`).
+
+### B3. "No gaps" plus terminal states leaves no way forward
+
+**Evidence**
+- Some outcomes are terminal and never retried. Withdrawn sources become `FAILED` with `next_attempt_at: null` (`memory-extraction.ts:447-457`). So do `historical-unresolved` jobs (`memory-extraction.ts:564-575`). The `pending_extraction` index leaves both out (`store.ts:106-107`), so the scheduler never comes back to them.
+- Item 3 keeps a lineage-ambiguous candidate as pending work that blocks COMPLETE until Main resolves it, with no bound.
+- Item 6 says the contiguous boundary never passes an earlier hole.
+- `buildCompaction` crops a prefix behind a single global gate (`context-projection.ts:605-616`).
+
+So one withdrawn attachment, one terminal extraction or one unreviewed ambiguous quote would permanently disable cropping for all later history. That ends in CAPACITY_BLOCKED, which item 6 itself says must not be "solved" by reset or by shrinking the model budget.
+
+**Required change:** For each consumer, say whether eligibility is per-source or uses the contiguous boundary. I recommend:
+- per-source sets for `coveredInputs`;
+- for `buildCompaction`, letting the cut skip hole messages by keeping them resident (handled like mandatory anchors) instead of gating the whole prefix.
+
+Then define how each kind of hole is resolved:
+- **Withdrawn source:** an explicit WITHDRAWN/NOT_REQUIRED disposition.
+- **Terminal model/local failure:** the existing `retryExtractions` generation path, or a Master-visible terminal status that keeps only that source resident.
+- **Ambiguous lineage:** stays resident and shows up in diagnostics.
+
+Add tests for "terminal or unresolved hole followed by later completed cycles under real pressure": later eligible content exits, the hole content stays, and no CAPACITY_BLOCKED dead end occurs.
+
+## Required clarifications (small; can be fixed in the same revision)
+
+- **C1. What exactly is committed atomically.** Today `drainExtractions` merges each job as soon as it succeeds (`memory-extraction.ts:502-523`), and jobs can be shared across cycles (`memory-extraction.ts:180-184`). Item 2 should say that earlier merges keep their current #124 timing and only the last required merge is committed together with cycle COMPLETE and the proof. Otherwise item 2 reads as holding back authoritative commitments, which changes #124 timeliness. Also state that the finalizer recomputes against current authority when the CAS revision has changed.
+- **C2. Correct the 263/368 wording.** The archive calls these "ordinary maintenance … completed 263/368" (`stage-e.md:172,208`; `stage-e-review.md:163,228`). Both plans say they are "mixed summary/extraction job observations" but cite no receipt. Either link where that breakdown was established, or say "composition unverified; WP A classifies". This keeps the historical data honest rather than inferred, as you required.
+- **C3. EN and ZH disagree about branch deletion.** ZH says "删除分支引用" (local branch refs deleted). EN says only "detached their worktrees without removing data". EN under-reports a git change and must say the local branch refs were deleted, with the bundle as the recovery path.
+- **C4. Package dependencies.** Add an explicit statement: no new runtime or dev dependency, and `package.json`/lockfile unchanged apart from any test-script/CI registration. The plan implies this but never says it.
+- **C5. Live scope feasibility.**
+  - Name the frozen role budget. The benchmark harness uses `SECRETARY_MAIN_CONTEXT_WINDOW=65536` (`live-model.ts:112`), while the catalog lists 1,050,000. "Natural pressure" at 1M is not reachable within 24 calls.
+  - Before dispatch, record an estimated call count per scenario showing that two cycles, summary segments, extraction groups and the post-crop turn fit under 24.
+  - Exclude `fullMemoryRefresh` exits from scenario 1 evidence (see B1).
+
+## Implementation risks (not plan blockers; the B-package tests should cover them)
+
+- **Summary sources drift on retry.** A retried summary recomputes `delta`/`sources` from the current watermark instead of the frozen `job.source_event_ids`. That value is used for `covered_event_ids` and provenance (`memory-summary.ts:73-84, 324-354`), so item 5's "same frozen sources" needs code, not just reuse.
+- **A STALE job's extractions are already queued.** `enqueueExtractions` runs before the STALE check (`memory-summary.ts:281-313`), so a STALE job's extractions are queued under the stale owner. The SUPERSEDED replacement must link those keys, not re-enqueue or orphan them.
+- **Settings source IDs aren't journal events.** Settings `extraction_messages` IDs can be `hash:occurrence` snapshot keys (`settings-memory.ts:117-141`, `settings.ts:438-443`). Cycle source identity must support both kinds (item 1 says "identity hashes", which is enough if implemented that way).
+- **Merge failure after APPLIED leaves nothing durable to resume.** A local merge failure after APPLIED currently only emits `memory.extraction.merge_failed` and returns (`settings.ts:559-583`). Item 5's "persisted recoverable pending with a next actionable step" must replace this with durable cycle state.
+- **The scheduler has no trigger for finalization.** `maintainIfNeeded` triggers only on summary-due, pressure or `pending_extraction` (`memory-maintenance.ts:145-159`). A cycle whose jobs are SUCCEEDED and merged but which isn't finalized has no trigger yet. Item 5 covers this; make sure it has a test.
+
+## Checked and adequate (no change needed)
+
+- **Feasibility of the cycle record:** Store CAS (`store.ts:490-491`), atomic multi-record `commit`, and per-object indexes (`store.ts:101-107`) are enough for a narrow `MaintenanceCycle` with no workflow engine.
+- **Diagnostics:** extending the explicit `complete_cycle_status: "unsupported"` (`diagnostics.ts:283`) is the right reuse.
+- **Race coverage against #124 / #146** (completion, cancellation, restriction, World, Task, UNKNOWN) is properly in the offline matrix.
+- **Work-package ownership:** B is the single owner of the coupled files; C and D don't touch B's files; E waits for C and D. CI's macOS focused-job registration follows the issue123/124 precedent (`verify.yml:100-101`). `npm run verify` covers check, docs and test.
+- **Stop gates and scope:** no merge, deployment, agile restart or issue closure in this phase. The plan correctly leaves #124 open for its owner, and limits itself to supplying #144/#145 entry points without implementing their logic.
+- **Root cause:** stays gated on WP A trace classification; the aggregate number isn't used to choose a fix.
+
+## Plan adjustments needed for a PASS
+
+1. Resolve B1, B2 and B3 in both language versions, with matching tests added to the verification matrix.
+2. Fold in C1–C5.
+3. Resubmit both plans for re-review. No implementation before Master approves the revised plan.
