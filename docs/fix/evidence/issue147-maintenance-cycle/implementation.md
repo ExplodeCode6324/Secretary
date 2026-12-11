@@ -14,7 +14,7 @@ Master 于 2026-12-11 批准实施及计划内有界验证。后续由独立 rev
 - D: Hermes fixture regressions independently passed in the 60-test matrix; Codex and an authorized Sol executor finish remaining repair, pressure and source cases after Hermes rate limits.
 - E: Sol completed current bilingual documentation and publication preflight; scheduler docs checks passed.
 - Live harness: Sol prepared and validated the isolated harness; Codex reviewed it, fixed the clean-environment PG locale prerequisite, re-froze the candidate and completed all four approved live scenarios (42/96 calls, LIVE_PASS).
-- Independent implementation review: local Claude Code R1 returned `CHANGES_REQUIRED` on `18b00db6de111f8f24a74bb4243e92e89020dee6`; after corrections R2 returned `PASS_PENDING_CI` on product commit `a659925a2be4e6fad262b79b733bacaab6a9a0af`. PR #180's first exact-HEAD CI failed at `49db2e7`. Corrections are in progress. The repaired candidate requires independent re-review and exact-HEAD CI before Master final review. [Review and dispositions](implementation-review.md) · [First CI failure](#first-exact-head-ci-failure).
+- Independent implementation review: local Claude Code R1 returned `CHANGES_REQUIRED` on `18b00db6de111f8f24a74bb4243e92e89020dee6`; after corrections R2 returned `PASS_PENDING_CI` on product commit `a659925a2be4e6fad262b79b733bacaab6a9a0af`. PR #180's first exact-HEAD CI failed at `49db2e7`; after repair, R3 returned `PASS_PENDING_CI` on product commit `2d9b7697224bdcf48b92f559082b3b44762d16b3`. CI status is reported in PR checks; Master final review is still required. [Review and dispositions](implementation-review.md) · [First CI failure](#first-exact-head-ci-failure).
 
 ## Verification ledger
 
