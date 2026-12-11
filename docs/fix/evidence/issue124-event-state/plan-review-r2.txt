@@ -1,0 +1,67 @@
+**Verdict: CHANGES_REQUIRED**
+
+The plan fully resolves four of the R1 blockers (#2, #3, #4, #6) and partly resolves the other three (#1, #5, #7). Three blockers remain. Each needs only a small amount of plan text to fix, but each one could cause a wrong result or leave the session stuck, so they should be fixed before Master approves implementation. This review is plan-only. I made no edits and ran no tests.
+
+## Remaining blockers
+
+**1. Ordinary item changes have no defined route into the working-memory header, which conflicts with header attestation (R1 #1 and #3).**
+- The header is built only from the `Consciousness` record. `canonicalHeader(cs)` serializes `cs.items` and `cs.commitments` (`context-projection.ts:131-139`). The attestation (`context-projection.ts:413-423`, `isOwnedHeader` at :283-299) ties `revision = cs.revision` to that content's hash.
+- R1 #1 puts ordinary-item authority in separate `MemoryItemState` records. The plan never says how a Main item delta reaches the header:
+  - If the header keeps rendering `cs.items` (which today only summary writes), the next turn still shows a completed item as OPEN until a later summary runs. That fails acceptance row 3 ("before any summary").
+  - If the header also reads `MemoryItemState`, its content changes while `cs.revision` stays the same. The attested revision then stops identifying the content, which conflicts with R1 #1's "attested revision is the snapshot actually projected".
+- The projection-selection rule makes this worse. Ordering by "current-turn/recent" would make the header depend on the loop, not on `cs`, which breaks `normalizeHeaders`' `canonical` comparison.
+- **Required:** state that every item delta (Main, UI, summary merge) atomically revises that stable ID's projection entry in `Consciousness` in the same commit. That bumps `cs.revision`, and the header stays a pure function of the `cs` record. Choose the bounded selection at commit time, not per turn. This also lets the existing Settings `cs.revision` base check cover item changes without adding anything new.
+
+**2. When the projection overflows, the outcome is undefined and could leave the session stuck (R1 #5).**
+- New targets are capped at 4096 per session, but the projection guarantees only 12 item slots and 32 KiB. The plan doesn't say whether commitments share those 12 slots and 32 KiB, or have their own limit. Today `canonicalHeader` serializes all commitments with no limit.
+- The plan says "if the indispensable constraints/OPEN working set can't fit, expose capacity blocking". The existing mechanism for that is `CAPACITY_BLOCKED`, which stops Main from processing input (`main-loop.ts:294`).
+- Summary can't close obligations, so the only ways to shrink the OPEN set would be a Main delta (now blocked) or the UI resolver. A session with 13 or more OPEN obligations would get stuck and might stay stuck.
+- The plan also gives Main "lookup handles", but Package A delivers no read tool Main can call. The diagnostics routes are owner-only API.
+- **Required:**
+  - Set explicit header limits for commitments.
+  - Define overflow as a bounded projection with honest counts plus a bounded, read-only Main lookup tool (assign it to Package A). Do not block the session.
+  - Keep `CAPACITY_BLOCKED` for real #123 token-budget failures only, and name the way out of it.
+
+**3. The condition anti-storm misses the scope-denial path (R1 #7).**
+- In `execution-runner.ts:126-145`, when `run()` sees a scope denial it writes `WAIT_PRECONDITION` with `[...conditions(), scope NOT_MET with checked_at: now()]`.
+- On the next scheduler pass, `ready()` (`task-triggers.ts:459-463, 467-479`) re-evaluates without the scope check, so everything is MET. It commits READY, then `run()` reverts it again. That is two new Execution revisions per pass, indefinitely.
+- The plan's "commit only on change" rule in `ready()` doesn't stop this, because the state really does change on every pass.
+- Hermes is assigned only `ready()` and `conditions()`.
+- **Required:**
+  - Evaluate the scope dispatch check inside the classified, fingerprinted condition evaluation before READY (the code `OUT_OF_SCOPE` is already in the list), or apply the same change-only rule to the `run()` path.
+  - Assign ownership of that `run()` segment.
+  - Add a stable scope-denial case to the "thousands of stable checks with constant record/event count" test.
+
+## Each focus area
+
+| Area | Result |
+|---|---|
+| Same-turn prompt vs authoritative tool result | **Resolved.** The tool result carries the committed post-state, the in-flight prefix stays byte-identical, the next loop rebuilds the header, and the two revisions are reported separately. Main already runs tools in order (`toolExecution: "sequential"`, `main-loop.ts:721`). The clause "reject a dependent action" is unnecessary, and "dependent" is never defined: execution order plus the expected target revision already covers it. Suggest deleting the clause. Next-turn visibility for items depends on blocker 1. |
+| Embedded commitment revision and ordinary item authority | Embedding a per-entry revision in `Consciousness.commitments` is **resolved**. The split into a separate ordinary-item authority is **not** (blocker 1). |
+| Common current-state merge | **Resolved.** All five writers (Main, UI resolver, summary, extraction, Settings) rebase onto current authority, and no writer can write back a snapshot. Extraction now uses lineage and source identity instead of text-and-batch dedupe, and unprovable duplicates stay unresolved instead of becoming OPEN. This replaces summary's current `cs.revision` staleness check (`memory-summary.ts:303-312`). |
+| Legal Settings catch-up | **Resolved and legal.** `settingsIdle()` already waits for the active loop, maintenance and extraction (`host.ts:256-260`), and summary, maintenance and UI resolve check `settingsBlocked`. Recommended simplification (not blocking): today no Task path writes `Consciousness` at all (I checked every `revise(...)` call site). The deferral and catch-up exist only because R1 #4 adds a host write that attaches receipt references. If those references are instead joined at read time (commitment `task_refs` → TaskResult/Feedback indexes), the deferral, the catch-up, its crash tests and the new Settings coupling all go away. This follows the "delete before you add" rule. |
+| Finite capacity policy | The limits are finite, but the overflow behaviour is not (blocker 2). |
+| Condition persistence | `reason_code` and `error_fingerprint` are frozen in Package A, NOT_READY vs INVALID_REFERENCE is decided by the plan reservation, terminal-upstream diagnostics are added, and the meaning of a persisted `checked_at` is now defined. **Except** for the scope path (blocker 3). |
+
+## Non-blocking precision fixes
+
+- `evidence` is part of the "commit only on change" test. Require that it contains no changing values (time, mtime, size, and similar), or the anti-storm rule has no effect.
+- Write amplification: commitments stay inside the `Consciousness` record, and every delta rewrites that whole record. Under a shared 16 MiB cap, that could mean about 16 MiB written to the journal and CAS per update. Add a separate, smaller byte cap for the embedded commitments.
+- Both plans still link to `evidence/issue124-event-state/plan-review.md`, which doesn't exist; R1 was saved as `plan-review-r1.txt`. Fix the link or create the receipt.
+
+## Residual risks (accepted for implementation)
+
+- Legacy item IDs are random, so most historical continuity will show as unresolved. That is correct, but diagnostics and the TUI need to present it clearly.
+- The online budget (12 scenarios × 8 calls) is tight. Expect to use the "amend before dispatch" rule.
+- The `bounded-summary-v3` recovery after the policy bump depends on the existing mismatch path behaving correctly when restarted under the old policy.
+
+## Materials inspected
+
+- Both plans, including the appended R1 frozen decisions; `plan-review-r1.txt`; `AGENTS.md`.
+- Code under `src/pi_secretary/src/`:
+  - `task-triggers.ts:420-505`, `execution-runner.ts:62-145`
+  - `settings.ts:348-460`, `host.ts:256-260`
+  - `memory-summary.ts:51-119, 280-350`
+  - `context-projection.ts:131-181, 283-428`, `memory.ts:275-290`
+  - `main-loop.ts:294, 713, 721`
+  - every `revise(...)` writer of `Consciousness`, and every `CAPACITY_BLOCKED` use

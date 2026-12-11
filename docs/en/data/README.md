@@ -45,16 +45,16 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [EvidenceRef](EvidenceRef.md) | 2 | World Model evidence reference; identifies both the original event and bytes. |
 | [Provenance](Provenance.md) | 7 |  |
 | [Precondition](Precondition.md) | 4 | Preconditions reference registered checkers only; never execute model-supplied expressions. |
-| [ConditionResult](ConditionResult.md) | 5 |  |
+| [ConditionResult](ConditionResult.md) | 7 |  |
 | [Trigger](Trigger.md) | 9 |  |
 | [FeedbackPolicy](FeedbackPolicy.md) | 5 |  |
 | [ExecutorSpec](ExecutorSpec.md) | 5 |  |
 | [Session](Session.md) | 16 | Logical main session; only the host writes state changes, which survive process shutdown. |
 | [Input](Input.md) | 18 | External input; tool returns do not create this object. |
-| [Context](Context.md) | 32 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
+| [Context](Context.md) | 34 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
 | [ModelCall](ModelCall.md) | 18 | Model transport lifecycle; parse tool requests only after storing the full response. |
-| [WorkItem](WorkItem.md) | 12 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
-| [Consciousness](Consciousness.md) | 19 | Current working memory; all summary commits and carried-forward originals are saved together. |
+| [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
+| [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
 | [CompactionJob](CompactionJob.md) | 24 | Fixed-scope summary job; new inputs do not join its coverage set. |
 | [TaskProposal](TaskProposal.md) | 26 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
 | [TaskPlan](TaskPlan.md) | 29 | id is task_id; save the plan before idempotently creating its directory. dispatch starts the agent when runnable. |
@@ -93,7 +93,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ProgramResult](ProgramResult.md) | 11 | Must validate against the registered result_schema; exit code 0 alone does not prove domain success. |
 | [Mutation](Mutation.md) | 5 | After loading snapshot, the server validates by object_type and applies state guards; revision must increase by 1. |
 | [JournalTransaction](JournalTransaction.md) | 10 | Single-writer transaction; frame wraps the checksum of raw payload bytes; the entire frame applies or none does. |
-| [MemoryCommitment](MemoryCommitment.md) | 7 |  |
+| [MemoryCommitment](MemoryCommitment.md) | 18 |  |
 | [UserInstructions](UserInstructions.md) | 7 | Currently active Master instructions. The UI saves a draft first; after full summarization and context rebuilding, commit it together with application state. |
 | [MainPromptSnapshot](MainPromptSnapshot.md) | 14 |  |
 | [SettingsDraft](SettingsDraft.md) | 6 | Master’s pending changes; payload is SettingsPayload, not active settings. |
@@ -128,3 +128,5 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [WorldGenesis](WorldGenesis.md) | 10 |  |
 | [ScopeImportProposal](ScopeImportProposal.md) | 6 |  |
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
+| [MemoryItemState](MemoryItemState.md) | 8 |  |
+| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |

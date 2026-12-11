@@ -1,3 +1,4 @@
+import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   summaryMessage,
   typedMessageText,
@@ -301,8 +302,8 @@ export async function maintain(
     const current = this.memory(),
       latest = this.store.get<CompactionJob>("CompactionJob", job.id);
     if (
-      current.revision !== cs.revision ||
-      JSON.stringify(runtimeTasks()) !== JSON.stringify(tasks)
+      current.settings_application_id !== cs.settings_application_id ||
+      (current.covered_event_sequence ?? 0) !== (cs.covered_event_sequence ?? 0)
     ) {
       this.store.commit(
         [revise(latest, { state: "STALE" })],
@@ -312,7 +313,7 @@ export async function maintain(
     }
     const commitments = reconcileCommitments(
       this.store,
-      cs,
+      current,
       items,
       evidence,
       candidate.resolutions ?? [],
@@ -327,11 +328,24 @@ export async function maintain(
     items.forEach((item) => {
       item.unfulfilled_commitments = [];
     });
+    const merged = mergeMemoryCandidate(
+      this.store,
+      current,
+      cs,
+      items,
+      commitments,
+      {
+        sourceEnd,
+        sourceIDs: sources,
+        retractions: candidate.constraint_retractions,
+        additions: candidate.constraint_additions,
+      },
+    );
     this.store.commit(
       [
+        ...merged.records,
         revise(current, {
-          items,
-          commitments,
+          ...merged.patch,
           covered_event_ids: sources,
           // A retried job can cover an older prefix than the latest raw context.
           // Keep the current pending source; the job retains its own provenance.
@@ -344,7 +358,12 @@ export async function maintain(
         }),
         revise(latest, {
           state: "COMMITTED",
-          candidate_ref: this.store.put({ items, commitments }),
+          candidate_ref: this.store.put({
+            items: merged.patch.items,
+            commitments: merged.patch.commitments,
+            unresolved_item_ids: merged.unresolved,
+            proposed_items: items,
+          }),
           covered_event_ids: sources,
         }),
       ],

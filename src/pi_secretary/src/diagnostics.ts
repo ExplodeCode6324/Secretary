@@ -1,3 +1,4 @@
+import { memoryDiagnostics, memoryReceiptDiagnostics } from "./memory-diagnostics.ts";
 import type { App } from "./app.ts";
 import type {
   ModelCall,
@@ -122,7 +123,7 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const allowed = new Set(
     route === "diagnostics/calls"
       ? ["role", "purpose", "execution_id", "loop_id", "cursor", "limit"]
-      : [],
+      : route === "diagnostics/memory" ? ["kind", "state", "id", "cursor", "limit"] : route === "diagnostics/memory-receipts" ? ["id", "cursor", "limit"] : [],
   );
   for (const key of q.keys())
     if (!allowed.has(key) || q.getAll(key).length > 1)
@@ -134,6 +135,8 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
     capability_version: 1,
     watermark: diagnosticsWatermark(app),
   };
+  if (route === "diagnostics/memory") return { ...common, ...memoryDiagnostics(app,q) };
+  if (route === "diagnostics/memory-receipts") return { ...common, ...memoryReceiptDiagnostics(app,q) };
   function callView(call: ModelCall) {
     const ctx = p.contexts.get(call.id)!,
       payload = p.payloads.get(call.id);
@@ -176,6 +179,8 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       execution_id: call.scope.execution_id,
       loop_id: ctx.loop_id,
       context_id: ctx.id,
+      projected_consciousness_revision: ctx.consciousness_revision ?? null,
+      current_authority_revision: ctx.current_authority_revision ?? null,
       purpose: ctx.purpose,
       role:
         payload?.request_budget?.role ?? ctx.request_budget?.role ?? "unknown",

@@ -1,0 +1,84 @@
+**Verdict: CHANGES_REQUIRED**
+
+The plan covers the right ground and keeps the right out-of-scope boundaries (#144/#145/#147/#130, no migration, reuse #146 admission). But it leaves the central authority design open, and the current code turns that gap into real overwrite and refresh failures. These need to be fixed in the plan before Master approval.
+
+Review details: baseline is `308e3015f0111b3d8651e54625836a6aef1ddf67` (HEAD matches). I reviewed the untracked zh/en plan files at `docs/fix/fix_20261211_issue124_event_state{,.en}.md`, checked against the issue #124 body (fetched with `gh`, updated 2026-12-10). I made no edits and ran no tests.
+
+## Blocking findings
+
+**1. Where the authority lives, and its revision model, is undecided.**
+- The commitment ledger is stored inside the `Consciousness` record (`contracts.ts:721`, `MemoryCommitment` at :778). It has no per-entry revision, and its only states are `OPEN|COMPLETED|CANCELLED`. There is nowhere to put progress, waiting, partial or reopen.
+- Every commitment change bumps the global `cs.revision`. That revision is what summary staleness (`memory-summary.ts:303-312`), the Settings base check (`settings.ts:418-422`, `SETTINGS_BASE_CONFLICT`) and the attested working-memory header (`context-projection.ts:141-155`) all depend on.
+- The plan wants three things at once: "reuse the existing commitments ledger", "per-target revision", and "don't reject candidates for unrelated bookkeeping changes". It never says how they fit together.
+- **Required fix:** state the design explicitly. Either:
+  - (a) keep the authority embedded, add per-entry `revision` and a progress/receipt structure to `MemoryCommitment`, and separate the projection revision from the authority revision; or
+  - (b) create new authority records, with a clear legacy read path that has no backfill.
+
+  Also name the new `item` and `commitment` states and transitions in `src/state_machine/catalog.json`, including reopen from a terminal state.
+
+**2. All three candidate writers replace the ledger wholesale from old snapshots.**
+- Summary calls `reconcileCommitments(store, cs /* snapshot */ …)` and commits `revise(current, {items, commitments})` (`memory-summary.ts:313-334`).
+- Settings commits `candidate.commitments`, which was derived from `source.consciousness`.
+- Extraction reads the current `cs`, but deduplicates only by text and batch overlap (`memory.ts:338-351`). A same-text quote from a non-overlapping batch creates a new OPEN entry under a new ID, even after the original was CANCELLED. That is exactly the resurrection the issue forbids.
+- Today the global revision check is the only thing preventing summary and Settings from overwriting terminal states. Relaxing it, which the plan's contract §6 proposes, removes that protection.
+- **Required fix:** the plan must say that every writer rebases onto the *current* authority at commit time. Each one should apply only its own additions and proposals, after per-target dependency checks. It must never write back a snapshot ledger or item set.
+
+**3. How the projection refreshes within the same turn is not defined.**
+- The working-memory header is a revision-attested message fixed in `agent.state.messages` when the loop starts (`main-loop.ts:690-715`). `requestMetadata` reports the live `consciousnessRevision`, so after a mid-loop delta the request evidence and the prompt would disagree.
+- The plan's "refresh projection before next dependent tool/action/answer" doesn't say how.
+- **Required fix:** specify that:
+  - the tool result returns the committed authoritative post-state (plus the receipt and the current revision), and that is what makes it current within the turn;
+  - the in-flight prefix is not mutated, so #123 request stability and fingerprints still hold;
+  - the next loop rebuilds the header;
+  - #123 diagnostics record both revisions.
+
+**4. Task-receipt closure of compound commitments is ambiguous.**
+- Contract §4 says deterministic host reconciliation projects Task/Execution transitions with no LLM involved. Contract §5 says a receipt closes only the obligations whose scope it actually discharges.
+- The host cannot judge scope semantically.
+- **Required fix:** the deterministic projection may only attach receipt/progress references to linked targets (via `task_refs`). It must never close a commitment. Closure from a Task receipt goes through a Main delta that cites that receipt, or the existing narrow result-reporting rule at `memory.ts:381` (kept as legacy).
+
+**5. Nothing bounds the authority or the projection.**
+- Summary output is capped at 12 items, and its byte budget assumes fixed per-item metadata (`summary.ts:66-77, 117, 255-260`).
+- The header serializes every commitment without a limit (`canonicalHeader`).
+- Once the authority outlives the projection, nothing caps the item count, the commitment count, receipts shown in the projection, or header bytes. There is also no selection rule for when there are more than 12 authority items.
+- **Required fix:**
+  - set count and byte bounds;
+  - define a projection selection order (OPEN or terminal-recent first, for example);
+  - keep receipt history in diagnostics only;
+  - recompute the summary `metadata_bytes` and `prior_bytes` budgets for per-item IDs and source references;
+  - put the header under the #123 request budget.
+
+**6. The plan doesn't say which writer can actually race each candidate type.**
+- While Settings is applying, Main drain and the UI resolver are blocked (`main-loop.ts:293,508`; `memory-maintenance.ts:395`). Only host Task projection can mutate state during Settings, and today that makes Settings fail with `SETTINGS_BASE_CONFLICT`.
+- Summary, by contrast, really does run alongside Main.
+- **Required fix:**
+  - map each race (summary, extraction, Settings) to the legal writer that can trigger it;
+  - choose a minimal mechanism, for example deferring host projection until Settings finishes and then catching up idempotently, rather than relaxing the Settings base check;
+  - make acceptance row 5 use those legal paths, not fictional ones.
+
+**7. The condition anti-storm doesn't cover the actual source of growth, and the reason-code schema is unowned.**
+- `ready()` (`task-triggers.ts:467-479`) commits a new Execution revision with a fresh `checked_at` on every scheduler pass, whatever the result. That is unbounded record accumulation even with no errors.
+- **Required fix:** commit only when status, code or error fingerprint changes, and define what a persisted `checked_at` means.
+- `ConditionResult` has only a free-text `reason` field. Where the classification code lives must be frozen in Package A, because Package C (Hermes) is not allowed to edit schemas.
+- Also state the rule for telling RESOURCE_NOT_READY apart from INVALID_REFERENCE for `EXECUTION_SUCCEEDED` targets. Today `store.get` throws and the result becomes NOT_MET.
+
+## Required precision fixes (non-blocking, but put them in the plan)
+
+- **Source verification:** reuse the existing current-Master-input pattern (loop-claimed MASTER `Input` → `inputAcceptedEventIDs`, `main-tools.ts:599-616, 645-662`). For task sources, the authority is the TaskResult/Feedback record, not the injected message text.
+- **Operation identity:** `toolKey` already includes the args hash (`main-loop.ts:307-318`). To detect "same operation, changed payload" as a conflict, the identity has to be `loopID:messageIndex:callID`, with the payload fingerprint stored separately.
+- **Honest activity:** `retention.ts:68-74` `viewed()` refreshes `Execution.last_activity_at` whenever someone views it. Item "task progress" activity must come from Execution transitions and receipts, not that field. The new diagnostics routes must never go through `viewed()`.
+- **Terminal upstream:** a failed or cancelled upstream `EXECUTION_SUCCEEDED` target with no deadline waits forever. At least give it an explicit diagnostic code.
+- The receipt link `evidence/issue124-event-state/plan-review.md` doesn't exist yet. The directory is empty. Create it when this review is recorded.
+
+## Remaining implementation risks
+
+- **Legacy data:** legacy WorkItem IDs are random on every summary (`summary.ts:345`), so almost all historical item continuity will show as "unresolved". That's correct, but diagnostics and TUI need to present it clearly.
+- **Summary prompt change:** letting the model reference existing IDs means changing `SUMMARY_SYSTEM` and the policy version, so recovery of in-flight `bounded-summary-v3` jobs needs a defined path (`SUMMARY_POLICY_RECOVERY_MISMATCH`).
+- **Online evidence:** 12 scenarios × 8 calls is tight for 9 acceptance rows plus M2/M3/M5/M6 and old-value/cold-history cases. Multi-chunk-plus-restart scenarios use 3–5 calls each. The amend-before-dispatch rule is necessary; expect to use it.
+- **Package F handling:** Package F has Hermes holding private test credentials and running funded dispatch. Codex should own the freeze, the call ledger, and the duplicate-dispatch guard, with Hermes only executing.
+- **Over-serialisation:** Package C only depends on the frozen reason-code schema, so it could start right after A rather than after B.
+
+## Files inspected
+
+- Instructions and plans: `AGENTS.md`, `workflows/review.md`, both plan files, issue #124 body.
+- In `src/pi_secretary/src/`: `summary.ts`, `memory.ts`, `memory-maintenance.ts`, `memory-summary.ts`, `memory-extraction.ts` (merge), `settings-memory.ts` (rebuild), `settings.ts` (apply/base check), `task-triggers.ts` (`ready`/`conditions`), `main-tools.ts` (World propose/undo source pattern), `main-loop.ts` (`toolKey`, loop and request metadata, settings gating), `host-context.ts`, `context-projection.ts` and `context-assembly.ts` (header), `contracts.ts` (Consciousness, WorkItem, MemoryCommitment, ConditionResult), `retention.ts`, `diagnostics.ts` (head), `application-service.ts` (diagnostics/item views).

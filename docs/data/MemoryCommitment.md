@@ -13,6 +13,17 @@
 | `task_refs` | array<ID> | 是 |  关联：[ID](ID.md) |
 | `resolution_event_ids` | array<ID> | 是 |  关联：[ID](ID.md) |
 | `source_batch` | CommitmentSourceBatch | 否 | 新提取承诺的固定事件批次；缺省只按旧 Context 来源兼容，不能凭相同 blob 推断事件归属。 关联：[CommitmentSourceBatch](CommitmentSourceBatch.md) |
+| `revision` | integer | 否 |  {"minimum": 1} |
+| `progress` | NONE / PARTIAL / WAITING | 否 |  |
+| `obligation_scope` | string | 否 |  {"maxLength": 4000} |
+| `residual_scope` | string | 否 |  {"maxLength": 4000} |
+| `source_event_ids` | array<ID> | 否 |  关联：[ID](ID.md) |
+| `last_source_sequence` | integer | 否 |  {"minimum": 0} |
+| `last_operation_id` | ID | 否 |  关联：[ID](ID.md) |
+| `last_activity_at` | Time | 否 |  关联：[Time](Time.md) |
+| `semantic_at` | Time | 否 |  关联：[Time](Time.md) |
+| `interpretation` | string | 否 |  {"maxLength": 4000} |
+| `last_receipt_id` | ID | 否 |  关联：[ID](ID.md) |
 
 ## 组合约束
 

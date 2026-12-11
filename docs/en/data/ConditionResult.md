@@ -15,6 +15,8 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `checked_at` | Time | Yes |  Related: [Time](Time.md) |
 | `evidence` | array<ObjectRef> | Yes |  {"minItems": 0} Related: [ObjectRef](ObjectRef.md) |
 | `reason` | string or null | Yes |  |
+| `reason_code` | MET / PREDICATE_FALSE / RESOURCE_NOT_READY / INVALID_REFERENCE / INVALID_PATH / OUT_OF_SCOPE / PERMISSION_DENIED / IO_ERROR / DEVICE_UNAVAILABLE / UPSTREAM_TERMINAL_NOT_SUCCEEDED / SCOPE_BUSY | No |  |
+| `error_fingerprint` | Digest | No |  Related: [Digest](Digest.md) |
 
 ## Combined constraints
 

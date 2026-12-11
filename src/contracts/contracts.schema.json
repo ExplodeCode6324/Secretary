@@ -669,6 +669,24 @@
               "type": "null"
             }
           ]
+        },
+        "reason_code": {
+          "enum": [
+            "MET",
+            "PREDICATE_FALSE",
+            "RESOURCE_NOT_READY",
+            "INVALID_REFERENCE",
+            "INVALID_PATH",
+            "OUT_OF_SCOPE",
+            "PERMISSION_DENIED",
+            "IO_ERROR",
+            "DEVICE_UNAVAILABLE",
+            "UPSTREAM_TERMINAL_NOT_SUCCEEDED",
+            "SCOPE_BUSY"
+          ]
+        },
+        "error_fingerprint": {
+          "$ref": "#/$defs/Digest"
         }
       },
       "required": [
@@ -1551,6 +1569,16 @@
         "protected_from_index": {
           "type": "integer",
           "minimum": 0
+        },
+        "current_authority_revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "memory_snapshot_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [
@@ -1795,7 +1823,15 @@
           "description": ""
         },
         "last_activity_at": {
-          "$ref": "#/$defs/Time"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "真实来源活动时间；旧数据无可证时间时为 null，整理不能制造活动。"
         },
         "pending_owner": {
           "anyOf": [
@@ -1810,6 +1846,55 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "progress": {
+          "enum": [
+            "NONE",
+            "PARTIAL",
+            "WAITING"
+          ]
+        },
+        "obligation_scope": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "residual_scope": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "last_source_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "semantic_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "interpretation": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "last_receipt_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "state": {
+          "enum": [
+            "OPEN",
+            "COMPLETED",
+            "CANCELLED"
           ]
         }
       },
@@ -1960,6 +2045,53 @@
           ]
         },
         "input_projection_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "commitment_projection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemoryCommitment"
+          }
+        },
+        "memory_projection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items_total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "items_open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "items_selected": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "commitments_total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "commitments_open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "commitments_selected": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "items_total",
+            "items_open",
+            "items_selected",
+            "commitments_total",
+            "commitments_open",
+            "commitments_selected"
+          ]
+        },
+        "legacy_items_ref": {
           "$ref": "#/$defs/ObjectRef"
         }
       },
@@ -6155,7 +6287,9 @@
             "GuidanceReceipt",
             "WorldEntity",
             "WorldAssertion",
-            "WorldGenesis"
+            "WorldGenesis",
+            "MemoryItemState",
+            "MemoryDeltaReceipt"
           ],
           "description": ""
         },
@@ -6298,6 +6432,51 @@
         "source_batch": {
           "$ref": "#/$defs/CommitmentSourceBatch",
           "description": "新提取承诺的固定事件批次；缺省只按旧 Context 来源兼容，不能凭相同 blob 推断事件归属。"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "progress": {
+          "enum": [
+            "NONE",
+            "PARTIAL",
+            "WAITING"
+          ]
+        },
+        "obligation_scope": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "residual_scope": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "last_source_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "last_activity_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "semantic_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "interpretation": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "last_receipt_id": {
+          "$ref": "#/$defs/ID"
         }
       },
       "required": [
@@ -9096,6 +9275,152 @@
           "format": "uuid"
         }
       }
+    },
+    "MemoryItemState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "宿主 CAS revision；从 1 开始。"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "record_type": {
+          "const": "MemoryItemState"
+        },
+        "state": {
+          "enum": [
+            "OPEN",
+            "COMPLETED",
+            "CANCELLED"
+          ]
+        },
+        "item": {
+          "$ref": "#/$defs/WorkItem"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "revision",
+        "updated_at",
+        "session_id",
+        "record_type",
+        "state",
+        "item"
+      ]
+    },
+    "MemoryDeltaReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "宿主 CAS revision；从 1 开始。"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "record_type": {
+          "const": "MemoryDeltaReceipt"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "payload_hash": {
+          "$ref": "#/$defs/Digest"
+        },
+        "target_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "target_kind": {
+          "enum": [
+            "item",
+            "commitment"
+          ]
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actual_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "result_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "semantic_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "actor": {
+          "enum": [
+            "MAIN",
+            "MASTER_UI",
+            "HOST"
+          ]
+        },
+        "change": {
+          "enum": [
+            "create",
+            "progress",
+            "waiting",
+            "partial",
+            "complete",
+            "cancel",
+            "reopen"
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "revision",
+        "updated_at",
+        "session_id",
+        "record_type",
+        "operation_id",
+        "payload_hash",
+        "target_id",
+        "target_kind",
+        "source_event_ids",
+        "expected_revision",
+        "actual_revision",
+        "result_ref",
+        "semantic_at",
+        "actor",
+        "change"
+      ]
     }
   },
   "oneOf": [
@@ -9284,6 +9609,12 @@
     },
     {
       "$ref": "#/$defs/WorldGenesis"
+    },
+    {
+      "$ref": "#/$defs/MemoryItemState"
+    },
+    {
+      "$ref": "#/$defs/MemoryDeltaReceipt"
     }
   ]
 }

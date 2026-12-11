@@ -16,6 +16,8 @@ GET /api/v1/diagnostics/calls?role=main&limit=50
 GET /api/v1/diagnostics/calls/:id
 GET /api/v1/diagnostics/tasks/:id
 GET /api/v1/diagnostics/executions/:id
+GET /api/v1/diagnostics/memory?kind=commitment&state=OPEN&limit=20
+GET /api/v1/diagnostics/memory-receipts?id=<target_id>&limit=50
 ```
 
 Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route.
@@ -36,8 +38,14 @@ Evidence blocks follow actual serialized property and message order, without cla
 
 The maintenance overview returns the latest 50 summary and extraction jobs separately, with total counts. Historical calls without an explicit role report `unknown` and are absent from `role=main` results; consumers can remove the role filter to inspect them.
 
+## Observing item and commitment state
+
+The owner-only read route `diagnostics/memory` returns `memory_state_capability_version=1`, the current `consciousness_revision`, the total and a cursor; each target reports kind, ID, `state`, `progress`, `revision`, `projected` (whether it is in the current bounded projection), `last_activity_at` and `semantic_at`, source events with their actor, type and time, source references, `linkage` (`sourced` or `legacy_unresolved`), task IDs and the most recent receipts. `diagnostics/memory-receipts` pages by target or session and returns `operation_id`, actor (`MAIN`, `MASTER_UI` or `HOST`), change, expected and actual revision, source events and `semantic_at`.
+
+A page holds at most 20 targets or 100 receipts; a stale cursor returns `STALE_OR_INVALID_CURSOR` and an invalid filter returns `INVALID_QUERY`. Responses carry no source bodies, and queries write no record, refresh no activity, touch no retention and trigger neither maintenance nor task advancement.
+
 ## Follow-up extensions and upgrades
 
-`#124` adds matter events/provenance/versions; `#147` adds complete maintenance stages and exit eligibility; `#144`/`#145` add recall and alignment. Benchmark `#7` migrates new read-only consumers, `#125` integrates, and benchmark `#8` owns formal scoring. This issue runs no full benchmark. Extend with optional fields or a capability upgrade, without rewriting historical unknowns.
+`#124` adds optional item event, provenance and version fields plus the two read-only routes above; `#147` adds complete maintenance stages and exit eligibility; `#144`/`#145` add recall and alignment. Benchmark `#7` migrates the new batch read-only consumer, `#125` handles integration, and formal scoring stays with benchmark `#8`. This round runs no full benchmark. New fields should be optional or bump the capability, never rewriting historical unknown values.
 
-Budget-policy and system-prompt changes alter Settings runtimeHash. Before upgrading, require Main IDLE and no unfinished SettingsApplication, and back up the entire data domain; first startup queues a memory rebuild. Older code cannot replay newly written fields; rollback requires restoring the pre-upgrade snapshot.
+Budget policy and system prompt changes alter the Settings runtimeHash. Before upgrading, Main must be IDLE with no unfinished SettingsApplication and the complete data domain must be backed up; the first start queues memory recomputation. Old code cannot replay data that already contains new fields or the new records (`MemoryItemState`, `MemoryDeltaReceipt`), so rollback must restore the complete pre-upgrade snapshot.

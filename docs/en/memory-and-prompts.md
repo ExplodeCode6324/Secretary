@@ -17,10 +17,10 @@ The Main request uses the following material from [main-system](../../src/pi_sec
 
 Host saves a `MainPromptSnapshot` when claiming an input batch, freezing system text, recall diagnostics, tool declarations, and Scope snapshots for continuations and recovery.
 
-There are 12 [main-session tools](../../src/pi_secretary/src/main-tools.ts):
+There are 14 [main-session tools](../../src/pi_secretary/src/main-tools.ts):
 - **Scope**: `scope_import`, `scope_query`
 - **Tasks**: `task_propose`, `task_query`, `task_control`
-- **Memory**: `memory_search`, `memory_read`, `memory_propose_change`, `memory_undo_change`
+- **Memory**: `memory_state`, `memory_update`, `memory_search`, `memory_read`, `memory_propose_change`, `memory_undo_change`
 - **Wakeups**: `schedule_wakeup`, `cancel_wakeup`
 - **Communication**: `MasterInteract`
 
@@ -38,7 +38,21 @@ The [execution prompt](../../src/pi_secretary/src/task-prompt.ts) uses the `secr
 
 Each compaction first recovers any unfinished prefix, then advances to the completed boundary captured at start while newer inputs stay queued. Sources split into at most 64 chunks and succeeded candidates survive restarts; summaries commit upon success while commitment extraction advances and merges independently. `RECOVERY_BLOCKED` rejects explicit `compact`.
 
-[MemoryCommitment](../../src/pi_secretary/src/memory.ts) stores stable ID, quote, status, source batch, and resolution evidence. In current code, automatic resolution only covers result-reporting commitments backed by a matching `TaskResult` and same-session `notification.presented`; general commitments require explicit `POST /api/v1/memory/commitments/{id}/resolve`.
+[MemoryCommitment](../../src/pi_secretary/src/memory.ts) keeps the stable ID, original text, state, source batch and handling credentials. In current code automatic closure covers only result-reporting commitments with a matching `TaskResult` and same-session `notification.presented` evidence; general commitments are resolved manually through `POST /api/v1/memory/commitments/{id}/resolve` or closed by a sourced main-session delta in the current turn.
+
+## Sourced current-turn updates
+
+The main session reads and writes item and commitment authority through the two normal tools `memory_state` and `memory_update`. `memory_state` reads authority by ID, kind or state in bounded pages (at most 20 entries and 16 KiB per page, cursor bound to the revision, stale cursors require a reread) and writes no record and refreshes no activity. `memory_update` submits target kind, target ID, expected `target_revision`, change type (`create`, `progress`, `waiting`, `partial`, `complete`, `cancel`, `reopen`), source event IDs, exact source quote, interpretation, obligation scope and residual scope; the host derives operation identity from the durable tool operation and accepts only real accepted events of the current claimed batch with their own times, Master text keeps its `MASTER_UI` provenance, main-session receipts are recorded as `MAIN`, host task projection as `HOST`, and no UI provenance is forged.
+
+The tool result returns the committed authoritative state, target revision, residual scope and receipt ID; the frozen in-flight header is not rewritten and the next turn rebuilds from the committed projection. The header renders at most 12 item slots and 12 commitment slots sharing 32 KiB, and omitted targets are queried with `memory_state`; `memory_projection` records total, OPEN, selected and omitted counts, while `commitment_projection` is the bounded projection and `cs.commitments` remains the complete authority.
+
+Summary, extraction and Settings all merge current authority through [mergeMemoryCandidate](../../src/pi_secretary/src/memory-state.ts): candidates may only propose semantic presentation and cannot overwrite terminal state, progress or activity committed after their frozen base; a candidate whose source lineage cannot be proved stays an unresolved proposal (extraction records `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`) instead of creating OPEN authority. [summary](../../src/pi_secretary/src/summary.ts) is now `bounded-summary-v4`: an existing topic must reuse its `item_id` from `previous_items`, new topics receive a host-assigned stable ID, source time comes from real source events, and `last_activity_at` is `null` when it cannot be proved.
+
+The request context also stores the immutable memory snapshot `memory_snapshot_ref` and records `current_authority_revision`; when a delta is committed but its tool result is not yet logged, recovery replays the saved result and rebuilds the request from that snapshot without committing a duplicate receipt. Host projection is deferred while the Settings exclusive gate is held, task receipts stay durable, and catch-up runs idempotently from receipts after the gate is released.
+
+Review refinements: explicit constraint corrections use `constraint_retractions` (old constraint, target ID and an exact quote from current source or Settings changes); the host validates the reference and removes only explicit retractions, preserving other effective constraints on omission. Unrelated terminal targets do not block new topics or promises. Summary projection ranks by source order and tier; omitted background without obligations or constraints becomes MINIMAL while authority remains queryable. Admission capacity defers candidates rather than failing maintenance; `memory_state view=proposals` pages unresolved candidates and source references (not authority or current instructions), with cursors bound to candidate content. Task source acceptance events remain for validation; conversation shows one readable feedback entry.
+
+Additional guards: rewording existing constraints does not accumulate authority; new constraints use source-quoted `constraint_additions`, while corrections retain `constraint_retractions`. Unverified rewordings or candidates exceeding the item allowance remain readable through proposals, without blocking maintenance or replay. A new identity from a late summary/extraction whose journal source cut precedes a current terminal update is deferred; this avoids comparing `main.message` and `input.accepted` IDs from different event namespaces. Later fresh sources remain admissible.
 
 ## Removing original inputs from context and retrieving history
 
@@ -48,6 +62,8 @@ Exited raw inputs remain in journal/CAS while the exit receipt freezes coverage 
 
 | Tool | Current read behavior |
 | --- | --- |
+| `memory_state` | Bounded read of item and commitment authority by ID, kind or state (at most 20 entries and 16 KiB per page, cursor bound to the revision, stale cursors require a reread), returning revision, obligation scope and source linkage; writes no record and refreshes no activity |
+| `memory_update` | Commits a sourced creation, progress, waiting, partial, completion, cancellation or reopen and returns the committed state, target revision and receipt; changes neither World nor task execution state |
 | `memory_search` | Log queries run [PostgreSQL literal substring search](../../src/pi_secretary/src/memory-search.ts) (`pg_trgm` + single-string `ILIKE`) over Master inputs, final replies, task summaries, and notifications, ordered newest-first (default 10, max 20); `kinds: ["fact"]` searches World facts |
 | `memory_read source=log` | Reads journal/CAS slices by `event_id` (Unicode code-point offsets, default 2000, max 4000, with `next_offset` and `body_hash`); omitting `event_id` returns the latest 20 event headers |
 | `memory_read source=consciousness` | Reads current working memory |
@@ -89,10 +105,10 @@ These budget and maintenance parameters (excluding World context flags) are part
 
 ## Current known defects and planned fixes
 
-The defects below match current code behavior and are scheduled in the [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) serial fix queue:
+The entries below cover known defects and their handling status in the [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) serial fix queue:
 
 - **Imprecise effective capacity accounting (fix in [#123](https://github.com/ExplodeCode6324/Secretary/issues/123))**: Input sizing currently relies only on a UTF-8 byte upper bound without calibrating against real provider token usage or separating catalog limits from effective per-role runtime windows.
-- **Work-item identity drift, stale activity timestamps, and general commitment closure (fix in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: [summary.ts](../../src/pi_secretary/src/summary.ts) currently generates a new `item_id` and overwrites `last_activity_at = now()` on every summary; general commitments cannot close via ordinary Master completion/cancellation or authoritative task receipts, and completed items risk resurfacing from old summaries.
+- **Work-item identity drift, stale activity timestamps, and general commitment closure (fix in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: this round implements sourced item and commitment authority, stable identity, real activity time and read-only observation, as described in "Sourced current-turn updates" above; online evidence and acceptance remain with a later work package, and nothing is merged or deployed.
 - **Ordinary maintenance progress and raw-source exit reliability (fix in [#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**: Known blockers remain across summary commits, commitment extraction merges, coverage watermarks, STALE/retry recovery, and handing off qualified raw inputs to exit subsequent requests.
 - **Limited log recall and missing dual-source maintenance reads (fix in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144))**: `memory_search` log queries currently do single-string `ILIKE` ordered only by timestamp, lacking multi-term lexical ranking, source expansion, and deterministic range pagination; World recall defaults to `shadow`; ordinary Consciousness maintenance does not yet read World and raw Logs.
 - **No fixed-period bidirectional reconciliation (fix in [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Maintenance currently runs incrementally only on new input, feedback, or capacity pressure, with no fixed-period audit to verify existing state and surface omissions from World and raw logs during idle periods.

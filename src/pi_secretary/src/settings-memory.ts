@@ -1,3 +1,4 @@
+import { selectMemoryProjection } from "./memory-state.ts";
 import { workingMemoryMessage } from "./context-projection.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
 import { contentText } from "@earendil-works/pi-ai";
@@ -422,7 +423,7 @@ export function rebuiltMessages(
     workingMemoryMessage({
       ...source.consciousness,
       revision,
-      items: candidate.items,
+      ...selectMemoryProjection(candidate.items, candidate.commitments),
       commitments: candidate.commitments,
     }),
     {

@@ -5,3 +5,15 @@
 图片附件的导入账本、预算与撤回合同见[本地图片附件](api/v1/attachments.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
+
+## 有来源的事项与承诺状态
+
+普通事项的权威状态保存在新增的 `MemoryItemState` 记录中（按稳定 `item_id` 记录会话、生命周期与完整 `item`），每次有来源增量同时写入一条 `MemoryDeltaReceipt`（`operation_id`、`payload_hash`、目标、预期与实际 revision、来源事件、`semantic_at`、执行者与变更类型）。两者都是既有 Store/journal 合同内的附加记录，不做外部存储迁移，旧记录无需回填即可继续读取。
+
+`Consciousness.items` 与新增可选的 `commitment_projection`、`memory_projection` 是提交时确定性选取的有界投影，`Consciousness.commitments` 仍是承诺的唯一权威账本。投影省略不删除权威，完整集合按稳定 ID 通过主会话只读工具与 owner 诊断读取。
+
+`WorkItem` 与 `MemoryCommitment` 新增可选 `revision`（旧记录视为 1）、`progress`、`obligation_scope`、`residual_scope`、`source_event_ids`、`last_source_sequence`、`last_operation_id`、`last_receipt_id`、`semantic_at` 与 `interpretation`。`last_activity_at` 允许 `null`：无法证明历史来源时间时保持未知，摘要整理、检查与改写都不制造活动。
+
+逐字段定义见 [MemoryItemState](data/MemoryItemState.md)、[MemoryDeltaReceipt](data/MemoryDeltaReceipt.md)、[WorkItem](data/WorkItem.md) 与 [MemoryCommitment](data/MemoryCommitment.md)，行为约束见[系统不变量](invariants.md)与[记忆与提示词](memory-and-prompts.md)。
+
+旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。

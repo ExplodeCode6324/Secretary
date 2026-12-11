@@ -26,6 +26,7 @@ import { scopeOf, stableID, terminal } from "./execution-utils.ts";
 import { Agent, type AgentMessage, type StreamFn } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, id, now, revise, type Stored } from "./store.ts";
+import { sameConditions, scopeConditionID } from "./task-conditions.ts";
 import {
   assertProgramAdapterCapabilities,
   effectiveTaskMode,
@@ -122,26 +123,20 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
       .some((o) => o.scope.execution_id === eid && o.state === "WAIT_AUTH")
   )
     return;
-  let reason: string | null;
-  try {
-    reason = this.scopes.dispatchReason(current);
-    this.rootFor(current);
-  } catch (error) {
-    reason = (error as Error).message;
-  }
-  if (reason) {
-    this.setState(eid, "WAIT_PRECONDITION", {
-      condition_results: [
-        ...this.conditions(current),
-        {
-          condition_id: stableID(eid + ":scope"),
-          status: "NOT_MET",
-          checked_at: now(),
-          evidence: [],
-          reason,
-        },
-      ],
-    });
+  // Final Scope recheck before dispatch. The decision and its recorded basis
+  // come from the same prerequisite gate ready() uses, so a denial between
+  // readiness and dispatch still prevents effects and a stable denial does not
+  // flip state on every scheduler pass.
+  const conditions = this.conditions(current);
+  const gate = conditions.find((c) => c.condition_id === scopeConditionID(eid));
+  if (gate && gate.status !== "MET") {
+    if (
+      current.state !== "WAIT_PRECONDITION" ||
+      !sameConditions(current.condition_results, conditions)
+    )
+      this.setState(eid, "WAIT_PRECONDITION", {
+        condition_results: conditions,
+      });
     return;
   }
   this.setState(eid, "DISPATCHING", {

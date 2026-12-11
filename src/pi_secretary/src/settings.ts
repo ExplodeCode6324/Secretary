@@ -1,3 +1,4 @@
+import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   authenticatedIdentityHash,
   assertActiveSourceEvents,
@@ -428,7 +429,23 @@ export class Settings {
       )
         throw Error("INSTRUCTIONS_CONFLICT");
       // Build and capacity-check before database writes. Orphan snapshots are immutable audit only.
-      const summary = candidate;
+      const mergedMemory = mergeMemoryCandidate(
+        this.store, current, source.consciousness, candidate.items, candidate.commitments,
+        {
+          sourceEnd: source.end_sequence,
+          // Settings snapshots also contain hash:index message keys. Only
+          // authenticated journal events belong in source_event_ids.
+          sourceIDs: source.extraction_messages.map((m) => m.id).filter((eventID) => {
+            const event = this.store.eventById(eventID);
+            return event?.event_type === "main.message" &&
+              event.scope.session_id === source.consciousness.session_id &&
+              event.sequence <= source.end_sequence;
+          }),
+          retractions: candidate.constraint_retractions,
+          additions: candidate.constraint_additions,
+        },
+      );
+      const summary = { ...candidate, items: mergedMemory.patch.items, commitments: mergedMemory.patch.commitments };
       const prepareContext = async () => {
         if (
           a.context_id &&
@@ -479,9 +496,9 @@ export class Settings {
         source.extraction_messages.map((m) => m.id),
       );
       const mutations: Stored[] = [
+        ...mergedMemory.records,
         revise(current, {
-          items: candidate.items,
-          commitments: candidate.commitments,
+          ...mergedMemory.patch,
           pending_raw_refs: [],
           covered_event_ids: [],
           covered_event_sequence: source.end_sequence,
@@ -521,7 +538,7 @@ export class Settings {
           recovery_error: null,
           runtime_settings_hash: this.runtimeHash,
         }),
-        revise(a, { state: "APPLIED", error: null }),
+        revise(a, { state: "APPLIED", error: null, candidate_ref: this.store.put({ ...candidate, unresolved_item_ids: mergedMemory.unresolved, proposed_items: candidate.items }) }),
       ];
       if (changes.instructions)
         mutations.push(

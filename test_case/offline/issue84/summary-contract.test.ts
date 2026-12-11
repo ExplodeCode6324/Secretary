@@ -44,7 +44,7 @@ async function fixture(run: (app: App) => Promise<void>) {
 }
 test("issue84 summary contract keeps new prompt provenance and rejects empty or invalid tiers", async () =>
   fixture(async (app) => {
-    assert.equal(SUMMARY_POLICY, "bounded-summary-v3");
+    assert.equal(SUMMARY_POLICY, "bounded-summary-v4");
     assert(SUMMARY_SYSTEM.startsWith("CONSCIOUSNESS:"));
     assert.match(SUMMARY_SYSTEM, /1–12 items, never an empty/);
     assert.match(SUMMARY_SYSTEM, /exactly ACTIVE, QUIET or MINIMAL/);

@@ -71,6 +71,7 @@ export function durableStream(
       sourceContextID?: string | null;
       compactionJobID?: string | null;
       consciousnessRevision?: number | null;
+      currentAuthorityRevision?: number | null;
     };
     activityPhase?: "正在整理回复";
     observe?: (update: PreviewUpdate) => void;

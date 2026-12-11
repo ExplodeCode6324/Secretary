@@ -34,7 +34,7 @@ flowchart TD
 | --- | --- |
 | [core-cli](../src/pi_secretary/src/core-cli.ts)、[core-client](../src/pi_secretary/src/core-client.ts)、[backend](../src/pi_secretary/src/backend.ts) | 后台 Core 的启动、端点发现、连接与停止 |
 | [api-v1](../src/pi_secretary/src/api-v1.ts)、[application-service](../src/pi_secretary/src/application-service.ts) | HTTP 认证、命令幂等受理与公开 DTO 投影；`api/` 保存合同与投影逻辑 |
-| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、12 个主会话工具及会话恢复 |
+| [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、14 个主会话工具及会话恢复 |
 | [memory-maintenance](../src/pi_secretary/src/memory-maintenance.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)、[input-projection](../src/pi_secretary/src/input-projection.ts)、[budget](../src/pi_secretary/src/budget.ts) | 工作记忆摘要、承诺提取合并、旧原文退出与上下文容量估算 |
 | [world](../src/pi_secretary/src/world.ts)、[world-admission](../src/pi_secretary/src/world-admission.ts)、[world-undo](../src/pi_secretary/src/world-undo.ts)、[world-recall](../src/pi_secretary/src/world-recall.ts)、[world-memory](../src/pi_secretary/src/world-memory.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[world-import](../src/pi_secretary/src/world-import.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts) | journal+CAS World 事实管理、分层有来源准入与版本安全撤销、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索 |
 | [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-mode](../src/pi_secretary/src/task-mode.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、模式治理（`default\|strict`）、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
@@ -96,7 +96,7 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 
 以下限制反映当前代码现状，对应修复计划已登记在 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列或 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) 条件清单：
 
-- **条件诊断与事项/承诺语义缺陷（计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：前置条件检查异常当前统一折叠为 `NOT_MET`；每次摘要都会重新生成 `WorkItem.item_id` 并刷新 `last_activity_at`；一般承诺尚不能通过普通对话完成/取消或权威任务回执自动关闭。
+- **条件诊断与事项/承诺语义（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 本轮实现）**：前置条件检查已区分 `MET`、`NOT_MET`、`UNKNOWN` 与 `reason_code`、`error_fingerprint`，摘要保留稳定 `item_id` 与真实来源时间，一般承诺可由当前轮有来源增量完成或取消；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。
 - **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。
 - **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。

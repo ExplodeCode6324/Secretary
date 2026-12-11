@@ -62,7 +62,9 @@ export type SecretaryDemoV1 =
   | GuidanceReceipt
   | WorldEntity
   | WorldAssertion
-  | WorldGenesis;
+  | WorldGenesis
+  | MemoryItemState
+  | MemoryDeltaReceipt;
 /**
  * 宿主产生的 UUID；模型不可冒充宿主或 Master 身份。
  */
@@ -614,6 +616,8 @@ export interface Context {
   source_context_id?: ID | null;
   compaction_job_id?: ID | null;
   protected_from_index?: number;
+  current_authority_revision?: number | null;
+  memory_snapshot_ref?: ObjectRef;
 }
 /**
  * 逻辑消息；provider 扩展块由原始 context 对象保留。
@@ -736,6 +740,16 @@ export interface Consciousness {
     attachment_form_version?: 1;
   };
   input_projection_ref?: ObjectRef;
+  commitment_projection?: MemoryCommitment[];
+  memory_projection?: {
+    items_total: number;
+    items_open: number;
+    items_selected: number;
+    commitments_total: number;
+    commitments_open: number;
+    commitments_selected: number;
+  };
+  legacy_items_ref?: ObjectRef;
 }
 /**
  * 事项不等于任务；未履行且无人承接的事项不退出。
@@ -772,8 +786,22 @@ export interface WorkItem {
    * @minItems 1
    */
   source_refs: ObjectRef[];
-  last_activity_at: Time;
+  /**
+   * 真实来源活动时间；旧数据无可证时间时为 null，整理不能制造活动。
+   */
+  last_activity_at: Time | null;
   pending_owner: ("MAIN" | "SCHEDULER") | null;
+  revision?: number;
+  progress?: "NONE" | "PARTIAL" | "WAITING";
+  obligation_scope?: string;
+  residual_scope?: string;
+  source_event_ids?: ID[];
+  last_source_sequence?: number;
+  last_operation_id?: ID;
+  semantic_at?: Time;
+  interpretation?: string;
+  last_receipt_id?: ID;
+  state?: "OPEN" | "COMPLETED" | "CANCELLED";
 }
 export interface MemoryCommitment {
   id: ID;
@@ -786,6 +814,17 @@ export interface MemoryCommitment {
   task_refs: ID[];
   resolution_event_ids: ID[];
   source_batch?: CommitmentSourceBatch;
+  revision?: number;
+  progress?: "NONE" | "PARTIAL" | "WAITING";
+  obligation_scope?: string;
+  residual_scope?: string;
+  source_event_ids?: ID[];
+  last_source_sequence?: number;
+  last_operation_id?: ID;
+  last_activity_at?: Time;
+  semantic_at?: Time;
+  interpretation?: string;
+  last_receipt_id?: ID;
 }
 /**
  * 新提取承诺的固定事件批次；缺省只按旧 Context 来源兼容，不能凭相同 blob 推断事件归属。
@@ -992,6 +1031,19 @@ export interface ConditionResult {
    */
   evidence: ObjectRef[];
   reason: string | null;
+  reason_code?:
+    | "MET"
+    | "PREDICATE_FALSE"
+    | "RESOURCE_NOT_READY"
+    | "INVALID_REFERENCE"
+    | "INVALID_PATH"
+    | "OUT_OF_SCOPE"
+    | "PERMISSION_DENIED"
+    | "IO_ERROR"
+    | "DEVICE_UNAVAILABLE"
+    | "UPSTREAM_TERMINAL_NOT_SUCCEEDED"
+    | "SCOPE_BUSY";
+  error_fingerprint?: Digest;
 }
 /**
  * 不可变对象引用；必须校验内容散列。
@@ -1912,7 +1964,9 @@ export interface Mutation {
     | "GuidanceReceipt"
     | "WorldEntity"
     | "WorldAssertion"
-    | "WorldGenesis";
+    | "WorldGenesis"
+    | "MemoryItemState"
+    | "MemoryDeltaReceipt";
   object_id: ID;
   expected_revision: number;
   new_revision: number;
@@ -2464,6 +2518,48 @@ export interface WorldGenesis {
   assertion_count: number;
   mode: "FRESH" | "LEGACY";
   owner_id: ID;
+}
+export interface MemoryItemState {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "MemoryItemState";
+  state: "OPEN" | "COMPLETED" | "CANCELLED";
+  item: WorkItem;
+}
+export interface MemoryDeltaReceipt {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "MemoryDeltaReceipt";
+  operation_id: string;
+  payload_hash: Digest;
+  target_id: ID;
+  target_kind: "item" | "commitment";
+  source_event_ids: ID[];
+  expected_revision: number;
+  actual_revision: number;
+  result_ref: ObjectRef;
+  semantic_at: Time;
+  actor: "MAIN" | "MASTER_UI" | "HOST";
+  change:
+    | "create"
+    | "progress"
+    | "waiting"
+    | "partial"
+    | "complete"
+    | "cancel"
+    | "reopen";
 }
 
 export interface ScopeImportParameters {

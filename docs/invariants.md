@@ -59,6 +59,15 @@
 19. **已受理执行指导必须闭环。** 提交给活动 AGENT Execution 的 `Guidance` 会阻塞旧在途响应、进入下一次模型请求，并在该轮结束前产生有效处置回执或触发 `GUIDANCE_NOT_PROCESSED` 失败。
     实现：[guidance](../src/pi_secretary/src/guidance.ts)。测试：[guidance](../test_case/offline/issue103/guidance.test.ts)。
 
+20. **事项与承诺终态只由有来源增量决定。** `memory_update` 以持久工具操作（`loopID:messageIndex:callID`）为操作身份，只接受本轮已领取输入的真实 `input.accepted` 事件、来源引用与原文引文，并校验目标 revision、义务范围与剩余范围；目标状态、有界投影、回执与 `memory.delta.committed` 事件同帧提交，相同操作重放返回原结果，载荷变化返回冲突，提交失败不留内存或索引残留。终态目标拒绝过期重放，`reopen` 需要晚于终态的新 Master 来源；任务回执只附加进展引用，不一般性关闭义务，效果未知的目标必须先对账。
+    实现：[memory-state](../src/pi_secretary/src/memory-state.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)。测试：[memory-state](../test_case/offline/issue124/memory-state.test.ts)、[main-delta](../test_case/offline/issue124/main-delta.test.ts)、[recovery](../test_case/offline/issue124/recovery.test.ts)。
+
+21. **投影省略不删除权威，只读查询不产生写入。** 头部最多 12 个事项槽与 12 个承诺槽并共享 32 KiB，提交时确定性选取并记录总数、OPEN 数、已选与省略计数；`memory_state` 与 owner 诊断按稳定 ID 读取完整权威，游标绑定 revision，读取不写记录、不刷新活动、不触发维护。
+    实现：[memory-state](../src/pi_secretary/src/memory-state.ts)、[context-projection](../src/pi_secretary/src/context-projection.ts)、[memory-diagnostics](../src/pi_secretary/src/memory-diagnostics.ts)。测试：[memory-state](../test_case/offline/issue124/memory-state.test.ts)、[diagnostics](../test_case/offline/issue124/diagnostics.test.ts)。
+
+22. **条件检查分类且稳定结果不落盘。** 条件评估执行真实 lookup/stat 并区分 `MET`、`NOT_MET`、`UNKNOWN` 与可选 `reason_code`、`error_fingerprint`；`ready()` 与派发前最终复查使用同一权威，只在状态、代码、指纹或证据变化时提交，`checked_at` 记录建立该持久结果的检查，稳定轮询不产生新的 Execution revision、事件或通知。
+    实现：[task-conditions](../src/pi_secretary/src/task-conditions.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[execution-runner](../src/pi_secretary/src/execution-runner.ts)。测试：[conditions](../test_case/offline/issue124/conditions.test.ts)。
+
 图片附件的容量预留、不可变 CAS 绑定、K=0 驻留与安全撤回约束见[本地图片附件](api/v1/attachments.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

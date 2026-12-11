@@ -42,6 +42,8 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `source_context_id` | ID or null | No |  Related: [ID](ID.md) |
 | `compaction_job_id` | ID or null | No |  Related: [ID](ID.md) |
 | `protected_from_index` | integer | No |  {"minimum": 0} |
+| `current_authority_revision` | ['integer', 'null'] | No |  {"minimum": 1} |
+| `memory_snapshot_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 

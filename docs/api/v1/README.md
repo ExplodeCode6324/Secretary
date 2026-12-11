@@ -1,6 +1,6 @@
 # Core API v1
 
-Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 104 个端点（65 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
+Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 111 个端点（72 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
 
 ## 连接与认证
 
@@ -51,6 +51,10 @@ POST 使用 `application/json`（上限 1 MiB）并携带 UUID `request_id`。`o
 | 系统与附件 | `requests/{id}`、`clients`、`core`、`core/stop`、`admin/programs`、`admin/authorization-rules`、`admin/world/migrate`、`attachments` |
 
 `Settings` 仅处理 `UserInstructions` 草稿与应用（校验 `expected_revision`），拒绝任何非空旧 World 编辑。World 变更通过 `POST world/changes`（1–20 条变更）直接单帧提交；`GET world/pending` 与 `GET world/batches` 查询活动待审与近期批次，`POST world/batches/{id}/undo` 执行版本安全补偿撤销；`POST world/preview` 仅接收 `{text}` 返回只读召回预览。任务、执行与任务浏览 DTO 统一暴露持久 `task_mode`（`default`/`strict`、`task_mode_source`、`task_mode_revision`）、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与可选 `external_session`（外部会话续跑与原生 `resume_command` 交接句柄）。
+
+## 事项与承诺状态读取
+
+`GET memory/summary` 的事项返回 `state`、`revision`、`progress`，`updated_at` 在无可证来源时间时为 `null`；`GET memory/commitments` 返回 `source_event_ids`、`revision`、`progress` 与 `last_activity_at`。`POST memory/commitments/{id}/resolve` 由宿主在同一事务内写入 `consciousness.master_resolved` 事件与 `MASTER_UI` 回执。owner 只读的 `GET diagnostics/memory` 与 `GET diagnostics/memory-receipts` 提供有界权威状态、来源引用与回执历史，字段与游标语义见[诊断合同](diagnostics-contract.md)。
 
 ## 回复终态、推理预览与产物交付
 
@@ -103,7 +107,7 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 ## 后续合同演进与当前限制
 
 - 通知正文仅提供有界内联文本，暂无独立正文分页端点；`wakeups` 暂无公开创建端点。
-- 后续计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 细化 `ConditionResult` 的 `UNKNOWN` 诊断与承诺终态语义，在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 扩展 `TaskResult` 逐项客观核验字段。
+- `ConditionResult` 已新增可选 `reason_code` 与 `error_fingerprint` 并区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)），承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)；[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 仍计划扩展 `TaskResult` 逐项客观核验字段。
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 

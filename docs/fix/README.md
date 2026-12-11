@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | [#146](https://github.com/ExplodeCode6324/Secretary/issues/146) | [中文计划](fix_20261210_issue146_task_mode_world_admission.md) · [English](fix_20261210_issue146_task_mode_world_admission.en.md) · [验证回执](evidence/issue146-task-mode-world-admission/verification.md) · [复核记录](evidence/issue146-task-mode-world-admission/implementation-review.md) | 本机 Claude Code R2 实现复核 `PASS_PENDING_CI`（`36ca72e2`），待 PR CI 与 Master 终审 |
 | [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) | [中文计划](fix_20261211_issue123_capacity_request_diagnostics.md) · [English](fix_20261211_issue123_capacity_request_diagnostics.en.md) | [草稿 PR #178](https://github.com/ExplodeCode6324/Secretary/pull/178)；实现与专项验证完成；代码候选独立复核 PASS、双平台 CI 通过；最终回执及当前提交检查见 PR；待 Master 终审；未合并/部署 |
+| [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) | [中文计划](fix_20261211_issue124_event_state.md) · [English](fix_20261211_issue124_event_state.en.md) · [计划复核](evidence/issue124-event-state/plan-review.md) · [实施记录](evidence/issue124-event-state/implementation.md) · [条件回执](evidence/issue124-event-state/conditions.md) · [文档与测试回执](evidence/issue124-event-state/documentation.md) | A–F 实施与定向验证完成；独立实施复核 R4 为 PASS_PENDING_CI（源提交 `91ae877`，[R4 回执](evidence/issue124-event-state/implementation-review-r4.md)，首轮 PR CI 失败已修复见 [CI 回执](evidence/issue124-event-state/ci-first-failure.md)）；PR [#179](https://github.com/ExplodeCode6324/Secretary/pull/179) 准确 HEAD 检查为 CI 权威状态；真实模型三轮 92/96 次调用（八个常规 Main 场景 + 一次预置真实摘要检查，首错保留，无 benchmark 门槛）；待 Master 终审 |
 
 ## 唯一持久敏捷实例专题
 

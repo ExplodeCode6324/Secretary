@@ -89,7 +89,7 @@ JS
 npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 ```
 
-升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。存储细节见[架构：数据与提交](architecture.md#数据与提交)。
+升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。事项与承诺的权威记录（`MemoryItemState`、`MemoryDeltaReceipt`）与可选字段同属附加变更：写入前旧代码仍可重放旧 journal，写入后回退同样只能恢复升级前完整快照；本轮未对任何部署实例执行升级。存储细节见[架构：数据与提交](architecture.md#数据与提交)。
 
 ## 故障排查
 
@@ -117,7 +117,7 @@ npm run api:generate
 
 `npm run verify` 依次执行 TypeScript 类型检查（`npm run check`）、文档链接与多语言同步检查（`npm run docs:check`）和全量离线回归（`test_case/offline/**/*.test.ts`）。PostgreSQL 场景要求测试角色具备 `CREATEDB`，[postgres helper](../test_case/offline/helpers/postgres.ts) 会按场景创建并清理独立的 `secretary_test_` 测试库（未配 `SECRETARY_TEST_DATABASE_URL` 时自动跳过）；`npm run test:db:clean` 列出遗留测试库，追加 `-- --apply` 清理。
 
-[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线：Linux 运行完整 `npm run verify` 与 PostgreSQL 18；macOS 安装 PostgreSQL 18 服务端工具并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断与 benchmark 离线套件。新增文档须先纳入 Git 再执行 `npm run docs:check`。真实模型测试见 [online 测试说明](../test_case/online/README.md)。
+[GitHub Actions CI](../.github/workflows/verify.yml) 包含两条流水线：Linux 运行完整 `npm run verify` 与 PostgreSQL 18；macOS 安装 PostgreSQL 18 服务端工具并运行进程恢复、推送、Store 锁、TUI、World/Scope/Shared、敏捷诊断、`issue124/` 事项状态与 benchmark 离线套件。新增文档须先纳入 Git 再执行 `npm run docs:check`。真实模型测试见 [online 测试说明](../test_case/online/README.md)。
 
 ## 执行中指导
 

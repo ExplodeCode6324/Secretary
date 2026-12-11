@@ -17,6 +17,17 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `task_refs` | array<ID> | Yes |  Related: [ID](ID.md) |
 | `resolution_event_ids` | array<ID> | Yes |  Related: [ID](ID.md) |
 | `source_batch` | CommitmentSourceBatch | No | Fixed event batch for newly extracted commitments; omission supports only legacy Context provenance. Identical blobs cannot imply event ownership. Related: [CommitmentSourceBatch](CommitmentSourceBatch.md) |
+| `revision` | integer | No |  {"minimum": 1} |
+| `progress` | NONE / PARTIAL / WAITING | No |  |
+| `obligation_scope` | string | No |  {"maxLength": 4000} |
+| `residual_scope` | string | No |  {"maxLength": 4000} |
+| `source_event_ids` | array<ID> | No |  Related: [ID](ID.md) |
+| `last_source_sequence` | integer | No |  {"minimum": 0} |
+| `last_operation_id` | ID | No |  Related: [ID](ID.md) |
+| `last_activity_at` | Time | No |  Related: [Time](Time.md) |
+| `semantic_at` | Time | No |  Related: [Time](Time.md) |
+| `interpretation` | string | No |  {"maxLength": 4000} |
+| `last_receipt_id` | ID | No |  Related: [ID](ID.md) |
 
 ## Combined constraints
 

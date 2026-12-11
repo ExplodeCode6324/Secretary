@@ -80,7 +80,9 @@ test("S2: actual Host tool slice shrinks to the remaining request budget with a 
       const event = app.store.event("synthetic.evidence", "😀中".repeat(5000));
       app.store.commit([], [event]);
       eventID = event.event_id;
-      app.host.accept("Read evidence, then say done. " + "x".repeat(32000));
+      // Reserve first-turn tool-call overhead for the expanded domain-tool schema.
+      // The large requested page must still be shrunk and expose a continuation.
+      app.host.accept("Read evidence, then say done. " + "x".repeat(28000));
       await app.host.drain();
       assert.equal(
         app.host.session.state,

@@ -41,6 +41,8 @@ export function conversation(app: App, showThinking = false): UIMessage[] {
     let attachmentInput: string | undefined;
     if (e.event_type === "input.accepted") {
       const input = app.store.read<Input>(e.payload);
+      // Feedback has its own human-readable feedback.delivered entry.
+      if (input.feedback_id) continue;
       if (input.attachments?.length) attachmentInput = input.id;
       role = input.producer === "MASTER" ? "master" : "system";
       text = app.store.bytes(input.payload).toString();

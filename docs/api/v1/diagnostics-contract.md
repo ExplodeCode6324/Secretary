@@ -12,6 +12,8 @@ GET /api/v1/diagnostics/calls?role=main&limit=50
 GET /api/v1/diagnostics/calls/:id
 GET /api/v1/diagnostics/tasks/:id
 GET /api/v1/diagnostics/executions/:id
+GET /api/v1/diagnostics/memory?kind=commitment&state=OPEN&limit=20
+GET /api/v1/diagnostics/memory-receipts?id=<target_id>&limit=50
 ```
 
 调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。
@@ -32,8 +34,14 @@ GET /api/v1/diagnostics/executions/:id
 
 维护概览分别返回最近 50 项摘要和提取任务及总数。旧调用若没有显式角色，报告 `unknown`，不会出现在 `role=main` 结果中；消费者可取消角色过滤读取历史。
 
+## 事项与承诺状态观察
+
+owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=1`、当前 `consciousness_revision`、总数与游标；每个目标给出种类、ID、`state`、`progress`、`revision`、`projected`（是否进入当前有界投影）、`last_activity_at` 与 `semantic_at`、来源事件及其 actor、类型与时间、来源引用、`linkage`（`sourced` 或 `legacy_unresolved`）、任务 ID 与最近回执。`diagnostics/memory-receipts` 按目标或会话分页返回 `operation_id`、actor（`MAIN`、`MASTER_UI` 或 `HOST`）、变更、预期与实际 revision、来源事件与 `semantic_at`。
+
+每页最多 20 个目标、100 条回执；游标失效返回 `STALE_OR_INVALID_CURSOR`，非法过滤返回 `INVALID_QUERY`。响应不含来源正文，查询不写记录、不刷新活动、不调用留存，也不触发维护或任务推进。
+
 ## 后继扩充与升级
 
-`#124` 扩充事项事件/来源/版本，`#147` 扩充完整维护阶段与退出资格，`#144`/`#145` 扩充召回与对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。本轮不运行完整 benchmark。新增字段应为可选或升级 capability，不改写历史 unknown。
+`#124` 已加入事项事件、来源与版本的可选字段及上述两条只读路由，`#147` 扩充完整维护阶段与退出资格，`#144`/`#145` 扩充召回与对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。本轮不运行完整 benchmark。新增字段应为可选或升级 capability，不改写历史 unknown。
 
-预算策略与系统提示词变更会改变 Settings runtimeHash。升级前须 Main IDLE 且无未完成 SettingsApplication，备份完整数据域；首次启动会排队记忆重算。旧代码不能回放已写入新字段的数据，回退必须恢复升级前快照。
+预算策略与系统提示词变更会改变 Settings runtimeHash。升级前须 Main IDLE 且无未完成 SettingsApplication，备份完整数据域；首次启动会排队记忆重算。旧代码不能回放已写入新字段或新增记录（`MemoryItemState`、`MemoryDeltaReceipt`）的数据，回退必须恢复升级前完整快照。

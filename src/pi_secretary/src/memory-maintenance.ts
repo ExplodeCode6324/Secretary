@@ -1,3 +1,4 @@
+import { resolveCommitmentUI } from "./memory-state.ts";
 import { inputMessage } from "./input-projection.ts";
 import { projectAttachmentResidency } from "./attachment-form.ts";
 import { assertRequestBudget, budgetConfig, requestBudget } from "./budget.ts";
@@ -398,17 +399,5 @@ export function resolveMemoryCommitment(
     "Consciousness",
     this.session.consciousness_id,
   );
-  const commitments = migrateCommitments(cs);
-  const commitment = commitments.find((c) => c.id === commitmentID);
-  if (!commitment || commitment.state !== "OPEN")
-    throw Error("OPEN_COMMITMENT_NOT_FOUND");
-  const event = this.store.event(
-    "consciousness.master_resolved",
-    { commitment_id: commitmentID, state, note },
-    { session_id: this.sessionID, task_id: null, execution_id: null },
-    "MASTER_UI",
-  );
-  commitment.state = state;
-  commitment.resolution_event_ids = [event.event_id];
-  this.store.commit([revise(cs, { commitments })], [event]);
+  resolveCommitmentUI(this.store, cs, commitmentID, state, note);
 }

@@ -38,6 +38,8 @@
 | `source_context_id` | ID 或 null | 否 |  关联：[ID](ID.md) |
 | `compaction_job_id` | ID 或 null | 否 |  关联：[ID](ID.md) |
 | `protected_from_index` | integer | 否 |  {"minimum": 0} |
+| `current_authority_revision` | ['integer', 'null'] | 否 |  {"minimum": 1} |
+| `memory_snapshot_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 
 ## 组合约束
 

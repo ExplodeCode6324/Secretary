@@ -18,6 +18,7 @@ Run `npm run verify` from the repository root to execute TypeScript checks, doc/
 | `issue112/`, `issue113/`, `issue114/` | Journal+CAS World storage and recall, atomic Scope import transactions, and Shared workspace projections |
 | `agile-diagnostics/`, `agile-diagnostics-ci/` | Read-only agile instance diagnostics and CI checks |
 | `benchmark/` | Offline tests for the isolated benchmark controller, checkpoint/restore, recovery, and archival |
+| `issue124/` | Prerequisite classification and bounded persistence, sourced item/commitment authority, current-turn deltas, crash recovery replay and read-only diagnostics |
 
 ## PostgreSQL and environment requirements
 
