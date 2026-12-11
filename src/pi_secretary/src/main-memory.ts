@@ -1,0 +1,342 @@
+/** Main-only consumers of the shared host source contract. */
+import {
+  listSources,
+  readSource,
+  readWorldSource,
+  type SourceRead,
+} from "./memory-sources.ts";
+import { worldSnapshotAt, tokens } from "./world-recall.ts";
+import { lexicalPlan, normalizedText } from "./memory-lexical.ts";
+import type { MemorySearch, SearchOptions } from "./memory-search.ts";
+import { hash, type Store } from "./store.ts";
+
+export type MainSearchOptions = Omit<SearchOptions, "kinds"> & {
+  kinds?: ("fact" | "input" | "reply" | "task" | "notification")[];
+  source?: "both" | "world" | "log";
+  history?: boolean;
+  subject?: string;
+  predicate?: string;
+  topic?: string;
+  world_cursor?: string;
+  log_cursor?: string;
+};
+export async function searchMainMemory(
+  store: Store,
+  search: Pick<MemorySearch, "search"> | undefined,
+  options: MainSearchOptions,
+) {
+  if (
+    Object.keys(options).some(
+      (key) =>
+        ![
+          "query",
+          "mode",
+          "from",
+          "to",
+          "kinds",
+          "scope_id",
+          "task_id",
+          "session_id",
+          "limit",
+          "cursor",
+          "source",
+          "history",
+          "subject",
+          "predicate",
+          "topic",
+          "world_cursor",
+          "log_cursor",
+        ].includes(key),
+    )
+  )
+    throw Error("UNSUPPORTED_SOURCE_FILTER");
+  const {
+    source = "both",
+    kinds,
+    history,
+    subject,
+    predicate,
+    topic,
+    world_cursor,
+    log_cursor,
+    cursor,
+    ...log
+  } = options;
+  const wantsWorld = source !== "log" && (!kinds || kinds.includes("fact"));
+  const wantsLog =
+    source !== "world" && (!kinds || kinds.some((k) => k !== "fact"));
+  if (!wantsWorld && !wantsLog) throw Error("INVALID_MEMORY_SOURCE");
+  if (
+    (!wantsWorld &&
+      [history, subject, predicate, topic, world_cursor].some(
+        (v) => v !== undefined,
+      )) ||
+    (!wantsLog && [log_cursor, cursor].some((v) => v !== undefined))
+  )
+    throw Error("UNSUPPORTED_SOURCE_FILTER");
+  if (cursor && wantsWorld)
+    throw Error("AMBIGUOUS_MEMORY_CURSOR: use world_cursor/log_cursor");
+  if (!options.query.trim() || Array.from(options.query).length > 256)
+    throw Error("INVALID_SEARCH_QUERY");
+  let facts;
+  if (wantsWorld) {
+    // Bind query and mode in addition to the source cursor's filters.
+    let next = world_cursor;
+    const queryHash = hash(
+      JSON.stringify([options.query, options.mode ?? "exact"]),
+    );
+    if (next) {
+      const decoded = JSON.parse(Buffer.from(next, "base64url").toString());
+      if (decoded.query !== queryHash || typeof decoded.cursor !== "string")
+        throw Error("MEMORY_CURSOR_MISMATCH");
+      next = decoded.cursor;
+    }
+    const page = listSources(store, {
+      source: "world",
+      cursor: next,
+      limit: options.limit ?? 10,
+      from: options.from,
+      to: options.to,
+      scope_id: options.scope_id,
+      task_id: options.task_id,
+      session_id: options.session_id,
+      history,
+      subject,
+      predicate,
+      topic,
+    });
+    const snapshot = worldSnapshotAt(
+      store,
+      page.range.as_of,
+      page.range.journal_sequence,
+    );
+    // Search selection is independent of the automatic recall renderer's byte
+    // budget, so an oversized fact still has an identity that can be read.
+    const plan = lexicalPlan(options.query, snapshot);
+    const hits = page.rows
+      .map((row) => {
+        const entity = snapshot.entities.find(
+          (e) => e.id === row.fact?.subject_id,
+        );
+        const text = [
+          typeof row.fact?.value === "string"
+            ? row.fact.value
+            : JSON.stringify(row.fact?.value),
+          row.fact?.predicate_key,
+          row.fact?.topic,
+          entity?.display_name,
+          ...(entity?.aliases ?? []),
+        ].join("\n");
+        const normalized = normalizedText(
+          text,
+          options.mode !== "lexical",
+        ).value;
+        const phrase =
+          options.mode === "lexical"
+            ? plan.phrase
+            : options.query.toLocaleLowerCase("en-US");
+        const score =
+          options.mode === "lexical"
+            ? (normalized.includes(phrase) ? 4 : 0) +
+              plan.groups.filter((group) =>
+                group.some((term) => normalized.includes(term)),
+              ).length /
+                Math.max(1, plan.groups.length)
+            : Number(normalized.includes(phrase));
+        return { ...row, score };
+      })
+      .filter((row) => row.score > 0)
+      .sort(
+        (a, b) => b.score - a.score || a.fact_id!.localeCompare(b.fact_id!),
+      );
+    facts = {
+      ...page,
+      rows: undefined,
+      hits,
+      status:
+        page.status === "not_ready" || page.status === "partial"
+          ? page.status
+          : hits.length
+            ? "ready"
+            : page.next_cursor
+              ? "partial"
+              : "no_hit",
+      next_cursor: page.next_cursor
+        ? Buffer.from(
+            JSON.stringify({ query: queryHash, cursor: page.next_cursor }),
+          ).toString("base64url")
+        : null,
+      coverage: { ...page.coverage, returned: hits.length },
+      mode: options.mode ?? "exact",
+      ambiguities: options.mode === "lexical" ? plan.ambiguities : [],
+    };
+  }
+  const logs = wantsLog
+    ? search
+      ? await search.search({
+          ...log,
+          kinds: kinds?.filter(
+            (k): k is NonNullable<SearchOptions["kinds"]>[number] =>
+              k !== "fact",
+          ),
+          cursor: log_cursor ?? cursor,
+        })
+      : {
+          status: "not_configured",
+          hits: [],
+          next_cursor: null,
+          complete: false,
+          indexed_journal_sequence: null,
+        }
+    : undefined;
+  return { ...(facts ? { facts } : {}), ...(logs ? { logs } : {}) };
+}
+
+export function sourceObservation(row: SourceRead) {
+  return {
+    ref: row.ref,
+    source: row.source,
+    status: row.status,
+    event_id: row.event_id,
+    fact_id: row.fact_id,
+    body_hash: row.body_hash,
+    offset: row.offset,
+    next_offset: row.next_offset,
+    total_length: row.total_length,
+    original_event_ids: row.original_event_ids,
+    derived: row.derived,
+    current: row.current,
+  };
+}
+
+/** Only a historical dependency cue selects Log automatically; tools remain available on every turn. */
+export function historicalCue(input: string) {
+  return /(?:之前|以前|上次|当时|那次|记得|记住|接着|继续|原先|原来|约定|提过|说过|旧的|过去|earlier|previous|last time|remember|continue|as agreed|we discussed|used to|historical)/iu.test(
+    input,
+  );
+}
+export async function selectMainLogRecall(
+  store: Store,
+  search: Pick<MemorySearch, "search"> | undefined,
+  input: string,
+  resident: string,
+  excludedEventIDs: string[],
+) {
+  const cleaned = input.replace(
+    /(?:之前|以前|上次|当时|那次|记得|记住|接着|继续|原先|原来|约定|提过|说过|旧的|过去|\b(?:earlier|previous|last time|remember|continue|as agreed|we discussed|used to|historical)\b)/giu,
+    " ",
+  );
+  const query = Array.from(tokens(cleaned).join(" ")).slice(0, 256).join("");
+  if (!query || !historicalCue(input))
+    return {
+      status: "not_triggered",
+      trigger: query ? "no_historical_dependency" : "empty_input",
+      query_hash: hash(query),
+      hits: [],
+      reads: [],
+      text: "",
+      injected: [],
+    };
+  if (!search)
+    return {
+      status: "not_configured",
+      trigger: "historical_dependency",
+      query_hash: hash(query),
+      hits: [],
+      reads: [],
+      text: "",
+      injected: [],
+    };
+  const result = await search.search({ query, mode: "lexical", limit: 5 });
+  const excluded = new Set(excludedEventIDs),
+    reads: ReturnType<typeof sourceObservation>[] = [],
+    injected: ReturnType<typeof sourceObservation>[] = [],
+    text: string[] = [];
+  for (const hit of result.hits) {
+    if (hit.score < (hit.match_field === "summary" ? 500 : 500000)) continue;
+    if (
+      excluded.has(hit.event_id) ||
+      hit.original_event_ids.some((id) => excluded.has(id))
+    )
+      continue;
+    const row = readSource(store, hit.ref, hit.read_offset, 1000);
+    reads.push(sourceObservation(row));
+    if (
+      !row.body ||
+      row.derived ||
+      !["ready", "sliced"].includes(row.status) ||
+      resident.includes(row.body)
+    )
+      continue;
+    text.push(JSON.stringify({ ...sourceObservation(row), body: row.body }));
+    injected.push(sourceObservation(row));
+  }
+  return {
+    ...result,
+    hits: result.hits.map(({ snippet: _snippet, ...hit }) => hit),
+    trigger: "historical_dependency",
+    query_hash: hash(query),
+    reads,
+    text: text.join("\n"),
+    injected,
+  };
+}
+
+export function validateMainRead(args: Record<string, unknown>) {
+  const keys = args.ref
+    ? ["ref", "offset", "length"]
+    : args.source === "world_pending"
+      ? ["cursor", "limit"]
+      : args.source === "world_batch"
+        ? ["batch_id"]
+        : args.source === "consciousness"
+          ? []
+          : args.source === "tool_result" || args.source === "log"
+            ? ["event_id", "offset", "length"]
+            : args.source === "world"
+              ? args.catalog
+                ? ["catalog", "cursor", "limit"]
+                : args.fact_id
+                  ? ["fact_id", "offset", "length"]
+                  : [
+                      "subject",
+                      "subject_id",
+                      "predicate",
+                      "topic",
+                      "history",
+                      "cursor",
+                      "limit",
+                    ]
+              : [];
+  if (
+    Object.entries(args).some(
+      ([key, value]) =>
+        value !== undefined && key !== "source" && !keys.includes(key),
+    )
+  )
+    throw Error("UNSUPPORTED_SOURCE_FILTER");
+}
+
+// The body's offset/length is authoritative. Do not duplicate an unsliced
+// World value inside its provenance metadata.
+function sourceSlice(row: SourceRead) {
+  if (!row.fact || row.body === undefined) return row;
+  const { value: _value, ...fact } = row.fact;
+  return { ...row, fact: { ...fact, value_in_body: true } };
+}
+export function readMainSource(
+  store: Store,
+  ref: NonNullable<SourceRead["ref"]>,
+  offset?: number,
+  length?: number,
+) {
+  return sourceSlice(readSource(store, ref, offset, length));
+}
+export function readMainWorld(
+  store: Store,
+  id: string,
+  offset?: number,
+  length?: number,
+) {
+  return sourceSlice(readWorldSource(store, id, { offset, length }));
+}

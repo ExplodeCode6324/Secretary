@@ -8,7 +8,7 @@ import {
   turnContextMessage,
   isVerifiedTurnContextMessage,
 } from "./turn-context.ts";
-import { assembleMainSystem } from "./main-system.ts";
+import { assembleMainRequest, boundMainRecall } from "./main-system.ts";
 import { next } from "./state-transitions.ts";
 import { authorizationActionable } from "./task-feedback.ts";
 import { guidanceFor } from "./guidance.ts";
@@ -593,12 +593,17 @@ export async function run(this: MainLoopContext) {
           : [];
       const legacySystem = legacyMessages.find((m) => m.role === "system");
       const settings = getInstructions(this.store);
-      const assembled = assembleMainSystem(
+      let assembled = await assembleMainRequest(
         this.store,
         settings.content,
         this.scheduler.scopes.promptContext(),
-        batch.map((i) => this.store.bytes(i.payload).toString()).join("\n"),
+        legacySystem
+          ? ""
+          : batch.map((i) => this.store.bytes(i.payload).toString()).join("\n"),
         batch.some((i) => !!i.failure_action),
+        legacySystem ? undefined : this.world?.memorySearch,
+        JSON.stringify(this.history()),
+        batch.flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
       );
       const systemMessage =
         legacySystem ??
@@ -612,6 +617,16 @@ export async function run(this: MainLoopContext) {
         }).state.messages[0];
       if (systemMessage.role !== "system")
         throw Error("SYSTEM_MESSAGE_MISSING");
+      if (!legacySystem)
+        assembled = boundMainRecall(assembled, (turn) => {
+          const budget = requestBudget(this.model, [
+            systemMessage,
+            ...this.history().filter((m) => m.role !== "system"),
+            ...batch.map((i) => inputMessage(this.store, i)),
+            turnContextMessage(this.sessionID, loopID, turn),
+          ]);
+          return budget.estimated_tokens + 512 <= budget.usable_input_tokens;
+        });
       const turnMessage = legacySystem
         ? undefined
         : turnContextMessage(
@@ -864,6 +879,9 @@ export async function run(this: MainLoopContext) {
         const beforeBudget = requestBudget(this.model, projected);
         if (
           beforeBudget.occupancy >= budgetConfig().normal &&
+          // A recovered tool result must not opportunistically rewrite the
+          // frozen request at the normal band. Forced pressure still gates fit.
+          (!replaying || beforeBudget.occupancy >= budgetConfig().forced) &&
           protectedFromIndex > 0
         ) {
           this.store.commit(

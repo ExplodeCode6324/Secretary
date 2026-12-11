@@ -177,20 +177,27 @@ export function prepareSettingsInputs(
   messages: AgentMessage[],
   content: string,
 ) {
-  const assembled = assembleMainSystem(
-    this.store,
-    content,
-    this.scheduler.scopes.promptContext(),
-  );
-  const agent = new Agent({
-    initialState: {
-      model: this.model,
-      systemPrompt: assembled.system,
-      tools: this.tools(id()),
-    },
-    streamFn: this.stream,
-  });
-  const system = agent.state.messages[0];
+  const existing = this.store
+    .all<MainPromptSnapshot>("MainPromptSnapshot")
+    .find(
+      (snapshot) =>
+        snapshot.settings_application_id === applicationID &&
+        snapshot.session_id === this.sessionID,
+    );
+  const system = existing
+    ? this.store.read<AgentMessage>(existing.system_message)
+    : new Agent({
+        initialState: {
+          model: this.model,
+          systemPrompt: assembleMainSystem(
+            this.store,
+            content,
+            this.scheduler.scopes.promptContext(),
+          ).system,
+          tools: this.tools(id()),
+        },
+        streamFn: this.stream,
+      }).state.messages[0];
   const selected = selectInputProjection({
     store: this.store,
     consciousness: this.memory(),
@@ -213,23 +220,39 @@ export function prepareSettingsContext(
   messages: AgentMessage[],
   memoryRevision: number,
 ) {
-  const loopID = id();
-  const assembled = assembleMainSystem(
-    this.store,
-    content,
-    this.scheduler.scopes.promptContext(),
-  );
-  const agent = new Agent({
-    streamFn: this.stream,
-    initialState: {
-      model: this.model,
-      systemPrompt: assembled.system,
-      tools: this.tools(loopID),
-    },
-  });
-  const system = agent.state.messages[0];
+  const existing = this.store
+    .all<MainPromptSnapshot>("MainPromptSnapshot")
+    .find(
+      (snapshot) =>
+        snapshot.settings_application_id === applicationID &&
+        snapshot.session_id === this.sessionID,
+    );
+  const loopID = existing?.id ?? id();
+  const assembled = existing
+    ? undefined
+    : assembleMainSystem(
+        this.store,
+        content,
+        this.scheduler.scopes.promptContext(),
+      );
+  const system = existing
+    ? this.store.read<AgentMessage>(existing.system_message)
+    : new Agent({
+        streamFn: this.stream,
+        initialState: {
+          model: this.model,
+          systemPrompt: assembled!.system,
+          tools: this.tools(loopID),
+        },
+      }).state.messages[0];
   if (system.role !== "system") throw Error("SYSTEM_MESSAGE_MISSING");
-  const snapshot: MainPromptSnapshot = {
+  if (
+    existing &&
+    (existing.instructions_revision !== instructionsRevision ||
+      hash(contentText(system.content)) !== existing.system_prompt_hash)
+  )
+    throw Error("SETTINGS_PROMPT_REPLAY_MISMATCH");
+  const snapshot: MainPromptSnapshot = existing ?? {
     schema_version: 1,
     record_type: "MainPromptSnapshot",
     ...base(loopID),
@@ -239,18 +262,18 @@ export function prepareSettingsContext(
     system_prompt_hash: hash(contentText(system.content)),
     system_message: this.store.put(system),
     settings_application_id: applicationID,
-    recall_ref: this.store.put(assembled.recall),
+    recall_ref: this.store.put(assembled!.recall),
   };
   // Settings/restrictions can activate while retained source work blocks Main.
   // The caller records CAPACITY_BLOCKED; Main's dispatch gate still checks fit.
-  this.store.commit([snapshot]);
+  if (!existing) this.store.commit([snapshot]);
   return saveContext(
     this.store,
-    [system, ...messages],
+    [this.store.read<AgentMessage>(snapshot.system_message), ...messages],
     { session_id: this.sessionID, task_id: null, execution_id: null },
     "MAIN",
     this.model.id,
-    loopID,
+    snapshot.id,
     this.model.contextWindow,
     { consciousnessRevision: memoryRevision, inputIDs: [] },
   );

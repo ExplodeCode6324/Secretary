@@ -8,7 +8,18 @@ import {
   type Delta,
 } from "./memory-state.ts";
 import { ScopeImports } from "./scope-import.ts";
-import { recall, worldSnapshot } from "./world-recall.ts";
+import {
+  searchMainMemory,
+  validateMainRead,
+  readMainSource,
+  readMainWorld,
+} from "./main-memory.ts";
+import {
+  listSources,
+  readLogSource,
+  readSource,
+  type SourceRef,
+} from "./memory-sources.ts";
 import { guidanceFor, GUIDANCE_CONTEXT } from "./guidance.ts";
 import { failuresFor, type FailureProposal } from "./failure-handling.ts";
 import { Type } from "typebox";
@@ -18,7 +29,6 @@ import type { Feedback, Input, Notification } from "./contracts.ts";
 import { stableID } from "./execution-utils.ts";
 import type { HostContext } from "./host-context.ts";
 import { result } from "./main-tool-result.ts";
-import { readLog } from "./memory-search.ts";
 import { tool, type AgentTool } from "./model.ts";
 import { base, hash, now } from "./store.ts";
 import { proposeWorld, readWorld } from "./world-memory.ts";
@@ -125,6 +135,7 @@ export function tools(
                   "task_query",
                   "scope_query",
                   "memory_search",
+                  "memory_list",
                   "memory_state",
                   "memory_read",
                   "MasterInteract",
@@ -141,6 +152,7 @@ export function tools(
                   "task_query",
                   "scope_query",
                   "memory_search",
+                  "memory_list",
                   "memory_state",
                   "memory_read",
                   "MasterInteract",
@@ -532,9 +544,26 @@ export function tools(
       name: "memory_search",
       label: "Search historical memory",
       description:
-        "Search durable historical inputs, replies, task summaries, notifications, and (kinds=['fact']) World facts. Cite event_id; unavailable/partial is not proof of absence.",
+        "Search both current World facts and original Log by default. mode=exact is literal; lexical matches terms/aliases. Expand hits with memory_read using ref and read_offset (summary offsets are not body offsets). World history/subject/predicate/topic filters constrain World; time/scope/task/session constrain both. Continue world_cursor/log_cursor independently, including empty pages. history explicitly permits old World; pending requires world_pending. Unavailable/partial is not absence.",
       parameters: Type.Object({
         query: Type.String({ minLength: 1, maxLength: 256 }),
+        source: Type.Optional(
+          Type.Union([
+            Type.Literal("both"),
+            Type.Literal("world"),
+            Type.Literal("log"),
+          ]),
+        ),
+        mode: Type.Optional(
+          Type.Union([Type.Literal("exact"), Type.Literal("lexical")]),
+        ),
+        world_cursor: Type.Optional(Type.String()),
+        log_cursor: Type.Optional(Type.String()),
+        cursor: Type.Optional(Type.String()),
+        session_id: Type.Optional(Type.String()),
+        subject: Type.Optional(Type.String()),
+        predicate: Type.Optional(Type.String()),
+        topic: Type.Optional(Type.String()),
         from: Type.Optional(Type.String()),
         to: Type.Optional(Type.String()),
         kinds: Type.Optional(
@@ -554,38 +583,64 @@ export function tools(
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
       }),
       execute: async (_call, args) => {
-        if (!this.world)
-          return this.memoryToolResult({ status: "not_configured", hits: [] });
-        const at = new Date().toISOString();
-        const facts = args.kinds?.includes("fact")
-          ? recall(
-              worldSnapshot(this.store, at),
-              args.query,
-              { history: args.history },
-              at,
-            )
-          : undefined;
-        const kinds = args.kinds?.filter(
-          (k): k is import("./memory-search.ts").SearchKind => k !== "fact",
+        return this.memoryToolResult(
+          await searchMainMemory(this.store, this.world?.memorySearch, args),
         );
-        if (facts && !kinds?.length) return this.memoryToolResult(facts);
-        const logs = await this.world.memorySearch.search({ ...args, kinds });
-        return this.memoryToolResult(facts ? { facts, logs } : logs);
       },
+    }),
+    tool({
+      name: "memory_list",
+      label: "List memory sources",
+      description:
+        "Enumerate World facts or Log originals without a search index. Freeze the returned range with cursor and identical filters; continue even empty pages until next_cursor=null. World current is default; history is explicit. Pending proposals use memory_read world_pending. Read original slices with returned ref.",
+      parameters: Type.Object({
+        source: Type.Union([Type.Literal("world"), Type.Literal("log")]),
+        cursor: Type.Optional(Type.String()),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+        scan_limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+        from: Type.Optional(Type.String()),
+        to: Type.Optional(Type.String()),
+        scope_id: Type.Optional(Type.String()),
+        task_id: Type.Optional(Type.String()),
+        session_id: Type.Optional(Type.String()),
+        event_kinds: Type.Optional(Type.Array(Type.String())),
+        after_sequence: Type.Optional(Type.Integer({ minimum: 0 })),
+        subject: Type.Optional(Type.String()),
+        predicate: Type.Optional(Type.String()),
+        topic: Type.Optional(Type.String()),
+        fact_id: Type.Optional(Type.String()),
+        history: Type.Optional(Type.Boolean()),
+        as_of: Type.Optional(Type.String()),
+      }),
+      execute: async (_call, args) =>
+        this.memoryToolResult(listSources(this.store, args)),
     }),
     tool({
       name: "memory_read",
       label: "Read memory",
       description:
-        "Read consciousness, log event slices (Unicode code-point offset/length), world facts/catalogs (subject=ID/name/alias/role:*, catalog='predicates'), world_batch by batch_id, or active world_pending candidates.",
+        "Read originals by ref (preferred) or event_id/fact_id with Unicode code-point offset/length; continue next_offset. World catalogs accept subject=ID/name/alias/role:* or catalog=predicates. Pending requires world_pending explicitly. tool_result reads a saved capacity continuation as JSON slices; concatenate all slices. Status/current provenance distinguishes withdrawn, retired, unavailable and superseded.",
       parameters: Type.Object({
         source: Type.Union([
           Type.Literal("world"),
+          Type.Literal("tool_result"),
           Type.Literal("world_batch"),
           Type.Literal("world_pending"),
           Type.Literal("consciousness"),
           Type.Literal("log"),
         ]),
+        ref: Type.Optional(
+          Type.Object({
+            version: Type.Literal(1),
+            domain: Type.String(),
+            genesis: Type.String(),
+            source: Type.Union([Type.Literal("world"), Type.Literal("log")]),
+            id: Type.String(),
+            revision: Type.Integer(),
+            journal_sequence: Type.Integer(),
+            payload_hash: Type.String(),
+          }),
+        ),
         batch_id: Type.Optional(Type.String()),
         fact_id: Type.Optional(Type.String()),
         topic: Type.Optional(Type.String()),
@@ -601,6 +656,70 @@ export function tools(
         length: Type.Optional(Type.Integer({ minimum: 1, maximum: 4000 })),
       }),
       execute: async (_call, args) => {
+        validateMainRead(args);
+        if (args.ref) {
+          if (args.ref.source !== args.source)
+            throw Error("SOURCE_IDENTITY_MISMATCH");
+          return this.memoryToolResult(
+            readMainSource(
+              this.store,
+              args.ref as SourceRef,
+              args.offset,
+              args.length,
+            ),
+          );
+        }
+        if (args.source === "tool_result") {
+          const event = args.event_id
+            ? this.store.eventById(args.event_id)
+            : undefined;
+          if (
+            !event ||
+            event.event_type !== "main.memory.continuation" ||
+            event.scope.session_id !== this.sessionID
+          )
+            throw Error("MEMORY_CONTINUATION_NOT_FOUND");
+          const saved = this.store.read<{
+            ref: import("./contracts.ts").ObjectRef;
+            sources?: SourceRef[];
+          }>(event.payload);
+          const currentSources = [];
+          for (const ref of saved.sources ?? []) {
+            const current = readSource(this.store, ref, 0, 1);
+            currentSources.push({
+              ref: current.ref,
+              status: current.status,
+              current: current.current,
+            });
+            if (
+              [
+                "withdrawn",
+                "retired",
+                "missing_cas",
+                "corrupt_cas",
+                "missing_event",
+                "missing_fact",
+              ].includes(current.status)
+            )
+              throw Error(
+                "MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: " + current.status,
+              );
+          }
+          const body = Array.from(this.store.bytes(saved.ref).toString());
+          const offset = args.offset ?? 0,
+            length = args.length ?? 2000;
+          return this.memoryToolResult({
+            source: "tool_result",
+            captured_result: true,
+            current_sources: currentSources,
+            event_id: event.event_id,
+            status: offset + length < body.length ? "sliced" : "ready",
+            offset,
+            body: body.slice(offset, offset + length).join(""),
+            total_length: body.length,
+            next_offset: offset + length < body.length ? offset + length : null,
+          });
+        }
         if (args.source === "world_pending") {
           if (!this.world)
             throw Error("WORLD_UNAVAILABLE: World service is not initialized");
@@ -619,20 +738,29 @@ export function tools(
           );
         }
         if (args.source === "world") {
-          if (!this.world)
-            throw Error("WORLD_UNAVAILABLE: World service is not initialized");
           if (args.subject !== undefined && args.subject_id != null)
             throw Error(
               "SELECTOR_CONFLICT: use only one World subject selector",
             );
+          if (args.catalog)
+            return this.memoryToolResult(
+              await readWorld(this.world!, {
+                catalog: args.catalog,
+                cursor: args.cursor,
+                limit: args.limit,
+              }),
+            );
+          if (args.fact_id)
+            return this.memoryToolResult(
+              readMainWorld(this.store, args.fact_id, args.offset, args.length),
+            );
           return this.memoryToolResult(
-            await readWorld(this.world, {
-              fact_id: args.fact_id,
-              topic: args.topic,
-              history: args.history,
-              catalog: args.catalog,
+            listSources(this.store, {
+              source: "world",
               subject: args.subject ?? args.subject_id,
               predicate: args.predicate,
+              topic: args.topic,
+              history: args.history,
               cursor: args.cursor,
               limit: args.limit,
             }),
@@ -645,7 +773,12 @@ export function tools(
           return this.memoryToolResult({ ...memory, maintenance });
         }
         return this.memoryToolResult(
-          readLog(this.store, args.event_id, args.offset, args.length),
+          readLogSource(
+            this.store,
+            args.event_id ?? "",
+            args.offset,
+            args.length,
+          ),
         );
       },
     }),
@@ -914,7 +1047,7 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
       ? assistant.content.findLast(
           (c) =>
             c.type === "toolCall" &&
-            ["memory_read", "memory_search"].includes(c.name),
+            ["memory_read", "memory_search", "memory_list"].includes(c.name),
         )
       : undefined;
   const payload = structuredClone(value) as Record<string, any>;
@@ -934,36 +1067,95 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
     ]);
     return next.estimated_tokens + 128 <= next.usable_input_tokens;
   };
+  if (fits()) return result(payload);
+  // Preserve the complete value behind a session-bound, host-only receipt.
+  // No rows disappear: nested pages and oversized facts remain resumable as JSON.
+  const event = this.store.event(
+    "main.memory.continuation",
+    {
+      ref: this.store.put(JSON.stringify(value), "application/json"),
+      sources: continuationSources(value),
+    },
+    { session_id: this.sessionID, task_id: null, execution_id: null },
+    "MAIN",
+  );
+  this.store.commit([], [event]);
+  const continuation = {
+    source: "tool_result",
+    event_id: event.event_id,
+    offset: 0,
+    length: 2000,
+  };
+  payload.continuation = continuation;
+  payload.truncated = true;
+  payload.complete = false;
+  const shrink = (object: Record<string, any>): boolean => {
+    // Keep array membership and identities until text reduction is exhausted.
+    for (const key of ["body", "snippet", "text", "value", "summary"]) {
+      if (
+        typeof object[key] !== "string" ||
+        Array.from(object[key]).length <= 32
+      )
+        continue;
+      object[key] = Array.from(object[key])
+        .slice(0, Math.floor(Array.from(object[key]).length / 2))
+        .join("");
+      object.truncated = true;
+      if (key === "body")
+        object.next_offset =
+          (object.offset ?? 0) + Array.from(object[key]).length;
+      return true;
+    }
+    for (const child of Object.values(object)) {
+      if (!child || typeof child !== "object") continue;
+      if (Array.isArray(child)) {
+        for (const row of child)
+          if (row && typeof row === "object" && shrink(row)) return true;
+      } else if (shrink(child)) return true;
+    }
+    for (const key of ["rows", "hits", "facts", "items", "events"]) {
+      if (Array.isArray(object[key]) && object[key].length) {
+        object[key].pop();
+        object.truncated = true;
+        object.complete = false;
+        if (object.coverage && typeof object.coverage === "object")
+          object.coverage.returned = object[key].length;
+        return true;
+      }
+    }
+    return false;
+  };
   while (!fits()) {
-    if (
-      typeof payload.body === "string" &&
-      Array.from(payload.body).length > 32
-    ) {
-      payload.body = Array.from(payload.body)
-        .slice(0, Math.floor(Array.from(payload.body).length / 2))
-        .join("");
-      payload.next_offset = payload.offset + Array.from(payload.body).length;
-      payload.truncated = true;
-    } else if (Array.isArray(payload.hits) && payload.hits.length > 1) {
-      payload.hits.pop();
-      payload.truncated = true;
-    } else if (
-      payload.hits?.length === 1 &&
-      Array.from(payload.hits[0].snippet as string).length > 32
-    ) {
-      payload.hits[0].snippet = Array.from(payload.hits[0].snippet as string)
-        .slice(
-          0,
-          Math.floor(Array.from(payload.hits[0].snippet as string).length / 2),
-        )
-        .join("");
-      payload.truncated = true;
-    } else
-      return result({
-        status: "tool_result_capacity",
-        reason:
-          "Reduce length or limit; current request has no room for this memory result.",
-      });
+    if (shrink(payload)) continue;
+    return result({
+      status: "tool_result_capacity",
+      source: payload.source,
+      source_status: payload.status,
+      sources: { facts: payload.facts?.status, logs: payload.logs?.status },
+      complete: false,
+      truncated: true,
+      continuation,
+      reason:
+        "Continue the saved complete result with memory_read source=tool_result; JSON slices concatenate without skipped rows.",
+    });
   }
   return result(payload);
+}
+
+function continuationSources(value: unknown): SourceRef[] {
+  const sources = new Map<string, SourceRef>();
+  const visit = (v: unknown) => {
+    if (!v || typeof v !== "object") return;
+    const row = v as Record<string, unknown>;
+    if (
+      row.version === 1 &&
+      ["world", "log"].includes(String(row.source)) &&
+      typeof row.payload_hash === "string" &&
+      typeof row.domain === "string"
+    )
+      sources.set(JSON.stringify(row), row as SourceRef);
+    else Object.values(row).forEach(visit);
+  };
+  visit(value);
+  return [...sources.values()];
 }
