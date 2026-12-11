@@ -2485,5 +2485,152 @@
   ],
   "脚本启动自有 PostgreSQL，为每个场景创建独立数据库，并保留数据库转储与首错证据。所有运行使用独立数据域，敏捷实例保留在原有数据域。准备结果与真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。": [
     "The script starts its own PostgreSQL instance, creates a separate database per scenario and retains database dumps and first-failure evidence. All runs use isolated domains, leaving the agile instance in its existing domain. See the [implementation record](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md) for preparation results and real-model acceptance status."
+  ],
+  "Host 在领取输入批次前完成自动选取和原件展开，再随领取保存 `MainPromptSnapshot`。快照冻结系统文本、`recall_ref`、动态载体、工具声明与 Scope。续跑与恢复沿用冻结材料，无需再次查询。同一 Settings application 也复用其已存快照。": [
+    "The Host finishes automatic selection and original expansion before claiming the input batch, then saves `MainPromptSnapshot` with the claim. The snapshot freezes system text, `recall_ref`, the dynamic carrier, tool declarations, and Scope. Continuation and recovery reuse this material without querying again. The same Settings application also reuses its saved snapshot."
+  ],
+  "[主会话工具](../src/pi_secretary/src/main-tools.ts)共 16 项。": [
+    "There are 16 [Main tools](../src/pi_secretary/src/main-tools.ts)."
+  ],
+  "- **记忆**包括 `memory_state`、`memory_update`、`memory_candidate_resolve`、`memory_search`、`memory_list`、`memory_read`、`memory_propose_change`、`memory_undo_change`。": [
+    "- **Memory** includes `memory_state`, `memory_update`, `memory_candidate_resolve`, `memory_search`, `memory_list`, `memory_read`, `memory_propose_change`, and `memory_undo_change`."
+  ],
+  "普通整理先恢复未完成的旧前缀，再推进到开始时捕获的已完成边界。宿主根据本轮变更、事项身份、Task 和 World 证据关联，读取当前原件、相关 Task 的原始详情、有效 World 事实和有界旧 Log 范围。范围发现与原件阅读直接使用 journal/CAS。缺乏具体关联时记录未选取，避免遍历所有历史。": [
+    "Ordinary maintenance resumes the unfinished prefix, then advances to the completed boundary captured at the start of the cycle. The Host uses the current delta, item identities, Task links, and World evidence to read current originals, related Task details, effective World facts, and bounded older Log ranges. Range discovery and original reads use journal/CAS directly. Missing associations are recorded as unselected, avoiding a scan of all history."
+  ],
+  "保存了 v4 计划的旧作业沿用其冻结的原文计划。尚无计划的旧作业重新构建来源选择。摘要成功后，相关原文仍按完整周期及投影规则保留。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。": [
+    "Legacy jobs with a saved v4 plan use its frozen raw-source plan. Older jobs that have no plan rebuild source selection. After summary succeeds, the complete-cycle and projection rules still govern raw retention. `RECOVERY_BLOCKED` rejects explicit `compact`."
+  ],
+  "摘要、提取与 Settings 统一经 [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts) 合并当前权威。候选可提出语义表述，宿主保留冻结基线后的终态、进展与活动。来源沿袭无法证明时保留未决提案，提取记 `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`。[summary](../src/pi_secretary/src/summary.ts) 中已有主题沿用 `previous_items` 的 `item_id`，新主题由宿主分配稳定 ID。来源时间取真实事件时间，无法证明时 `last_activity_at` 为 `null`。": [
+    "Summary, extraction, and Settings merge against current authority through [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts). Candidates can propose wording and the Host preserves terminal states, progress, and activity newer than the frozen baseline. Unproven lineage leaves an unresolved proposal, recorded as `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW` in extraction. In [summary](../src/pi_secretary/src/summary.ts), existing topics keep their `item_id` from `previous_items` and the Host assigns stable IDs to new topics. Source time comes from the original event. When that time is unproven, `last_activity_at` is `null`."
+  ],
+  "| `memory_search` | 默认查询两种来源，可指定 `source=world\\|log\\|both`。`exact`（默认）查询字面子串，`lexical` 使用短语、词项覆盖、中文双字与别名。组合结果分别报告 World / Log 状态，续页使用 `world_cursor` / `log_cursor` |": [
+    "| `memory_search` | Queries both sources by default. Select with `source=world\\|log\\|both`. `exact` (default) matches literal substrings. `lexical` uses phrases, term coverage, Han bigrams, and aliases. Each source reports its own status and continues with `world_cursor` or `log_cursor` |"
+  ],
+  "| `memory_list` | 指定 `source=world\\|log` 列举冻结范围，无需 PostgreSQL。Log 支持半开时间区间、事件类型、Scope、Task、会话与 `after_sequence`。World 默认列举当前事实，历史须显式请求 |": [
+    "| `memory_list` | Enumerates a frozen range for `source=world\\|log` without PostgreSQL. Log supports half-open times, event kinds, Scope, Task, session, and `after_sequence`. World lists current facts by default and offers explicit history |"
+  ],
+  "- **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。": [
+    "- **Dual-source recall and ordinary maintenance ([#144](https://github.com/ExplodeCode6324/Secretary/issues/144))** implement shared source reads, lexical retrieval, and maintenance supplements. See the [implementation record](fix/evidence/issue144-world-log-recall/implementation.md) for focused acceptance scope. [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) tracks paraphrase recall and broader historical retrieval."
+  ],
+  "普通维护只读有效 World 和关联原件。维护可引用具备当前 Master 证据的已提交事实来校验 Consciousness 约束。pending、失效事实和非 Master 回报仅供背景或历史阅读。World 可疑不一致保留有来源的待核查事项。": [
+    "Ordinary maintenance reads effective World and linked originals. It can cite committed facts backed by current Master evidence to validate Consciousness constraints. Pending, invalid, and non-Master reports serve only as background or historical evidence. Suspected World inconsistencies remain sourced questions for review."
+  ],
+  "- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 的共享来源合同已接入 Main 与普通维护。模式、原件展开与维护权限见[记忆与提示词](memory-and-prompts.md)。": [
+    "- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) connects the shared source contract to Main and ordinary maintenance. See [Memory and prompts](memory-and-prompts.md) for modes, original expansion, and maintenance permissions."
+  ],
+  "`SourceRef` 绑定数据域、World genesis、合同版本、来源种类、事件或事实 ID、revision、journal 水位与 payload hash。读取另报原件的 `body_hash`、Unicode 码点偏移、续读位置、来源关系及当前状态。事件序号用于 Log 枚举，journal 序号用于历史快照、索引水位和版本关联。": [
+    "`SourceRef` binds the data domain, World genesis, contract version, source kind, event or fact ID, revision, journal watermark, and payload hash. Reads also report original `body_hash`, Unicode code-point offsets, continuation, source relations, and current status. The event sequence orders Log enumeration. The journal sequence identifies historical snapshots, index watermarks, and record versions."
+  ],
+  "23. **冻结来源范围与读取时状态独立。** Log 枚举按事件序号扫描，World 按固定 journal 水位和时间重建成员。游标绑定数据域、策略与过滤范围，空页仍可续读。原件读取复核来源身份、hash 与撤回状态。撤回内容不能通过索引、分页或已保存工具结果恢复正文。Main 和宿主维护可读取，两种 Task 模式均无该查询权限。": [
+    "23. **Frozen range membership and current read status are independent.** Log enumeration scans by event sequence. World reconstructs membership at a fixed journal watermark and time. Cursors bind the data domain, policy, and filters. Empty pages can continue. Original reads recheck source identity, hash, and withdrawal. Withdrawn bodies are inaccessible through indexes, pages, and saved tool results. Main and host maintenance can read these sources. Both Task modes lack query access."
+  ],
+  "实现见 [memory-sources](../src/pi_secretary/src/memory-sources.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts)、[main-memory](../src/pi_secretary/src/main-memory.ts)。回归见[来源](../test_case/offline/issue144/sources.test.ts)、[词法](../test_case/offline/issue144/lexical.test.ts)、[Main](../test_case/offline/issue144/main.test.ts)。": [
+    "See [memory-sources](../src/pi_secretary/src/memory-sources.ts), [memory-search](../src/pi_secretary/src/memory-search.ts), and [main-memory](../src/pi_secretary/src/main-memory.ts). Regressions cover [sources](../test_case/offline/issue144/sources.test.ts), [lexical search](../test_case/offline/issue144/lexical.test.ts), and [Main](../test_case/offline/issue144/main.test.ts)."
+  ],
+  "24. **补充阅读不产生原文退出证明或 World 写入。** 维护冻结经校验的来源与切片，分段处理后再尝试发布。原文覆盖沿用原始消息与完整周期清单。接受约束更改时记录有权来源，发布前复核证据、事实状态与权威版本。必要来源未读完时周期保持未完成。": [
+    "24. **Supplemental reads confer neither raw exit proof nor World writes.** Maintenance freezes verified sources and slices, processes them in segments, and then attempts publication. Raw coverage uses original messages and the complete-cycle manifest. Accepted constraint changes record the authorizing reference. Publication revalidates evidence, fact status, and authority revisions. The cycle remains unfinished while required material is unread."
+  ],
+  "实现见 [maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts)、[summary-authority](../src/pi_secretary/src/summary-authority.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)。回归见[维护](../test_case/offline/issue144/maintenance.test.ts)。": [
+    "See [maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts), [summary-authority](../src/pi_secretary/src/summary-authority.ts), and [memory-summary](../src/pi_secretary/src/memory-summary.ts). Regressions cover [maintenance](../test_case/offline/issue144/maintenance.test.ts)."
+  ],
+  "| [memory-sources](../src/pi_secretary/src/memory-sources.ts)、[main-memory](../src/pi_secretary/src/main-memory.ts)、[maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts) | 共享 World 与原始 Log 读取及冻结范围、Main 主动和自动召回、普通维护补充来源与续读 |": [
+    "| [memory-sources](../src/pi_secretary/src/memory-sources.ts), [main-memory](../src/pi_secretary/src/main-memory.ts), [maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts) | Shared World and original Log reads and frozen ranges, proactive and automatic Main recall, and resumable maintenance supplements |"
+  ],
+  "6. 已配置 PostgreSQL 时初始化 `mem` 日志索引。查询不可用时，World 与 Log 的确定性列举和原件读取仍直接使用 Store。最后预热只读显示索引（`activityHistoryFor`、`taskMessagesFor`）。": [
+    "6. Initialize the `mem` Log index when PostgreSQL is configured. If it cannot serve queries, deterministic enumeration and original reads for World and Log still use Store directly. Finally warm the read-only display indexes (`activityHistoryFor`, `taskMessagesFor`)."
+  ],
+  "- **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**仍待实现。[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 已将双源读取接入 Main 与由输入、反馈或压力触发的普通维护。更广的词法、释义和历史检索边界继续跟踪在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。": [
+    "- **Fixed-interval reconciliation ([#145](https://github.com/ExplodeCode6324/Secretary/issues/145))** remains planned. [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) connects dual-source reads to Main and ordinary maintenance driven by input, feedback, or pressure. [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) tracks broader lexical, paraphrase, and historical retrieval limits."
+  ],
+  "[离线回归](offline/issue144/)覆盖来源范围、原件、权限、真实 PostgreSQL 词法检索、Main 冻结请求和维护恢复。使用专用测试 PostgreSQL 运行涉及 SQL 的用例，检查报告中的跳过数。[定向在线验证](online/README.md#issue-144-双源召回定向验证)另外核查真实模型调用中的原件、实际请求、语义运用和维护发布。完整 benchmark 本轮不作为门槛。": [
+    "[Offline regressions](offline/issue144/) cover source ranges, originals, permissions, real PostgreSQL lexical retrieval, frozen Main requests, and maintenance recovery. Use dedicated test PostgreSQL for SQL cases and check the report for skips. [Focused online verification](online/README.md#issue-144-双源召回定向验证) separately checks originals, actual requests, semantic use, and maintenance publication with a real model. A full benchmark is outside this issue's acceptance gate."
+  ],
+  "`mem.document` 保存原文、独立 Task 摘要及各自的规范化文本。原件身份与关联用于去除重复 Task 投影并处理撤回。`mem.chunk` 保留分块投影。`mem.unavailable` 记录缺失、退役、格式受限等覆盖空洞。`mem.checkpoint` 绑定数据域、策略版本与 journal 摘要。这些表均可从 journal/CAS 重建。": [
+    "`mem.document` stores original text, a separate Task summary, and normalized versions of each. Original identities and relations support de-duplication of Task projections and withdrawal handling. `mem.chunk` retains the chunk projection. `mem.unavailable` records coverage gaps such as missing, retired, or unsupported originals. `mem.checkpoint` binds the data domain, policy version, and journal digest. All tables are rebuildable from journal/CAS."
+  ],
+  "策略 2 以转义的 `ILIKE` 为字面模式，以 NFKC、词项覆盖、中文双字和无歧义别名为词法模式。搜索在一个只读 `REPEATABLE READ` 事务内捕获检查点和结果，再按当前权威复核命中。排序使用整篇正文，支持分块相距较远的匹配。检索片段的偏移指向原始字段，Task 摘要命中用 `read_offset` 回读原件。": [
+    "Policy 2 uses escaped `ILIKE` for literal mode and NFKC, term coverage, Han bigrams, and unambiguous aliases for lexical mode. Search captures the checkpoint and results in one read-only `REPEATABLE READ` transaction, then revalidates hits against current authority. Ranking uses the whole body, including matches across distant chunks. Snippet offsets refer to the original matching field. Use `read_offset` to open the original after a Task summary hit."
+  ],
+  "现有索引通过幂等初始化，并在策略或覆盖不匹配时重建。查询报告实际读取的索引水位、来源上界及不完整状态。PostgreSQL 故障时仍可确定性列举和读取 World 与 Log 原件。退役、撤回、不可读或派生内容按来源合同处理。": [
+    "The existing index initializes idempotently and rebuilds after a policy or coverage mismatch. Queries report the watermark actually queried, the source upper bound, and incomplete states. Deterministic enumeration and original reads for World and Log remain available during PostgreSQL failure. The source contract governs retired, withdrawn, unreadable, and derived material."
+  ],
+  "所有路由沿用本机 owner Bearer token 与回环地址边界。`diagnostics_schema_version=\"3\"`、`capability_version=3`、journal/event 水位与摘要共同标识一次已提交观察。Task 无权访问诊断端口、World 或 Store。": [
+    "All routes keep the local owner Bearer token and loopback boundary. `diagnostics_schema_version=\"3\"`, `capability_version=3`, and the journal and event watermarks and digest identify a committed observation. Task cannot access the diagnostics port, World, or Store."
+  ],
+  "`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察。`#145` 跟踪固定周期对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。新增字段采用可选字段或能力版本升级，历史 unknown 沿用原有含义。": [
+    "`#124` adds item events, provenance, and revisions. `#147` adds complete maintenance stages and exit eligibility. `#144` adds recall observations. `#145` tracks fixed-interval reconciliation. Benchmark `#7` updates read-only consumers for new batches, `#125` covers integration, and benchmark `#8` owns formal scoring. Extension uses optional fields or capability versions. Historical unknown values keep their meaning."
+  ],
+  "`GET /api/v1/diagnostics/maintenance` 在全局版本 3 下返回 `maintenance_capability_version=1`。可按 `state` 或 `id` 过滤，每页最多 20 个周期。游标绑定会话、过滤条件、epoch 和已提交 journal 水位，提交后旧游标返回 `409 STALE_OR_INVALID_CURSOR`。结果提供摘要、提取与合并阶段、必要键及关联、提案处置、首错、来源完整性、摘要与完整处理边界及下一动作。未知计数返回 `null`。连续处理边界保留先前空洞，较晚完整来源仍可独立判定新退出资格。": [
+    "`GET /api/v1/diagnostics/maintenance` returns `maintenance_capability_version=1` under global version 3. Filter by `state` or `id` and page through up to 20 cycles at a time. The cursor binds the session, filters, epoch, and committed journal watermark. A commit invalidates an older cursor with `409 STALE_OR_INVALID_CURSOR`. Results show summary, extraction, and merge phases, required keys and links, proposal dispositions, first failure, source integrity, summary and processing boundaries, and next actions. Unknown counts are `null`. The contiguous boundary preserves earlier gaps. A later complete source can independently qualify for exit."
+  ],
+  "在非部署检出的仓库根目录运行 [test-issue144-live.ts](test-issue144-live.ts)。使用干净环境，确保 `initdb`、`pg_ctl`、`pg_dump` 与 `pg_restore` 可从 PATH 调用，并准备本地实体 `.local/` 目录。脚本为每个用例分配隔离数据库，使用自有 PostgreSQL 的 Unix socket。证据保存在私有 `.local/issue144/live-campaign/`。": [
+    "Run [test-issue144-live.ts](test-issue144-live.ts) from the repository root of a non-deployment checkout. Use a clean environment with `initdb`, `pg_ctl`, `pg_dump`, and `pg_restore` on PATH, and a physical local `.local/` directory. The runner allocates isolated case databases on an owned PostgreSQL Unix socket. Private evidence is stored under `.local/issue144/live-campaign/`."
+  ],
+  "`--describe` 显示冻结身份、语料及预算。`--prepare <run>` 用本地夹具跑完整矩阵。`--check-scenario <run> <case>` 用夹具单独核查一项（`A`、`B`、`C1`、`C2`、`C3`、`D`、`E`）。准备与单项核查均无需提供者凭据。": [
+    "`--describe` shows frozen identity, corpus, and budgets. `--prepare <run>` exercises the full matrix with a local fixture. `--check-scenario <run> <case>` checks one case (`A`, `B`, `C1`, `C2`, `C3`, `D`, or `E`) with the fixture. Preparation and single-case checks need no provider credentials."
+  ],
+  "真实运行要求相同已提交 HEAD、源码冻结和完整准备回执，使用唯一运行号。`--live <run> <preparation> [cases]` 接受逗号分隔的用例集合，省略时运行全部用例。配置独立测试凭据文件 `.local/test-credentials/.env.Secretary_test_deepseek`，目录权限 `0700`、文件权限 `0600`。": [
+    "Live verification requires the same committed HEAD, frozen source, and complete preparation receipt, with a unique run ID. `--live <run> <preparation> [cases]` accepts a comma-separated case list and defaults to the full matrix. Configure the isolated test credential file `.local/test-credentials/.env.Secretary_test_deepseek` with directory mode `0700` and file mode `0600`."
+  ],
+  "用例覆盖冷原件、主动查询、模式对照、部分来源、普通维护下的原文退出与同域跨进程恢复。请求受单次超时、上下文预算与无进展检测约束。派发台账防止不明请求重复发送。核查实际请求与发布证据后仍需独立评定语义使用。定向验收范围与状态见[准备记录](../../docs/fix/evidence/issue144-world-log-recall/online-preparation.md)和[实施记录](../../docs/fix/evidence/issue144-world-log-recall/implementation.md)。": [
+    "Cases cover cold originals, proactive lookup, mode controls, partial sources, ordinary-maintenance raw exit, and cross-process recovery in the same domain. Requests are governed by per-request timeouts, context budgets, and no-progress checks. The dispatch ledger prevents resends of uncertain requests. Actual request and publication evidence still requires independent assessment of semantic use. See [preparation](../../docs/fix/evidence/issue144-world-log-recall/online-preparation.md) and the [implementation record](../../docs/fix/evidence/issue144-world-log-recall/implementation.md) for focused acceptance scope and status."
+  ],
+  "`CompactionJob.supplement_ref` 保存补充来源的固定范围、读取进度、原件引用和散列。摘要策略 `bounded-summary-v5` 通过 `supplemental_context` 分段提供补充材料，每 64 段为可续跑批次。必要来源不可读取或单个必要单元无法容纳时，周期保持未完成。可选材料超出容量时记录延期。摘要、提取和合并沿用已成功阶段，补充材料在重试中沿用冻结选择。": [
+    "`CompactionJob.supplement_ref` stores frozen supplemental ranges, read progress, original references, and hashes. The `bounded-summary-v5` summary policy passes supplemental material in independently metered `supplemental_context` segments with resumable batches of 64. An unreadable required source or an indivisible required unit that cannot fit leaves the cycle unfinished. Oversized optional material is recorded as deferred. Summary, extraction, and merge reuse successful stages, and retry preserves the frozen supplement selection."
+  ],
+  "实体选择器支持实体 ID、名称、别名、`role:master` 与 `role:secretary`，重名时返回候选列表（最多 20 项）。`memory_read source=world` 支持按 `subject`、`predicate`、`topic`、`fact_id`、`history`、`catalog` 查询。`memory_list source=world` 与事实搜索支持冻结范围续页。`person.height` 与 `person.display_name` 已停止接受新断言，历史记录仍可读或撤回。": [
+    "Entity selectors accept IDs, names, aliases, `role:master`, and `role:secretary`. Ambiguous names return up to 20 candidates. `memory_read source=world` accepts `subject`, `predicate`, `topic`, `fact_id`, `history`, and `catalog`. `memory_list source=world` and fact search can continue a frozen range. `person.height` and `person.display_name` are closed to new assertions. Their historical records remain readable and retractable."
+  ],
+  "- `SECRETARY_WORLD_RECALL=off|shadow|on` 同时控制自动 World 和 Log 召回，默认 `shadow`。`off` 跳过自动查询，`shadow` 查询并记录但不注入，`on` 将选中的材料加入动态请求载体。": [
+    "- `SECRETARY_WORLD_RECALL=off|shadow|on` controls automatic World and Log recall and defaults to `shadow`. `off` skips automatic queries, `shadow` queries and records without injection, and `on` adds selected material to the dynamic request carrier."
+  ],
+  "`MainPromptSnapshot.recall_ref` 保存自动召回的查询、选取、原件读取与注入元数据。`CompactionJob.supplement_ref` 以及 `SettingsApplication.supplement_ref` 指向独立 CAS 回执，记录冻结的范围、分页、原件散列、已读切片和未读位置。补充回执不扩展完整周期清单的原文覆盖。旧记录可缺少这些字段，恢复按其已冻结的计划解释。": [
+    "`MainPromptSnapshot.recall_ref` stores automatic recall query, selection, original-read, and injection metadata. `CompactionJob.supplement_ref` and `SettingsApplication.supplement_ref` reference independent CAS receipts with frozen ranges, pagination, original hashes, slices, and unread positions. Supplemental receipts leave raw coverage in the complete-cycle manifest unchanged. Older records can omit these fields. Recovery interprets them according to the frozen plan."
+  ],
+  "`GET /api/v1/diagnostics/recall` 返回 `recall_capability_version=1`。默认 `view=owners`，可用 `kind=main|tool|maintenance` 或 `id` 过滤。ID 对应主会话提示快照、工具事件、整理作业或 Settings application。`view=observations` 与 `view=requests` 需要 ID。每页 1–20 条。游标绑定会话、epoch、过滤条件与已提交 journal 水位及摘要，失效返回 `409 STALE_OR_INVALID_CURSOR`。": [
+    "`GET /api/v1/diagnostics/recall` returns `recall_capability_version=1`. The default is `view=owners`. Filter by `kind=main|tool|maintenance` or `id`. IDs identify a Main prompt snapshot, tool event, compaction job, or Settings application. `view=observations` and `view=requests` require an ID. Pages hold 1–20 rows. Cursors bind the session, epoch, filters, and committed journal watermark and digest. An invalidated cursor returns `409 STALE_OR_INVALID_CURSOR`."
+  ],
+  "| `memory_read source=log` | 由 `ref` 或 `event_id` 分片读取 journal/CAS 原件。默认 2000、最多 4000 Unicode 码点，返回 `body_hash` 与 `next_offset`。未指定 ID 时仍返回最近 20 条事件元数据 |": [
+    "| `memory_read source=log` | Reads journal/CAS originals by `ref` or `event_id` in slices of 2,000 Unicode code points by default and up to 4,000. Returns `body_hash` and `next_offset`. Without an ID, returns metadata for the latest 20 events |"
+  ],
+  "| `memory_read source=world` | 使用 `ref` 或 `fact_id` 分片读取事实正文及当前状态，或按 `subject`、`predicate`、`topic`、`history`、`catalog` 浏览（默认 20、最多 100）。待审候选单独读取 |": [
+    "| `memory_read source=world` | Slices a fact body and returns current status by `ref` or `fact_id`, or browses by `subject`, `predicate`, `topic`, `history`, or `catalog` (default 20, maximum 100). Pending candidates have a separate read |"
+  ],
+  "搜索响应分别报告查无命中、索引未配置、未迁移、重建中、落后、部分命中、超时和不可用。冻结查询水位、实际来源上界和未读范围可用于判断完整性。一种来源失败时，成功的另一种来源仍可读取。保持过滤条件并沿游标继续，即使当前页无结果。用完成页的 `upper_event_sequence` 作为后续 Log 枚举的 `after_sequence`。所选来源不支持的过滤条件会显式报错。": [
+    "Search responses distinguish no hits, an unconfigured index, missing migration, rebuild, index lag, partial hits, timeout, and unavailability. The frozen query watermark, source upper bound, and unread range describe completeness. A successful source remains readable when the other fails. Continue with the same filters and the returned cursor, even after an empty page. To open a subsequent Log enumeration range, use the completed range's `upper_event_sequence` as `after_sequence`. Filters unavailable for the selected source produce an explicit error."
+  ],
+  "Log 原件读取区分撤回、退役、缺失、损坏、格式不支持与派生内容。任务明细保留 Task 来源，由宿主沿事件的类型化 `detail_ref` 读取，摘要为关联字段。原件读取只接受经验证的来源引用或身份。未检查二进制的附件只提供定位信息。索引命中使用 `read_offset` 展开原件。容量紧张时，可经同会话 `memory_read source=tool_result` 按 `next_offset` 续读已保存的结果，续读会复核来源状态。": [
+    "Log reads distinguish withdrawn, retired, missing, corrupt, unsupported, and derived material. The Host opens Task details through the event's typed `detail_ref` and preserves Task attribution. Task summaries are related fields. Original reads require a verified source reference or identity. Uninspected binary attachments supply locator metadata only. Expand an indexed hit using `read_offset`. Under capacity pressure, continue a saved result within the same session with `memory_read source=tool_result` and `next_offset`. Reads recheck source status."
+  ],
+  "Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾约束或核对可能变化的状态时，可主动查询并读原件。自动路径使用确定性线索，跳过当前批次和重复驻留原文。选中、原件读取和实际入请求分别可观测。正确使用证据须核对答案或提交后的状态。Main 与宿主维护可读取共享来源。World 或 Log 材料由 Main 向 Task 显式提供并保留来源，两种 Task 模式均无检索工具、代理或凭据。": [
+    "Main can answer directly from valid resident evidence. It can proactively search and read originals when resuming earlier work, revisiting constraints, or checking a possibly changed state. Automatic recall uses deterministic cues and skips the current batch and resident duplicates. Selection, original reads, and inclusion in the request are separately observable. Correct use requires checking the answer or published state. Main and host maintenance can read the shared sources. Main can explicitly supply Task with World or Log material and its provenance. Both Task modes lack retrieval tools, proxies, and credentials."
+  ],
+  "World 范围的游标绑定数据域、genesis、策略、过滤条件、journal 水位和 `as_of`。成员从该水位重建，按事实 ID 分页。每行另报读取时的有效状态、revision、来源与双向替代关系。后续纠正、撤回或到期时，旧行仍可作为历史阅读。游标无效或该水位无法重建时分别返回 `INVALID_SOURCE_CURSOR` 或 `SOURCE_SNAPSHOT_UNAVAILABLE`，应开启新范围。": [
+    "A World range cursor binds the data domain, genesis, policy, filters, journal watermark, and `as_of`. Membership is reconstructed at that watermark and paged by fact ID. Each row also reports effective status at read time, revision, provenance, and bidirectional replacement relations. After a correction, retraction, or expiry, a frozen row can still be read as historical evidence. An invalid cursor returns `INVALID_SOURCE_CURSOR` and a watermark that cannot be reconstructed returns `SOURCE_SNAPSHOT_UNAVAILABLE`. Open a new range in either case."
+  ],
+  "原始 `main.message` 覆盖、退出证明与补充阅读各有自己的来源记录。只有已核验且适用于目标的 Master 原话或已提交的当前 Master 来源事实可支持明确的约束更改。经宿主认证的 Settings 更改沿用独立授权路径。发布前复核 World、来源有效性、事项版本与 Settings。Task 回报和推断仅供背景。待审或失效事实及缺失证据不提供约束授权。普通维护通过既有合并写入 Consciousness 与承诺。World 疑点作为有来源的待核查事项留给 Main 或 Master。": [
+    "Raw `main.message` coverage, exit proofs, and supplemental reads have separate source records. Verified Master originals and current committed Master-sourced facts can support explicit constraint changes within their applicable scope. Host-authenticated Settings changes retain their own authorization path. Publication revalidates World, source validity, item revisions, and Settings. Task reports and inferences serve as background. Pending or invalid facts and unavailable evidence confer no constraint authority. Ordinary maintenance writes Consciousness and commitments through the existing merges. It leaves sourced World questions for Main or Master to investigate."
+  ],
+  "响应包含 `session_id`、`view`、`status`、`total`、`next_cursor` 及条目的 `category`、`metadata` 与可空 `reference`。引用给出内容版本、字节数和媒体类型。现有读取证据包括有效模式、触发原因、查询 hash、范围、水位、来源引用、原件切片、Main 注入，以及维护来源、摘要进度与约束授权引用。嵌套列表最多 20 项，省略以 `metadata_truncated` 标记。来源状态反映记录当时的读取。源正文与私有请求仍保存在 CAS。": [
+    "The response includes `session_id`, `view`, `status`, `total`, and `next_cursor`. Each item has `category`, `metadata`, and a nullable `reference`. References report content version, byte count, and media type. Recorded evidence covers effective modes, triggers, query hashes, ranges, watermarks, source references, original slices, Main injection, maintenance sources, summary progress, and authorizing references for constraints. Nested lists hold up to 20 items and signal omissions with `metadata_truncated`. Source status represents the captured read. Source bodies and private requests remain in CAS."
+  ],
+  "请求观察通过最终 wire 证据核验冻结载体、工具结果或补充材料。缺失证据记 `unavailable`，超过观察读取上限记 `capacity_unavailable`。命中、选取、原件读取和进入实际请求可分别核查。语义运用须依据答案或发布结果独立判断。诊断仅回读已提交证据，无检索、索引重建、模型调用或状态推进。": [
+    "Request observations verify the frozen carrier, tool result, or supplemental material against final wire evidence. Missing evidence is `unavailable`. Evidence beyond the observation read limit is `capacity_unavailable`. Hits, selection, original reads, and inclusion in actual requests are independently verifiable. Judge semantic use separately from the answer or published outcome. Diagnostics read committed evidence without searching, rebuilding indexes, calling a model, or advancing state."
+  ],
+  "Issue #144 双源召回定向验证": [
+    "Issue #144 Focused Dual-Source Recall Checks"
+  ],
+  "冻结来源与读取回执": [
+    "Frozen Sources and Read Receipts"
+  ],
+  "召回、原件读取与实际请求观察": [
+    "Recall, Original Reads, and Request Observation"
+  ],
+  "- `POST /api/v1/world/preview` 接受 `{text}`，返回既有只读 World 预览。`memory_search` 的 `kinds` 仅含 `fact` 时可单独搜索 World，支持字面与词法模式。事实匹配在冻结来源页内排序，需按游标继续。": [
+    "- `POST /api/v1/world/preview` accepts `{text}` for the existing read-only World preview. `memory_search` with `fact` as its sole `kinds` entry searches World alone in literal or lexical mode. Fact matches rank within a frozen source page. Continue with its cursor."
+  ],
+  "6. 自动 World / 原始 Log 召回放在动态宿主载体中。`SECRETARY_WORLD_RECALL` 默认 `shadow`。`off` 记录未触发并跳过自动查询，`shadow` 查询并记录但不注入，`on` 在容量允许时将选中的材料注入实际请求。容量不足的选取会记录为延期。画像独立控制，默认 `on`。": [
+    "6. Automatic World and original Log recall uses the dynamic host turn carrier. `SECRETARY_WORLD_RECALL` defaults to `shadow`. `off` records no trigger and skips automatic queries, `shadow` queries and records without injection, and `on` injects selected material into the request when capacity permits. Deferred selections are recorded. The profile has its own switch and defaults to `on`."
   ]
 }

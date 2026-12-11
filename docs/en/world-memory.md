@@ -25,16 +25,20 @@ Main submits a single `changes` array (1–20 items) via `memory_propose_change`
 
 ## Reads, role profiles, and automatic recall
 
-Entity selectors accept IDs, names, aliases, `role:master`, and `role:secretary`, returning up to 20 candidates when ambiguous. `memory_read source=world` filters by `subject`, `predicate`, `topic`, `fact_id`, `history`, or `catalog` (`entities`/`roles`/`predicates`) with keyset cursor pagination. `person.height` and `person.display_name` are retired for new assertions while historical rows remain readable or retractable.
+Entity selectors accept IDs, names, aliases, `role:master`, and `role:secretary`. Ambiguous names return up to 20 candidates. `memory_read source=world` accepts `subject`, `predicate`, `topic`, `fact_id`, `history`, and `catalog`. `memory_list source=world` and fact search can continue a frozen range. `person.height` and `person.display_name` are closed to new assertions. Their historical records remain readable and retractable.
+
+A World range cursor binds the data domain, genesis, policy, filters, journal watermark, and `as_of`. Membership is reconstructed at that watermark and paged by fact ID. Each row also reports effective status at read time, revision, provenance, and bidirectional replacement relations. After a correction, retraction, or expiry, a frozen row can still be read as historical evidence. An invalid cursor returns `INVALID_SOURCE_CURSOR` and a watermark that cannot be reconstructed returns `SOURCE_SNAPSHOT_UNAVAILABLE`. Open a new range in either case.
 
 `entity.guideline` is restricted to role anchors backed by genuine Master evidence and acts as a behavioral directive; all other facts are descriptive data. Main prompt assembly caps derived Master profiles at 40 rows / 3 KiB and Secretary profiles at 20 rows / 1.5 KiB; contacts and free notes are not resident. Profiles and recall results are never copied into Task packets.
 
 Auto-recall ([world-recall](../../src/pi_secretary/src/world-recall.ts)) normalizes queries (truncated to 4096 chars) with NFKC, Latin-word and CJK bigram tokenization, bilingual predicate labels, and keyword matching, scoring by source authority and freshness while expanding up to 20 one-hop related entities. Both recall and `worldSnapshot` consistently exclude retired, superseded, retracted, expired facts and facts whose source events (including both `input.accepted` and attachment-tagged `main.message`) have all been withdrawn; conflicting groups are presented or omitted together with read pointers. Auto-injection is capped at 12 facts / 1.5 KiB and at most 5 facts per entity.
 
 - `SECRETARY_WORLD_PROFILE=on|off` defaults to `on`.
-- `SECRETARY_WORLD_RECALL=off|shadow|on` defaults to `shadow` (logs recall diagnostics without injecting text).
+- `SECRETARY_WORLD_RECALL=off|shadow|on` controls automatic World and Log recall and defaults to `shadow`. `off` skips automatic queries, `shadow` queries and records without injection, and `on` adds selected material to the dynamic request carrier.
 - Neither flag nor fact updates alter the Settings runtime fingerprint.
-- `POST /api/v1/world/preview` accepts `{text}` and returns a read-only recall preview without journal writes or model calls; `memory_search kinds: ["fact"]` searches World facts.
+- `POST /api/v1/world/preview` accepts `{text}` for the existing read-only World preview. `memory_search` with `fact` as its sole `kinds` entry searches World alone in literal or lexical mode. Fact matches rank within a frozen source page. Continue with its cursor.
+
+Ordinary maintenance reads effective World and linked originals. It can cite committed facts backed by current Master evidence to validate Consciousness constraints. Pending, invalid, and non-Master reports serve only as background or historical evidence. Suspected World inconsistencies remain sourced questions for review.
 
 ## Upgrade, import, and recovery
 
@@ -45,5 +49,5 @@ Once `WorldGenesis` is committed, World fact reads and writes depend solely on t
 ## Related follow-up work
 
 `#112` (journal+CAS World storage), `#113` (atomic Scope import), `#114` (Shared workspace projection), and `#146` (Task `default|strict` modes, OS-sandbox World isolation, layered sourced World admission, and version-safe undo) are delivered. Follow-up World improvements are tracked in:
-- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144): Unify World and raw-log recall and wire World/log reads into ordinary Consciousness maintenance.
+- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) connects the shared source contract to Main and ordinary maintenance. See [Memory and prompts](memory-and-prompts.md) for modes, original expansion, and maintenance permissions.
 - [#145](https://github.com/ExplodeCode6324/Secretary/issues/145): Run fixed-period bidirectional reconciliation across Consciousness, World, and raw logs.

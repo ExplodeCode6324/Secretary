@@ -31,6 +31,7 @@
 | `retry_generation` | integer | 否 |  {"minimum": 0, "maximum": 9007199254740991} |
 | `next_attempt_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
 | `final_candidate_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `supplement_ref` | ObjectRef | 否 | #144 independent read-only supplemental selection, ranges and progress; never part of raw cycle coverage. 关联：[ObjectRef](ObjectRef.md) |
 
 ## 组合约束
 

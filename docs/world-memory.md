@@ -21,16 +21,20 @@
 
 ## 读取、角色画像与自动召回
 
-实体选择器支持实体 ID、名称、别名、`role:master` 与 `role:secretary`，重名时返回候选列表（最多 20 项）。`memory_read source=world` 支持按 `subject`、`predicate`、`topic`、`fact_id`、`history` 和 `catalog`（`entities`/`roles`/`predicates`）查询并按 keyset cursor 翻页。`person.height` 与 `person.display_name` 已停止接受新断言，历史记录仍可读或撤回。
+实体选择器支持实体 ID、名称、别名、`role:master` 与 `role:secretary`，重名时返回候选列表（最多 20 项）。`memory_read source=world` 支持按 `subject`、`predicate`、`topic`、`fact_id`、`history`、`catalog` 查询。`memory_list source=world` 与事实搜索支持冻结范围续页。`person.height` 与 `person.display_name` 已停止接受新断言，历史记录仍可读或撤回。
+
+World 范围的游标绑定数据域、genesis、策略、过滤条件、journal 水位和 `as_of`。成员从该水位重建，按事实 ID 分页。每行另报读取时的有效状态、revision、来源与双向替代关系。后续纠正、撤回或到期时，旧行仍可作为历史阅读。游标无效或该水位无法重建时分别返回 `INVALID_SOURCE_CURSOR` 或 `SOURCE_SNAPSHOT_UNAVAILABLE`，应开启新范围。
 
 `entity.guideline` 仅允许用于带有真实 Master 证据的角色锚点，作为行为指导项；其余事实作为描述性数据。主会话组装系统提示时，派生 Master 画像上限为 40 条 / 3 KiB，Secretary 画像上限为 20 条 / 1.5 KiB；联系人与自由备注不常驻。画像与召回结果不会复制到 Task 提示包。
 
 自动召回（[world-recall](../src/pi_secretary/src/world-recall.ts)）对查询（截断至 4096 字符）执行 NFKC 规范化、拉丁词与中文双字切分、双语谓词标签及关键词匹配，综合来源权威与新鲜度打分，并沿隶属/依赖关系最多展开 20 个一跳邻接实体。召回与 `worldSnapshot` 统一排除退役、被替代、撤回、超出有效期及来源事件（含 `input.accepted` 与带附件标签的 `main.message`）已全部撤回的事实；冲突事实组整体呈现或省略并附带读取指针。自动注入上限为 12 条 / 1.5 KiB，单实体最多 5 条。
 
 - `SECRETARY_WORLD_PROFILE=on|off` 默认 `on`。
-- `SECRETARY_WORLD_RECALL=off|shadow|on` 默认 `shadow`（仅记录召回诊断，不注入正文）。
+- `SECRETARY_WORLD_RECALL=off|shadow|on` 同时控制自动 World 和 Log 召回，默认 `shadow`。`off` 跳过自动查询，`shadow` 查询并记录但不注入，`on` 将选中的材料加入动态请求载体。
 - 这两个开关及事实变更均不改变 Settings 运行配置指纹。
-- `POST /api/v1/world/preview` 接受 `{text}` 返回只读召回预览，不写 journal 也不调用模型；`memory_search kinds:["fact"]` 用于事实搜索。
+- `POST /api/v1/world/preview` 接受 `{text}`，返回既有只读 World 预览。`memory_search` 的 `kinds` 仅含 `fact` 时可单独搜索 World，支持字面与词法模式。事实匹配在冻结来源页内排序，需按游标继续。
+
+普通维护只读有效 World 和关联原件。维护可引用具备当前 Master 证据的已提交事实来校验 Consciousness 约束。pending、失效事实和非 Master 回报仅供背景或历史阅读。World 可疑不一致保留有来源的待核查事项。
 
 ## 升级导入与恢复
 
@@ -41,5 +45,5 @@
 ## 后续关联工作
 
 `#112`（journal+CAS World 存储）、`#113`（Scope 导入原子事务）、`#114`（Shared 工作区投影）与 `#146`（Task `default|strict` 模式、OS 沙箱 World 隔离、分层有来源 World 准入与版本安全撤销）均已交付。与 World 相关的后续改进跟踪在：
-- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)：统一 World 与原始日志的召回体验，并将 World/日志读取接入普通 Consciousness 维护。
+- [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 的共享来源合同已接入 Main 与普通维护。模式、原件展开与维护权限见[记忆与提示词](memory-and-prompts.md)。
 - [#145](https://github.com/ExplodeCode6324/Secretary/issues/145)：固定周期双向对齐 Consciousness、World 与原始日志。

@@ -9,15 +9,15 @@
 3. 派生角色画像 `<derived-world-profile>`（`SECRETARY_WORLD_PROFILE=on|off`，默认 `on`）。
 4. 可用 Scope 列表（最多 64 项、8 KiB；共享笔记以最多 8 KiB 作为任务材料传递）。
 5. 可选失败处置说明 `FAILURE_SYSTEM`（处理 `FAILED`/`CANCELLED` 反馈批次时注入）。
-6. 自动 World 召回 `<world-recall-data>`（`SECRETARY_WORLD_RECALL=off|shadow|on`，默认 `shadow`；`shadow` 仅记录召回诊断而不注入正文）。
+6. 自动 World / 原始 Log 召回放在动态宿主载体中。`SECRETARY_WORLD_RECALL` 默认 `shadow`。`off` 记录未触发并跳过自动查询，`shadow` 查询并记录但不注入，`on` 在容量允许时将选中的材料注入实际请求。容量不足的选取会记录为延期。画像独立控制，默认 `on`。
 
-Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本、召回诊断、工具声明与 Scope 快照；续跑与恢复沿用该快照。
+Host 在领取输入批次前完成自动选取和原件展开，再随领取保存 `MainPromptSnapshot`。快照冻结系统文本、`recall_ref`、动态载体、工具声明与 Scope。续跑与恢复沿用冻结材料，无需再次查询。同一 Settings application 也复用其已存快照。
 
-[主会话工具](../src/pi_secretary/src/main-tools.ts)共 15 项。
+[主会话工具](../src/pi_secretary/src/main-tools.ts)共 16 项。
 
 - **Scope**：`scope_import`、`scope_query`
 - **任务**：`task_propose`、`task_query`、`task_control`
-- **记忆**：`memory_state`、`memory_update`、`memory_candidate_resolve`、`memory_search`、`memory_read`、`memory_propose_change`、`memory_undo_change`
+- **记忆**包括 `memory_state`、`memory_update`、`memory_candidate_resolve`、`memory_search`、`memory_list`、`memory_read`、`memory_propose_change`、`memory_undo_change`。
 - **唤醒**：`schedule_wakeup`、`cancel_wakeup`
 - **沟通**：`MasterInteract`
 
@@ -33,7 +33,13 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 - 当前上下文占用达到可用输入的 60%（强制阈值 80%，整理目标 30%）；
 - 存在待运行或已到重试时间的 `MemoryExtractionJob`。
 
-普通整理先恢复未完成的旧前缀，再推进至开始时捕获的已完成边界。期间新输入继续排队。摘要结果先保存再提交，提取按冻结来源独立推进，成功响应跨重启复用。摘要提交后，相关原文仍按完整周期及投影规则保留。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
+普通整理先恢复未完成的旧前缀，再推进到开始时捕获的已完成边界。宿主根据本轮变更、事项身份、Task 和 World 证据关联，读取当前原件、相关 Task 的原始详情、有效 World 事实和有界旧 Log 范围。范围发现与原件阅读直接使用 journal/CAS。缺乏具体关联时记录未选取，避免遍历所有历史。
+
+`CompactionJob.supplement_ref` 保存补充来源的固定范围、读取进度、原件引用和散列。摘要策略 `bounded-summary-v5` 通过 `supplemental_context` 分段提供补充材料，每 64 段为可续跑批次。必要来源不可读取或单个必要单元无法容纳时，周期保持未完成。可选材料超出容量时记录延期。摘要、提取和合并沿用已成功阶段，补充材料在重试中沿用冻结选择。
+
+原始 `main.message` 覆盖、退出证明与补充阅读各有自己的来源记录。只有已核验且适用于目标的 Master 原话或已提交的当前 Master 来源事实可支持明确的约束更改。经宿主认证的 Settings 更改沿用独立授权路径。发布前复核 World、来源有效性、事项版本与 Settings。Task 回报和推断仅供背景。待审或失效事实及缺失证据不提供约束授权。普通维护通过既有合并写入 Consciousness 与承诺。World 疑点作为有来源的待核查事项留给 Main 或 Master。
+
+保存了 v4 计划的旧作业沿用其冻结的原文计划。尚无计划的旧作业重新构建来源选择。摘要成功后，相关原文仍按完整周期及投影规则保留。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
 
 [MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决，或由主会话在当前轮用有来源增量关闭。
 
@@ -43,7 +49,7 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 
 工具结果返回已提交的权威状态、目标 revision、剩余范围与回执 ID；本轮冻结头部不改写，下一轮按已提交投影重建。头部最多渲染 12 个事项槽与 12 个承诺槽并共享 32 KiB，省略的目标用 `memory_state` 查询；`memory_projection` 记录总数、OPEN、已选与省略计数，`commitment_projection` 是有界投影而 `cs.commitments` 仍是完整权威。
 
-摘要、提取与 Settings 统一经 [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts) 合并当前权威：候选只能提出语义表述，不能覆盖冻结基线之后的终态、进展与活动；无法证明来源沿袭的候选保留为未决提案（提取记 `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`），不新建 OPEN 权威。[summary](../src/pi_secretary/src/summary.ts) 现为 `bounded-summary-v4`：已有主题必须沿用 `previous_items` 中的 `item_id`，新主题由宿主分配稳定 ID，来源时间取真实来源事件时间，无法证明时 `last_activity_at` 为 `null`。
+摘要、提取与 Settings 统一经 [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts) 合并当前权威。候选可提出语义表述，宿主保留冻结基线后的终态、进展与活动。来源沿袭无法证明时保留未决提案，提取记 `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`。[summary](../src/pi_secretary/src/summary.ts) 中已有主题沿用 `previous_items` 的 `item_id`，新主题由宿主分配稳定 ID。来源时间取真实事件时间，无法证明时 `last_activity_at` 为 `null`。
 
 请求上下文另存不可变记忆快照 `memory_snapshot_ref` 并记录 `current_authority_revision`；增量已提交而工具结果尚未落盘时，恢复重放已保存的结果并按快照重建请求，不重复提交回执。Settings 独占门禁期间延迟宿主投影，任务回执照常持久化，门禁解除后按回执幂等追赶。
 
@@ -71,16 +77,21 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 | --- | --- |
 | `memory_state` | 按 ID、种类或状态有界读取事项与承诺权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），返回 revision、义务范围与来源关联；不写记录、不刷新活动 |
 | `memory_update` | 提交有来源的创建、进展、等待、部分完成、完成、取消或重启，返回已提交状态、目标 revision 与回执；不改变 World 与任务执行状态 |
-| `memory_search` | 查日志时使用 [PostgreSQL 字面子串检索](../src/pi_secretary/src/memory-search.ts)（`pg_trgm` + 单串 `ILIKE`），覆盖 Master 输入、最终回复、任务摘要与通知正文，按事件时间倒序返回最多 20 条（默认 10）；传入 `kinds:["fact"]` 时检索 World 事实 |
-| `memory_read source=log` | 按 `event_id` 分片读取 journal/CAS 原文（Unicode 码点偏移，默认 2000、最多 4000，带 `next_offset` 与 `body_hash`）；不传 `event_id` 返回最近 20 条事件摘要 |
+| `memory_search` | 默认查询两种来源，可指定 `source=world\|log\|both`。`exact`（默认）查询字面子串，`lexical` 使用短语、词项覆盖、中文双字与别名。组合结果分别报告 World / Log 状态，续页使用 `world_cursor` / `log_cursor` |
+| `memory_list` | 指定 `source=world\|log` 列举冻结范围，无需 PostgreSQL。Log 支持半开时间区间、事件类型、Scope、Task、会话与 `after_sequence`。World 默认列举当前事实，历史须显式请求 |
+| `memory_read source=log` | 由 `ref` 或 `event_id` 分片读取 journal/CAS 原件。默认 2000、最多 4000 Unicode 码点，返回 `body_hash` 与 `next_offset`。未指定 ID 时仍返回最近 20 条事件元数据 |
 | `memory_read source=consciousness` | 读取当前工作记忆 |
-| `memory_read source=world` | 按 `subject`（ID、名称、别名、`role:master`/`role:secretary`）、`predicate`、`topic`、`fact_id`、`history` 或 `catalog` 查询 World 事实，默认 20、最多 100，支持游标翻页 |
+| `memory_read source=world` | 使用 `ref` 或 `fact_id` 分片读取事实正文及当前状态，或按 `subject`、`predicate`、`topic`、`history`、`catalog` 浏览（默认 20、最多 100）。待审候选单独读取 |
 | `memory_read source=world_batch` | 按 `batch_id` 查询模型提案 World 批次的准入模式、审批、提交与撤销窗口状态 |
 | `memory_read source=world_pending` | 列出全部活动未过期的待审 World 候选批次（供 Main 去重与核查，不进入有效视图） |
 | `memory_propose_change` | 提交 1–20 条实体/事实变更、显式 `claim_kind` 及当前会话证据；按 `world-admission-v1` 分层自动提交或转入非阻塞待审，见[World 记忆](world-memory.md) |
 | `memory_undo_change` | 凭真实有效 Master 文本证据对同会话已提交的 `AUTO_POLICY` World 批次执行版本安全补偿撤销（不撤销人工审批或 owner 直写批次）；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实 |
 
-检索响应明确区分 `not_configured`、未迁移、重建中、故障与超时，水位落后时标记 `partial`。工具输出受本轮剩余预算约束，截断时返回 `truncated` 与续读偏移。
+搜索响应分别报告查无命中、索引未配置、未迁移、重建中、落后、部分命中、超时和不可用。冻结查询水位、实际来源上界和未读范围可用于判断完整性。一种来源失败时，成功的另一种来源仍可读取。保持过滤条件并沿游标继续，即使当前页无结果。用完成页的 `upper_event_sequence` 作为后续 Log 枚举的 `after_sequence`。所选来源不支持的过滤条件会显式报错。
+
+Log 原件读取区分撤回、退役、缺失、损坏、格式不支持与派生内容。任务明细保留 Task 来源，由宿主沿事件的类型化 `detail_ref` 读取，摘要为关联字段。原件读取只接受经验证的来源引用或身份。未检查二进制的附件只提供定位信息。索引命中使用 `read_offset` 展开原件。容量紧张时，可经同会话 `memory_read source=tool_result` 按 `next_offset` 续读已保存的结果，续读会复核来源状态。
+
+Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾约束或核对可能变化的状态时，可主动查询并读原件。自动路径使用确定性线索，跳过当前批次和重复驻留原文。选中、原件读取和实际入请求分别可观测。正确使用证据须核对答案或提交后的状态。Main 与宿主维护可读取共享来源。World 或 Log 材料由 Main 向 Task 显式提供并保留来源，两种 Task 模式均无检索工具、代理或凭据。
 
 ## 模型与维护重试
 
@@ -117,7 +128,7 @@ Host 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统文本
 - **有效容量计量失真（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前仅用 UTF-8 字节上界估算输入，未结合真实 provider token usage 修正预算，也未在全链路观测中清晰区分模型目录窗口与按角色生效窗口。
 - **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：本轮已实现有来源的事项与承诺权威、稳定身份、真实活动时间与只读观察，见上文“有来源的当前轮更新”；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
-- **日志召回单一且普通维护未接入双源（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 修复）**：`memory_search` 日志查询目前仅做单串 `ILIKE` 时间倒序匹配，缺少多词词汇排序、来源展开与按范围确定性分页枚举；World recall 默认 `shadow`；普通 Consciousness 维护尚未读取 World 与原始 Log。
+- **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 - **缺少固定周期双向回源对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：当前仅在有新输入、反馈或容量压力时增量维护，尚无固定时间周期的双向对齐机制在无新输入时核验旧状态并从 World/原始日志中查漏。
 - **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 

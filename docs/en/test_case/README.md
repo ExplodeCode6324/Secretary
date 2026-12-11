@@ -22,6 +22,10 @@ Verification scope is chosen by change category:
 
 [test_case/online/benchmark](../../../test_case/online/benchmark/README.md) in this repo preserves the `#120`/`#121` isolated facility and CLI reference; the shared benchmark runner, cross-system comparisons, and upcoming controlled reruns (benchmark `#7`/`#8`) live in [secretary-benchmark](https://github.com/ExplodeCode6324/secretary-benchmark).
 
+## Issue #144 Focused Dual-Source Recall Checks
+
+[Offline regressions](../../../test_case/offline/issue144) cover source ranges, originals, permissions, real PostgreSQL lexical retrieval, frozen Main requests, and maintenance recovery. Use dedicated test PostgreSQL for SQL cases and check the report for skips. [Focused online verification](online/README.md#issue-144-focused-dual-source-recall-checks) separately checks originals, actual requests, semantic use, and maintenance publication with a real model. A full benchmark is outside this issue's acceptance gate.
+
 ## Runtime isolation rules
 
 - Offline tests and benchmarks use isolated temp directories and databases and must never connect to the persistent agile instance’s data directory, credentials, or PostgreSQL cluster.

@@ -55,7 +55,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ModelCall](ModelCall.md) | 18 | Model transport lifecycle; parse tool requests only after storing the full response. |
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
 | [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
-| [CompactionJob](CompactionJob.md) | 25 | Fixed-scope summary job; new inputs do not join its coverage set. |
+| [CompactionJob](CompactionJob.md) | 26 | Fixed-scope summary job; new inputs do not join its coverage set. |
 | [TaskProposal](TaskProposal.md) | 26 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
 | [TaskPlan](TaskPlan.md) | 29 | id is task_id; save the plan before idempotently creating its directory. dispatch starts the agent when runnable. |
 | [Execution](Execution.md) | 35 | Execution lifecycle and short-term retention are independent; terminal history cannot return to RUNNING. |
@@ -97,7 +97,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [UserInstructions](UserInstructions.md) | 7 | Currently active Master instructions. The UI saves a draft first; after full summarization and context rebuilding, commit it together with application state. |
 | [MainPromptSnapshot](MainPromptSnapshot.md) | 14 |  |
 | [SettingsDraft](SettingsDraft.md) | 6 | Master’s pending changes; payload is SettingsPayload, not active settings. |
-| [SettingsApplication](SettingsApplication.md) | 17 | Fixed-batch settings application; after database commit, rebuilding must finish before the main session can continue. |
+| [SettingsApplication](SettingsApplication.md) | 18 | Fixed-batch settings application; after database commit, rebuilding must finish before the main session can continue. |
 | [WorldEdit](WorldEdit.md) | 20 |  |
 | [SettingsPayload](SettingsPayload.md) | 3 |  |
 | [CommitmentSourceBatch](CommitmentSourceBatch.md) | 4 | Host-bound source batch for new commitments; must exactly match the event set and boundaries of the specified persistent owner. |

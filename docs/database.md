@@ -182,10 +182,20 @@ application_id uuid PRIMARY KEY,
     committed_at timestamptz NOT NULL DEFAULT now()
 ```
 
-### mem.document
+## 现行日志检索表（mem）
+
+`mem.document` 保存原文、独立 Task 摘要及各自的规范化文本。原件身份与关联用于去除重复 Task 投影并处理撤回。`mem.chunk` 保留分块投影。`mem.unavailable` 记录缺失、退役、格式受限等覆盖空洞。`mem.checkpoint` 绑定数据域、策略版本与 journal 摘要。这些表均可从 journal/CAS 重建。
+
+策略 2 以转义的 `ILIKE` 为字面模式，以 NFKC、词项覆盖、中文双字和无歧义别名为词法模式。搜索在一个只读 `REPEATABLE READ` 事务内捕获检查点和结果，再按当前权威复核命中。排序使用整篇正文，支持分块相距较远的匹配。检索片段的偏移指向原始字段，Task 摘要命中用 `read_offset` 回读原件。
+
+现有索引通过幂等初始化，并在策略或覆盖不匹配时重建。查询报告实际读取的索引水位、来源上界及不完整状态。PostgreSQL 故障时仍可确定性列举和读取 World 与 Log 原件。退役、撤回、不可读或派生内容按来源合同处理。
 
 ```sql
-source_id text NOT NULL,
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE SCHEMA IF NOT EXISTS mem;
+CREATE TABLE IF NOT EXISTS mem.document (
+    source_id text NOT NULL,
     event_id uuid NOT NULL,
     log_sequence bigint NOT NULL,
     occurred_at timestamptz NOT NULL,
@@ -195,32 +205,48 @@ source_id text NOT NULL,
     task_id uuid,
     body_hash text NOT NULL,
     PRIMARY KEY (source_id,event_id)
-```
-
-### mem.chunk
-
-```sql
-source_id text NOT NULL,
+);
+-- Rebuildable policy-2 content; full-body trigrams permit distant-term matches.
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS body text NOT NULL DEFAULT '';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS summary text NOT NULL DEFAULT '';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS normalized_body text NOT NULL DEFAULT '';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS normalized_summary text NOT NULL DEFAULT '';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS canonical_id text NOT NULL DEFAULT '';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS original_event_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE mem.document ADD COLUMN IF NOT EXISTS journal_sequence bigint NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS document_body_trgm ON mem.document USING gin (body gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS document_normalized_trgm ON mem.document USING gin (normalized_body gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS document_summary_trgm ON mem.document USING gin (summary gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS document_normalized_summary_trgm ON mem.document USING gin (normalized_summary gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS document_originals ON mem.document USING gin (original_event_ids);
+CREATE TABLE IF NOT EXISTS mem.unavailable (
+    source_id text NOT NULL, event_id uuid NOT NULL,
+    journal_sequence bigint NOT NULL, occurred_at timestamptz NOT NULL,
+    kind text, scope_id uuid, task_id uuid, session_id uuid, status text NOT NULL,
+    PRIMARY KEY (source_id,event_id)
+);
+CREATE TABLE IF NOT EXISTS mem.chunk (
+    source_id text NOT NULL,
     event_id uuid NOT NULL,
     chunk_index integer NOT NULL,
     body_offset integer NOT NULL,
     body text NOT NULL,
     PRIMARY KEY (source_id,event_id,chunk_index),
     FOREIGN KEY (source_id,event_id) REFERENCES mem.document ON DELETE CASCADE
-```
-
-### mem.checkpoint
-
-```sql
-singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+);
+CREATE INDEX IF NOT EXISTS chunk_body_trgm ON mem.chunk USING gin (body gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS document_time ON mem.document (occurred_at DESC,event_id DESC);
+CREATE INDEX IF NOT EXISTS document_scope ON mem.document (scope_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS document_task ON mem.document (task_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS document_kind ON mem.document (kind,occurred_at DESC);
+CREATE TABLE IF NOT EXISTS mem.checkpoint (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     source_id text NOT NULL,
     policy_version integer NOT NULL,
     journal_sequence bigint NOT NULL,
     journal_digest text NOT NULL,
     document_count bigint NOT NULL,
     chunk_count bigint NOT NULL
+);
+COMMIT;
 ```
-
-## 现行日志检索表（mem）
-
-`mem.document`、`mem.chunk` 与 `mem.checkpoint` 是 journal 事件的可重建投影。checkpoint 绑定数据域、策略版本与 journal 摘要；完成 genesis 后，PostgreSQL 故障仅影响日志检索，不影响基于 Store 的 World 事实读取。
