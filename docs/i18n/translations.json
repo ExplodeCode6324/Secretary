@@ -2377,5 +2377,8 @@
   ],
   "[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查；条件由 [task-conditions](../src/pi_secretary/src/task-conditions.ts) 以真实 lookup/stat 评估，区分 `MET`、`NOT_MET`、`UNKNOWN` 与可选 `reason_code`、`error_fingerprint`，稳定结果不重复落盘。": [
     "[task-planning](../src/pi_secretary/src/task-planning.ts) stores full goals, constraints, acceptance criteria, and materials, assigning each new task a globally unique immutable title and monotonic `execution_round`. [task-triggers](../src/pi_secretary/src/task-triggers.ts) supports `IMMEDIATE`, `AT` and `INTERVAL` triggers with precondition checks; conditions are evaluated by [task-conditions](../src/pi_secretary/src/task-conditions.ts) with real lookup/stat operations that distinguish `MET`, `NOT_MET` and `UNKNOWN` with optional `reason_code` and `error_fingerprint`, and stable results are not persisted again."
+  ],
+  "旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。": [
+    "When a legacy embedded item view is first bounded, its full array is retained in immutable `legacy_items_ref`. Per-item authority records override that snapshot, preserving omitted items without eagerly backfilling thousands of records. A legacy commitment ledger already above 512 KiB still permits closing or bounded updates of existing obligations, with at most 16 KiB growth per update; creation remains subject to admission limits."
   ]
 }

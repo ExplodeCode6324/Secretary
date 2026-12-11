@@ -31,6 +31,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `input_projection_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 | `commitment_projection` | array<MemoryCommitment> | No |  Related: [MemoryCommitment](MemoryCommitment.md) |
 | `memory_projection` | object | No |  {"additionalProperties": false} |
+| `legacy_items_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 

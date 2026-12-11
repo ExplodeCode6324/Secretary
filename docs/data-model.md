@@ -15,3 +15,5 @@
 `WorkItem` 与 `MemoryCommitment` 新增可选 `revision`（旧记录视为 1）、`progress`、`obligation_scope`、`residual_scope`、`source_event_ids`、`last_source_sequence`、`last_operation_id`、`last_receipt_id`、`semantic_at` 与 `interpretation`。`last_activity_at` 允许 `null`：无法证明历史来源时间时保持未知，摘要整理、检查与改写都不制造活动。
 
 逐字段定义见 [MemoryItemState](data/MemoryItemState.md)、[MemoryDeltaReceipt](data/MemoryDeltaReceipt.md)、[WorkItem](data/WorkItem.md) 与 [MemoryCommitment](data/MemoryCommitment.md)，行为约束见[系统不变量](invariants.md)与[记忆与提示词](memory-and-prompts.md)。
+
+旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。

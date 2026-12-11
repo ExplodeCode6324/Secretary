@@ -27,6 +27,7 @@
 | `input_projection_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 | `commitment_projection` | array<MemoryCommitment> | 否 |  关联：[MemoryCommitment](MemoryCommitment.md) |
 | `memory_projection` | object | 否 |  {"additionalProperties": false} |
+| `legacy_items_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 
 ## 组合约束
 

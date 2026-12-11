@@ -49,7 +49,10 @@ async function fixture(
   const stream: StreamFn = (m, c, o) => {
     const system = contentText(c.messages[0].content);
     if (system.includes("TASK_EXECUTOR")) return fixtureStream(m, c, o);
-    if (system.includes("CONSCIOUSNESS:") || system.includes("COMMITMENT_EXTRACTION:"))
+    if (
+      system.includes("CONSCIOUSNESS:") ||
+      system.includes("COMMITMENT_EXTRACTION:")
+    )
       return fixtureStream(m, c, o);
     return (mainStream?.(() => app) ?? fixtureStream)(m, c, o);
   };
@@ -124,11 +127,7 @@ const baseDelta = (
   text,
   ...extra,
 });
-const apply = (
-  app: App,
-  source: { loopID: string },
-  delta: Delta,
-) =>
+const apply = (app: App, source: { loopID: string }, delta: Delta) =>
   applyMemoryDelta(
     app.store,
     { sessionID: app.host.sessionID, loopID: source.loopID, operationID: id() },
@@ -140,9 +139,14 @@ test("waiting and partial progress preserve a residual obligation; only explicit
     const created = accept("prepare both parts and wait for material");
     const a = apply(app, created, baseDelta(created, "prepare both parts"));
     assert.equal(a.state, "OPEN");
-    const waiting = accept("waiting for the missing material; first part not started");
+    const waiting = accept(
+      "waiting for the missing material; first part not started",
+    );
     const b = apply(app, waiting, {
-      ...baseDelta(waiting, "waiting for the missing material; first part not started"),
+      ...baseDelta(
+        waiting,
+        "waiting for the missing material; first part not started",
+      ),
       target_id: a.target_id,
       target_revision: 1,
       change: "waiting",
@@ -192,11 +196,19 @@ test("waiting and partial progress preserve a residual obligation; only explicit
       change: "complete",
     });
     assert.equal(done.state, "COMPLETED");
-    assert.equal(memory().commitments!.find((x) => x.id === a.target_id)!.state, "COMPLETED");
+    assert.equal(
+      memory().commitments!.find((x) => x.id === a.target_id)!.state,
+      "COMPLETED",
+    );
     // An explicit new Master source can genuinely reopen the terminal target.
-    const reopen = accept("reopen the obligation: a third part is now required");
+    const reopen = accept(
+      "reopen the obligation: a third part is now required",
+    );
     const reopened = apply(app, reopen, {
-      ...baseDelta(reopen, "reopen the obligation: a third part is now required"),
+      ...baseDelta(
+        reopen,
+        "reopen the obligation: a third part is now required",
+      ),
       target_id: a.target_id,
       target_revision: 4,
       change: "reopen",
@@ -208,16 +220,26 @@ test("waiting and partial progress preserve a residual obligation; only explicit
 
 test("one Task success needs a Main residual interpretation and never projects terminal state itself", async () => {
   await fixture(async ({ app, accept, memory, runTask, claimFeedback }) => {
-    const first = app.scheduler.propose("Synthetic compound task", id(), app.host.sessionID, {
-      acceptance: ["part one"],
-    });
+    const first = app.scheduler.propose(
+      "Synthetic compound task",
+      id(),
+      app.host.sessionID,
+      {
+        acceptance: ["part one"],
+      },
+    );
     const created = accept("prepare both parts; the first is delegated");
     const a = apply(
       app,
       created,
-      baseDelta(created, "prepare both parts; the first is delegated", "commitment", {
-        task_refs: [first.id],
-      }),
+      baseDelta(
+        created,
+        "prepare both parts; the first is delegated",
+        "commitment",
+        {
+          task_refs: [first.id],
+        },
+      ),
     );
     app.scheduler.tick();
     await app.scheduler.idle();
@@ -266,18 +288,28 @@ test("one Task success needs a Main residual interpretation and never projects t
 
 test("Task target/scope mismatch and unknown external effects cannot be discharged", async () => {
   await fixture(async ({ app, accept, runTask, claimFeedback }) => {
-    const other = app.scheduler.propose("Unrelated task", id(), app.host.sessionID, {
-      acceptance: ["unrelated"],
-    });
+    const other = app.scheduler.propose(
+      "Unrelated task",
+      id(),
+      app.host.sessionID,
+      {
+        acceptance: ["unrelated"],
+      },
+    );
     app.scheduler.tick();
     await app.scheduler.idle();
     const created = accept("prepare both parts under another task");
     const a = apply(
       app,
       created,
-      baseDelta(created, "prepare both parts under another task", "commitment", {
-        task_refs: [other.id],
-      }),
+      baseDelta(
+        created,
+        "prepare both parts under another task",
+        "commitment",
+        {
+          task_refs: [other.id],
+        },
+      ),
     );
     const { task: foreignTask, feedback } = await runTask(
       "Synthetic unrelated task that must not close it",
@@ -296,7 +328,9 @@ test("Task target/scope mismatch and unknown external effects cannot be discharg
     );
     // A well-formed unknown external effect keeps the obligation unresolved.
     const unknown = interrupted(app);
-    const unknownCreated = accept("prepare both parts around an unknown effect");
+    const unknownCreated = accept(
+      "prepare both parts around an unknown effect",
+    );
     const b = apply(
       app,
       unknownCreated,
@@ -319,10 +353,9 @@ test("Task target/scope mismatch and unknown external effects cannot be discharg
       /MEMORY_UNKNOWN_EFFECT_REQUIRES_RECONCILIATION/,
     );
     assert.equal(
-      app.store.get<Consciousness>(
-        "Consciousness",
-        app.host.session.consciousness_id,
-      ).commitments!.find((c) => c.id === b.target_id)!.state,
+      app.store
+        .get<Consciousness>("Consciousness", app.host.session.consciousness_id)
+        .commitments!.find((c) => c.id === b.target_id)!.state,
       "OPEN",
     );
   });
@@ -343,9 +376,10 @@ test("ordinary item create and complete are visible to the same Main loop before
       .indexed<Input>("Input", "session_id", [app.host.sessionID])
       .findLast((i) => i.state === "CLAIMED")!;
     const text = contentText(last.content);
-    const target = app.store
-      .get<Consciousness>("Consciousness", app.host.session.consciousness_id)
-      .items[0];
+    const target = app.store.get<Consciousness>(
+      "Consciousness",
+      app.host.session.consciousness_id,
+    ).items[0];
     stage++;
     return replyStream(
       [
@@ -362,7 +396,8 @@ test("ordinary item create and complete are visible to the same Main loop before
                 source_event_ids: app.store.inputAcceptedEventIDs(input.id),
                 source_quote: text.slice(0, 80),
                 interpretation: "explicit completion of the ordinary item",
-                obligation_scope: target.obligation_scope ?? "same-turn ordinary item",
+                obligation_scope:
+                  target.obligation_scope ?? "same-turn ordinary item",
               }
             : {
                 target_kind: "item",
@@ -402,13 +437,30 @@ test("ordinary item create and complete are visible to the same Main loop before
 test("normal Main loop consumes a Task feedback Input and commits its scoped completion", async () => {
   let app!: App;
   let targetID = "";
+  let summariesBeforeDelta = -1;
   const observed: string[] = [];
   const main: StreamFn = (m, c) => {
     const last = c.messages.at(-1)!;
     if (last.role === "toolResult") {
       observed.push(contentText(last.content));
+      assert.equal(
+        app.store
+          .get<Consciousness>(
+            "Consciousness",
+            app.host.session.consciousness_id,
+          )
+          .commitments!.find((x) => x.id === targetID)!.state,
+        "COMPLETED",
+        "authority is complete before the dependent Main response",
+      );
+      assert.equal(
+        app.store.all("CompactionJob").length,
+        summariesBeforeDelta,
+        "the tool result needs no intervening summary",
+      );
       return replyStream([{ type: "text", text: "Task result recorded." }], m);
     }
+    summariesBeforeDelta = app.store.all("CompactionJob").length;
     const input = app.store
       .indexed<Input>("Input", "session_id", [app.host.sessionID])
       .findLast((i) => i.state === "CLAIMED")!;
@@ -443,16 +495,28 @@ test("normal Main loop consumes a Task feedback Input and commits its scoped com
   await fixture(
     async (f) => {
       app = f.app;
-      const task = app.scheduler.propose("Synthetic full delivery", id(), app.host.sessionID, {
-        acceptance: ["both parts"],
-      });
-      const created = f.accept("prepare both parts as one delegated obligation");
+      const task = app.scheduler.propose(
+        "Synthetic full delivery",
+        id(),
+        app.host.sessionID,
+        {
+          acceptance: ["both parts"],
+        },
+      );
+      const created = f.accept(
+        "prepare both parts as one delegated obligation",
+      );
       const a = apply(
         app,
         created,
-        baseDelta(created, "prepare both parts as one delegated obligation", "commitment", {
-          task_refs: [task.id],
-        }),
+        baseDelta(
+          created,
+          "prepare both parts as one delegated obligation",
+          "commitment",
+          {
+            task_refs: [task.id],
+          },
+        ),
       );
       targetID = a.target_id;
       app.store.commit([
@@ -482,7 +546,8 @@ test("normal Main loop consumes a Task feedback Input and commits its scoped com
         }),
       );
       assert.equal(target.last_activity_at, feedback.created_at);
-      assert.equal(app.store.all("CompactionJob").length, 0);
+      // Ordinary post-turn maintenance may run after the already-authoritative reply.
+      assert(observed.some((text) => text.includes('"COMPLETED"')));
     },
     () => main,
   );

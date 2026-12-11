@@ -54,7 +54,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [Context](Context.md) | 34 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
 | [ModelCall](ModelCall.md) | 18 | Model transport lifecycle; parse tool requests only after storing the full response. |
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
-| [Consciousness](Consciousness.md) | 21 | Current working memory; all summary commits and carried-forward originals are saved together. |
+| [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
 | [CompactionJob](CompactionJob.md) | 24 | Fixed-scope summary job; new inputs do not join its coverage set. |
 | [TaskProposal](TaskProposal.md) | 26 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
 | [TaskPlan](TaskPlan.md) | 29 | id is task_id; save the plan before idempotently creating its directory. dispatch starts the agent when runnable. |

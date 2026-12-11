@@ -749,6 +749,7 @@ export interface Consciousness {
     commitments_open: number;
     commitments_selected: number;
   };
+  legacy_items_ref?: ObjectRef;
 }
 /**
  * 事项不等于任务；未履行且无人承接的事项不退出。

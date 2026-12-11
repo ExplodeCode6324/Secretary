@@ -58,7 +58,12 @@ function fail(code: string, detail: object = {}): never {
 }
 
 export function memoryItems(store: Store, cs: Consciousness): WorkItem[] {
-  const items = new Map(cs.items.map((i) => [i.item_id, structuredClone(i)]));
+  const legacy = cs.legacy_items_ref
+    ? store.read<WorkItem[]>(cs.legacy_items_ref)
+    : [];
+  const items = new Map(
+    [...legacy, ...cs.items].map((i) => [i.item_id, structuredClone(i)]),
+  );
   for (const r of store.indexed<MemoryItemState>(
     "MemoryItemState",
     "session_id",
@@ -137,7 +142,18 @@ export function projectedMemory(
   commitments = migrateCommitments(cs),
   items = memoryItems(store, cs),
 ) {
-  return { commitments, ...selectMemoryProjection(items, commitments) };
+  // Freeze legacy authority once before its embedded view becomes bounded. New
+  // per-item records override this immutable snapshot; no eager bulk backfill.
+  const legacyRef =
+    cs.legacy_items_ref ??
+    (cs.items.some((item) => !store.find("MemoryItemState", item.item_id))
+      ? store.put(cs.items)
+      : undefined);
+  return {
+    ...(legacyRef ? { legacy_items_ref: legacyRef } : {}),
+    commitments,
+    ...selectMemoryProjection(items, commitments),
+  };
 }
 
 function admit(
@@ -154,7 +170,10 @@ function admit(
     });
   if (
     bytes(commitments) > MEMORY_LIMITS.commitmentBytes &&
-    bytes(commitments) > bytes(migrateCommitments(cs))
+    bytes(commitments) > bytes(migrateCommitments(cs)) &&
+    (creating ||
+      bytes(commitments) - bytes(migrateCommitments(cs)) >
+        MEMORY_LIMITS.readBytes)
   )
     fail("MEMORY_COMMITMENT_CAPACITY");
   if (creating && bytes({ items, commitments }) > MEMORY_LIMITS.authorityBytes)
@@ -322,9 +341,21 @@ export function applyMemoryDelta(
       expected: delta.target_revision,
       actual: revision(old),
     });
+  const projectedReceipt = old?.last_receipt_id
+    ? store.find<MemoryDeltaReceipt>("MemoryDeltaReceipt", old.last_receipt_id)
+    : undefined;
+  const refinesHostReceipt =
+    !sources.master &&
+    projectedReceipt?.actor === "HOST" &&
+    projectedReceipt.target_id === targetID &&
+    projectedReceipt.change === "progress" &&
+    sources.sequence === old?.last_source_sequence &&
+    JSON.stringify([...projectedReceipt.source_event_ids].sort()) ===
+      JSON.stringify([...delta.source_event_ids].sort());
   if (
     old &&
-    (sources.sequence <= (old.last_source_sequence ?? 0) ||
+    ((sources.sequence <= (old.last_source_sequence ?? 0) &&
+      !refinesHostReceipt) ||
       (old.semantic_at && sources.at < old.semantic_at))
   )
     fail("MEMORY_STALE_SOURCE");
@@ -474,8 +505,7 @@ export function applyMemoryDelta(
   }
   admit(cs, items, commitments, creating);
   const postState = revise(cs, {
-    commitments,
-    ...selectMemoryProjection(items, commitments),
+    ...projectedMemory(store, cs, commitments, items),
     memory_updated_at: sources.at,
   });
   const result: MemoryDeltaResult = {

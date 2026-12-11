@@ -2090,6 +2090,9 @@
             "commitments_open",
             "commitments_selected"
           ]
+        },
+        "legacy_items_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [

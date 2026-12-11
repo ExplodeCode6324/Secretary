@@ -50,7 +50,7 @@
 | [Context](Context.md) | 34 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
 | [ModelCall](ModelCall.md) | 18 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
-| [Consciousness](Consciousness.md) | 21 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
+| [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 24 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
 | [TaskProposal](TaskProposal.md) | 26 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
 | [TaskPlan](TaskPlan.md) | 29 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |

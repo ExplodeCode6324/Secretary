@@ -122,7 +122,13 @@ export const fixtureStream: StreamFn = (model, context) => {
       model,
     );
   const text = latest ? contentText(latest.content) : "";
-  if (system.includes("CONSCIOUSNESS"))
+  if (system.includes("CONSCIOUSNESS")) {
+    const previous = JSON.parse(text).previous_items as
+      { item_id?: string; summary?: string }[] | undefined;
+    const existing = previous?.find(
+      (item) =>
+        item.summary === "Offline fixture summary; source retained by host.",
+    );
     return replyStream(
       [
         {
@@ -132,6 +138,7 @@ export const fixtureStream: StreamFn = (model, context) => {
               {
                 tier: "ACTIVE",
                 summary: "Offline fixture summary; source retained by host.",
+                ...(existing?.item_id ? { item_id: existing.item_id } : {}),
                 goals: [],
                 constraints: [],
                 decisions: [],
@@ -146,6 +153,7 @@ export const fixtureStream: StreamFn = (model, context) => {
       ],
       model,
     );
+  }
   if (text.startsWith("task:"))
     return replyStream(
       [

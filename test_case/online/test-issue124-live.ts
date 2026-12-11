@@ -1,0 +1,411 @@
+// Explicit, isolated, bounded real-model integration. No benchmark/score dependency.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { contentText } from "@earendil-works/pi-ai";
+import { getModel } from "@earendil-works/pi-ai/compat";
+import { App } from "../../src/pi_secretary/src/app.ts";
+import { roleModel, type StreamFn } from "../../src/pi_secretary/src/model.ts";
+import { memoryItems } from "../../src/pi_secretary/src/memory-state.ts";
+import { migrateCommitments } from "../../src/pi_secretary/src/memory.ts";
+import type {
+  Consciousness,
+  MemoryDeltaReceipt,
+  WorkItem,
+  MemoryCommitment,
+} from "../../src/pi_secretary/src/contracts.ts";
+import { scenarios } from "./issue124/scenarios.ts";
+import { withTestDatabase } from "../offline/helpers/postgres.ts";
+const digest = (x: string | Buffer) =>
+  createHash("sha256").update(x).digest("hex");
+const code = execFileSync("git", ["rev-parse", "HEAD"], {
+  encoding: "utf8",
+}).trim();
+const sourceHash = digest(fs.readFileSync(new URL(import.meta.url)));
+const scenarioHash = digest(JSON.stringify(scenarios));
+if (process.argv.includes("--describe")) {
+  console.log(
+    JSON.stringify(
+      {
+        code,
+        sourceHash,
+        scenarioHash,
+        provider: "deepseek",
+        model: "deepseek-flash",
+        max_per_scenario: 8,
+        max_total: 96,
+        scenarios,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(0);
+}
+const freezePath = process.env.SECRETARY_ISSUE124_FREEZE;
+if (!freezePath) throw Error("EXPLICIT_FREEZE_REQUIRED");
+const freeze = JSON.parse(fs.readFileSync(freezePath, "utf8")) as {
+  runID: string;
+  code: string;
+  sourceHash: string;
+  scenarioHash: string;
+  credentials: string;
+  root: string;
+  ledger: string;
+  database: string;
+  scenarioIDs: string[];
+};
+assert.equal(freeze.code, code, "CODE_FREEZE_MISMATCH");
+assert.equal(freeze.sourceHash, sourceHash, "HARNESS_FREEZE_MISMATCH");
+assert.equal(freeze.scenarioHash, scenarioHash, "SCENARIO_FREEZE_MISMATCH");
+assert(/^issue124-[a-z0-9-]+$/.test(freeze.runID));
+assert.equal(
+  execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], {
+    encoding: "utf8",
+  }).trim(),
+  "",
+  "DIRTY_SOURCE_REJECTED",
+);
+assert(
+  !execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" })
+    .trim()
+    .includes("agile"),
+);
+assert(
+  !Object.keys(process.env).some((k) => k.endsWith("_API_KEY")),
+  "AMBIENT_KEYS_REJECTED",
+);
+assert(
+  !Object.keys(process.env).some(
+    (k) => k.startsWith("SECRETARY_") && k !== "SECRETARY_ISSUE124_FREEZE",
+  ),
+  "AMBIENT_CONFIG_REJECTED",
+);
+for (const [p, mode, isDir] of [
+  [freeze.credentials, 0o600, false],
+  [path.dirname(freeze.credentials), 0o700, true],
+] as const) {
+  const st = fs.lstatSync(p);
+  assert(
+    !st.isSymbolicLink() &&
+      (st.mode & 0o777) === mode &&
+      (isDir ? st.isDirectory() : st.isFile()),
+    "CREDENTIAL_PERMISSIONS_INVALID",
+  );
+}
+assert(
+  path.basename(path.dirname(freeze.credentials)) === "test-credentials",
+  "TEST_CREDENTIALS_REQUIRED",
+);
+const entries = Object.fromEntries(
+  fs
+    .readFileSync(freeze.credentials, "utf8")
+    .split(/\r?\n/)
+    .filter((l) => /^\s*[A-Z_]+\s*=/.test(l))
+    .map((l) => {
+      const i = l.indexOf("=");
+      return [
+        l.slice(0, i).trim(),
+        l
+          .slice(i + 1)
+          .trim()
+          .replace(/^(['"])(.*)\1$/, "$2"),
+      ];
+    }),
+);
+const key = entries.DEEPSEEK_API_KEY ?? entries.SECRETARY_MAIN_API_KEY;
+assert(key, "CREDENTIAL_ENTRY_MISSING");
+const root = fs.realpathSync(freeze.root);
+assert(
+  root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) &&
+    path.basename(root).startsWith("issue124-") &&
+    !fs.lstatSync(freeze.root).isSymbolicLink() &&
+    fs.readdirSync(root).length === 0,
+  "ISOLATED_EMPTY_ROOT_REQUIRED",
+);
+const db = new URL(freeze.database);
+const socket = db.searchParams.get("host");
+assert(
+  db.protocol === "postgresql:" &&
+    db.hostname === "localhost" &&
+    db.username === "issue124" &&
+    !db.password &&
+    socket &&
+    path.basename(socket) === "s" &&
+    path.basename(path.dirname(socket)).startsWith("issue124-pg-") &&
+    db.searchParams.get("port") === "55471",
+  "OWNED_DATABASE_REQUIRED",
+);
+assert(
+  fs
+    .readFileSync(path.join(path.dirname(socket), "OWNER"), "utf8")
+    .includes("owner=local-hermes-issue124-preparation"),
+);
+const selected = scenarios.filter((s) => freeze.scenarioIDs.includes(s.id));
+assert(
+  selected.length === freeze.scenarioIDs.length &&
+    new Set(freeze.scenarioIDs).size === selected.length,
+);
+// Single-writer durable reservations span freezes; consumed/uncertain dispatches never reset.
+const lock = freeze.ledger + ".lock";
+const lockFD = fs.openSync(lock, "wx", 0o600);
+type Reservation = {
+  runID: string;
+  scenario: string;
+  stage: number;
+  requestHash: string;
+  at: string;
+  status: string;
+  http?: number;
+  wireModels?: string[];
+};
+const ledger = JSON.parse(fs.readFileSync(freeze.ledger, "utf8")) as {
+  limit: number;
+  runs: string[];
+  reservations: Reservation[];
+};
+const saveLedger = () => {
+  const fd = fs.openSync(freeze.ledger, "w", 0o600);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(ledger, null, 2));
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+assert(
+  ledger.limit === 96 &&
+    ledger.reservations.length <= 96 &&
+    !ledger.runs.includes(freeze.runID),
+  "RUN_ALREADY_USED_OR_INVALID_LEDGER",
+);
+ledger.runs.push(freeze.runID);
+saveLedger();
+process.env.SECRETARY_MAX_OUTPUT_TOKENS = "2048";
+const model = getModel("deepseek", "deepseek-flash");
+const base = roleModel(model, key);
+let transportStopped = false;
+let active = "",
+  stage = 0;
+const observations: unknown[] = [];
+const results: unknown[] = [];
+const stream: StreamFn = async (m, c, o) => {
+  const wire: Promise<void>[] = [];
+  let reservation: Reservation | undefined;
+  const response = await base.stream(m, c, {
+    ...o,
+    signal: AbortSignal.any([
+      ...(o?.signal ? [o.signal] : []),
+      AbortSignal.timeout(90000),
+    ]),
+    fetch: async (url, init) => {
+      assert(ledger.reservations.length < ledger.limit, "GLOBAL_CALL_LIMIT");
+      assert(
+        ledger.reservations.filter(
+          (r) => r.runID === freeze.runID && r.scenario === active,
+        ).length < 8,
+        "SCENARIO_CALL_LIMIT",
+      );
+      reservation = {
+        runID: freeze.runID,
+        scenario: active,
+        stage,
+        requestHash: digest(String(init?.body ?? "")),
+        at: new Date().toISOString(),
+        status: "RESERVED_UNCERTAIN",
+      };
+      ledger.reservations.push(reservation);
+      saveLedger();
+      let result: Response;
+      try {
+        result = await (o?.fetch ?? globalThis.fetch)(url, init);
+      } catch (error) {
+        transportStopped = true;
+        throw error;
+      }
+      if (!result.ok) transportStopped = true;
+      reservation.http = result.status;
+      saveLedger();
+      const current = reservation;
+      wire.push(
+        result
+          .clone()
+          .text()
+          .then((body) => {
+            current.wireModels = [
+              ...new Set(
+                [...body.matchAll(/"model"\s*:\s*"([^"\\]+)"/g)].map(
+                  (x) => x[1],
+                ),
+              ),
+            ];
+            saveLedger();
+          }),
+      );
+      return result;
+    },
+  });
+  const done = await response.result();
+  await Promise.all(wire);
+  if (reservation) {
+    reservation.status = ["error", "aborted"].includes(done.stopReason)
+      ? "RESPONSE_FAILED"
+      : "RESPONSE_COMPLETE";
+    saveLedger();
+  }
+  observations.push({
+    scenario: active,
+    stage,
+    provider: done.provider,
+    model: done.model,
+    stop: done.stopReason,
+    usage: done.usage,
+  });
+  fs.writeFileSync(
+    path.join(root, "observations.json"),
+    JSON.stringify(observations, null, 2),
+    { mode: 0o600 },
+  );
+  return response;
+};
+try {
+  for (const scenario of selected) {
+    active = scenario.id;
+    stage = 0;
+    let app: App | undefined;
+    const checks: unknown[] = [];
+    let expectedID: string | undefined;
+    try {
+      await withTestDatabase(freeze.database, async (database) => {
+        const dir = path.join(root, scenario.id);
+        const open = () =>
+          App.open(
+            dir,
+            { main: { model, stream }, task: { model, stream } },
+            database,
+          );
+        app = await open();
+        await app.world!.migrate();
+        try {
+          for (const step of scenario.steps) {
+            stage++;
+            if (step.compact) await app.host.compact();
+            if (step.restart) {
+              await app.close();
+              app = await open();
+            }
+            const before = app.store.all("CompactionJob").length;
+            if (step.input) {
+              app.host.accept(step.input);
+              await app.host.drain();
+            }
+            assert.equal(
+              app.host.session.state,
+              "IDLE",
+              app.host.session.recovery_error ?? "HOST_NOT_IDLE",
+            );
+            const cs = app.store.get<Consciousness>(
+              "Consciousness",
+              app.host.session.consciousness_id,
+            );
+            const targets: (WorkItem | MemoryCommitment)[] =
+              step.kind === "item"
+                ? memoryItems(app.store, cs)
+                : migrateCommitments(cs);
+            const matching = targets.filter((t) =>
+              ("summary" in t ? t.summary : t.text).includes(scenario.marker),
+            );
+            assert.equal(
+              matching.length,
+              1,
+              "EXACTLY_ONE_SOURCED_TARGET_REQUIRED",
+            );
+            const target = matching[0];
+            const targetID = "item_id" in target ? target.item_id : target.id;
+            if (expectedID)
+              assert.equal(targetID, expectedID, "STABLE_ID_REQUIRED");
+            expectedID = targetID;
+            assert.equal(target.state ?? "OPEN", step.state);
+            if (step.progress) assert.equal(target.progress, step.progress);
+            const reply = app.store
+              .events("main.message")
+              .map((e) => app!.store.read<any>(e.payload))
+              .filter((x) => x.role === "assistant")
+              .at(-1);
+            const answer = reply ? contentText(reply.content) : "";
+            if (step.answer) assert.match(answer, new RegExp(step.answer));
+            const receipts = app.store.indexed<MemoryDeltaReceipt>(
+              "MemoryDeltaReceipt",
+              "target_id",
+              [targetID],
+            );
+            checks.push({
+              stage,
+              state: target.state,
+              progress: target.progress ?? null,
+              targetID,
+              revision: target.revision,
+              receiptActors: receipts.map((r) => r.actor),
+              summariesBefore: before,
+              summariesAfter: app.store.all("CompactionJob").length,
+              answer,
+            });
+            fs.writeFileSync(
+              path.join(root, scenario.id + "-checks.json"),
+              JSON.stringify(checks, null, 2),
+              { mode: 0o600 },
+            );
+          }
+        } finally {
+          await app.close();
+          app = undefined;
+        }
+      });
+      results.push({ scenario: scenario.id, status: "PASS", checks });
+    } catch (error) {
+      results.push({
+        scenario: scenario.id,
+        status: "FAIL",
+        error: String(error),
+        checks,
+      });
+      if (app) {
+        await app.close();
+        app = undefined;
+      }
+    }
+    fs.writeFileSync(
+      path.join(root, "results.json"),
+      JSON.stringify(
+        { runID: freeze.runID, code, sourceHash, scenarioHash, results },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+    if (transportStopped) break;
+  }
+  console.log(
+    JSON.stringify(
+      {
+        runID: freeze.runID,
+        calls: ledger.reservations.filter((r) => r.runID === freeze.runID)
+          .length,
+        results: results.map((r: any) => ({
+          scenario: r.scenario,
+          status: r.status,
+          error: r.error,
+        })),
+      },
+      null,
+      2,
+    ),
+  );
+  if (results.some((r: any) => r.status !== "PASS")) process.exitCode = 1;
+} finally {
+  fs.closeSync(lockFD);
+  fs.unlinkSync(lock);
+}
