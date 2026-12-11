@@ -596,10 +596,20 @@ export interface Context {
     safety_margin_tokens: number;
     usable_input_tokens: number;
     occupancy: number;
-    count_method: "utf8_bytes_upper_estimate_v1";
+    count_method:
+      "utf8_bytes_upper_estimate_v1" | "local_tokenizer_envelope_v2";
     policy_id: string;
     deployment_limit_verified: boolean;
     vision_profile_id?: Digest;
+    catalog_context_window?: number;
+    catalog_max_output_tokens?: number;
+    world_reserve_tokens?: number;
+    observed_prompt_tokens?: number;
+    role?: "main" | "task" | "summary" | "extraction" | "alignment";
+    count_source?:
+      "observed_usage" | "usage_derived_estimate" | "conservative_fallback";
+    fallback_reason?: string | null;
+    baseline_call_id?: string;
   };
   source_context_id?: ID | null;
   compaction_job_id?: ID | null;
@@ -1939,6 +1949,8 @@ export interface MainPromptSnapshot {
   system_message: ObjectRef;
   settings_application_id?: ID | null;
   recall_ref?: ObjectRef;
+  turn_context_message?: ObjectRef;
+  turn_context_hash?: Digest;
 }
 /**
  * Master 待应用修改；payload 为 SettingsPayload，不是有效设置。

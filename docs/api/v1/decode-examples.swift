@@ -44,7 +44,9 @@ struct Artifact: Decodable {
     let id: UUID; let bytes: String; let relative_path: String?; let path_base: String
     let scope_id: UUID?; let path_unavailable_reason: String?
 }
+struct DiagnosticsWatermark: Decodable { let journal_sequence: String; let event_sequence: String; let journal_digest: String; let owner_epoch: String }
 struct Examples: Decodable {
+    let diagnostics_watermark: DiagnosticsWatermark
     let core: Core; let receipt: Receipt; let message: Message
     let operation: Operation; let artifact: Artifact
     let sync_cursor: SyncCursor; let sync_page: SyncPage; let notification: Notice
@@ -68,4 +70,6 @@ precondition(examples.operation.display.stderr.text.isEmpty)
 precondition(examples.operation.display.source_truncated == nil)
 precondition(examples.artifact.relative_path == "reports/result.txt")
 precondition(UInt64(examples.artifact.bytes) == 9007199254740993)
+precondition(UInt64(examples.diagnostics_watermark.journal_sequence) == 9007199254740993)
+precondition(examples.core.capabilities["diagnostics"]?.allowed == true)
 print("API v1 Swift decoding passed")

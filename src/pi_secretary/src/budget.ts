@@ -1,3 +1,11 @@
+import { createRequire } from "node:module";
+import {
+  requestFingerprint,
+  prefixLength,
+  fingerprintHash,
+  type RequestFingerprint,
+  type RequestBaseline,
+} from "./request-fingerprint.ts";
 import { visionEstimate, assertImages, imageLeaves } from "./vision.ts";
 import { createHash } from "node:crypto";
 import type { Api, Model, Tool } from "@earendil-works/pi-ai";
@@ -9,8 +17,9 @@ import {
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
 import type { AgentMessage } from "./model.ts";
 
-export type BudgetRole = "main" | "task";
-export const BUDGET_POLICY = "request-utf8-v1";
+export type BudgetRole =
+  "main" | "task" | "summary" | "extraction" | "alignment";
+export const BUDGET_POLICY = "request-local-tokenizer-v2";
 function integer(
   name: string,
   fallback: number | null,
@@ -32,11 +41,19 @@ function ratio(name: string, fallback: number): number {
 }
 export function budgetConfig(role: BudgetRole = "main") {
   const prefix = `SECRETARY_${role.toUpperCase()}`;
+  const inherited = ["summary", "extraction", "alignment"].includes(role);
+  const limit = (suffix: string) =>
+    integer(
+      `${prefix}_${suffix}`,
+      inherited ? integer(`SECRETARY_MAIN_${suffix}`, null) : null,
+    );
   const config = {
     policy: BUDGET_POLICY,
-    contextLimit: integer(`${prefix}_CONTEXT_WINDOW`, null),
-    inputLimit: integer(`${prefix}_INPUT_TOKENS`, null),
-    outputLimit: integer(`${prefix}_OUTPUT_TOKENS`, null),
+    estimatorProfile:
+      "js-tiktoken-1.0.21:cl100k_base+o200k_base:message-parts:chunk512-max*1.25+256:word256-byte-fallback",
+    contextLimit: limit("CONTEXT_WINDOW"),
+    inputLimit: limit("INPUT_TOKENS"),
+    outputLimit: limit("OUTPUT_TOKENS"),
     outputTokens: integer("SECRETARY_MAX_OUTPUT_TOKENS", 4096)!,
     summaryOutputTokens: integer("SECRETARY_COMPACTION_OUTPUT_TOKENS", 16384)!,
     summaryRetryTokens: integer(
@@ -76,16 +93,114 @@ export function effectiveTools(
     ? getCurrentTools(messages as Parameters<typeof getCurrentTools>[0])
     : tools.map(toToolDeclaration);
 }
-// One UTF-8 byte per token is deliberately conservative for text/JSON. Historical
-// tool declarations remain counted once in the transcript; effective tools determine
-// the future-result reserve. No tokenizer or provider-exact count is claimed.
+// Local, pinned tokenizer envelopes; no per-request counting service. This is
+// calibrated fallback, not a claim that a compatible provider uses these vocabularies.
+const requireTokenizer = createRequire(import.meta.url);
+let encoders: import("js-tiktoken").Tiktoken[] | undefined;
+const countCache = new Map<string, number>();
+const segmentCounts = new Map<string, number>();
+const chunkCounts = new Map<string, number>();
+// Cache only hashes/counts, never message text. Separating stable message bodies
+// keeps crop/window candidate loops from tokenizing the whole transcript again.
+function tokenSegments(value: unknown): {
+  parts: string[];
+  separators: number;
+} {
+  if (Array.isArray(value))
+    return {
+      parts: ["[]", ...value.map((v) => JSON.stringify(v) ?? "null")],
+      separators: value.length * 2,
+    };
+  if (value && typeof value === "object") {
+    const shell = { ...value } as Record<string, unknown>;
+    const parts: string[] = [];
+    let separators = 0;
+    for (const key of ["messages", "input"])
+      if (Array.isArray(shell[key])) {
+        const messages = shell[key] as unknown[];
+        parts.push(...messages.map((v) => JSON.stringify(v) ?? "null"));
+        separators += messages.length * 2;
+        shell[key] = [];
+      }
+    return { parts: [JSON.stringify(shell), ...parts], separators };
+  }
+  return { parts: [JSON.stringify(value)], separators: 0 };
+}
 export function requestTokens(value: unknown): number {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) throw Error("CAPACITY_UNCOUNTABLE_REQUEST");
-  return Buffer.byteLength(serialized, "utf8") + 256;
+  // Bound tokenizer work for adversarial unbroken runs; retain the byte ceiling.
+  // Scan maximal runs once; a bounded-repeat search retries at every position
+  // and itself becomes quadratic on many nearly-long Unicode runs.
+  for (const run of serialized.matchAll(/[\p{L}\p{N}\p{M}]+/gu))
+    if (run[0].length >= 256)
+      return Buffer.byteLength(serialized, "utf8") + 256;
+  const key = createHash("sha256").update(serialized).digest("hex");
+  const cached = countCache.get(key);
+  if (cached !== undefined) return cached;
+  if (!encoders) {
+    const { getEncoding } = requireTokenizer(
+      "js-tiktoken",
+    ) as typeof import("js-tiktoken");
+    encoders = [getEncoding("cl100k_base"), getEncoding("o200k_base")];
+  }
+  const segmented = tokenSegments(value);
+  let tokens = segmented.separators;
+  for (const part of segmented.parts) {
+    const segmentKey = createHash("sha256").update(part).digest("hex");
+    let count = segmentCounts.get(segmentKey);
+    if (count === undefined) {
+      count = 0;
+      const characters = Array.from(part);
+      for (let i = 0; i < characters.length; i += 512) {
+        const chunk = characters.slice(i, i + 512).join("");
+        const chunkKey = createHash("sha256").update(chunk).digest("hex");
+        let chunkCount = chunkCounts.get(chunkKey);
+        if (chunkCount === undefined)
+          chunkCount = Math.max(
+            ...encoders.map((e) => e.encode(chunk, [], []).length),
+          );
+        chunkCounts.delete(chunkKey);
+        if (chunkCounts.size >= 4096)
+          chunkCounts.delete(chunkCounts.keys().next().value!);
+        chunkCounts.set(chunkKey, chunkCount);
+        count += chunkCount;
+      }
+    }
+    segmentCounts.delete(segmentKey);
+    if (segmentCounts.size >= 4096)
+      segmentCounts.delete(segmentCounts.keys().next().value!);
+    segmentCounts.set(segmentKey, count);
+    tokens += count;
+  }
+  const count = Math.ceil(tokens * 1.25) + 256;
+  if (countCache.size >= 128)
+    countCache.delete(countCache.keys().next().value!);
+  countCache.set(key, count);
+  return count;
+}
+function hasCalibratedProfile(model: Model<Api>) {
+  return (
+    ["deepseek", "openai"].includes(model.provider) &&
+    ["openai-completions", "openai-responses"].includes(model.api)
+  );
+}
+function countRequest(model: Model<Api>, value: unknown) {
+  return hasCalibratedProfile(model)
+    ? requestTokens(value)
+    : Buffer.byteLength(JSON.stringify(value), "utf8") + 256;
 }
 export type RequestBudget = {
-  count_method: "utf8_bytes_upper_estimate_v1";
+  count_method: "utf8_bytes_upper_estimate_v1" | "local_tokenizer_envelope_v2";
+  role?: BudgetRole;
+  catalog_context_window?: number;
+  catalog_max_output_tokens?: number;
+  world_reserve_tokens?: number;
+  count_source?:
+    "observed_usage" | "usage_derived_estimate" | "conservative_fallback";
+  fallback_reason?: string | null;
+  baseline_call_id?: string;
+  observed_prompt_tokens?: number;
   vision_profile_id?: string;
   policy_id: string;
   estimated_tokens: number;
@@ -102,6 +217,7 @@ export type BudgetOptions = {
   role?: BudgetRole;
   maxTokens?: number;
   tools?: Tool[];
+  baseline?: RequestBaseline;
 };
 export function requestBudget(
   model: Model<Api>,
@@ -202,12 +318,22 @@ export function requestBudget(
     (config.inputLimit ?? capacity) - reserve - safety,
   );
   const estimated =
-    requestTokens(vision.value) +
+    countRequest(model, vision.value) +
     vision.surcharge +
     32 * messages.length +
     worldReserve;
-  return {
-    count_method: "utf8_bytes_upper_estimate_v1",
+  const result: RequestBudget = {
+    count_method: hasCalibratedProfile(model)
+      ? "local_tokenizer_envelope_v2"
+      : "utf8_bytes_upper_estimate_v1",
+    role: options.role ?? "main",
+    catalog_context_window: model.contextWindow,
+    catalog_max_output_tokens: model.maxTokens,
+    world_reserve_tokens: worldReserve,
+    count_source: "conservative_fallback",
+    fallback_reason: hasCalibratedProfile(model)
+      ? "NO_TRUSTED_PREFIX_BASELINE"
+      : "UNCALIBRATED_PROVIDER_BYTE_FALLBACK",
     ...(vision.profile
       ? {
           vision_profile_id: createHash("sha256")
@@ -245,6 +371,51 @@ export function requestBudget(
     occupancy: usable > 0 ? estimated / usable : 1 + estimated,
     deployment_limit_verified: config.contextLimit !== null,
   };
+  const previous = options.baseline;
+  if (previous?.transcript && !vision.profile) {
+    const current = transcriptFingerprint(
+      model,
+      messages,
+      result,
+      options.tools,
+    );
+    const length = prefixLength(previous.transcript, current);
+    if (length !== null) {
+      const tail = messages.slice(length);
+      result.estimated_tokens =
+        previous.promptTokens +
+        (tail.length ? countRequest(model, tail) + 32 * tail.length : 0) +
+        worldReserve;
+      result.occupancy =
+        usable > 0
+          ? result.estimated_tokens / usable
+          : 1 + result.estimated_tokens;
+      result.count_source = "usage_derived_estimate";
+      result.fallback_reason = null;
+      result.baseline_call_id = previous.callID;
+    } else result.fallback_reason = "REQUEST_PREFIX_OR_CONFIGURATION_CHANGED";
+  }
+  return result;
+}
+export function transcriptFingerprint(
+  model: Model<Api>,
+  messages: AgentMessage[],
+  budget: RequestBudget,
+  tools?: Tool[],
+): RequestFingerprint {
+  return {
+    configuration: fingerprintHash({
+      provider: model.provider,
+      api: model.api,
+      model: model.id,
+      baseUrl: model.baseUrl,
+      compat: model.compat,
+      policy: budget.policy_id,
+      output: budget.effective_output_tokens,
+      tools: effectiveTools(messages, tools),
+    }),
+    messages: messages.map(fingerprintHash),
+  };
 }
 export function assertRequestBudget(
   model: Model<Api>,
@@ -264,7 +435,7 @@ export function assertRequestBudget(
 export function summaryOutputBudget(
   model: Model<Api>,
   attempt: 1 | 2,
-  role: BudgetRole = "main",
+  role: BudgetRole = "summary",
 ) {
   const config = budgetConfig(role);
   const capacity = Math.min(
@@ -291,6 +462,7 @@ export function assertFinalPayload(
   payload: unknown,
   budget: RequestBudget,
   expected?: unknown,
+  baseline?: RequestBaseline,
 ): { inputTokens: number; outputTokens: number } {
   if (model.api !== "openai-completions" && model.api !== "openai-responses")
     throw Error(`CAPACITY_UNSUPPORTED_ADAPTER: ${model.api}`);
@@ -328,7 +500,37 @@ export function assertFinalPayload(
     Buffer.byteLength(JSON.stringify(body)) > wireLimit()
   )
     throw Error("CAPACITY_BLOCKED: attachment wire limit");
-  const input = requestTokens(vision.value) + vision.surcharge;
+  let input =
+    countRequest(model, vision.value) +
+    vision.surcharge +
+    (budget.world_reserve_tokens ?? 0);
+  budget.count_source = "conservative_fallback";
+  budget.fallback_reason = "NO_TRUSTED_PREFIX_BASELINE";
+  delete budget.baseline_call_id;
+  if (baseline) {
+    const fingerprint = requestFingerprint(model, body, budget.policy_id);
+    const length = prefixLength(baseline.fingerprint, fingerprint);
+    if (length !== null && !vision.profile) {
+      const messages = (
+        model.api === "openai-responses" ? body.input : body.messages
+      ) as unknown[];
+      const tail = messages.slice(length);
+      input =
+        baseline.promptTokens +
+        (tail.length ? countRequest(model, tail) + 32 * tail.length : 0) +
+        (budget.world_reserve_tokens ?? 0);
+      budget.count_source = tail.length
+        ? "usage_derived_estimate"
+        : "observed_usage";
+      budget.fallback_reason = null;
+      budget.baseline_call_id = baseline.callID;
+    } else budget.fallback_reason = "REQUEST_PREFIX_OR_CONFIGURATION_CHANGED";
+  }
+  budget.estimated_tokens = input;
+  budget.occupancy =
+    budget.usable_input_tokens > 0
+      ? input / budget.usable_input_tokens
+      : 1 + input;
   if (input > budget.usable_input_tokens)
     throw Error(
       `CAPACITY_BLOCKED: final payload=${input}, usable=${budget.usable_input_tokens}`,
@@ -342,4 +544,11 @@ function wireLimit() {
   if (!Number.isSafeInteger(n) || n <= 0 || n > 24 * 1024 ** 2)
     throw Error("ATTACHMENT_CONFIG_INVALID");
   return n;
+}
+
+// Transport owns the role and final budget; credential wrappers reuse it.
+export const streamBudgets = new WeakMap<object, RequestBudget>();
+
+export function checkpointTokens(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), "utf8") + 256;
 }

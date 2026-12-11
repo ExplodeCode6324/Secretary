@@ -106,3 +106,5 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 - 后续计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 细化 `ConditionResult` 的 `UNKNOWN` 诊断与承诺终态语义，在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 扩展 `TaskResult` 逐项客观核验字段。
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
+
+容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。

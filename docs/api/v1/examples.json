@@ -17,6 +17,13 @@
         "state": "not_supported",
         "allowed": false,
         "reason": "DEVICE_API_NOT_IMPLEMENTED"
+      },
+      "diagnostics": {
+        "state": "supported",
+        "allowed": true,
+        "reason": null,
+        "diagnostics_schema_version": "1",
+        "capability_version": 1
       }
     }
   },
@@ -165,5 +172,11 @@
     "path_base": "task",
     "scope_id": null,
     "path_unavailable_reason": null
+  },
+  "diagnostics_watermark": {
+    "journal_sequence": "9007199254740993",
+    "event_sequence": "9007199254740994",
+    "journal_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "owner_epoch": "2"
   }
 }

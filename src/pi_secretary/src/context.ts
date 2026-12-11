@@ -1,4 +1,9 @@
-import { effectiveTools, requestTokens, type RequestBudget } from "./budget.ts";
+import { observeUsage } from "./request-fingerprint.ts";
+import {
+  effectiveTools,
+  checkpointTokens,
+  type RequestBudget,
+} from "./budget.ts";
 import { migrateCommitments } from "./memory.ts";
 import {
   contentText,
@@ -6,7 +11,7 @@ import {
   type Model,
   type AssistantMessage,
 } from "@earendil-works/pi-ai";
-import { Store, base, id, now } from "./store.ts";
+import { Store, base, id, now, hash } from "./store.ts";
 import type {
   Context,
   ModelCall,
@@ -37,7 +42,7 @@ export function buildContext(
   } = {},
 ) {
   const estimated =
-    metadata.budget?.estimated_tokens ?? requestTokens(messages);
+    metadata.budget?.estimated_tokens ?? checkpointTokens(messages);
   // A checkpoint is recovery evidence, even when no model could accept it.
   // Sending is authorized separately using the complete model-specific request.
   if (
@@ -74,6 +79,28 @@ export function buildContext(
         const cs = session
           ? store.get<Consciousness>("Consciousness", session.consciousness_id)
           : undefined;
+        const marker = (
+          m as unknown as {
+            secretary_memory_header?: {
+              version: number;
+              session_id: string;
+              consciousness_id: string;
+              revision: number;
+              content_sha256: string;
+            };
+          }
+        ).secretary_memory_header;
+        if (
+          marker?.version === 2 &&
+          marker.session_id === scope.session_id &&
+          marker.consciousness_id === cs?.id &&
+          Number.isSafeInteger(marker.revision) &&
+          marker.revision > 0 &&
+          marker.content_sha256 === hash(text)
+        ) {
+          memoryRevision = marker.revision;
+          continue;
+        }
         const canonical = cs
           ? "Working memory (source history remains queryable): " +
             JSON.stringify({
@@ -299,6 +326,8 @@ export function contextStatus(
     observed_usage: usage
       ? {
           input: usage.input,
+          prompt_tokens: observeUsage(usage, call?.state === "RESPONSE_SAVED")
+            .prompt_tokens,
           output: usage.output,
           cache_read: usage.cacheRead,
           cache_write: usage.cacheWrite,

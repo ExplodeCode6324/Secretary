@@ -3,7 +3,11 @@ import { attachmentTag } from "./attachment-form.ts";
 import { putEvidence } from "./evidence.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { assertRequestBudget, requestBudget } from "./budget.ts";
-import { buildCompaction, projectContext } from "./context-projection.ts";
+import {
+  buildCompaction,
+  projectContext,
+  workingMemoryMessage,
+} from "./context-projection.ts";
 import { saveContext } from "./context.ts";
 import type {
   CompactionJob,
@@ -61,17 +65,7 @@ export function history(this: ContextAssemblyContext): AgentMessage[] {
           .map((i) => i.payload.sha256),
       );
       messages = [
-        {
-          role: "user",
-          content:
-            "Working memory (source history remains queryable): " +
-            JSON.stringify({
-              revision: cs.revision,
-              items: cs.items,
-              commitments: migrateCommitments(cs),
-            }),
-          timestamp: Date.now(),
-        },
+        workingMemoryMessage(cs),
         // Model summaries cannot certify that explicit input constraints survived.
         // Keep original user/input messages verbatim in the next model context.
         ...covered.filter(

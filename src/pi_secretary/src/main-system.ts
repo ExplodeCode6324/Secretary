@@ -38,13 +38,15 @@ export function assembleMainSystem(
         profile.text +
         "\n</derived-world-profile>"
       : "") +
-    scopes +
+    scopes;
+  const turnContext =
     (failure ? "\n\n" + FAILURE_SYSTEM : "") +
     (recallMode === "on" && recalled.text
       ? "\n\n<world-recall-data>\n" + recalled.text + "\n</world-recall-data>"
       : "");
   return {
     system,
+    turnContext,
     recall: {
       ...recalled,
       profile_ids: profile.fact_ids,

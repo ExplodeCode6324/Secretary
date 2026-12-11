@@ -18,6 +18,8 @@
 | `system_message` | ObjectRef | 是 |  关联：[ObjectRef](ObjectRef.md) |
 | `settings_application_id` | ID 或 null | 否 |  关联：[ID](ID.md) |
 | `recall_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `turn_context_message` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `turn_context_hash` | Digest | 否 |  关联：[Digest](Digest.md) |
 
 ## 组合约束
 

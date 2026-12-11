@@ -6,6 +6,7 @@ import { fixture, at } from "./fixtures.mjs";
 import { readSnapshot } from "../../../scripts/agile-diagnostics/snapshot-reader.mjs";
 import {
   usageReport,
+  promptOccupancy,
   memoryReport,
 } from "../../../scripts/agile-diagnostics/reports.mjs";
 const using = async (fn) => {
@@ -252,3 +253,25 @@ test("memory preserves job insertion order and exact extraction pending predicat
     assert.equal(r.extraction.value.pending, 1);
     assert.equal(r.extraction.value.failed, 1);
   }));
+
+test("prompt occupancy includes cache and validates raw provider count", () => {
+  const response = {
+    usage: {
+      input: 10,
+      cacheRead: 70,
+      cacheWrite: 20,
+      output: 5,
+      totalTokens: 105,
+    },
+    secretary_raw_prompt_tokens: 100,
+  };
+  assert.equal(promptOccupancy(response, "RESPONSE_SAVED").prompt_tokens, 100);
+  assert.equal(
+    promptOccupancy(
+      { ...response, secretary_raw_prompt_tokens: 80 },
+      "RESPONSE_SAVED",
+    ).status,
+    "unknown",
+  );
+  assert.equal(promptOccupancy(response, "FAILED").status, "unknown");
+});

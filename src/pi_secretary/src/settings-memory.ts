@@ -1,3 +1,4 @@
+import { workingMemoryMessage } from "./context-projection.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { activitiesFor } from "./activity.ts";
@@ -418,17 +419,12 @@ export function rebuiltMessages(
   revision: number,
 ): AgentMessage[] {
   return [
-    {
-      role: "user",
-      timestamp: Date.now(),
-      content:
-        "Working memory (source history remains queryable): " +
-        JSON.stringify({
-          revision,
-          items: candidate.items,
-          commitments: candidate.commitments,
-        }),
-    },
+    workingMemoryMessage({
+      ...source.consciousness,
+      revision,
+      items: candidate.items,
+      commitments: candidate.commitments,
+    }),
     {
       role: "user",
       timestamp: Date.now(),

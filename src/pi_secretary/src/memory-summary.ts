@@ -69,15 +69,17 @@ export async function maintain(
   const sourceEnd =
     pending?.source_end_sequence ?? Math.min(target, this.completedSequence());
   if (!sourceRef || sourceEnd <= (cs.covered_event_sequence ?? 0)) return;
-  const delta = this.store.logs.filter(
-    (l) =>
-      l.scope.session_id === this.sessionID &&
-      l.event_type === "main.message" &&
-      l.sequence > (cs.covered_event_sequence ?? 0) &&
-      l.sequence <= sourceEnd &&
-      summaryMessage(this.store, this.store.read<AgentMessage>(l.payload)) !==
-        null,
-  );
+  const delta = this.store
+    .eventsSince("main.message", cs.covered_event_sequence ?? 0)
+    .filter(
+      (l) =>
+        l.scope.session_id === this.sessionID &&
+        l.event_type === "main.message" &&
+        l.sequence > (cs.covered_event_sequence ?? 0) &&
+        l.sequence <= sourceEnd &&
+        summaryMessage(this.store, this.store.read<AgentMessage>(l.payload)) !==
+          null,
+    );
   const sources = delta.map((l) => l.event_id);
   const evidence = putEvidence(
     this.store,
@@ -183,7 +185,8 @@ export async function maintain(
         extra: {
           runtime_tasks: tasks,
           source_end_sequence: sourceEnd,
-          delivered_notifications: this.store.logs
+          delivered_notifications: this.store
+            .events("notification.presented")
             .filter(
               (l) =>
                 l.event_type === "notification.presented" &&

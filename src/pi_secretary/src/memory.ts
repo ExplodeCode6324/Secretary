@@ -57,7 +57,6 @@ function sourcePrecedesDelivery(
   // Exact immutable refs/batch descriptors, not cross-form message identity.
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
-  const eventByID = new Map(store.logs.map((event) => [event.event_id, event]));
   const batch = commitment.source_batch;
   if (batch) {
     // Content-addressed blobs can recur in unrelated later batches. Only the
@@ -125,7 +124,7 @@ function sourcePrecedesDelivery(
       new Set(ids).size !== ids.length
     )
       return false;
-    const events = ids.map((id) => eventByID.get(id));
+    const events = ids.map((id) => store.eventById(id));
     if (
       events.some(
         (event) =>
@@ -214,7 +213,7 @@ function sourcePrecedesDelivery(
         const key = JSON.stringify(owner.source_event_ids);
         if (seenBatches.has(key)) continue;
         seenBatches.add(key);
-        const events = owner.source_event_ids.map((id) => eventByID.get(id));
+        const events = owner.source_event_ids.map((id) => store.eventById(id));
         if (
           events.every(
             (event) =>
@@ -237,7 +236,7 @@ function sourcePrecedesDelivery(
         // The final ref is the assembled evidence snapshot in settingsSource.
         if (
           source.extraction_messages?.some((m) => {
-            const event = eventByID.get(m.id);
+            const event = store.eventById(m.id);
             return (
               event?.event_type === "main.message" &&
               event.scope.session_id === cs.session_id

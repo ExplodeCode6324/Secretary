@@ -1,3 +1,4 @@
+import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import {
   typedMessageText,
   assertActiveSourceEvents,
@@ -57,6 +58,7 @@ export async function extractionRequest({
     loopID,
     "COMPACTION",
     {
+      role: "extraction",
       consciousnessRevision,
       onPrepared,
       requestKey,
@@ -149,12 +151,18 @@ export function enqueueExtractions(
     sessionID,
     new Set([
       ...known.flatMap((j) => (j.owner_id ? [j.owner_id] : [])),
-      ...store.logs
-        .filter((e) => e.event_type === "memory.extraction.started")
+      ...store
+        .events("memory.extraction.started")
         .map((e) => store.read<{ loop_id: string }>(e.payload).loop_id),
     ]),
   );
   const messages = options.completeMessages?.filter((m) => {
+    const event = store.eventById(m.id);
+    if (
+      event?.event_type === "main.message" &&
+      isVerifiedTurnContextMessage(store, store.read(event.payload))
+    )
+      return false;
     const key = extractionSourceKey(m);
     const alias = aliases.get(key);
     if (alias?.ambiguous && alias.keys.some((k) => keys.has(k)))
@@ -174,13 +182,19 @@ export function enqueueExtractions(
   if (messages && !messages.length) return existing;
   if (!messages && existing.length) return existing;
   // Freeze the entire source before sending. Packing for capacity is a separate concern.
-  const source = messages ?? options.source;
+  const source =
+    messages ??
+    (Array.isArray(options.source)
+      ? options.source.filter((m) => !isVerifiedTurnContextMessage(store, m))
+      : options.source);
+  if (Array.isArray(source) && !source.length) return existing;
   const sourceKeys = messages?.map(extractionSourceKey) ?? [
     hash(JSON.stringify(source)),
   ];
   if (!sourceKeys.length) return existing;
   const events = new Map(
-    store.logs
+    store
+      .events("main.message")
       .filter(
         (e) =>
           e.scope.session_id === sessionID && e.event_type === "main.message",
@@ -286,7 +300,11 @@ export async function runExtraction(
             timestamp: 0,
           },
         ],
-        { maxTokens: Math.min(model.maxTokens, 4096), tools: [] },
+        {
+          role: "extraction",
+          maxTokens: Math.min(model.maxTokens, 4096),
+          tools: [],
+        },
       );
       return b.estimated_tokens <= b.usable_input_tokens;
     };

@@ -96,9 +96,10 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 
 以下限制反映当前代码现状，对应修复计划已登记在 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列或 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) 条件清单：
 
-- **上下文容量估算与历史访问热点（计划在 [#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前 `budget.ts` 按 UTF-8 字节上界估算 token，尚未结合真实 provider usage 区分目录上限与按角色生效窗口；部分历史访问路径存在待优化的重复扫描。
 - **条件诊断与事项/承诺语义缺陷（计划在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：前置条件检查异常当前统一折叠为 `NOT_MET`；每次摘要都会重新生成 `WorkItem.item_id` 并刷新 `last_activity_at`；一般承诺尚不能通过普通对话完成/取消或权威任务回执自动关闭。
 - **普通维护可靠性与原文退出交接（计划在 [#147](https://github.com/ExplodeCode6324/Secretary/issues/147) 修复）**：普通工作记忆摘要提交、承诺提取合并、覆盖水位推进、STALE/重试恢复及原文退出交接存在待修阻断。
 - **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。
 - **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。
 - **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。
+
+容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

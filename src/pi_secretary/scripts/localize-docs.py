@@ -27,7 +27,7 @@ SOURCES = [ROOT_SOURCE] + [
     'docs/' + name + '.md' for name in (
         'README', 'architecture', 'data-flow', 'invariants', 'memory-and-prompts',
         'world-memory', 'operations', 'data-model', 'state-machines', 'database',
-        'api/v1/README', 'api/v1/push', 'api/v1/attachments',
+        'api/v1/README', 'api/v1/push', 'api/v1/attachments', 'api/v1/diagnostics-contract',
     )
 ] + sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'docs/frontend').glob('*.md')) + sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'docs/data').glob('*.md')) + [
     'test_case/README.md',

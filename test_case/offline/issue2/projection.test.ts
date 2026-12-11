@@ -312,8 +312,7 @@ test("projectContext keeps one current header, drops stale attested headers, kee
       memory_source_ref: store.put([]),
     });
     const canonical4 =
-      WORKING_MEMORY_PREFIX +
-      JSON.stringify({ revision: 4, items: [], commitments: [] });
+      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
     const out = projectContext({
       store,
       sessionID,
@@ -344,12 +343,11 @@ test("projectContext keeps one current header, drops stale attested headers, kee
       messages: out,
     });
     assert.equal(later.length, out.length);
-    assert.equal(countText(later, canonical4), 0);
+    assert.equal(countText(later, canonical4), 1);
     assert.equal(
       countText(
         later,
-        WORKING_MEMORY_PREFIX +
-          JSON.stringify({ revision: 5, items: [], commitments: [] }),
+        WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] }),
       ),
       1,
     );
@@ -361,8 +359,7 @@ test("projectContext keeps one current header, drops stale attested headers, kee
 test("a real input equal to the canonical header keeps one host header across repeated projection", async () => {
   await withStore(async (store, sessionID) => {
     const canonical4 =
-      WORKING_MEMORY_PREFIX +
-      JSON.stringify({ revision: 4, items: [], commitments: [] });
+      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
     const record = seedInput(store, sessionID, canonical4);
     const inputMsg = inputMessage(store, record);
     const cs = consciousness(sessionID, {
@@ -457,23 +454,22 @@ test("a real input equal to the canonical header keeps one host header across re
     );
     assert.equal(
       countText(p5, canonical4),
-      1,
-      "only the real input keeps the old text",
+      2,
+      "bookkeeping changes preserve both visible texts",
     );
     assert.equal(
       p5.filter(
         (message) => message !== readback2[2] && flat(message) === canonical4,
       ).length,
-      0,
-      "the stale host header is replaced via persisted evidence",
+      1,
+      "exactly one host header remains after revision advance",
     );
     assert.equal(
       countText(
         p5,
-        WORKING_MEMORY_PREFIX +
-          JSON.stringify({ revision: 5, items: [], commitments: [] }),
+        WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] }),
       ),
-      1,
+      2,
     );
   });
 });
@@ -499,8 +495,7 @@ test("projectContext reads no Context bodies when there are no stale-header cand
     });
     // (c) canonical-only: the only header-shaped message is the current one.
     const canonical2 =
-      WORKING_MEMORY_PREFIX +
-      JSON.stringify({ revision: 2, items: [], commitments: [] });
+      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
     const m3 = [systemMessage("p"), userMessage(canonical2, 123)];
     // (d) a stale header with honest host evidence resolves without body reads.
     const staleText =
@@ -977,8 +972,7 @@ test("legacy header-shaped real Input occurrences survive mismatched timestamps 
 test("partial same-text Input history cannot adopt generated headers after JSON/CAS round trips", async () => {
   await withStore(async (store, sessionID) => {
     const canonical =
-      WORKING_MEMORY_PREFIX +
-      JSON.stringify({ revision: 4, items: [], commitments: [] });
+      WORKING_MEMORY_PREFIX + JSON.stringify({ items: [], commitments: [] });
     const records = Array.from({ length: 5 }, () =>
       seedInput(store, sessionID, canonical),
     );
@@ -1053,8 +1047,8 @@ test("partial same-text Input history cannot adopt generated headers after JSON/
       );
       assert.equal(
         countText(next, canonical),
-        1,
-        "only genuine input keeps revision-4 text",
+        2,
+        "bookkeeping revision does not change visible input or header",
       );
     }
     const owned = projectContext({
@@ -1065,10 +1059,10 @@ test("partial same-text Input history cannot adopt generated headers after JSON/
     })[0];
     const marker = (owned as any).secretary_memory_header;
     for (const patch of [
-      { version: 2 },
+      { version: 3 },
       { session_id: id() },
       { consciousness_id: id() },
-      { revision: 5 },
+      { revision: -1 },
       { content_sha256: "wrong" },
     ]) {
       const unknown = {

@@ -6,7 +6,7 @@
 
 ## Request composition
 
-The main session system prompt is assembled by [main-system](../../src/pi_secretary/src/main-system.ts) in this order:
+The Main request uses the following material from [main-system](../../src/pi_secretary/src/main-system.ts): the first four items remain in static system; items five and six, together with current source IDs, use a protected-tail host turn carrier.
 
 1. [Base instructions](../../src/pi_secretary/src/instructions.ts) (identity, Scopes, task delegation, memory, feedback, and communication rules).
 2. Active `UserInstructions` (Simplified Chinese by default; Settings accepts up to 2000 Unicode characters, empty disables customization).
@@ -67,7 +67,6 @@ Search responses distinguish `not_configured`, unmigrated, rebuilding, error, an
 
 ## Capacity and configuration
 
-[budget](../../src/pi_secretary/src/budget.ts) currently uses `utf8_bytes_upper_estimate_v1`, estimating tokens conservatively from serialized UTF-8 byte length plus 256. Usable input is `U = C − O − T − S` (context window minus output, tool-growth reserve, and safety margin; Main also reserves 6144 bytes for resident World profile/recall). Requests check `I ≤ U` before send and enter `CAPACITY_BLOCKED` when exceeded.
 
 | Environment variable | Default or purpose |
 | --- | --- |
@@ -98,3 +97,5 @@ The defects below match current code behavior and are scheduled in the [#119](ht
 - **Limited log recall and missing dual-source maintenance reads (fix in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144))**: `memory_search` log queries currently do single-string `ILIKE` ordered only by timestamp, lacking multi-term lexical ranking, source expansion, and deterministic range pagination; World recall defaults to `shadow`; ordinary Consciousness maintenance does not yet read World and raw Logs.
 - **No fixed-period bidirectional reconciliation (fix in [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Maintenance currently runs incrementally only on new input, feedback, or capacity pressure, with no fixed-period audit to verify existing state and surface omissions from World and raw logs during idle periods.
 - **Other boundaries**: New raw-input exits pause without PostgreSQL or while indexing lags; payload capacity checks target `openai-completions` and `openai-responses`; `FIRED`/`CANCELLED` wakeup history is not yet pruned; vector recall and broader history governance are tracked in [#130](https://github.com/ExplodeCode6324/Secretary/issues/130).
+
+See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

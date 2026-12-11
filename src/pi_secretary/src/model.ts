@@ -17,6 +17,7 @@ import {
   assertRequestBudget,
   assertFinalPayload,
   type BudgetRole,
+  streamBudgets,
 } from "./budget.ts";
 import { getModel, streamSimple } from "@earendil-works/pi-ai/compat";
 export const fixtureModel: Model<Api> = {
@@ -65,7 +66,9 @@ export function replyStream(
   return s;
 }
 export const fixtureStream: StreamFn = (model, context) => {
-  const latest = context.messages.at(-1);
+  const latest = context.messages
+    .filter((m) => !("secretary_turn_context" in m))
+    .at(-1);
   const system = context.messages
     .filter((m) => m.role === "system")
     .map((m) => JSON.stringify(m))
@@ -190,10 +193,13 @@ export function roleModel(
   const stream: StreamFn = (m, context, options) => {
     if (m.api !== "openai-completions" && m.api !== "openai-responses")
       throw Error(`CAPACITY_UNSUPPORTED_ADAPTER: ${m.api}`);
-    const budget = assertRequestBudget(m, context.messages, {
-      role,
-      maxTokens: options?.maxTokens,
-    });
+    const managed = streamBudgets.get(context);
+    const budget =
+      managed ??
+      assertRequestBudget(m, context.messages, {
+        role,
+        maxTokens: options?.maxTokens,
+      });
     return streamSimple(m, context, {
       ...options,
       apiKey,
@@ -202,7 +208,7 @@ export function roleModel(
       onPayload: async (payload, actualModel) => {
         const changed = await options?.onPayload?.(payload, actualModel);
         const final = changed === undefined ? payload : changed;
-        assertFinalPayload(actualModel, final, budget, context);
+        if (!managed) assertFinalPayload(actualModel, final, budget, context);
         return final;
       },
       reasoning: "low",

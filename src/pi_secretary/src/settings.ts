@@ -58,6 +58,8 @@ export class Settings {
         input_window: inputWindowConfig(),
         main_budget: budgetConfig("main"),
         task_budget: budgetConfig("task"),
+        summary_budget: budgetConfig("summary"),
+        extraction_budget: budgetConfig("extraction"),
         model: [
           host.model.id,
           host.model.provider,

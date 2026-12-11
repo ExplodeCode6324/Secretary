@@ -128,3 +128,5 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 - 当前正式客户端为原生 macOS TUI 与 Core CLI/API；Tauri/Svelte 与 SwiftUI 客户端均已退役（历史记录见[旧客户端退役记录](frontend/README.md)）。
 - 手机端真实推送送达归冻结中的设备线 [#11](https://github.com/ExplodeCode6324/Secretary/issues/11)，系统级通知展示取决于本地权限。
 - 当前代码中的容量计量、维护闭环、双源召回与定期对齐等已知缺陷按 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行队列推进修复。
+
+容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

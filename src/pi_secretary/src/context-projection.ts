@@ -1,4 +1,8 @@
 import {
+  isActiveTurnContext,
+  stripCompletedTurnContexts,
+} from "./turn-context.ts";
+import {
   attachmentForm,
   attachmentTag,
   authenticatedIdentityHash,
@@ -55,7 +59,7 @@ export type ProjectionCandidate = {
 type CropMapping = NonNullable<Consciousness["context_compaction"]>;
 
 type HeaderIdentity = {
-  version: 1;
+  version: 1 | 2;
   session_id: string;
   consciousness_id: string;
   revision: number;
@@ -95,7 +99,9 @@ function inputIndex(
   const anchors = new Set<string>();
   const counts = new Map<string, number>();
   const textCounts = new Map<string, number>();
-  for (const input of store.all<Input>("Input")) {
+  for (const input of store.indexed<Input>("Input", "session_id", [
+    sessionID,
+  ])) {
     if (input.session_id !== sessionID) continue;
     anchors.add(input.payload.sha256);
     textCounts.set(
@@ -122,15 +128,30 @@ function isHeaderShaped(text: string): boolean {
   }
 }
 
-function canonicalHeader(consciousness: Consciousness): string {
+export function canonicalHeader(consciousness: Consciousness): string {
   return (
     WORKING_MEMORY_PREFIX +
     JSON.stringify({
-      revision: consciousness.revision,
       items: consciousness.items,
       commitments: migrateCommitments(consciousness),
     })
   );
+}
+
+export function workingMemoryMessage(cs: Consciousness): AgentMessage {
+  const text = canonicalHeader(cs);
+  return {
+    role: "user",
+    content: text,
+    timestamp: Date.parse(cs.memory_updated_at ?? cs.updated_at),
+    secretary_memory_header: {
+      version: 2,
+      session_id: cs.session_id,
+      consciousness_id: cs.id,
+      revision: cs.revision,
+      content_sha256: hash(text),
+    },
+  } as HeaderMessage;
 }
 
 function headerIndex(
@@ -265,15 +286,16 @@ function isOwnedHeader(index: HeaderIndex, message: AgentMessage): boolean {
   if (!marker || typeof marker !== "object") return false;
   const text = contentText(message.content);
   return (
-    marker.version === 1 &&
+    (marker.version === 1 || marker.version === 2) &&
     marker.session_id === index.sessionID &&
     marker.consciousness_id === index.consciousnessID &&
     Number.isSafeInteger(marker.revision) &&
     marker.revision > 0 &&
     marker.content_sha256 === hash(text) &&
     isHeaderShaped(text) &&
-    JSON.parse(text.slice(WORKING_MEMORY_PREFIX.length)).revision ===
-      marker.revision
+    (marker.version === 2 ||
+      JSON.parse(text.slice(WORKING_MEMORY_PREFIX.length)).revision ===
+        marker.revision)
   );
 }
 
@@ -393,7 +415,7 @@ function normalizeHeaders(
     content: index.canonical,
     timestamp: index.timestamp,
     secretary_memory_header: {
-      version: 1,
+      version: 2,
       session_id: index.sessionID,
       consciousness_id: index.consciousnessID,
       revision: index.revision,
@@ -413,6 +435,7 @@ function isMandatory(
 ): boolean {
   return (
     message.role === "system" ||
+    isActiveTurnContext(store, message) ||
     historical.has(message) ||
     (!!attachmentForm(store, message) &&
       attachmentForm(store, message)!.input.state !== "WITHDRAWN") ||
@@ -534,7 +557,12 @@ export function projectContext({
   return applyInputProjection(
     store,
     consciousness,
-    normalizeHeaders(store, sessionID, index, view),
+    normalizeHeaders(
+      store,
+      sessionID,
+      index,
+      stripCompletedTurnContexts(store, view),
+    ),
   );
 }
 

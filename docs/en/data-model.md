@@ -7,3 +7,5 @@
 See [architecture: data and commits](architecture.md#data-and-commits) and [system invariants](invariants.md) for storage and commit semantics, [World memory](world-memory.md) for World facts, and [database reference](database.md) for PostgreSQL search and archived tables. Field definitions are in the [internal field index](data/README.md) and public client contracts in [Core API v1](api/v1/README.md).
 
 See [local image attachments](api/v1/attachments.md) for the import ledger, vision budgets, and withdrawal contract.
+
+See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

@@ -38,6 +38,7 @@
     "@earendil-works/pi-tui": "0.87.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "js-tiktoken": "1.0.21",
     "pg": "8.23.0",
     "sharp": "0.35.5",
     "stream-json": "3.7.0",
