@@ -69,7 +69,8 @@ type Projection = {
 const projections = new WeakMap<App["store"], Projection>();
 
 /** Consume only frames at or below the captured watermark; new frames are read
- * once and reused, so a query never rescans historical CAS bodies. */
+ * once and reused. Proof/source integrity checks still read historical CAS bodies
+ * for completed cycles on each diagnostics query. */
 function advance(store: App["store"], boundary: number): Projection {
   let p = projections.get(store);
   if (!p)

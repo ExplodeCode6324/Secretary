@@ -142,7 +142,7 @@ function verifySnapshot(store: Store, value: CoverageSnapshot) {
   if (digest !== value.journal_digest)
     throw Error("INPUT_COVERAGE_SOURCE_MISMATCH");
 }
-// Bound immutable historical views without thrashing the v2 ancestry chain.
+// Bound individual immutable coverage views; cumulative exits are cached separately.
 const coverageCache = new WeakMap<Store, Map<string, Set<string>>>();
 function coveredInputs(
   store: Store,
@@ -392,11 +392,19 @@ function publishedReceipts(store: Store) {
   }
   return cache.refs;
 }
+// Keep only a few complete heads, avoiding a full cumulative Set per ancestor.
+// A cold replay verifies the chain once; a new head reuses its verified parent.
+const exitCache = new WeakMap<Store, Map<string, Set<string>>>();
 function exitedInputs(
   store: Store,
   value: InputProjectionReceipt,
 ): Set<string> {
   const publications = publishedReceipts(store);
+  let cache = exitCache.get(store);
+  if (!cache) exitCache.set(store, (cache = new Map()));
+  const key = hash(JSON.stringify(value));
+  const known = cache.get(key);
+  if (known) return known;
   const result = new Set<string>(),
     seen = new Set<string>();
   let current: InputProjectionReceipt | undefined = value;
@@ -408,6 +416,11 @@ function exitedInputs(
       current.considered_journal_sequence > upper
     )
       throw Error("INPUT_PROJECTION_ANCESTRY_MISMATCH");
+    const ancestor = cache.get(hash(JSON.stringify(current)));
+    if (ancestor) {
+      for (const id of ancestor) result.add(id);
+      break;
+    }
     const snapshot = store.read<CoverageSnapshot>(current.coverage_ref);
     if (
       snapshot.session_id !== value.session_id ||
@@ -436,6 +449,8 @@ function exitedInputs(
     upper = current.considered_journal_sequence;
     current = store.read<InputProjectionReceipt>(ref);
   }
+  cache.set(key, result);
+  if (cache.size > 8) cache.delete(cache.keys().next().value!);
   return result;
 }
 export function applyInputProjection(

@@ -14,11 +14,17 @@ Master 于 2026-12-11 批准实施及计划内有界验证。后续由独立 rev
 - D: Hermes fixture regressions independently passed in the 60-test matrix; Codex and an authorized Sol executor finish remaining repair, pressure and source cases after Hermes rate limits.
 - E: Sol completed current bilingual documentation and publication preflight; scheduler docs checks passed.
 - Live harness: Sol prepared and validated the isolated harness; Codex reviewed it, fixed the clean-environment PG locale prerequisite, re-froze the candidate and completed all four approved live scenarios (42/96 calls, LIVE_PASS).
-- Independent implementation review/PR/CI: not yet started; local Claude reviewer remains required.
+- Independent implementation review: local Claude Code R1 returned `CHANGES_REQUIRED` on `18b00db6de111f8f24a74bb4243e92e89020dee6`. Corrections, focused retests and independent re-review on the next exact SHA are pending. PR and exact-HEAD CI remain pending. [Review and dispositions](implementation-review.md).
 
 ## Verification ledger
 
 Product live dispatches: **42 / 96**, all settled successfully (S1=12, S2=18, S3=8, S4=4; at most 24 each; all roles/retries/probes included). See [focused live verification](live-verification.md). Historical observations of 0/96 below identify their earlier preparation stage. No provider configuration or deployed agile state changed. Local private orchestration logs are under `.local/issue147/`; public receipts use sanitized evidence only.
+
+## R1 implementation corrections / R1 实施复核处置
+
+The required M1 change addresses repeated v2 ancestry traversal beyond the individual coverage cache's 256 entries. Codex implemented authenticated cumulative exits cached by receipt head. The first deterministic long-chain regression covered 320 published receipts, a new 321st head and reopen, with bounded warm reads and preserved historical exits. The combined chain, exit and diagnostics run passed 13/13. See the [R1 review record](implementation-review.md) for measured counts. For m1, Sol moved source freezing under summary exception handling and recorded 2/2 focused fault tests passing. The previous source-freeze exception could leave a summary job stuck in `SUMMARIZING`. Codex corrected the m2 diagnostic comment to acknowledge per-query CAS integrity verification. New-candidate correctness results and independent re-review are pending.
+
+R1 本轮修订按正确性复测验收。此前四场景真实验证绑定 `c8571a3649ac2cf1d4da537efc157347280f7e49`，使用 42/96 次调用，本轮修订无需重新派发。The focused live evidence stays tied to `c8571a3649ac2cf1d4da537efc157347280f7e49` and 42/96 calls. No additional live run is required for the R1 corrections.
 
 ## Baseline preparation
 

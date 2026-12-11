@@ -15,7 +15,7 @@
 
 ## #147 当前计划
 
-[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）处于 `IMPLEMENTATION_REVIEW_PENDING`。基于 PR #179 合并后的 main，Claude 计划复核与 Master 实施批准均已完成；Codex、Hermes、WorkBuddy 和获准接手限流工作的 Sol 完成实现。#147 整合离线 67/67、额外台账单测 4/4、四场景真实验证全部通过（42/96 调用）。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。独立实施复核、PR 与准确 HEAD 的 CI 待完成，未合并、未部署。[计划复核](evidence/issue147-maintenance-cycle/plan-review.md) · [实施记录](evidence/issue147-maintenance-cycle/implementation.md) · [真实验证](evidence/issue147-maintenance-cycle/live-verification.md) · [文档验证](evidence/issue147-maintenance-cycle/documentation.md)
+[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）处于 `IMPLEMENTATION_REVIEW_CHANGES_REQUIRED`。本机 Claude Code 实施复核 R1 在 `18b00db` 要求修正退出回执链的长期性能。定向复测与新准确 SHA 独立回审待完成。此前四场景真实验证绑定 `c8571a3`，使用 42/96 次调用。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。PR、CI、合并与部署尚未完成。[计划复核](evidence/issue147-maintenance-cycle/plan-review.md) · [实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [实施记录](evidence/issue147-maintenance-cycle/implementation.md) · [真实验证](evidence/issue147-maintenance-cycle/live-verification.md) · [文档验证](evidence/issue147-maintenance-cycle/documentation.md)
 
 ## 唯一持久敏捷实例专题
 

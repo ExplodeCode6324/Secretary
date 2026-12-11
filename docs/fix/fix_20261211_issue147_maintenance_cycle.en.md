@@ -1,6 +1,6 @@
 # Issue #147 — Source-bounded maintenance completion and recovery
 
-**Status `IMPLEMENTATION_REVIEW_PENDING`**. The authorized implementation and focused verification are complete: issue147 integration 67/67, four additional harness guard tests 4/4, and all four real-model scenarios PASS using 42/96 calls ([live evidence](evidence/issue147-maintenance-cycle/live-verification.md)). The full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. Independent implementation review, PR creation and exact-HEAD CI remain pending; no merge or deployment. [中文](fix_20261211_issue147_maintenance_cycle.md).
+**Status `IMPLEMENTATION_REVIEW_CHANGES_REQUIRED`**. Claude Code implementation review R1 at `18b00db6de111f8f24a74bb4243e92e89020dee6` requires correcting exit-receipt caching for long-running domains. Focused correctness retests and independent review of the next exact SHA remain pending. [Implementation review](evidence/issue147-maintenance-cycle/implementation-review.md) · [中文](fix_20261211_issue147_maintenance_cycle.md). The prior four-scenario [live verification](evidence/issue147-maintenance-cycle/live-verification.md) remains tied to `c8571a3` and used 42/96 calls. This correction requires no new dispatch. The full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. PR creation and exact-HEAD CI remain pending, and merge and deployment have yet to occur.
 
 ## Baseline and authority
 

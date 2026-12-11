@@ -1,6 +1,6 @@
 # Issue #147：完整维护周期、原文退出与恢复可靠性
 
-**状态 `IMPLEMENTATION_REVIEW_PENDING`**。Master 已批准的实现与定向验证完成：#147 整合离线 67/67、派发台账等额外单测 4/4，通过四个真实模型场景，使用 42/96 调用（[真实验证](evidence/issue147-maintenance-cycle/live-verification.md)）。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。独立实施复核、PR 与准确 HEAD 的 CI 待完成；未合并、未部署。[完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。
+**状态 `IMPLEMENTATION_REVIEW_CHANGES_REQUIRED`**。Claude Code 实施复核 R1 在 `18b00db6de111f8f24a74bb4243e92e89020dee6` 要求修正长期运行的退出回执缓存。定向离线复测和新准确 SHA 的独立回审待完成。[实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。此前四场景[真实验证](evidence/issue147-maintenance-cycle/live-verification.md)绑定 `c8571a3`，使用 42/96 次调用，本轮修订无需重新派发。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。PR 与准确 HEAD 的 CI 待完成，尚未合并或部署。
 
 ## 基线与职责
 
