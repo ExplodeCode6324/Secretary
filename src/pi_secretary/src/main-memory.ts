@@ -253,7 +253,11 @@ export async function selectMainLogRecall(
     injected: ReturnType<typeof sourceObservation>[] = [],
     text: string[] = [];
   for (const hit of result.hits) {
-    if (hit.score < (hit.match_field === "summary" ? 500 : 500000)) continue;
+    // Search already returns ranked, positive lexical matches. A continuation
+    // can ask several questions whose answers live in different originals;
+    // requiring each original to cover half of the whole question discards all
+    // of them. The per-request candidate bound limits automatic contribution;
+    // source validity and resident/current-input checks still apply below.
     if (
       excluded.has(hit.event_id) ||
       hit.original_event_ids.some((id) => excluded.has(id))

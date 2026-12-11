@@ -29,3 +29,11 @@ No product testing result is claimed at authorization time. Preserve first failu
 Master explicitly authorized this thread, after all scoped work and independent review pass, to merge #144 directly, back up necessary data, clean task branches/files and close the issue without another confirmation. This supersedes the earlier pending-final-confirmation boundary for this task; it does not waive failing checks or review. Preserve unrelated working trees/data and the new workflow. No deployment was requested.
 
 Master also requested a separate GPT-6-Astra / high thread for #145 under the same scheduler/executor/model and non-gating-full-benchmark requirements. #145 must wait for #144's accepted merge/closure, then start from latest main while retaining the new workflows.
+
+## A 自然续作预检修复 / Natural continuation preflight repair
+
+Executor: Codex scheduler personally, following the online-harness executor's assistance request. Preflight A retained the approved multi-clause prompt and found relevant Task original / Master constraint hits at scores 312500 / 187500, but the automatic half-query-coverage gate discarded both. This was a product selection defect, not a model or fixture pass. The first failure remains in the private harness `prepare-r-preflight-3/A` evidence.
+
+Removed the redundant fixed half-coverage gate from automatic Log selection: the search already returns a bounded ordered set of positive lexical matches, and different originals answer different clauses. Historical-dependency, current-input, resident/derived/invalid-source checks and request capacity remain. The original prompt is unchanged. Added a real-PG regression proving both separately relevant sub-half-coverage originals are actually read.
+
+`python3 .local/issue144-wp3/run-pg.py natural-query test_case/offline/issue144/main.test.ts`: **15/15 PASS, 0 skip**; task-owned PG stopped. Existing resident/unrelated, snapshots/Settings and capacity tests also passed. Formatting passed. Final type/whole-candidate checks follow once concurrent harness/schema edits settle. This supersedes WP3 receipt's earlier half-term gate description, preserving its historical test record.

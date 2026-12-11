@@ -316,6 +316,63 @@ testPostgres(
     }),
 );
 
+testPostgres(
+  "natural multi-clause continuation reads separately relevant originals below half-query coverage",
+  async (dsn) =>
+    scenario(dsn, async (app) => {
+      const original = oldInput(
+        app,
+        "北岬灯试验（北岬照明）：提交蓝图前必须保留两套手动旁路。",
+      );
+      const task: TaskResult = {
+        schema_version: 1,
+        record_type: "TaskResult",
+        ...base(),
+        task_id: id(),
+        execution_id: id(),
+        scope_id: id(),
+        outcome: "SUCCEEDED",
+        summary: "接头确认完毕",
+        limitations: [],
+        evidence: [app.store.put("synthetic execution evidence")],
+        artifacts: [],
+        detail_ref: app.store.put(
+          "北岬灯试验（北岬照明）接插件原始检查：型号 NQ-47X。此为 Task 原件。",
+          "text/plain",
+        ),
+        needs_action: false,
+        verified_by: "NOT_VERIFIED",
+        observed_at: now(),
+      };
+      const event = app.store.event(
+        "execution.finished",
+        task,
+        {
+          session_id: app.host.sessionID,
+          task_id: task.task_id,
+          execution_id: task.execution_id,
+        },
+        "EXECUTOR",
+      );
+      app.store.commit([task], [event]);
+      await app.world!.memorySearch.catchUp();
+      const recalled = await selectMainLogRecall(
+        app.store,
+        app.world!.memorySearch,
+        "接着北岬照明，今天的图纸怎么收尾？接插件用哪款？",
+        "",
+        [],
+      );
+      for (const expected of [original.event_id, event.event_id]) {
+        const hit = recalled.hits.find((h) => h.event_id === expected);
+        assert(hit && hit.score > 0 && hit.score < 500000);
+        assert(recalled.reads.some((r) => r.event_id === expected));
+      }
+      assert.match(recalled.text, /两套手动旁路/);
+      assert.match(recalled.text, /NQ-47X/);
+    }),
+);
+
 test("off preserves independent role profile; default recall remains shadow", async () =>
   scenario(undefined, async (app) => {
     const old = process.env.SECRETARY_WORLD_RECALL;
