@@ -2,7 +2,7 @@
 
 Master approved implementation of the R4-reviewed plan after planning commit `e152b53`. Additional instruction: the independent reviewer creates the PR after completing review and handles CI; Codex then requests Master's final approval. Merge/deploy/closure remain unauthorized.
 
-Packages A/B/D: Codex personally. C/F: fresh local Hermes sessions with opencode-go DeepSeek. E: fresh WorkBuddy CLI session, minimax-m4 / effort max / 1m context. Approved online first batch ceiling: 96 total calls, frozen and tracked by Codex before dispatch. Current status: A, B, C and D are implemented and integrated on this branch; E (documentation and test wiring) runs in a fresh WorkBuddy CLI session; F has not started. No online calls dispatched, no PR created; independent implementation review and Master's final decision are pending.
+Packages A/B/D: Codex personally. C/F: fresh local Hermes sessions with opencode-go DeepSeek. E: fresh WorkBuddy CLI session, minimax-m4 / effort max / 1m context. Approved online first batch ceiling: 96 total calls, frozen and tracked by Codex before dispatch. Current status: A–F complete, awaiting independent exact-candidate review and PR CI before Master final review. Focused live evidence covers eight scenarios across R1/R2 (91/96 actual HTTP reservations), with first failures preserved; see [R2 receipt](online-r2.md). No benchmark gate, merge, deployment or closure.
 
 Baseline: `308e3015f0111b3d8651e54625836a6aef1ddf67`. Dedicated development checkout, no agile data or credentials. Dependency installation completed with pinned npm lockfile; no dependency upgrades.
 
