@@ -69,3 +69,34 @@ Affected infrastructure regressions ultimately passed 98/98 in 531.957 s (the na
 增量复测4/4 PASS（20.560秒），TypeScript、docs:check、diff检查 PASS。以上本机结果对应本节描述的候选文件字节；提交前不再更改代码。独立准确SHA实施复核与hosted证据尚待完成。
 
 Incremental retest passed 4/4 in 20.560 s; TypeScript, docs and diff checks passed. These local results cover the candidate file bytes described here; no further code edits precede the candidate commit. Independent exact-SHA implementation review and hosted evidence remain pending.
+
+## R7 · 诊断候选复核 / Diagnostic candidate review
+
+本机 Claude Code 独立复核准确提交 `f07221a4e9216857144cd855bb27829f558a5ff5`，结论 `PASS_PENDING_CI`，确认六项合同、120秒guard、低层原参数/截止、调用域隔离、第二域清理登记、取消后串行清理与私有数据边界；无阻塞发现。reviewer核对干净HEAD并推送同SHA到PR180，未改main或全局Git配置。[必需 Verify](https://github.com/ExplodeCode6324/Secretary/actions/runs/48841485689) 与 [临时诊断](https://github.com/ExplodeCode6324/Secretary/actions/runs/48841478032) 随之运行。本机准确SHA再次PASS（总76.5秒），cleanup_completed=true，零真实模型调用。
+
+Local Claude Code independently reviewed exact `f07221a4e9216857144cd855bb27829f558a5ff5` and returned `PASS_PENDING_CI`, with no blocking findings on six contracts, the 120-second guard, unchanged low-level arguments/deadlines, invocation isolation, second-domain registration, serial post-abort cleanup or privacy. The reviewer verified clean HEAD and pushed the same SHA to PR180 without changing main or global Git configuration. Required Verify and temporary diagnostics then ran. The exact SHA also passed locally again (about76.5 s), with cleanup_completed=true and zero provider calls.
+
+## B · 完整 hosted 测量与修复依据 / Complete hosted timing and stabilization
+
+[诊断run48841478032](https://github.com/ExplodeCode6324/Secretary/actions/runs/48841478032) 同一SHA的两份独立macos-15样本均SUCCESS，六项合同全部PASS、cleanup完成、无abort/error。环境均为 ImageOS=macos15、ImageVersion=20261207.0585.1、macOS15.8.3 / build24H241。阶段行在job log中按实际时间出现，另保留两份只含固定公开字段的artifact、完整私有下载与SHA256。以下总时间从lease前计时至报告完成及lease释放，未被120秒截断。
+
+Both independent macos-15 samples in diagnostic run48841478032 succeeded at the same SHA, with all six cases passing, cleanup complete and no abort/error events. Both used ImageOS=macos15, ImageVersion=20261207.0585.1, macOS15.8.3 / build24H241. Phase lines appear in the job logs at their actual execution times; sanitized trace artifacts, full private downloads and SHA256 receipts are retained. Total timing starts before lease acquisition and includes reporting and lease release, without 120-second truncation.
+
+| 阶段 / Phase (ms) | [Sample1](https://github.com/ExplodeCode6324/Secretary/actions/runs/48841478032/job/150182330760) | [Sample2](https://github.com/ExplodeCode6324/Secretary/actions/runs/48841478032/job/150182331127) |
+| --- | ---: | ---: |
+| Total | 124381 | 124806 |
+| A start | 25786 | 26094 |
+| B start | 27308 | 25334 |
+| A restart | 23728 | 24571 |
+| Restored start | 23784 | 26233 |
+| Physical restore | 4130 | 4789 |
+| Checkpoint | 2034 | 2321 |
+| Report | 1511 | 1714 |
+| Final owned-state verification (3 domains) | 241 | 231 |
+| Lease release | 10 | 39 |
+
+证据确认当前hosted Mac正常完整流程超过120秒，主要为四次worker启动累计约101秒；没有观察到单阶段停滞，各既有操作截止保持。该结论不反向补造历史三次取消时未采集的阶段信息。按预先规则 `max(120000, ceil(1.25 × 124806 / 10000) × 10000) = 160000`，仅把macOS此组合guard总截止设为160秒，Linux保留120秒；30秒worker-ready/PG子进程、20秒poll、8秒stop等操作边界不变。继续检查全部六项，并显式断言cleanup_completed=true。临时诊断工作流与独立入口已删除，最终相对main不包含它们。
+
+Evidence establishes that the normal complete workflow on the current hosted Mac exceeds120 seconds, dominated by about101 seconds across four worker starts. No individual-stage stall was observed; all existing operation limits remain. This does not retroactively invent missing phase data for the three historical cancellations. The predetermined rule yields160000 ms. Only this combined guard's macOS aggregate deadline becomes160 seconds; Linux retains120 seconds, and30-second worker/PG operations,20-second polling and8-second stopping boundaries remain unchanged. Keep all six assertions and explicitly require cleanup_completed=true. Remove the temporary workflow and separate entry so neither is present in the final diff against main.
+
+最终候选的准确SHA独立复核及双平台CI仍待完成。No final acceptance is claimed until independent exact-SHA review and both required platform checks pass.

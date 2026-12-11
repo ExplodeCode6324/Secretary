@@ -251,15 +251,19 @@ test(
     });
   },
 );
+// Two complete hosted macOS samples (124381/124806 ms), including cleanup,
+// justify ceil(1.25 * max / 10000) * 10000. Keep Linux and operation limits.
+// Evidence: docs/fix/evidence/issue147-maintenance-cycle/macos-ci.md
+const selfCheckTimeout = process.platform === "darwin" ? 160000 : 120000;
 test(
   "actual Core/PG isolation, OS restart, backup/import and original Shared task continuation",
-  { timeout: 120000 },
+  { timeout: selfCheckTimeout },
   async (t) => {
     const { report, directory } = await selfCheck(
       path.join(repository, ".local/benchmark/tests", randomUUID()),
       {
         signal: t.signal,
-        budget_ms: 120000,
+        budget_ms: selfCheckTimeout,
         trace: (event) =>
           fs.writeSync(2, "SELF_CHECK_TRACE " + JSON.stringify(event) + "\n"),
       },
@@ -270,6 +274,7 @@ test(
       JSON.stringify({ directory, cases: report.cases }),
     );
     assert.equal(report.cases.filter((c) => c.status === "PASS").length, 6);
+    assert.equal(report.metrics.cleanup_completed, true);
     assert.equal(
       report.cases.some((c) => ["FAIL", "INCOMPLETE"].includes(c.status)),
       false,

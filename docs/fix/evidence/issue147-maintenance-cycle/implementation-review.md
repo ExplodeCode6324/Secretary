@@ -74,3 +74,9 @@ Local Claude Code re-reviewed repaired product commit `2d9b7697224bdcf48b92f5590
 Scheduler evidence: 19/19, 11/11, 12/12, 38/38 and 36 pass / 0 fail / 1 PG-only skip covered by Linux CI; TypeScript, `docs:check` and diff checks pass. The delta changes lookups, not exit-eligibility semantics, so offline evidence suffices; live evidence remains at `c8571a3` (42/96) with no new calls. The macOS benchmark guard is unchanged since the base and passed on hosted Linux and local macOS; the hosted-macOS 120-second timeout's root cause is unconfirmed. Its timeout and assertions are not loosened, and new CI reruns it normally.
 
 **结论 / Verdict: `PASS_PENDING_CI`**，审定产品 SHA `2d9b7697224bdcf48b92f559082b3b44762d16b3`。之后仅追加复核与状态文档；最终准确 HEAD 与仅文档差异核对记录在 PR 描述中。CI 状态以 PR 检查为准，仍需 Master 终审；未合并、未部署、未关闭 issue。Reviewed product SHA `2d9b7697224bdcf48b92f559082b3b44762d16b3`; only review/status documentation follows, and the final exact HEAD and docs-only delta are recorded in the PR description. CI status is reported in PR checks; Master final review is still required. No merge, deployment or issue closure.
+
+## macOS 接续 / macOS continuation · 2026-12-12
+
+R3后的macOS阻塞接续、三轮计划审查、诊断候选 `f07221a` 的独立 `PASS_PENDING_CI`、两份完整hosted计时，以及按预先规则选择160秒macOS总预算的依据，见[接续复核与证据](macos-ci.md)。Linux与操作级边界、六项合同均保留；临时诊断工作流与入口从最终候选删除。最终准确SHA的复核与CI以该记录和当前PR为准，尚不据诊断结果宣告合并条件满足。
+
+See the [continuation review and evidence](macos-ci.md) for the post-R3 macOS blocker, three plan-review rounds, independent `PASS_PENDING_CI` on diagnostic candidate `f07221a`, two complete hosted timings, and the predeclared rule supporting a160-second macOS aggregate budget. Linux/operation limits and all six contracts remain; temporary diagnostic workflow/entry are removed from the final candidate. Exact-final-SHA review and CI are authoritative in that record and the current PR; diagnostic success alone does not establish merge readiness.
