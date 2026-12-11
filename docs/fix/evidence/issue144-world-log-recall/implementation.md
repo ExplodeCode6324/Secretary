@@ -17,9 +17,9 @@
 | --- | --- | --- |
 | WP1 shared source contract | Complete | GPT-6 Astra; product `e81a991`, [receipt](wp1-sources.md); focused tests pass, PG deferred to WP2 |
 | WP2 lexical search | Complete | GPT-6 Astra; `cfb0a56`, [receipt](wp2-lexical.md); final 14/14, 0 skip, owned PG stopped |
-| WP3 Main integration | In progress | Fresh GPT-6 Astra session |
-| WP4 ordinary maintenance | In progress | Fresh GPT-6 Astra session; owns shared persistence schema if needed |
-| WP5 observation | Pending source/consumer contracts | Scoped executor |
-| WP6 verification and docs | Preparation complete; execution pending implementation | Sol `ed5ad0b`, [preparation](online-preparation.md); archived evidence limitations retained, no live calls |
+| WP3 Main integration | Complete | GPT-6 Astra `ef9ae9a`, [receipt](wp3-main.md); final 14/14, integrated 29/29 |
+| WP4 ordinary maintenance | Complete | GPT-6 Astra `5cc0d55`, [receipt](wp4-maintenance.md); integrated 50/50, final 21/21 |
+| WP5 observation | In progress | Fresh executor; read-only DTO/schema + request/source joins |
+| WP6 verification and docs | Online harness and current docs in progress; live execution pending frozen candidate | Sol preparation `ed5ad0b`, [preparation](online-preparation.md); fresh harness/docs sessions |
 
 No product testing result is claimed at authorization time. Preserve first failures and later reruns in package receipts.
