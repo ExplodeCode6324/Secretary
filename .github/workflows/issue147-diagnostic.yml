@@ -1,0 +1,50 @@
+name: Issue147 DIAGNOSTIC (temporary, not required)
+on:
+  push:
+    branches: [codex/issue147-maintenance-cycle]
+permissions:
+  contents: read
+jobs:
+  timing:
+    name: DIAGNOSTIC macOS sample ${{ matrix.sample }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.x"
+      - name: Install PostgreSQL 18 tools
+        run: |
+          brew install postgresql@18
+          echo "$(brew --prefix postgresql@18)/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - name: Record diagnostic identity
+        run: |
+          git rev-parse HEAD
+          printf 'ImageOS=%s ImageVersion=%s\n' "$ImageOS" "$ImageVersion"
+          sw_vers
+          node --version
+      - name: DIAGNOSTIC observation, not required guard acceptance
+        run: node --import tsx --test test_case/online/benchmark/ci-diagnostic.test.ts
+      - name: Preserve sanitized timing only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: issue147-diagnostic-${{ matrix.sample }}
+          path: .local/issue147-ci-traces/trace.jsonl
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

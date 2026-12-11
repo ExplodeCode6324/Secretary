@@ -1,3 +1,4 @@
+import { traced } from "./trace.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -297,17 +298,21 @@ export async function lease<T>(
   child.once("exit", () => {
     active = false;
   });
-  await new Promise<void>((resolve, reject) => {
-    let ready = false;
-    child.stdout.once("data", (data) => {
-      ready = String(data).trim() === "LOCKED";
-      ready ? resolve() : reject(Error("LEASE_PROTOCOL"));
-    });
-    child.once("error", reject);
-    child.once("exit", () => {
-      if (!ready) reject(Error("CONTROLLER_BUSY"));
-    });
-  });
+  await traced(
+    "lease.acquire",
+    () =>
+      new Promise<void>((resolve, reject) => {
+        let ready = false;
+        child.stdout.once("data", (data) => {
+          ready = String(data).trim() === "LOCKED";
+          ready ? resolve() : reject(Error("LEASE_PROTOCOL"));
+        });
+        child.once("error", reject);
+        child.once("exit", () => {
+          if (!ready) reject(Error("CONTROLLER_BUSY"));
+        });
+      }),
+  );
   const context: LeaseContext = Object.freeze({
     root,
     lockName,
@@ -350,8 +355,10 @@ export async function lease<T>(
     return await fn(context);
   } finally {
     active = false;
-    child.stdin.end();
-    await exit;
+    await traced("lease.release", async () => {
+      child.stdin.end();
+      await exit;
+    });
   }
 }
 export function processIdentity(pid: number, token: string) {
@@ -406,9 +413,15 @@ export async function until(
   check: () => boolean | Promise<boolean>,
   timeout = 20000,
 ) {
-  const end = Date.now() + timeout;
-  while (!(await check())) {
-    requireThat(Date.now() < end, "WAIT_TIMEOUT");
-    await new Promise((r) => setTimeout(r, 30));
-  }
+  return traced(
+    "wait.until",
+    async () => {
+      const end = Date.now() + timeout;
+      while (!(await check())) {
+        requireThat(Date.now() < end, "WAIT_TIMEOUT");
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    },
+    timeout,
+  );
 }

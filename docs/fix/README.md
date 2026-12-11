@@ -15,7 +15,7 @@
 
 ## #147 当前计划
 
-[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）处于 `PASS_PENDING_CI`。[PR #180](https://github.com/ExplodeCode6324/Secretary/pull/180) 首轮准确 HEAD `49db2e7` CI 失败，已修复；独立复核 R3 对修复产品提交 `2d9b769` 给出 `PASS_PENDING_CI`，CI 状态以 PR 检查为准。真实模型证据仍绑定 `c8571a3`（42/96 次）；完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。Master 终审、合并与部署尚待后续。[计划复核](evidence/issue147-maintenance-cycle/plan-review.md) · [实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [CI 首错与复测](evidence/issue147-maintenance-cycle/implementation.md#first-exact-head-ci-failure) · [真实验证](evidence/issue147-maintenance-cycle/live-verification.md) · [文档验证](evidence/issue147-maintenance-cycle/documentation.md)
+[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）处于 `PASS_PENDING_CI`。[PR #180](https://github.com/ExplodeCode6324/Secretary/pull/180) 首轮准确 HEAD `49db2e7` CI 失败，已修复；独立复核 R3 对修复产品提交 `2d9b769` 给出 `PASS_PENDING_CI`，CI 状态以 PR 检查为准。真实模型证据仍绑定 `c8571a3`（42/96 次）；完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。macOS 组合基建 guard 的120秒截止仍阻塞；2026-12-12 接续计划已独立复核 PASS，正在进行阶段诊断与清理回归（[接续记录](evidence/issue147-maintenance-cycle/macos-ci.md)）。Master 终审、合并与部署尚待后续。[计划复核](evidence/issue147-maintenance-cycle/plan-review.md) · [实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [CI 首错与复测](evidence/issue147-maintenance-cycle/implementation.md#first-exact-head-ci-failure) · [真实验证](evidence/issue147-maintenance-cycle/live-verification.md) · [文档验证](evidence/issue147-maintenance-cycle/documentation.md)
 
 ## 唯一持久敏捷实例专题
 

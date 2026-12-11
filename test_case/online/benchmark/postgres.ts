@@ -1,3 +1,4 @@
+import { traced, tracedSync } from "./trace.ts";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
@@ -74,12 +75,21 @@ function args(db: Database) {
 }
 function execute(db: Database, name: string, argv: string[]) {
   try {
-    return execFileSync(pgBinary(name), argv, {
-      encoding: "utf8",
-      env: env(db),
-      timeout: 30000,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    return tracedSync(
+      name === "pg_ctl"
+        ? argv.includes("start")
+          ? "pg.start"
+          : "pg.stop"
+        : "pg." + name,
+      () =>
+        execFileSync(pgBinary(name), argv, {
+          encoding: "utf8",
+          env: env(db),
+          timeout: 30000,
+          stdio: ["ignore", "pipe", "pipe"],
+        }),
+      30000,
+    );
   } catch (error) {
     fs.appendFileSync(
       path.join(path.dirname(db.directory), "pg-errors.log"),
@@ -160,13 +170,15 @@ export async function query(
   params: unknown[] = [],
   database = "benchmark",
 ) {
-  const client = new Client(connection(db, true, database));
-  try {
-    await client.connect();
-    return (await client.query(sql, params)).rows;
-  } finally {
-    await client.end();
-  }
+  return traced("pg.query", async () => {
+    const client = new Client(connection(db, true, database));
+    try {
+      await client.connect();
+      return (await client.query(sql, params)).rows;
+    } finally {
+      await client.end();
+    }
+  });
 }
 export async function createDatabase(db: Database) {
   // Password is generated hex, never supplied SQL; parameters cannot be used in DDL passwords.
@@ -221,14 +233,16 @@ async function verifyCluster(db: Database) {
   return databases;
 }
 export async function verifyDatabase(db: Database) {
-  const databases = await verifyCluster(db);
-  const database = databases.find((d) => d.datname === "benchmark");
-  requireThat(
-    database?.oid === db.databaseOID &&
-      database?.datdba === db.ownerOID &&
-      database.owner === "benchmark_core",
-    "DATABASE_OWNERSHIP_MISMATCH",
-  );
+  return traced("pg.verify", async () => {
+    const databases = await verifyCluster(db);
+    const database = databases.find((d) => d.datname === "benchmark");
+    requireThat(
+      database?.oid === db.databaseOID &&
+        database?.datdba === db.ownerOID &&
+        database.owner === "benchmark_core",
+      "DATABASE_OWNERSHIP_MISMATCH",
+    );
+  });
 }
 export async function stopDatabase(db: Database) {
   if (!pgRunning(db)) {

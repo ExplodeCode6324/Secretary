@@ -254,9 +254,15 @@ test(
 test(
   "actual Core/PG isolation, OS restart, backup/import and original Shared task continuation",
   { timeout: 120000 },
-  async () => {
+  async (t) => {
     const { report, directory } = await selfCheck(
       path.join(repository, ".local/benchmark/tests", randomUUID()),
+      {
+        signal: t.signal,
+        budget_ms: 120000,
+        trace: (event) =>
+          fs.writeSync(2, "SELF_CHECK_TRACE " + JSON.stringify(event) + "\n"),
+      },
     );
     assert.equal(
       report.first_failure,

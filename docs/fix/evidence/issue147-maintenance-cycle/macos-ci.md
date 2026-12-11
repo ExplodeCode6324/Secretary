@@ -52,3 +52,20 @@ R5 accepted items 1/2/4/5/6 and identified that a workflow_dispatch file added o
 本机 Claude Code 对上述修订计划给出 PASS，允许开始 A；原始回执私有保存。落实 matrix `fail-fast: false`、既有 pinned actions、只读 contents 权限、checkout 禁止持久凭据，以及仅上传固定公开 trace 字段。被截断的诊断不能计为完整样本。
 
 Local Claude Code approved the revised plan (PASS) and cleared part A. Preserve matrix `fail-fast: false`, existing pinned actions, read-only contents permission, nonpersistent checkout credentials, and sanitized trace-only artifacts. Truncated diagnostic runs do not count as complete samples.
+
+## A · 实施与本机验证 / Implementation and local verification
+
+- `trace.ts` 使用调用域限定上下文与单调时钟；无上下文直接执行。固定字段记录进入/退出/错误/abort，sink 错误不改变已分配资源的返回或原始异常。低层仅包裹既有操作，不变更操作参数/截止。guard 显式传入 t.signal，并同步 stderr 输出。第二域在 start 前登记，取消只在高层业务步骤边界检查，当前操作返回后登记资源，再进入原 lease 下的串行清理；取消后的报告记 INCOMPLETE，不能算通过。保留全部六项合同。
+- `trace.ts` uses invocation-scoped monotonic observation and directly executes without context. Fixed fields capture enter/leave/error/abort; sink failures cannot hide allocated returns or replace original errors. Low-level wrappers preserve arguments and deadlines. The guard passes t.signal and writes stderr synchronously. Domain B is registered before start; cancellation is checked only at business-step boundaries, allowing an in-flight allocation to return and be registered before serial cleanup under the original lease. Cancelled reports are INCOMPLETE, never passes. All six contracts remain.
+- 当前原始 HEAD `dd1a056` 本机基线：guard PASS，75.588 秒；不是旧 `49db2e7` 的结果。trace 初候选本机 guard PASS，76.663 秒（源码为计划提交 `ca240a6` 上的候选差异，测试期间冻结）。四次 worker start 分别13.989/14.372/14.426/14.893秒；restore 3.170秒、checkpoint 1.807秒。只有本机观测，不能推定 hosted 根因。
+- Current original HEAD `dd1a056` local baseline: PASS, 75.588 s, distinct from historical `49db2e7`. The first traced local guard passed in 76.663 s (candidate diff over plan commit `ca240a6`, frozen during execution). Four starts took 13.989/14.372/14.426/14.893 s; restore 3.170 s and checkpoint 1.807 s. This local observation does not establish the hosted cause.
+- 新增 trace 与故障清理回归5/5 PASS：第二域启动失败、创建后立即取消均验证两个已分配域停止；另覆盖并发上下文隔离、abort后清理观测和sink异常不改变生命周期。总39.552秒，零付费调用。TypeScript 与 docs:check PASS。相关其他基建回归运行中。
+- New trace/fault-cleanup regressions passed 5/5 in 39.552 s: second-domain start failure and cancellation immediately after creation both verify shutdown of both allocated domains; additional cases cover concurrent trace isolation, post-abort observation and sink failure preserving lifecycle results. Zero paid calls. TypeScript and docs checks passed; other affected infrastructure regressions are in progress.
+
+相关基建回归最终98/98 PASS（531.957秒；名称过滤实际仍执行完整文件集，包含组合guard与新增用例）。随后补齐取消快照的当前/最后阶段与 teardown.verify 计时。此增量首轮漏导入 traceSnapshot，TypeScript 报 TS2304，取消快照回归3通过/1失败（未写快照），原始日志保留；修正显式 import 后仅重跑受影响四项和类型检查。该失败不涉及资源泄漏：失败断言前已验证两个域停止。
+
+Affected infrastructure regressions ultimately passed 98/98 in 531.957 s (the name filter still ran the complete file set, including the combined guard and new cases). A subsequent small observability addition included active/last phase in cancellation snapshots and teardown.verify timing. Its first attempt omitted the traceSnapshot import: TypeScript reported TS2304 and the snapshot regression returned 3 pass/1 fail (missing snapshot). Preserve those original logs. After adding the explicit import, retest only the affected four cases and TypeScript. This failure did not leak resources: both domains had already been verified stopped before the failing assertion.
+
+增量复测4/4 PASS（20.560秒），TypeScript、docs:check、diff检查 PASS。以上本机结果对应本节描述的候选文件字节；提交前不再更改代码。独立准确SHA实施复核与hosted证据尚待完成。
+
+Incremental retest passed 4/4 in 20.560 s; TypeScript, docs and diff checks passed. These local results cover the candidate file bytes described here; no further code edits precede the candidate commit. Independent exact-SHA implementation review and hosted evidence remain pending.
