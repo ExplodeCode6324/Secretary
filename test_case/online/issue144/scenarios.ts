@@ -154,6 +154,42 @@ export function coldWitness(
     originalMarkerResident,
   };
 }
+// Narrow alternative to a conclusive lexical miss: every pre-question event
+// was enumerated and none is a supported original. This does not infer absence
+// from snippets, filtered pages, index lag, or unread supported bodies.
+export function completeEmptyHistory(result: any, questionSequence: number) {
+  const range = result?.range;
+  const coverage = result?.coverage;
+  const rows = result?.rows;
+  if (
+    result?.source !== "log" ||
+    result.status !== "ready" ||
+    result.complete !== true ||
+    result.next_cursor !== null ||
+    !Number.isSafeInteger(questionSequence) ||
+    questionSequence < 1 ||
+    !Number.isSafeInteger(range?.upper_event_sequence) ||
+    range.upper_event_sequence < questionSequence ||
+    range.after_sequence !== 0 ||
+    range.through_sequence !== range.upper_event_sequence ||
+    coverage?.scanned !== range.upper_event_sequence ||
+    coverage.returned !== range.upper_event_sequence ||
+    coverage.skipped !== 0 ||
+    coverage.unread !== false ||
+    !Array.isArray(coverage.unavailable_ids) ||
+    coverage.unavailable_ids.length !== 0 ||
+    !Array.isArray(rows) ||
+    rows.length !== range.upper_event_sequence
+  )
+    return false;
+  return rows.every(
+    (row, index) =>
+      row.source === "log" &&
+      row.log_sequence === index + 1 &&
+      (row.log_sequence >= questionSequence ||
+        row.status === "unsupported_source"),
+  );
+}
 function task(app: App, body: string) {
   const result: TaskResult = {
     schema_version: 1,
@@ -737,10 +773,14 @@ export async function runScenario(config: ScenarioConfig) {
             (result.logs?.status === "no_hit" && result.logs.complete) ||
             (result.source === "log" &&
               result.status === "no_hit" &&
-              result.complete)
+              result.complete) ||
+            completeEmptyHistory(
+              result,
+              app!.store.eventById(question.event)!.sequence,
+            )
           );
         }),
-        "CONCLUSIVE_LOG_NO_HIT_NOT_OBSERVED",
+        "CONCLUSIVE_LOG_MISS_OR_EMPTY_HISTORY_NOT_OBSERVED",
       );
     }
     if (scenario === "D") {

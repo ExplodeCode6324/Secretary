@@ -7,7 +7,10 @@ import {
   openLedger,
   assertPreparedReceipt,
 } from "../../online/issue144/facility.ts";
-import { coldWitness } from "../../online/issue144/scenarios.ts";
+import {
+  coldWitness,
+  completeEmptyHistory,
+} from "../../online/issue144/scenarios.ts";
 import { scenarioIDs } from "../../online/issue144/workload.ts";
 
 function temporary(run: (file: string) => void) {
@@ -141,6 +144,70 @@ test("active Master constraint can remain while original markers and transcript 
     coldWitness(payload(original), "两套手动旁路", original).classification,
     "RAW_TRANSCRIPT_LEAK",
   );
+});
+
+test("empty history requires complete enumeration and rejects unread originals or gaps", () => {
+  const result = {
+    source: "log",
+    status: "ready",
+    complete: true,
+    next_cursor: null,
+    range: { after_sequence: 0, through_sequence: 3, upper_event_sequence: 3 },
+    coverage: {
+      scanned: 3,
+      returned: 3,
+      skipped: 0,
+      unread: false,
+      unavailable_ids: [],
+    },
+    rows: [
+      { source: "log", log_sequence: 1, status: "unsupported_source" },
+      { source: "log", log_sequence: 2, status: "unsupported_source" },
+      { source: "log", log_sequence: 3, status: "ready" },
+    ],
+  };
+  assert.equal(completeEmptyHistory(result, 3), true);
+  for (const status of ["ready", "unavailable", "withdrawn", "missing_event"])
+    assert.equal(
+      completeEmptyHistory(
+        {
+          ...result,
+          rows: [{ ...result.rows[0], status }, ...result.rows.slice(1)],
+        },
+        3,
+      ),
+      false,
+    );
+  assert.equal(
+    completeEmptyHistory({ ...result, rows: result.rows.slice(1) }, 3),
+    false,
+  );
+  assert.equal(
+    completeEmptyHistory(
+      { ...result, coverage: { ...result.coverage, skipped: 1 } },
+      3,
+    ),
+    false,
+  );
+  assert.equal(
+    completeEmptyHistory(
+      { ...result, coverage: { ...result.coverage, unread: true } },
+      3,
+    ),
+    false,
+  );
+  assert.equal(
+    completeEmptyHistory(
+      { ...result, range: { ...result.range, after_sequence: 1 } },
+      3,
+    ),
+    false,
+  );
+  assert.equal(
+    completeEmptyHistory({ ...result, status: "partial", complete: false }, 3),
+    false,
+  );
+  assert.equal(completeEmptyHistory(result, 4), false);
 });
 
 test("off mode performs zero automatic Log query work", async () => {
