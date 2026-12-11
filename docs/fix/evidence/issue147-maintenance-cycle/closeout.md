@@ -1,5 +1,7 @@
 # Issue #147 合并与收尾 / Merge and closeout
 
+**后续状态 / Subsequent status (2026-12-12):** issue #147 已按 Master 授权完成九项验收并关闭；[独立结项审计](../issue124-147-closeout/acceptance.md)。下文为 PR #180/#181 合并时的历史回执。Issue #147 is now accepted and closed; the records below retain their merge-time state.
+
 [中文计划](../../fix_20261211_issue147_maintenance_cycle.md) · [English plan](../../fix_20261211_issue147_maintenance_cycle.en.md) · [macOS 修复 / macOS repair](macos-ci.md)
 
 ## 范围与执行 / Scope and execution

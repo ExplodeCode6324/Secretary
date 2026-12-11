@@ -1,6 +1,6 @@
 # Issue #147：完整维护周期、原文退出与恢复可靠性
 
-**状态 `MERGED`（实现已合并，issue 仍开放）**。Master 已批准终审提交 `6ba5e9073c9aaf24db8d556a41cfb86b0ff53730`，独立 reviewer 将 [PR #180](https://github.com/ExplodeCode6324/Secretary/pull/180) 合入 main，合并提交 `c565dd73a98c4ff00c075cbc017bce0a25278ba4`；合并前准确 HEAD 的 Linux、macOS 与 verify 全部通过。合并后 main CI（48852635532）的 Linux、macOS 与 verify 也全部通过，见[收尾记录](evidence/issue147-maintenance-cycle/closeout.md)。[首错与复测](evidence/issue147-maintenance-cycle/implementation.md#first-exact-head-ci-failure)、[实施复核](evidence/issue147-maintenance-cycle/implementation-review.md)与[完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)保留。真实模型证据仍绑定 `c8571a3`（42/96 次）；完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`，原生/手动 UI 为 `NOT_TESTED`。未部署或同步 agile。
+**状态 `CLOSED`（2026-12-12 验收后关闭）**。Master 已批准终审提交 `6ba5e9073c9aaf24db8d556a41cfb86b0ff53730`，独立 reviewer 将 [PR #180](https://github.com/ExplodeCode6324/Secretary/pull/180) 合入 main，合并提交 `c565dd73a98c4ff00c075cbc017bce0a25278ba4`；合并前准确 HEAD 的 Linux、macOS 与 verify 全部通过。合并后 main CI（48852635532）的 Linux、macOS 与 verify 也全部通过，见[收尾记录](evidence/issue147-maintenance-cycle/closeout.md)。[首错与复测](evidence/issue147-maintenance-cycle/implementation.md#first-exact-head-ci-failure)、[实施复核](evidence/issue147-maintenance-cycle/implementation-review.md)与[完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)保留。真实模型证据仍绑定 `c8571a3`（42/96 次）；完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`，原生/手动 UI 为 `NOT_TESTED`。未部署或同步 agile。 九项逐条核对及未测边界见[独立结项审计](evidence/issue124-147-closeout/acceptance.md)；CI 可靠性后续归 #182。
 
 ## 基线与职责
 
