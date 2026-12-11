@@ -25,3 +25,25 @@ The coordinator's first focused [projection-chain test](../../../../test_case/of
 复核确认此前证据涵盖完整周期与退出资格、最终同帧提交、来源空洞、重启复用、来源撤回与修复、约束上限、兼容性及只读诊断。补丁须完成定向正确性复测并提交新的准确 SHA 供独立回审。本轮修订无需重新派发模型请求。此前四场景真实模型证据仍绑定 `c8571a3649ac2cf1d4da537efc157347280f7e49`，使用 42/96 次调用。修订后的摘要冻结、普通周期、重试、来源撤回及恢复回归 31/31 通过（41.59 秒），TypeScript 检查通过；独立回审、PR 与准确 HEAD CI 待完成。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。
 
 The reviewer confirmed existing evidence for per-source completion and exits, atomic proof publication, earlier source holes, restart reuse, withdrawal and repair, authority caps, compatibility and read-only diagnostics. The correction requires focused correctness retesting and independent re-review on its exact SHA. This round requires no additional provider dispatch. The prior four-scenario live evidence remains tied to `c8571a3649ac2cf1d4da537efc157347280f7e49` and used 42/96 calls. The corrected summary-freeze, ordinary-cycle, retry, withdrawal and recovery suite passed 31/31 in 41.59 seconds, and TypeScript checks passed. Independent re-review, PR creation and exact-HEAD CI remain pending. Full benchmark status is `NOT_RUN_BY_MASTER_SCOPE`.
+
+## R2 · PASS_PENDING_CI
+
+本机 Claude Code 只读回审产品提交 `a659925a2be4e6fad262b79b733bacaab6a9a0af`，相对 `18b00db` 的差异仅含 `input-projection.ts`、`memory-summary.ts`、`maintenance-diagnostics.ts`、两条新增用例及文档。复核者未执行测试、未发送模型请求。
+
+Local Claude Code re-reviewed product commit `a659925a2be4e6fad262b79b733bacaab6a9a0af` read-only. Relative to `18b00db`, the delta touches only `input-projection.ts`, `memory-summary.ts`, `maintenance-diagnostics.ts`, two new tests and documentation. The reviewer ran no tests or model requests.
+
+| 发现 / Finding | R2 结论 / R2 conclusion |
+| --- | --- |
+| M1 | **已解决 / Resolved**。累计退出集合按回执内容哈希缓存，最多八个回执头；遍历在命中已缓存祖先时合并并停止。回执自身形状、会话与序号校验先于缓存查询，父回执发布先于子回执的校验在使用父集合前完成，新头不能继承未认证的父集合。`projection-chain.test.ts` 的 320 条回执计数断言对准修正本身。Cumulative exits are cached per receipt content hash for at most eight heads; traversal merges a cached ancestor and stops. Each receipt's own shape/session/sequence checks precede the cache lookup, and the parent-published-before-child check runs before a parent set is used, so a new head cannot inherit an unauthenticated parent. The 320-receipt counting assertions target the fix itself. |
+| m1 | **已解决 / Resolved**。来源冻结位于摘要失败处理内：完整性失败持久记为 `FAILED`、`SUMMARY_SOURCE_INTEGRITY_BLOCKED`、不自动重试；若 Store 无法写入引用缺失对象的新修订，则按当前修订记录 `memory.maintenance.integrity_blocked`，`summaryDue` 在对象可读前不再调度。精确字节恢复后同一任务续跑。Source freezing is inside summary failure handling: integrity failures durably become `FAILED` with `SUMMARY_SOURCE_INTEGRITY_BLOCKED` and no automatic retry; if the Store cannot write a revision referencing a missing object, an `integrity_blocked` event is bound to the current revision and `summaryDue` withholds scheduling until the objects are readable. Exact-byte restoration resumes the same job. |
+| m2 | **已解决 / Resolved**。注释如实说明每次诊断查询会核验已完成周期的 CAS 证明与来源。The comment now states the per-query CAS proof/source verification cost. |
+
+未发现回归：摘要改写在忽略空白的差异中仅改变失败路径与 `summaryDue`。No regressions found: ignoring whitespace, the summary rewrite changes only the failure path and `summaryDue`.
+
+非阻塞备注：全新任务（尚无待处理任务）在首次提交前读取来源失败时仍直接抛错、不落盘；此时没有遗留待处理状态，下一轮从头重建，与修正前一致。Optional note: for a brand-new job (no pending job yet), a source-read failure before its first commit still throws without a durable record; nothing is left pending and the next pass rebuilds from scratch, unchanged from before.
+
+复核依据的调度者证据：定向复测 13/13（回执链、退出、诊断）与 31/31（摘要冻结、普通周期、重试、来源撤回、恢复），TypeScript、`docs:check` 与 diff 检查通过。四场景真实验证仍绑定 `c8571a3`（42/96 次调用），本差异不影响其覆盖路径，无需新增真实调用。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。
+
+Scheduler evidence relied on: focused 13/13 (chain, exit, diagnostics) and 31/31 (summary freeze, ordinary cycle, retry, withdrawal, recovery); TypeScript, `docs:check` and diff checks passed. The four-scenario live evidence stays tied to `c8571a3` (42/96 calls); this delta does not affect its exercised paths, so no new live calls are required. Full benchmark: `NOT_RUN_BY_MASTER_SCOPE`.
+
+**结论 / Verdict: `PASS_PENDING_CI`**，审定产品 SHA `a659925a2be4e6fad262b79b733bacaab6a9a0af`。之后仅追加本复核记录类文档；最终准确 HEAD 与仅文档差异的核对记录在 PR 描述中。CI 状态以 PR 检查为准，仍需 Master 终审；未合并、未部署、未关闭 issue。Reviewed product SHA `a659925a2be4e6fad262b79b733bacaab6a9a0af`. Only review/status documentation follows; the final exact HEAD and docs-only delta check are recorded in the PR description. CI status is reported in PR checks; Master final review is still required. No merge, deployment or issue closure.
