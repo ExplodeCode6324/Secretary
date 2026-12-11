@@ -284,3 +284,104 @@ test("full authority defers new summary admission without blocking maintenance o
       MEMORY_LIMITS.targets,
     );
   }));
+
+test("reworded constraints remain bounded and replayed candidates cannot permanently fail maintenance", async () =>
+  fixture((app) => {
+    const original = item("Standing rules", {
+      constraints: Array.from(
+        { length: 9 },
+        (_, n) => `Rule ${n}: require confirmation`,
+      ),
+    });
+    app.store.commit([
+      revise(app.store.all<Consciousness>("Consciousness")[0], {
+        items: [original],
+      }),
+    ]);
+    for (let round = 0; round < 4; round++) {
+      const cs = app.store.all<Consciousness>("Consciousness")[0];
+      const proposed = {
+        ...cs.items[0],
+        constraints: original.constraints.map(
+          (_, n) => `Rephrased ${round}/${n}: confirmation required`,
+        ),
+      };
+      // Exercise the exact same completed checkpoint twice before committing:
+      // a retry of a pre-fix failed merge can now advance without another model call.
+      const attempt = () =>
+        mergeMemoryCandidate(app.store, cs, cs, [proposed], [], {
+          sourceEnd: round + 1,
+        });
+      const first = attempt(),
+        replay = attempt();
+      assert.deepEqual(replay.patch.items, first.patch.items);
+      assert.deepEqual(first.patch.items[0].constraints, original.constraints);
+      assert.deepEqual(first.unresolved, [original.item_id]);
+      app.store.commit([...first.records, revise(cs, first.patch)]);
+    }
+  }));
+
+test("source-quoted new constraint is admitted without retracting an unrelated rule", async () =>
+  fixture(async (app) => {
+    const old = item("Receipts", { constraints: ["no debt"] });
+    app.store.commit([
+      revise(app.store.all<Consciousness>("Consciousness")[0], {
+        items: [old],
+      }),
+    ]);
+    const cs = app.store.all<Consciousness>("Consciousness")[0];
+    const text = "From now on require receipts, while retaining no debt.";
+    const ref = app.store.put(text, "text/plain");
+    const model = { ...fixtureModel, contextWindow: 120000, maxTokens: 8192 };
+    const plan = createSummaryPlan({
+      model,
+      refs: [ref],
+      items: [old],
+      commitments: [],
+      sources: [{ id: "addition", text }],
+    });
+    const candidate = await runSummary({
+      store: app.store,
+      model,
+      stream: (m) =>
+        replyStream(
+          [
+            {
+              type: "text",
+              text: JSON.stringify({
+                items: [{ ...old, constraints: ["require receipts"] }],
+                constraint_additions: [
+                  {
+                    item_id: old.item_id,
+                    constraint: "require receipts",
+                    source_quote: text,
+                  },
+                ],
+              }),
+            },
+          ],
+          m,
+        ),
+      sessionID: cs.session_id,
+      loopID: id(),
+      consciousnessRevision: cs.revision,
+      refs: [ref],
+      plan,
+      commitments: [],
+      candidate: { items: [old], completed: 0 },
+      checkpoint: () => {},
+    });
+    const merged = mergeMemoryCandidate(
+      app.store,
+      cs,
+      cs,
+      candidate.items,
+      [],
+      { additions: candidate.constraint_additions },
+    );
+    assert.deepEqual(merged.patch.items[0].constraints, [
+      "no debt",
+      "require receipts",
+    ]);
+    assert.deepEqual(merged.unresolved, []);
+  }));

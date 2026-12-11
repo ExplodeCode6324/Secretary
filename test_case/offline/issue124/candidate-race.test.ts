@@ -114,7 +114,11 @@ const createItem = (
     delta,
     result: applyMemoryDelta(
       app.store,
-      { sessionID: app.host.sessionID, loopID: source.loopID, operationID: id() },
+      {
+        sessionID: app.host.sessionID,
+        loopID: source.loopID,
+        operationID: id(),
+      },
       delta,
     ),
   };
@@ -152,13 +156,15 @@ test("in-flight summary candidate merges after an unrelated bookkeeping revision
             ...value,
             summary: value.summary + " (checked)",
           }))
-        : [(() => {
-            const fresh = { ...item("Bookkeeping race topic") } as {
-              item_id?: string;
-            };
-            delete fresh.item_id;
-            return fresh;
-          })()];
+        : [
+            (() => {
+              const fresh = { ...item("Bookkeeping race topic") } as {
+                item_id?: string;
+              };
+              delete fresh.item_id;
+              return fresh;
+            })(),
+          ];
       return replyStream(
         [{ type: "text", text: JSON.stringify({ items: proposed }) }],
         m,
@@ -244,7 +250,9 @@ test("in-flight summary candidate cannot overwrite a terminal delta committed wh
   };
   await fixture(async ({ app, accept }) => {
     const created = createItem(app, accept, "paused summary target");
-    app.host.accept("A later summary source that must not outrun the terminal delta.");
+    app.host.accept(
+      "A later summary source that must not outrun the terminal delta.",
+    );
     await app.host.drain();
     summary.arm();
     const running = app.host.compact();
@@ -324,9 +332,7 @@ test("delayed extraction merge retains a commitment cancelled while its call was
   await fixture(async ({ app, accept }) => {
     const text = "send the synthetic report after review";
     const created = createItem(app, accept, text, "commitment");
-    app.host.accept(
-      "Please send the synthetic report after review. " + text,
-    );
+    app.host.accept("Please send the synthetic report after review. " + text);
     await app.host.drain();
     extraction.arm();
     const running = app.host.compact();
@@ -354,7 +360,10 @@ test("delayed extraction merge retains a commitment cancelled while its call was
       1,
       "no duplicate commitment from the delayed extraction",
     );
-    assert.equal(ledger.find((c) => c.id === created.result.target_id)!.state, "CANCELLED");
+    assert.equal(
+      ledger.find((c) => c.id === created.result.target_id)!.state,
+      "CANCELLED",
+    );
     const job = app.store
       .all<MemoryExtractionJob>("MemoryExtractionJob")
       .at(-1)!;
@@ -368,5 +377,208 @@ test("delayed extraction merge retains a commitment cancelled while its call was
       saved.commitments.find((c) => c.id === created.result.target_id)!.state,
       "CANCELLED",
     );
+  }, stream);
+});
+
+test("late reworded extraction uses real journal cuts and cannot recreate a closed Main target", async () => {
+  const extraction = control();
+  const stream: StreamFn = async (m, c, o) => {
+    const system = contentText(c.messages[0].content);
+    if (system.includes("COMMITMENT_EXTRACTION:")) {
+      if (extraction.armed) await extraction.hold();
+      return replyStream(
+        [
+          {
+            type: "text",
+            text: JSON.stringify({
+              quotes: ["send the synthetic report after review"],
+            }),
+          },
+        ],
+        m,
+      );
+    }
+    if (system.includes("CONSCIOUSNESS:"))
+      return replyStream(
+        [
+          {
+            type: "text",
+            text: JSON.stringify({
+              items: [
+                {
+                  ...item("Extraction race topic"),
+                  item_id: undefined,
+                },
+              ],
+            }),
+          },
+        ],
+        m,
+      );
+    return replyStream([{ type: "text", text: "ok" }], m);
+  };
+  await fixture(async ({ app, accept }) => {
+    const text = "deliver the report after approval";
+    const created = createItem(app, accept, text, "commitment");
+    app.host.accept("Please send the synthetic report after review. " + text);
+    await app.host.drain();
+    extraction.arm();
+    const running = app.host.compact();
+    // Extraction is enqueued by summary and drained inside compact; the hold
+    // starts at its first model call.
+    await extraction.entered;
+    const cancel = accept("cancel the synthetic report request");
+    commitDelta(app, cancel, {
+      ...created.delta,
+      target_id: created.result.target_id,
+      target_revision: 1,
+      change: "cancel",
+      source_event_ids: [cancel.eventID],
+      source_quote: "cancel the synthetic report request",
+    });
+    extraction.release();
+    await running;
+    const cs = app.store.get<Consciousness>(
+      "Consciousness",
+      app.host.session.consciousness_id,
+    );
+    const ledger = cs.commitments ?? [];
+    assert.equal(
+      ledger.length,
+      1,
+      "late differently-worded quote must not become a new OPEN obligation",
+    );
+    assert.equal(
+      ledger.filter((c) => c.text === text).length,
+      1,
+      "no duplicate commitment from the delayed extraction",
+    );
+    assert.equal(
+      ledger.find((c) => c.id === created.result.target_id)!.state,
+      "CANCELLED",
+    );
+    const job = app.store
+      .all<MemoryExtractionJob>("MemoryExtractionJob")
+      .at(-1)!;
+    assert(job.source_event_ids.length > 0);
+    assert(
+      job.source_event_ids.every(
+        (eventID) =>
+          app.store.eventById(eventID)?.event_type === "main.message",
+      ),
+    );
+    assert.equal(
+      app.store.eventById(cancel.eventID)?.event_type,
+      "input.accepted",
+    );
+    assert(
+      job.source_end_sequence < app.store.eventById(cancel.eventID)!.sequence,
+    );
+    assert.equal(job.state, "SUCCEEDED");
+    assert.equal(job.merged, true);
+    const saved = app.store.read<{
+      commitments: { id: string; state: string }[];
+      unresolved_reason: string | null;
+    }>(job.candidate_ref!);
+    assert.equal(
+      saved.commitments.find((c) => c.id === created.result.target_id)!.state,
+      "CANCELLED",
+    );
+  }, stream);
+});
+
+test("late summary new identity is deferred using the real message/input sequence cut", async () => {
+  const summary = control();
+  const stream: StreamFn = async (m, c, o) => {
+    const system = contentText(c.messages[0].content);
+    if (system.includes("COMMITMENT_EXTRACTION:"))
+      return replyStream([{ type: "text", text: '{"quotes":[]}' }], m);
+    if (system.includes("CONSCIOUSNESS:")) {
+      if (summary.armed) await summary.hold();
+      const packet = JSON.parse(
+        contentText(c.messages.findLast((x) => x.role === "user")!.content),
+      );
+      const previous: WorkItem[] = packet.previous_items ?? [];
+      return replyStream(
+        [
+          {
+            type: "text",
+            text: JSON.stringify({
+              items: [
+                ...previous.map((value) => ({
+                  ...value,
+                  summary: value.summary,
+                })),
+                ...(summary.armed
+                  ? [{ ...item("late shadow target"), item_id: undefined }]
+                  : []),
+              ],
+            }),
+          },
+        ],
+        m,
+      );
+    }
+    return replyStream([{ type: "text", text: "ok" }], m);
+  };
+  await fixture(async ({ app, accept }) => {
+    const created = createItem(app, accept, "paused summary target");
+    app.host.accept(
+      "A later summary source that must not outrun the terminal delta.",
+    );
+    await app.host.drain();
+    summary.arm();
+    const running = app.host.compact();
+    await summary.entered;
+    const finish = accept("finish the paused summary target");
+    const completed = commitDelta(app, finish, {
+      ...created.delta,
+      target_id: created.result.target_id,
+      target_revision: 1,
+      change: "complete",
+      source_event_ids: [finish.eventID],
+      source_quote: "finish the paused summary target",
+    });
+    assert.equal(completed.state, "COMPLETED");
+    summary.release();
+    await running;
+    const job = latestJob(app);
+    assert.equal(job.state, "COMMITTED", job.validation_errors.join("\n"));
+    const cs = app.store.get<Consciousness>(
+      "Consciousness",
+      app.host.session.consciousness_id,
+    );
+    const target = cs.items.find(
+      (value) => value.item_id === created.result.target_id,
+    )!;
+    assert(!cs.items.some((i) => i.summary === "late shadow target"));
+    const pending = app.store.read<{ unresolved_item_ids: string[] }>(
+      job.candidate_ref!,
+    );
+    assert.equal(pending.unresolved_item_ids.length, 1);
+    assert(
+      job.source_event_ids.every(
+        (eventID) =>
+          app.store.eventById(eventID)?.event_type === "main.message",
+      ),
+    );
+    assert.equal(
+      app.store.eventById(finish.eventID)?.event_type,
+      "input.accepted",
+    );
+    assert(
+      job.source_end_sequence! < app.store.eventById(finish.eventID)!.sequence,
+    );
+    assert.equal(target.state, "COMPLETED");
+    assert.equal(target.revision, 2);
+    assert.equal(
+      target.last_activity_at,
+      app.store.eventById(finish.eventID)!.occurred_at,
+      "summary merge did not refresh or overwrite activity",
+    );
+    const receipts = app.store
+      .all<MemoryDeltaReceipt>("MemoryDeltaReceipt")
+      .filter((r) => r.target_id === created.result.target_id);
+    assert.equal(receipts.length, 2);
   }, stream);
 });

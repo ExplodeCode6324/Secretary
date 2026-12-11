@@ -19,7 +19,7 @@
     "docs/architecture.md": "f4f292ec4e849d1e9bd266b90d6c4a52d98059c3ccc28774a98de28f6f5a32b9",
     "docs/data-flow.md": "dc48f766049da0d563dfedf00e94d269c798f5c9b8266fa5274dc330b681fe9c",
     "docs/invariants.md": "7d4cfcbc46e63920dfcab10f2aea85f11264ec948e4fac3107dea6cb69be8fad",
-    "docs/memory-and-prompts.md": "914da9786e7056bfdab7993b0528c8e3370e51b1e21016bb609386c2987ab6b3",
+    "docs/memory-and-prompts.md": "5f807824daf7c0dc429b45078d8839067938f9d67131f7b413c0fa0d0abb154e",
     "docs/world-memory.md": "b3bb89bec19ae58bfc109529dad11838fa11337b08baebcd64ac2fd213b8c7f6",
     "docs/operations.md": "a492e7acb48be4405bb07072e87db071e126035af646ecf1fc44bd0ca42df395",
     "docs/data-model.md": "6dc1056131c5786ae54ce2a96e3c4eb6384ddbd1063e00b4873498ec3d7b1711",
@@ -153,7 +153,7 @@
     "test_case/offline/issue2/README.md": "ca30d99aa6262c09c0bc0952ce53b9b3adbb844565884c452fe63c91f8a4bdc6",
     "test_case/offline/issue5/README.md": "3baf27bf3d3e621631ea183b92f6830ea77de42e976ad5d1a4da76e9bcf86a0f"
   },
-  "catalog_sha256": "447902916c388c521d4a40388c3bcdb63f531592faa5c629468fc266d7b37271",
+  "catalog_sha256": "e13dd2a53b55cc41c537a6bd66bfe72642bf0ae3fc5d6ff2c1daadf54da6c271",
   "outputs": [
     "README.fr.md",
     "README.ja.md",

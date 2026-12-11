@@ -616,11 +616,15 @@ function queryMemoryProposals(
     }>(job.candidate_ref);
     for (const target of candidate.unresolved_item_ids ?? []) {
       const item = candidate.proposed_items?.find((i) => i.item_id === target);
-      if (item && !store.find("MemoryItemState", target))
+      if (item)
         rows.push({
           proposal_id: target,
           kind: "item",
-          text: item.summary.slice(0, 1800),
+          text: (
+            item.summary +
+            "\nProposed constraints: " +
+            JSON.stringify(item.constraints)
+          ).slice(0, 4000),
           candidate_ref: job.candidate_ref,
         });
     }
@@ -790,6 +794,7 @@ export function mergeMemoryCandidate(
     sourceEnd?: number;
     sourceIDs?: string[];
     retractions?: ConstraintRetraction[];
+    additions?: ConstraintRetraction[];
   } = {},
 ) {
   const all = memoryItems(store, current),
@@ -823,7 +828,14 @@ export function mergeMemoryCandidate(
                   (r) => r.item_id === old.item_id && r.constraint === value,
                 ),
             ),
-            ...proposal.constraints,
+            ...proposal.constraints.filter(
+              (value) =>
+                old.constraints.includes(value) ||
+                evidence.retractions?.some((r) => r.item_id === old.item_id) ||
+                evidence.additions?.some(
+                  (r) => r.item_id === old.item_id && r.constraint === value,
+                ),
+            ),
           ]),
         ],
         ...(old.source_event_ids
@@ -844,17 +856,26 @@ export function mergeMemoryCandidate(
             }
           : {}),
       };
-      if (merged.constraints.length > Math.max(16, old.constraints.length))
-        fail("MEMORY_CONSTRAINT_LIMIT");
+      if (merged.constraints.length > Math.max(16, old.constraints.length)) {
+        merged.constraints = old.constraints;
+        unresolved.push(old.item_id);
+      } else if (
+        proposal.constraints.some(
+          (value) => !merged.constraints.includes(value),
+        )
+      ) {
+        unresolved.push(old.item_id);
+      }
       if (JSON.stringify(merged) !== JSON.stringify(old))
         merged.revision = revision(old) + 1;
       byID.set(old.item_id, merged);
     } else {
-      // Only shared historical lineage is ambiguous, never unrelated terminal targets.
+      // Candidate message IDs and delta input IDs are different namespaces.
+      // Compare their durable journal cut: a later terminal event makes a new
+      // identity from the older batch ambiguous, regardless of model wording.
       const overlaps = (i: WorkItem | MemoryCommitment) =>
-        evidence.sourceIDs?.some((source) =>
-          i.source_event_ids?.includes(source),
-        ) && (evidence.sourceEnd ?? 0) <= (i.last_source_sequence ?? 0);
+        evidence.sourceEnd !== undefined &&
+        (i.last_source_sequence ?? 0) > evidence.sourceEnd;
       if (
         all.some((i) => (i.state ?? "OPEN") !== "OPEN" && overlaps(i)) ||
         migrateCommitments(current).some(

@@ -341,6 +341,7 @@ export function reconcileCommitments(
           (c) =>
             (c.state !== "OPEN" &&
               (c.text === text ||
+                (c.last_source_sequence ?? 0) > sourceEnd ||
                 c.source_batch?.source_event_ids.some((id) =>
                   sourceBatch?.source_event_ids.includes(id),
                 ))) ||
