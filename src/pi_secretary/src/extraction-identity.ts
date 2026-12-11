@@ -33,39 +33,21 @@ export function legacySettingsAliases(
   boundary = store.sequence,
 ) {
   const aliases = new Map<string, { keys: string[]; ambiguous: boolean }>();
-  const applications = new Set(
-    (
-      observedApplications ??
-      store.all<SettingsApplication>("SettingsApplication")
-    )
-      .filter((app) => app.session_id === sessionID && loopIDs.has(app.id))
-      .map((app) => app.id),
-  );
-  if (!applications.size) return aliases;
+  const applications =
+    observedApplications ??
+    [...loopIDs].flatMap((id) => {
+      const app = store.find<SettingsApplication>("SettingsApplication", id);
+      return app ? [app] : [];
+    });
   const refs = new Map<
     string,
     NonNullable<SettingsApplication["source_ref"]>
   >();
-  for (const frame of store.projectionFrames)
-    if (frame.sequence <= boundary)
-      for (const mutation of frame.mutations) {
-        if (
-          mutation.object_type !== "SettingsApplication" ||
-          !applications.has(mutation.object_id)
-        )
-          continue;
-        const app = store.read<SettingsApplication>(mutation.snapshot);
-        if (app.source_ref && app.session_id === sessionID)
-          refs.set(app.source_ref.sha256, app.source_ref);
-      }
-  const events = new Map(
-    store.logs
-      .filter(
-        (e) =>
-          e.event_type === "main.message" && e.scope.session_id === sessionID,
-      )
-      .map((e) => [e.event_id, e]),
-  );
+  for (const app of applications) {
+    if (app.session_id !== sessionID || !loopIDs.has(app.id)) continue;
+    for (const ref of store.settingsSourceRefs(app.id, sessionID, boundary))
+      refs.set(ref.sha256, ref);
+  }
   for (const ref of refs.values()) {
     const source = store.read<SettingsSource>(ref);
     const messages = source.extraction_messages ?? [];
@@ -76,8 +58,14 @@ export function legacySettingsAliases(
         .sort((a, b) => Number(a.id.slice(65)) - Number(b.id.slice(65)));
       const matched = messages
         .flatMap((m) => {
-          const event = events.get(m.id);
-          if (!event || event.sequence > source.end_sequence) return [];
+          const event = store.eventById(m.id);
+          if (
+            !event ||
+            event.event_type !== "main.message" ||
+            event.scope.session_id !== sessionID ||
+            event.sequence > source.end_sequence
+          )
+            return [];
           const raw = store.read<AgentMessage>(event.payload);
           return authenticatedIdentityHash(store, raw) === digest &&
             (raw.role === "user" || raw.role === "assistant") &&

@@ -437,7 +437,7 @@ export function authenticatedIdentityHash(store: Store, message: AgentMessage) {
 }
 export function assertActiveSourceEvents(store: Store, ids: string[]) {
   for (const id of ids) {
-    const event = store.logs.find((e) => e.event_id === id);
+    const event = store.eventById(id);
     if (!event) continue;
     if (
       event.event_type === "input.accepted" &&

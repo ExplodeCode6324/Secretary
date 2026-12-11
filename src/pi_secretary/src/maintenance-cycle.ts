@@ -318,7 +318,6 @@ function requirements(
   store: Store,
   cycle: MaintenanceCycle,
   records: Stored[],
-  active = true,
 ) {
   const manifest = verifyCycleSources(store, cycle, false);
   const withdrawn = withdrawnCycleSources(store, cycle);
@@ -329,25 +328,62 @@ function requirements(
   );
   const allWithdrawn =
     manifest.sources.length > 0 && withdrawn.length === manifest.sources.length;
-  const known = new Map(
-    store
-      .all<MemoryExtractionJob>("MemoryExtractionJob")
-      .filter((j) => j.session_id === cycle.session_id)
-      .map((j) => [j.id, j]),
-  );
-  for (const r of records)
-    if (
+  if (cycle.required_source_keys.every((key) => waived.has(key)))
+    return {
+      jobs: [],
+      missing: false,
+      withdrawn,
+      allWithdrawn,
+      sources: manifest.sources,
+    };
+  const stagedJobs = records.filter(
+    (r): r is MemoryExtractionJob =>
       r.record_type === "MemoryExtractionJob" &&
-      r.session_id === cycle.session_id
-    )
-      known.set(r.id, r);
+      r.session_id === cycle.session_id,
+  );
+  const stagedByID = new Map(stagedJobs.map((j) => [j.id, j]));
+  const applications = store.indexed<SettingsApplication>(
+    "SettingsApplication",
+    "session_id",
+    [cycle.session_id],
+  );
+  const settingsOwners = new Set(
+    applications
+      .filter(
+        (app) =>
+          stagedJobs.some((j) => j.owner_id === app.id) ||
+          store
+            .indexed<MemoryExtractionJob>("MemoryExtractionJob", "owner_id", [
+              app.id,
+            ])
+            .some(
+              (j) => j.session_id === cycle.session_id && !stagedByID.has(j.id),
+            ),
+      )
+      .map((app) => app.id),
+  );
   const aliases = legacySettingsAliases(
     store,
     cycle.session_id,
-    new Set(
-      [...known.values()].flatMap((j) => (j.owner_id ? [j.owner_id] : [])),
-    ),
+    settingsOwners,
+    applications,
   );
+  const keys = new Set<string>();
+  for (const key of cycle.required_source_keys) {
+    if (waived.has(key)) continue;
+    keys.add(key);
+    for (const alias of aliases.get(key)?.keys ?? []) keys.add(alias);
+  }
+  const known = [
+    ...store
+      .indexed<MemoryExtractionJob>("MemoryExtractionJob", "source_keys", [
+        ...keys,
+      ])
+      .filter(
+        (j) => j.session_id === cycle.session_id && !stagedByID.has(j.id),
+      ),
+    ...stagedJobs.filter((j) => j.source_keys.some((key) => keys.has(key))),
+  ];
   const jobs: MemoryExtractionJob[] = [];
   let missing = false;
   for (const key of cycle.required_source_keys) {
@@ -355,13 +391,11 @@ function requirements(
     const alias = aliases.get(key);
     if (
       alias?.ambiguous &&
-      [...known.values()].some((j) =>
-        j.source_keys.some((k) => alias.keys.includes(k)),
-      )
+      known.some((j) => j.source_keys.some((k) => alias.keys.includes(k)))
     )
       throw Error("MAINTENANCE_LEGACY_IDENTITY_AMBIGUOUS");
     const acceptable = new Set([key, ...(alias?.keys ?? [])]);
-    const matches = [...known.values()].filter(
+    const matches = known.filter(
       (j) => !j.repaired_by && j.source_keys.some((k) => acceptable.has(k)),
     );
     if (matches.length !== 1) {
@@ -386,13 +420,14 @@ function requirements(
       throw Error("MAINTENANCE_EXTRACTION_SOURCE_MISMATCH");
     if (!jobs.some((j) => j.id === job.id)) jobs.push(job);
   }
-  return { jobs, missing, withdrawn, allWithdrawn };
+  return { jobs, missing, withdrawn, allWithdrawn, sources: manifest.sources };
 }
 
 /** Append cycle mutations to the authority/owner/merge frame being published. */
 export function withCyclePublication(
   store: Store,
   records: Stored[],
+  sessionID?: string,
 ): Stored[] {
   const supplied = new Map(
     records
@@ -404,7 +439,32 @@ export function withCyclePublication(
   const result: Stored[] = records.filter(
     (r) => r.record_type !== "MaintenanceCycle",
   );
-  for (const before of store.all<MaintenanceCycle>("MaintenanceCycle")) {
+  const sessions = sessionID
+    ? [sessionID]
+    : [
+        ...new Set(
+          records.flatMap((r) =>
+            "session_id" in r && r.session_id ? [r.session_id] : [],
+          ),
+        ),
+      ];
+  const open = sessions.length
+    ? store.indexed<MaintenanceCycle>(
+        "MaintenanceCycle",
+        "open_session",
+        sessions,
+      )
+    : store.indexed<MaintenanceCycle>("MaintenanceCycle", "state", [
+        "PENDING",
+        "TERMINAL_FAILED",
+      ]);
+  const candidates = new Map(open.map((cycle) => [cycle.id, cycle]));
+  for (const id of supplied.keys()) {
+    if (candidates.has(id)) continue;
+    const previous = store.find<MaintenanceCycle>("MaintenanceCycle", id);
+    if (previous) candidates.set(id, previous);
+  }
+  for (const before of candidates.values()) {
     const cycle = supplied.get(before.id) ?? before;
     if (cycle.state === "COMPLETE" || cycle.state === "SUPERSEDED") {
       if (supplied.has(cycle.id)) result.push(cycle);
@@ -554,17 +614,11 @@ export function withCyclePublication(
       );
     } else if (supplied.has(cycle.id)) result.push(cycle);
   }
-  const complete = [
-    ...result.filter(
-      (r): r is MaintenanceCycle =>
-        r.record_type === "MaintenanceCycle" && r.state === "COMPLETE",
-    ),
-    ...store
-      .all<MaintenanceCycle>("MaintenanceCycle")
-      .filter((c) => c.state === "COMPLETE"),
-  ];
-  for (const old of store.all<MaintenanceCycle>("MaintenanceCycle")) {
-    if (["COMPLETE", "SUPERSEDED"].includes(old.state)) continue;
+  const completing = result.filter(
+    (record): record is MaintenanceCycle =>
+      record.record_type === "MaintenanceCycle" && record.state === "COMPLETE",
+  );
+  for (const old of open) {
     const owner = get<Owner>(store, records, old.owner_type, old.owner_id);
     if (owner?.state !== "STALE" && owner?.state !== "FAILED") continue;
     let original: CycleManifest;
@@ -573,20 +627,31 @@ export function withCyclePublication(
     } catch {
       continue;
     }
-    const replacement = complete.find((c) => {
-      if (c.id === old.id || c.session_id !== old.session_id) return false;
+    const sameSources = (candidate: MaintenanceCycle) => {
+      if (candidate.id === old.id || candidate.session_id !== old.session_id)
+        return false;
       try {
-        const sources = verifyCycleSources(store, c, false).sources;
-        return original.sources.every((s) =>
+        const sources = verifyCycleSources(store, candidate, false).sources;
+        return original.sources.every((source) =>
           sources.some(
-            (n) => n.id === s.id && n.identity_hash === s.identity_hash,
+            (other) =>
+              other.id === source.id &&
+              other.identity_hash === source.identity_hash,
           ),
         );
       } catch {
-        // A corrupt proof cannot supersede another source obligation.
+        // A corrupt manifest cannot supersede another source obligation.
         return false;
       }
-    });
+    };
+    const replacement =
+      completing.find(sameSources) ??
+      store
+        .completedMaintenanceForSource(
+          old.session_id,
+          original.sources[0]?.id ?? "",
+        )
+        .find(sameSources);
     if (!replacement) continue;
     const at = result.findIndex(
       (r) => r.record_type === "MaintenanceCycle" && r.id === old.id,
@@ -605,7 +670,7 @@ export function withCyclePublication(
 
 /** Startup/pump repair is local and idempotent; no dispatch, crop or index writes. */
 export function finalizeCycles(store: Store, sessionID: string) {
-  const records = withCyclePublication(store, []).filter(
+  const records = withCyclePublication(store, [], sessionID).filter(
     (r) => r.record_type === "MaintenanceCycle" && r.session_id === sessionID,
   );
   if (records.length) store.commit(records);
@@ -724,6 +789,7 @@ export function validateMaintenanceFrame(
   txn: JournalTransaction,
   records: Stored[],
 ) {
+  const completed = new Map<string, string[]>();
   for (const cycle of records) {
     if (cycle.record_type !== "MaintenanceCycle") continue;
     const old = store.find<MaintenanceCycle>("MaintenanceCycle", cycle.id);
@@ -826,7 +892,7 @@ export function validateMaintenanceFrame(
     )
       throw Error("MAINTENANCE_COMPLETION_NOT_ATOMIC");
     // Replay uses immutable source identity, not a later withdrawal state.
-    const checked = requirements(store, cycle, records, false);
+    const checked = requirements(store, cycle, records);
     const jobs = checked.jobs;
     if (
       JSON.stringify(checked.withdrawn) !==
@@ -861,5 +927,12 @@ export function validateMaintenanceFrame(
       )
     )
       throw Error("MAINTENANCE_UNRESOLVED_PROPOSAL");
+    // Install only after the checked completion frame is durable. The empty
+    // lookup key supports a failed owner whose frozen manifest had no sources.
+    completed.set(cycle.id, [
+      "",
+      ...checked.sources.map((source) => source.id),
+    ]);
   }
+  return completed;
 }

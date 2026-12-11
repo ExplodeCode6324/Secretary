@@ -1,3 +1,7 @@
+import {
+  freezeLegacySettings,
+  completeSyntheticSources,
+} from "./helpers/legacy-settings.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -72,6 +76,7 @@ async function apply(app: App) {
     app.settings.draft().revision,
     id(),
   ) as SettingsApplication;
+  freezeLegacySettings(app, requested);
   await app.settings.tick();
   return app.store.get<SettingsApplication>(
     "SettingsApplication",
@@ -412,16 +417,17 @@ test("Issue5 compaction preserves authenticated unmarked history but grants no p
     // Same prefix and body, but no matching historical message identity.
     const forged = { ...genuine, timestamp: genuine.timestamp + 777 };
     const filler = await replyStream([
-      { type: "text", text: "Synthetic expendable response ".repeat(900) },
+      { type: "text", text: "Synthetic expendable response ".repeat(2000) },
     ]).result();
     const messages = [...history, forged, filler];
+    completeSyntheticSources(app, [forged, filler]);
     const candidate = buildCompaction({
       store: app.store,
       sessionID: app.host.sessionID,
       consciousness: memory(app),
       messages,
       protectedFromIndex: messages.length,
-      model: fixtureModel,
+      model: { ...fixtureModel, contextWindow: 8192 },
     });
     assert(candidate, "test forces context compaction");
     assert(

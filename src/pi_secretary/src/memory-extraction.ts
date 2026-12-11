@@ -24,6 +24,7 @@ import type {
   ModelCall,
   MemoryExtractionJob,
   Consciousness,
+  Session,
 } from "./contracts.ts";
 import { hash, base, revise, type Store } from "./store.ts";
 import { durableStream } from "./transport.ts";
@@ -564,9 +565,10 @@ export async function drainExtractions(
       true,
     ])
     .filter((j) => j.session_id === sessionID && !j.merged)) {
-    const cs = store
-      .all<Consciousness>("Consciousness")
-      .find((c) => c.session_id === sessionID)!;
+    const cs = store.get<Consciousness>(
+      "Consciousness",
+      store.get<Session>("Session", sessionID).consciousness_id,
+    );
     const result = await runExtraction(
       {
         ...options,

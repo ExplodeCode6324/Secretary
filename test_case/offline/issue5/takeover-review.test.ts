@@ -1,3 +1,4 @@
+import { freezeLegacySettings } from "./helpers/legacy-settings.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -55,6 +56,7 @@ async function apply(app: App, instruction: string) {
     app.settings.draft().revision,
     id(),
   ) as SettingsApplication;
+  freezeLegacySettings(app, request);
   await app.settings.tick();
   const saved = app.store.get<SettingsApplication>(
     "SettingsApplication",

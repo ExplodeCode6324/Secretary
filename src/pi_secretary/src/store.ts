@@ -19,6 +19,7 @@ import type {
   JournalTransaction,
   ModelCall,
   Input,
+  MaintenanceCycle,
 } from "./contracts.ts";
 
 export const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -78,7 +79,7 @@ function syncDir(dir: string) {
   }
 }
 const indexFields: Record<string, string[]> = {
-  MaintenanceCycle: ["session_id", "owner_id", "state"],
+  MaintenanceCycle: ["session_id", "owner_id", "state", "open_session"],
   MemoryItemState: ["session_id"],
   MemoryDeltaReceipt: ["session_id", "target_id"],
   AuthorizationRequest: ["state"],
@@ -100,26 +101,30 @@ const indexFields: Record<string, string[]> = {
   TaskPlan: ["state", "pending_requests.length", "title"],
   Operation: ["state", "process.state", "scope.execution_id"],
   ModelCall: ["scope.execution_id"],
-  SettingsApplication: ["state"],
+  SettingsApplication: ["state", "session_id"],
   CompactionJob: ["state"],
-  MemoryExtractionJob: ["pending_extraction"],
+  MemoryExtractionJob: ["pending_extraction", "source_keys", "owner_id"],
 };
-const fieldValue = (record: Stored, field: string): unknown =>
-  field === "pending_extraction" && record.record_type === "MemoryExtractionJob"
-    ? !record.repaired_by &&
-      !record.merged &&
-      (record.state !== "FAILED" || !!record.next_attempt_at)
-    : field === "task_round"
-      ? JSON.stringify([
-          (record as any).task_id,
-          (record as any).execution_round,
-        ])
-      : field === "task_occurrence"
-        ? JSON.stringify([
-            (record as any).task_id,
-            (record as any).occurrence_key,
-          ])
-        : field.split(".").reduce((value: any, key) => value?.[key], record);
+function fieldValues(record: Stored, field: string): unknown[] {
+  if (record.record_type === "MemoryExtractionJob") {
+    if (field === "source_keys") return record.source_keys;
+    if (field === "pending_extraction")
+      return [
+        !record.repaired_by &&
+          !record.merged &&
+          (record.state !== "FAILED" || !!record.next_attempt_at),
+      ];
+  }
+  if (field === "open_session" && record.record_type === "MaintenanceCycle")
+    return record.state === "PENDING" || record.state === "TERMINAL_FAILED"
+      ? [record.session_id]
+      : [];
+  if (field === "task_round" && record.record_type === "Execution")
+    return [JSON.stringify([record.task_id, record.execution_round])];
+  if (field === "task_occurrence" && record.record_type === "Execution")
+    return [JSON.stringify([record.task_id, record.occurrence_key])];
+  return [field.split(".").reduce((value: any, key) => value?.[key], record)];
+}
 export class Store {
   readonly taskIdentities = new TaskIdentityIndex();
   readonly dir: string;
@@ -145,23 +150,55 @@ export class Store {
   ): T[] {
     if (!indexFields[type]?.includes(field)) throw Error("UNKNOWN_STORE_INDEX");
     const wanted = new Set(values),
-      result: Stored[] = [];
+      found = new Map<string, Stored>();
     const index = this.indexes.get(type + ":" + field);
     if (exclude) {
       for (const [value, bucket] of index ?? [])
         if (!wanted.has(value))
-          for (const record of bucket.values()) result.push(record);
+          for (const record of bucket.values())
+            if (!fieldValues(record, field).some((key) => wanted.has(key)))
+              found.set(record.id, record);
     } else {
       for (const value of wanted)
         for (const record of index?.get(value)?.values() ?? [])
-          result.push(record);
+          found.set(record.id, record);
     }
+    const result = [...found.values()];
     result.sort(
       (a, b) =>
         this.recordOrder.get(type + ":" + a.id)! -
         this.recordOrder.get(type + ":" + b.id)!,
     );
     return structuredClone(result) as T[];
+  }
+  private completedMaintenanceBySource = new Map<string, Set<string>>();
+  completedMaintenanceForSource(sessionID: string, sourceID: string) {
+    const ids = this.completedMaintenanceBySource.get(
+      JSON.stringify([sessionID, sourceID]),
+    );
+    return [...(ids ?? [])]
+      .sort(
+        (a, b) =>
+          this.recordOrder.get("MaintenanceCycle:" + a)! -
+          this.recordOrder.get("MaintenanceCycle:" + b)!,
+      )
+      .map((id) => this.get<MaintenanceCycle>("MaintenanceCycle", id));
+  }
+  private settingsSourceHistory = new Map<
+    string,
+    Map<string, { sequence: number; ref: ObjectRef }>
+  >();
+  settingsSourceRefs(
+    applicationID: string,
+    sessionID: string,
+    boundary: number,
+  ) {
+    const history = this.settingsSourceHistory.get(
+      JSON.stringify([applicationID, sessionID]),
+    );
+    return [...(history?.values() ?? [])]
+      .filter(({ sequence }) => sequence <= boundary)
+      .map(({ ref }) => structuredClone(ref));
   }
   private payloadIndexes = new Map<
     string,
@@ -553,7 +590,7 @@ export class Store {
     }
     this.install(txn, digest, staged);
   }
-  private stage(txn: JournalTransaction, replay = false): Stored[] {
+  private stage(txn: JournalTransaction, replay = false) {
     const staged: Stored[] = [];
     const keys = new Set<string>();
     for (const m of txn.mutations) {
@@ -908,7 +945,7 @@ export class Store {
       )
         throw Error("MISSING_SESSION");
     }
-    validateMaintenanceFrame(this, txn, staged);
+    const completedMaintenance = validateMaintenanceFrame(this, txn, staged);
     validateWorldFrame(this, txn, staged, replay);
     validateScopeImportFrame(this, txn, staged, replay);
     const identityEvents = txn.log_records.filter(
@@ -941,9 +978,13 @@ export class Store {
         throw Error("DUPLICATE_RECEIPT");
       requests.add(r.request_id);
     }
-    return staged;
+    return { records: staged, completedMaintenance };
   }
-  private install(txn: JournalTransaction, digest: string, staged: Stored[]) {
+  private install(
+    txn: JournalTransaction,
+    digest: string,
+    { records: staged, completedMaintenance }: ReturnType<Store["stage"]>,
+  ) {
     this.taskIdentities.install(
       staged,
       txn.log_records.some((e) => e.event_type === IDENTITY_ACTIVATED),
@@ -970,17 +1011,37 @@ export class Store {
         const key = r.record_type + ":" + field;
         let index = this.indexes.get(key);
         if (!index) this.indexes.set(key, (index = new Map()));
-        if (previousRecord) {
-          const oldValue = fieldValue(previousRecord, field),
-            old = index.get(oldValue);
-          old?.delete(r.id);
-          if (old?.size === 0) index.delete(oldValue);
+        if (previousRecord)
+          for (const value of fieldValues(previousRecord, field)) {
+            const bucket = index.get(value);
+            bucket?.delete(r.id);
+            if (bucket?.size === 0) index.delete(value);
+          }
+        for (const value of fieldValues(r, field)) {
+          let bucket = index.get(value);
+          if (!bucket) index.set(value, (bucket = new Map()));
+          bucket.set(r.id, r);
         }
-        const value = fieldValue(r, field);
-        let bucket = index.get(value);
-        if (!bucket) index.set(value, (bucket = new Map()));
-        bucket.set(r.id, r);
       }
+      if (r.record_type === "SettingsApplication" && r.source_ref) {
+        const key = JSON.stringify([r.id, r.session_id]);
+        let history = this.settingsSourceHistory.get(key);
+        if (!history)
+          this.settingsSourceHistory.set(key, (history = new Map()));
+        if (!history.has(r.source_ref.sha256))
+          history.set(r.source_ref.sha256, {
+            sequence: txn.sequence,
+            ref: r.source_ref,
+          });
+      }
+      if (r.record_type === "MaintenanceCycle")
+        for (const sourceID of completedMaintenance.get(r.id) ?? []) {
+          const key = JSON.stringify([r.session_id, sourceID]);
+          let cycles = this.completedMaintenanceBySource.get(key);
+          if (!cycles)
+            this.completedMaintenanceBySource.set(key, (cycles = new Set()));
+          cycles.add(r.id);
+        }
       if (r.record_type === "DecisionRequest" && r.answer_request_id)
         this.decisionAnswerRequests.add(r.answer_request_id);
       if (r.record_type === "ModelCall") {

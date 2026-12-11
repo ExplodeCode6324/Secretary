@@ -1,6 +1,6 @@
 # Issue #147：完整维护周期、原文退出与恢复可靠性
 
-**状态 `PASS_PENDING_CI`**。Claude Code 独立实施复核 R1 在 `18b00db` 提出 M1/m1/m2，均已修正；R2 在产品提交 `a659925a2be4e6fad262b79b733bacaab6a9a0af` 给出 `PASS_PENDING_CI`。定向复测 13/13 与 31/31 通过。[实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。四场景[真实验证](evidence/issue147-maintenance-cycle/live-verification.md)仍绑定 `c8571a3`，使用 42/96 次调用，修订无需重新派发。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。CI 状态以 PR 检查为准，仍需 Master 终审；未合并、未部署。
+**状态 `CI_FIX_IN_PROGRESS`**。[PR #180](https://github.com/ExplodeCode6324/Secretary/pull/180) 首轮 CI（准确 HEAD `49db2e7`、运行 `48806474305`）失败。独立实施复核 R2 的 `PASS_PENDING_CI` 绑定产品提交 `a659925`。CI 修复及复测进行中，修复候选需独立回审和准确 HEAD CI。[首错与复测](evidence/issue147-maintenance-cycle/implementation.md#first-exact-head-ci-failure) · [实施复核](evidence/issue147-maintenance-cycle/implementation-review.md) · [完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。[真实模型证据](evidence/issue147-maintenance-cycle/live-verification.md)仍绑定 `c8571a3`（42/96 次）。完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。Master 终审、合并与部署尚待后续。
 
 ## 基线与职责
 
