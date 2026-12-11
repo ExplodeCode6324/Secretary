@@ -297,9 +297,14 @@ export async function withOwnedPostgres<T>(
     mode: 0o600,
   });
   try {
-    const pgEnvironment = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith("PG")),
-    );
+    const pgEnvironment = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith("PG")),
+      ),
+      // The recommended clean-environment entry must also start Homebrew PG:
+      // absent locale can trigger macOS locale initialization threads at boot.
+      LC_ALL: "C",
+    };
     const command = (program: string, args: string[]) =>
       execFileSync(program, args, {
         encoding: "utf8",
