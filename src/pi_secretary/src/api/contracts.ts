@@ -270,8 +270,8 @@ export interface DiagnosticsCapability {
   state: "supported";
   allowed: true;
   reason: null;
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -2364,8 +2364,8 @@ export interface DiagnosticsEvidence {
  * via the `definition` "DiagnosticsCall".
  */
 export interface DiagnosticsCall {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   id: string;
   session_id: string | null;
@@ -2418,8 +2418,8 @@ export interface DiagnosticsCall {
  * via the `definition` "DiagnosticsCalls".
  */
 export interface DiagnosticsCalls {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   items: DiagnosticsCall[];
   next_cursor: string | null;
@@ -2429,8 +2429,8 @@ export interface DiagnosticsCalls {
  * via the `definition` "DiagnosticsOverview".
  */
 export interface DiagnosticsOverview {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   session_id: string;
   roles: {
@@ -2455,10 +2455,11 @@ export interface DiagnosticsOverview {
       merged: boolean;
       next_attempt_at: string | null;
     }[];
-    complete_cycle_status: "unsupported";
+    complete_cycle_status: "supported";
     summary_count?: number;
     extraction_count?: number;
     sample_limit?: number;
+    cycle_count?: number;
   };
   call_count: number;
   world?: {
@@ -2473,8 +2474,8 @@ export interface DiagnosticsOverview {
  * via the `definition` "DiagnosticsTask".
  */
 export interface DiagnosticsTask {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   task_id: string;
   executions: {
@@ -2496,8 +2497,8 @@ export interface DiagnosticsTask {
  * via the `definition` "DiagnosticsMemory".
  */
 export interface DiagnosticsMemory {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   consciousness_revision: number;
@@ -2546,8 +2547,8 @@ export interface DiagnosticsMemory {
  * via the `definition` "DiagnosticsMemoryReceipts".
  */
 export interface DiagnosticsMemoryReceipts {
-  diagnostics_schema_version: "1";
-  capability_version: 1;
+  diagnostics_schema_version: "2";
+  capability_version: 2;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   total: number;
@@ -2564,4 +2565,269 @@ export interface DiagnosticsMemoryReceipts {
     target_kind: "item" | "commitment";
     target_id: string;
   }[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "MaintenanceControlCommand".
+ */
+export interface MaintenanceControlCommand {
+  cycle_id: string;
+  proposal_id?: string;
+  target_id?: string;
+  extraction_job_id?: string;
+  expected_cycle_revision: number;
+  expected_memory_revision: number;
+  target_revision?: number;
+  expected_job_revision?: number;
+  action:
+    | "link_current"
+    | "reject"
+    | "defer"
+    | "adopt_into_authority"
+    | "replan"
+    | "retry_merge"
+    | "repair_source";
+  authority_action?:
+    | "create_item"
+    | "create_commitment"
+    | "adopt_constraint"
+    | "retract_constraint"
+    | "replace_constraint";
+  value?: string;
+  old_constraint?: string;
+  source_quote: string;
+  note: string;
+  authorization_quote?: string;
+  /**
+   * @minItems 1
+   * @maxItems 20
+   */
+  authorization_event_ids?: string[];
+  request_id: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsMaintenanceRef".
+ */
+export interface DiagnosticsMaintenanceRef {
+  content_version: string;
+  bytes: string;
+  media_type: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsMaintenance".
+ */
+export interface DiagnosticsMaintenance {
+  diagnostics_schema_version: "2";
+  capability_version: 2;
+  watermark: DiagnosticsWatermark;
+  maintenance_capability_version: 1;
+  session_id: string;
+  total: number;
+  next_cursor: string | null;
+  cycles: {
+    id: string;
+    revision: number;
+    state: "PENDING" | "COMPLETE" | "SUPERSEDED" | "TERMINAL_FAILED";
+    policy_id: string;
+    owner: {
+      type: "CompactionJob" | "SettingsApplication";
+      id: string;
+      status: "available" | "unavailable";
+      state: string | null;
+      revision: number | null;
+      mode: string | null;
+    };
+    source_boundary: {
+      start_sequence: number;
+      end_sequence: number;
+    };
+    stages: {
+      summary: {
+        state: "PENDING" | "SAVED" | "COMMITTED" | "NOT_REQUIRED";
+      };
+      extraction: {
+        state:
+          | "PENDING"
+          | "RUNNING"
+          | "RETRY"
+          | "SUCCEEDED"
+          | "FAILED"
+          | "NOT_REQUIRED"
+          | "UNKNOWN";
+      };
+      merge: {
+        state: "PENDING" | "MERGED" | "NOT_REQUIRED" | "UNKNOWN";
+      };
+    };
+    keys: {
+      status: "available" | "unavailable";
+      required_total: number;
+      required: string[];
+      completed_total: number | null;
+      completed: string[];
+      pending_total: number | null;
+      pending: string[];
+      waived_total: number | null;
+      truncated: boolean;
+    };
+    association: {
+      status: "available" | "unknown";
+      complete: boolean | null;
+    };
+    extraction_jobs: {
+      id: string;
+      status: "available" | "unavailable";
+      state: string | null;
+      merged: boolean | null;
+      policy_id: string | null;
+      next_attempt_at: string | null;
+      merge_next_attempt_at: string | null;
+      merge_attempts: number | null;
+      error_code: string | null;
+      merge_error_code: string | null;
+      repaired_from: string | null;
+      repaired_by: string | null;
+    }[];
+    sources: {
+      status: "available" | "blocked";
+      reason_code: string | null;
+      manifest: DiagnosticsMaintenanceRef;
+      total: number | null;
+      items: {
+        id: string;
+        identity_hash: string;
+        extraction_key: string | null;
+        withdrawn: boolean;
+        message: DiagnosticsMaintenanceRef;
+      }[];
+      truncated: boolean;
+    };
+    withdrawn_source_ids: {
+      total: number | null;
+      items: string[];
+      truncated: boolean;
+    };
+    proof: {
+      status: "available" | "unavailable" | "blocked";
+      reason_code: string | null;
+      reference: DiagnosticsMaintenanceRef | null;
+      completion_journal_sequence: number | null;
+      processed_source_count: number | null;
+    };
+    dispositions: {
+      status: "available" | "unavailable";
+      reason_code: string | null;
+      total: number | null;
+      items: {
+        proposal_id: string;
+        action: string;
+        resolved: boolean | null;
+        operation_id: string;
+        target_id: string | null;
+        target_revision: number | null;
+      }[];
+      truncated: boolean;
+    };
+    proposals: {
+      status: "available" | "unavailable";
+      reason_code: string | null;
+      pending: number | null;
+      total: number | null;
+      items: {
+        proposal_id: string;
+        kind: string;
+        owner_id: string;
+        pending: boolean;
+      }[];
+      truncated: boolean;
+    };
+    reason: {
+      status: "available" | "unavailable";
+      code: string | null;
+      cause_code: string | null;
+    };
+    first_error: {
+      status: "available" | "unavailable";
+      code: string | null;
+      cause_code: string | null;
+    };
+    retry: {
+      next_attempt_at: string | null;
+      finalize_attempts: number;
+    };
+    superseded_by: string | null;
+    next_step: {
+      status: "available" | "unknown";
+      action: string | null;
+    };
+    summary_coverage: {
+      status: "available" | "unavailable";
+      owner_state: string | null;
+      covered_event_count: number | null;
+      source_end_sequence: number | null;
+    };
+    processing_completion: {
+      state: string;
+      verified: boolean;
+    };
+    actual_exit: {
+      status: "available" | "unavailable";
+      observation: "request_difference_only" | "unknown";
+      latest_call_id: string | null;
+      resident_input_ids: string[] | null;
+      exited_input_ids: string[] | null;
+      truncated: boolean;
+    };
+  }[];
+  authority: {
+    status: "available" | "unavailable";
+    reason_code: string | null;
+    consciousness_revision: number | null;
+    targets: {
+      used: number | null;
+      limit: number;
+    };
+    authority_bytes: {
+      used: number | null;
+      limit: number;
+    };
+    commitment_bytes: {
+      used: number | null;
+      limit: number;
+    };
+  };
+  boundaries: {
+    processed: {
+      status: "available";
+      basis: "cycle_records";
+      sequence: number | null;
+      contiguous: boolean;
+      total: number;
+      items: {
+        cycle_id: string;
+        start_sequence: number;
+        end_sequence: number;
+        state: string;
+      }[];
+      truncated: boolean;
+    };
+    index: {
+      status: "available" | "unavailable";
+      search_status: string | null;
+      indexed_journal_sequence: string | null;
+    };
+  };
+  integrity_notices: {
+    total: number;
+    items: {
+      event_id: string;
+      owner_id: string | null;
+      owner_type: string | null;
+      reason_code: string | null;
+      next_action: string | null;
+    }[];
+    truncated: boolean;
+  };
 }

@@ -17,10 +17,11 @@ The Main request uses the following material from [main-system](../../src/pi_sec
 
 Host saves a `MainPromptSnapshot` when claiming an input batch, freezing system text, recall diagnostics, tool declarations, and Scope snapshots for continuations and recovery.
 
-There are 14 [main-session tools](../../src/pi_secretary/src/main-tools.ts):
+The [Main tool set](../../src/pi_secretary/src/main-tools.ts) contains 15 tools.
+
 - **Scope**: `scope_import`, `scope_query`
 - **Tasks**: `task_propose`, `task_query`, `task_control`
-- **Memory**: `memory_state`, `memory_update`, `memory_search`, `memory_read`, `memory_propose_change`, `memory_undo_change`
+- **Memory**: `memory_state`, `memory_update`, `memory_candidate_resolve`, `memory_search`, `memory_read`, `memory_propose_change`, `memory_undo_change`
 - **Wakeups**: `schedule_wakeup`, `cancel_wakeup`
 - **Communication**: `MasterInteract`
 
@@ -36,7 +37,7 @@ The [execution prompt](../../src/pi_secretary/src/task-prompt.ts) uses the `secr
 - Context occupancy reaches 60% of usable input (80% forced threshold, 30% compaction target);
 - A pending or retry-due `MemoryExtractionJob` exists.
 
-Each compaction first recovers any unfinished prefix, then advances to the completed boundary captured at start while newer inputs stay queued. Sources split into at most 64 chunks and succeeded candidates survive restarts; summaries commit upon success while commitment extraction advances and merges independently. `RECOVERY_BLOCKED` rejects explicit `compact`.
+Ordinary maintenance resumes unfinished earlier work before processing the completed boundary captured at startup. New inputs continue to queue. The host saves summary results before committing them. Extraction proceeds independently against frozen sources and reuses successful responses across restarts. After a summary commits, the existing raw history remains subject to cycle completion and projection rules. `RECOVERY_BLOCKED` rejects explicit `compact`.
 
 [MemoryCommitment](../../src/pi_secretary/src/memory.ts) keeps the stable ID, original text, state, source batch and handling credentials. In current code automatic closure covers only result-reporting commitments with a matching `TaskResult` and same-session `notification.presented` evidence; general commitments are resolved manually through `POST /api/v1/memory/commitments/{id}/resolve` or closed by a sourced main-session delta in the current turn.
 
@@ -52,13 +53,23 @@ The request context also stores the immutable memory snapshot `memory_snapshot_r
 
 Review refinements: explicit constraint corrections use `constraint_retractions` (old constraint, target ID and an exact quote from current source or Settings changes); the host validates the reference and removes only explicit retractions, preserving other effective constraints on omission. Unrelated terminal targets do not block new topics or promises. Summary projection ranks by source order and tier; omitted background without obligations or constraints becomes MINIMAL while authority remains queryable. Admission capacity defers candidates rather than failing maintenance; `memory_state view=proposals` pages unresolved candidates and source references (not authority or current instructions), with cursors bound to candidate content. Task source acceptance events remain for validation; conversation shows one readable feedback entry.
 
-Additional guards: rewording existing constraints does not accumulate authority; new constraints use source-quoted `constraint_additions`, while corrections retain `constraint_retractions`. Unverified rewordings or candidates exceeding the item allowance remain readable through proposals, without blocking maintenance or replay. A new identity from a late summary/extraction whose journal source cut precedes a current terminal update is deferred; this avoids comparing `main.message` and `input.accepted` IDs from different event namespaces. Later fresh sources remain admissible.
+A wording-only change preserves the existing authoritative constraint. Source-grounded additions use `constraint_additions` and corrections use `constraint_retractions`. Unverified rewrites and candidates at the item limit remain in proposals. Replay and maintenance of other sources can continue while disposition is pending. The host compares journal sequences to identify terminal updates that postdate a summary or extraction source. A stale proposed identity remains pending, and subsequent new sources may still be admitted.
+
+## Complete maintenance cycles and bounded repair
+
+`MaintenanceCycle` binds its summary or Settings owner and freezes source identities, range and base authority. Summary coverage drives summary scheduling. Complete-processing proof determines new exit eligibility. An `APPLIED` Settings update publishes new instructions and restrictions while `Context.raw_context` retains unqualified history in order and keeps its tool protocol groups intact. When mandatory resident content exceeds the budget, Main enters `CAPACITY_BLOCKED` and owner control remains reachable.
+
+`memory_state view=proposals` provides stable proposal and cycle IDs. Main's `memory_candidate_resolve` requires a current `CLAIMED` Master Input explicitly naming the proposal, action and any applicable target and constraint values. An authenticated owner can explicitly select `link_current`, `reject`, `defer` or `adopt_into_authority` through [maintenance control](api/v1/README.md#owner-maintenance-control). The host journals the decision and independently verifies the frozen source, revisions and idempotency key. `defer` leaves the proposal pending.
+
+A `replace_constraint` operation removes the named old value, adds a source-grounded new value and records the retraction against a single expected target revision. The resulting count is capped at `max(16, pre-operation count)`. Targets with 16 or 20 constraints can therefore replace a value atomically within their respective cap. An independent addition after a retraction uses the count immediately before that addition. For example, retracting one of 20 constraints makes the cap for the next independent addition 19. Existing admission guards still apply to terminal items and aggregate authority limits.
+
+The ordinary extraction plan allows up to 64 groups. Deterministic `COMPLETE_SOURCE_CAPACITY_BLOCKED` or `EXTRACTION_SEGMENT_LIMIT` requires an explicit owner `replan` to build a manifest of up to 4096 groups from the original CAS. A scheduler pass processes at most 16 groups. Oversized text is split at original UTF-16 offsets with 1200 units of overlap. Completed results are reusable only when the source, frozen dependencies and successful prefix ranges match. Quotes with ambiguous boundaries remain pending. `retry_merge` retries the local merge of a successful extraction, and `repair_source` repairs historical source linkage against verified original evidence.
 
 ## Removing original inputs from context and retrieving history
 
-[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) handles input selection consistently across ordinary compaction, Settings, and restarts. An older input is eligible to exit working context only when it has a unique identity, is fully covered by a committed summary or `APPLIED` Settings, lies outside the current turn and tool-protocol guard, and is caught up in PostgreSQL search. The recent raw-input window defaults to 12 items, bounded by 15% of usable budget and the compaction target.
+[selectInputProjection](../../src/pi_secretary/src/input-projection.ts) applies the same input projection rules to ordinary maintenance, Settings and restart. A new exit requires a uniquely identified `HANDLED` Input, a complete-cycle proof covering that source and caught-up PostgreSQL search. Current-turn, recent-tail and whole-tool-group protections still apply. The recent raw-input window defaults to at most 12 inputs and is bounded by 15% of the usable budget and the remaining compaction target.
 
-Exited raw inputs remain in journal/CAS while the exit receipt freezes coverage references and retained window IDs; when PostgreSQL search is unavailable, prior receipts remain intact and new exits pause.
+Exited text remains retrievable from the journal and CAS. A v2 receipt binds frozen cycle proofs, the retention window and a published predecessor receipt. While search is unavailable, verified historical exits still apply and new exits pause. Ordinary cropping still requires summary coverage to be ready. Complete processing is evaluated per source, so earlier unfinished sources can remain resident after later sources exit.
 
 | Tool | Current read behavior |
 | --- | --- |
@@ -109,7 +120,7 @@ The entries below cover known defects and their handling status in the [#119](ht
 
 - **Imprecise effective capacity accounting (fix in [#123](https://github.com/ExplodeCode6324/Secretary/issues/123))**: Input sizing currently relies only on a UTF-8 byte upper bound without calibrating against real provider token usage or separating catalog limits from effective per-role runtime windows.
 - **Work-item identity drift, stale activity timestamps, and general commitment closure (fix in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: this round implements sourced item and commitment authority, stable identity, real activity time and read-only observation, as described in "Sourced current-turn updates" above; online evidence and acceptance remain with a later work package, and nothing is merged or deployed.
-- **Ordinary maintenance progress and raw-source exit reliability (fix in [#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**: Known blockers remain across summary commits, commitment extraction merges, coverage watermarks, STALE/retry recovery, and handing off qualified raw inputs to exit subsequent requests.
+- **Ordinary maintenance and raw-history exit ([#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**. The candidate implementation provides per-source complete-cycle proofs, stage recovery and explicit owner repair. See the [current fix record](../fix/fix_20261211_issue147_maintenance_cycle.en.md) for implementation review and real-model acceptance status.
 - **Limited log recall and missing dual-source maintenance reads (fix in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144))**: `memory_search` log queries currently do single-string `ILIKE` ordered only by timestamp, lacking multi-term lexical ranking, source expansion, and deterministic range pagination; World recall defaults to `shadow`; ordinary Consciousness maintenance does not yet read World and raw Logs.
 - **No fixed-period bidirectional reconciliation (fix in [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Maintenance currently runs incrementally only on new input, feedback, or capacity pressure, with no fixed-period audit to verify existing state and surface omissions from World and raw logs during idle periods.
 - **Other boundaries**: New raw-input exits pause without PostgreSQL or while indexing lags; payload capacity checks target `openai-completions` and `openai-responses`; `FIRED`/`CANCELLED` wakeup history is not yet pruned; vector recall and broader history governance are tracked in [#130](https://github.com/ExplodeCode6324/Secretary/issues/130).

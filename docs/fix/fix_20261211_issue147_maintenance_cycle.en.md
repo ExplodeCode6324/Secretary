@@ -1,6 +1,6 @@
 # Issue #147 — Source-bounded maintenance completion and recovery
 
-Status: WAIT_MASTER_APPROVAL; implementation and live calls NOT_STARTED. Master must approve after independent plan review. [中文](fix_20261211_issue147_maintenance_cycle.md).
+**Status `IMPLEMENTING`**. Master approved implementation and bounded focused verification. The initial offline matrix passed 60/60 tests. Additional cases are in verification. Live model dispatch stands at 0/96, and the full benchmark is `NOT_RUN_BY_MASTER_SCOPE`. Independent implementation review, the PR and CI remain pending. Merge and deployment have not occurred. [中文](fix_20261211_issue147_maintenance_cycle.md).
 
 ## Baseline and authority
 

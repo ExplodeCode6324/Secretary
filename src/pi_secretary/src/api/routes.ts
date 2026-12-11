@@ -20,6 +20,7 @@ export const commands = [
   ["session/resume", "ResumeCommand"],
   ["memory/commitments/:id/resolve", "ResolveCommand"],
   ["memory/extraction/retry", "EmptyCommand"],
+  ["memory/maintenance/control", "MaintenanceControlCommand"],
   ["operations/:id/verify-write", "EmptyCommand"],
   ["operations/:id/resolve", "OperationResolveCommand"],
   ["admin/world/migrate", "EmptyCommand"],

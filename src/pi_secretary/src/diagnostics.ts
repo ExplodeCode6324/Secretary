@@ -1,4 +1,11 @@
-import { memoryDiagnostics, memoryReceiptDiagnostics } from "./memory-diagnostics.ts";
+import {
+  memoryDiagnostics,
+  memoryReceiptDiagnostics,
+} from "./memory-diagnostics.ts";
+import {
+  maintenanceDiagnostics,
+  maintenanceOverview,
+} from "./maintenance-diagnostics.ts";
 import type { App } from "./app.ts";
 import type {
   ModelCall,
@@ -123,7 +130,13 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const allowed = new Set(
     route === "diagnostics/calls"
       ? ["role", "purpose", "execution_id", "loop_id", "cursor", "limit"]
-      : route === "diagnostics/memory" ? ["kind", "state", "id", "cursor", "limit"] : route === "diagnostics/memory-receipts" ? ["id", "cursor", "limit"] : [],
+      : route === "diagnostics/memory"
+        ? ["kind", "state", "id", "cursor", "limit"]
+        : route === "diagnostics/memory-receipts"
+          ? ["id", "cursor", "limit"]
+          : route === "diagnostics/maintenance"
+            ? ["state", "id", "cursor", "limit"]
+            : [],
   );
   for (const key of q.keys())
     if (!allowed.has(key) || q.getAll(key).length > 1)
@@ -131,12 +144,16 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const p = projection(app),
     store = app.store;
   const common = {
-    diagnostics_schema_version: "1",
-    capability_version: 1,
+    diagnostics_schema_version: "2",
+    capability_version: 2,
     watermark: diagnosticsWatermark(app),
   };
-  if (route === "diagnostics/memory") return { ...common, ...memoryDiagnostics(app,q) };
-  if (route === "diagnostics/memory-receipts") return { ...common, ...memoryReceiptDiagnostics(app,q) };
+  if (route === "diagnostics/memory")
+    return { ...common, ...memoryDiagnostics(app, q) };
+  if (route === "diagnostics/memory-receipts")
+    return { ...common, ...memoryReceiptDiagnostics(app, q) };
+  if (route === "diagnostics/maintenance")
+    return { ...common, ...maintenanceDiagnostics(app, q) };
   function callView(call: ModelCall) {
     const ctx = p.contexts.get(call.id)!,
       payload = p.payloads.get(call.id);
@@ -280,7 +297,7 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
         summary_count: p.summaries.size,
         extraction_count: p.extractions.size,
         sample_limit: 50,
-        complete_cycle_status: "unsupported",
+        ...maintenanceOverview(app),
       },
       call_count: p.calls.size,
     };

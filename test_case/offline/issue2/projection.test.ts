@@ -5,7 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contentText, normalizeContext } from "@earendil-works/pi-ai";
-import { Store, base, id, now } from "../../../src/pi_secretary/src/store.ts";
+import {
+  Store,
+  base,
+  id,
+  now,
+  revise,
+} from "../../../src/pi_secretary/src/store.ts";
 import { saveContext } from "../../../src/pi_secretary/src/context.ts";
 import {
   WORKING_MEMORY_PREFIX,
@@ -25,10 +31,88 @@ import {
 import type { AgentMessage } from "../../../src/pi_secretary/src/model.ts";
 import type {
   Consciousness,
+  CompactionJob,
   Input,
   ObjectRef,
   Session,
 } from "../../../src/pi_secretary/src/contracts.ts";
+
+import {
+  freezeCycle,
+  withCyclePublication,
+} from "../../../src/pi_secretary/src/maintenance-cycle.ts";
+import { enqueueExtractions } from "../../../src/pi_secretary/src/memory-extraction.ts";
+import {
+  authenticatedIdentityHash,
+  typedMessageText,
+} from "../../../src/pi_secretary/src/attachment-form.ts";
+
+// Explicit completed-stage fixtures keep these crop-selection unit tests focused
+// on cut/anchor/protocol rules. Actual Host model/recovery tests live in issue147.
+function qualifyCrop(
+  store: Store,
+  sessionID: string,
+  cs: Consciousness,
+  messages: AgentMessage[],
+) {
+  const occurrences = new Map<string, number>();
+  const sources = messages
+    .filter((m) => m.role !== "system")
+    .map((message) => {
+      const digest = authenticatedIdentityHash(store, message);
+      const n = (occurrences.get(digest) ?? 0) + 1;
+      occurrences.set(digest, n);
+      return { id: `${digest}:${n}`, message };
+    });
+  const extractionMessages = sources.flatMap((s) => {
+    const text = typedMessageText(store, s.message);
+    return text && (s.message.role === "user" || s.message.role === "assistant")
+      ? [{ id: s.id, role: s.message.role, text }]
+      : [];
+  });
+  const refs = [store.put(messages)];
+  const owner: CompactionJob = {
+    schema_version: 1,
+    record_type: "CompactionJob",
+    ...base(),
+    session_id: sessionID,
+    state: "COMMITTED",
+    mode: "WORKING_MEMORY",
+    base_revision: cs.revision,
+    source_refs: refs,
+    source_event_ids: [],
+    covered_event_ids: [],
+    candidate_ref: store.put({ items: [] }),
+    validation_errors: [],
+    source_start_sequence: 0,
+    source_end_sequence: store.eventSequence,
+  };
+  store.commit([owner]);
+  freezeCycle(store, {
+    owner,
+    consciousness: cs,
+    start: 0,
+    end: store.eventSequence,
+    refs,
+    sources,
+    extractionMessages,
+  });
+  const jobs = enqueueExtractions({
+    store,
+    sessionID,
+    loopID: owner.id,
+    source: null,
+    completeMessages: extractionMessages,
+  });
+  store.commit(
+    withCyclePublication(
+      store,
+      jobs.map((j) =>
+        revise(j, { state: "SUCCEEDED" as const, merged: true, quotes: [] }),
+      ),
+    ),
+  );
+}
 
 // The whole suite is synthetic: isolated Store per test, no database, no
 // provider, no network. Budget math uses the real requestBudget meter on a
@@ -564,6 +648,7 @@ test("buildCompaction keeps the least aggressive cut within target and preserves
       requestBudget(model, messages).occupancy >= budgetConfig().normal,
       "fixture must exceed the normal threshold",
     );
+    qualifyCrop(store, sessionID, cs, messages);
     const result = buildCompaction({
       store,
       sessionID,
@@ -626,6 +711,7 @@ test("buildCompaction never splits a tool pair at the protected boundary", async
       memory_source_ref: store.put([]),
       covered_event_sequence: 0,
     });
+    qualifyCrop(store, sessionID, cs, messages);
     const result = buildCompaction({
       store,
       sessionID,
@@ -785,6 +871,7 @@ test("buildCompaction keeps every anchor even when anchors alone exceed the targ
     assert.ok(
       requestBudget(model, messages).occupancy >= budgetConfig().normal,
     );
+    qualifyCrop(store, sessionID, cs, messages);
     const result = buildCompaction({
       store,
       sessionID,
@@ -846,6 +933,7 @@ test("buildCompaction re-compacts an evolved checkpoint while keeping the newest
     });
     assert.ok(hasMarker(before, "ASSISTANT_R3"));
     assert.ok(requestBudget(model, before).occupancy >= budgetConfig().normal);
+    qualifyCrop(store, sessionID, cs, messages);
     const result = buildCompaction({
       store,
       sessionID,
@@ -904,6 +992,7 @@ test("identical text from different events is never collapsed or dropped", async
       memory_source_ref: store.put([]),
       covered_event_sequence: 0,
     });
+    qualifyCrop(store, sessionID, cs, messages);
     const result = buildCompaction({
       store,
       sessionID,

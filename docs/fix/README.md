@@ -15,7 +15,7 @@
 
 ## #147 当前计划
 
-[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）：基于 PR #179 合并后的 main，由 Codex 调度并承担复杂编码，Hermes / WorkBuddy 承担边缘工作。本机 Claude Code 第六轮计划复核 PASS（[复核记录](evidence/issue147-maintenance-cycle/plan-review.md)）；实施等待 Master 确认，未实施、未部署。
+[#147 完整维护周期、原文退出与恢复可靠性](fix_20261211_issue147_maintenance_cycle.md)（[English](fix_20261211_issue147_maintenance_cycle.en.md)）处于 `IMPLEMENTING`。基于 PR #179 合并后的 main，本机 Claude Code 第六轮计划复核通过，Master 已批准实施和有界验证。Codex 已接手外部执行者限流后留存的工作。首轮离线基础矩阵 60/60 通过，补充用例验证中。真实模型派发 0/96，完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。独立实施复核、PR、CI、合并与部署尚未完成。[计划复核](evidence/issue147-maintenance-cycle/plan-review.md) · [实施记录](evidence/issue147-maintenance-cycle/implementation.md) · [文档验证](evidence/issue147-maintenance-cycle/documentation.md)
 
 ## 唯一持久敏捷实例专题
 

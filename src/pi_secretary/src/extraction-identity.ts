@@ -29,11 +29,15 @@ export function legacySettingsAliases(
   store: Store,
   sessionID: string,
   loopIDs: Set<string>,
+  observedApplications?: readonly SettingsApplication[],
+  boundary = store.sequence,
 ) {
   const aliases = new Map<string, { keys: string[]; ambiguous: boolean }>();
   const applications = new Set(
-    store
-      .all<SettingsApplication>("SettingsApplication")
+    (
+      observedApplications ??
+      store.all<SettingsApplication>("SettingsApplication")
+    )
       .filter((app) => app.session_id === sessionID && loopIDs.has(app.id))
       .map((app) => app.id),
   );
@@ -43,16 +47,17 @@ export function legacySettingsAliases(
     NonNullable<SettingsApplication["source_ref"]>
   >();
   for (const frame of store.projectionFrames)
-    for (const mutation of frame.mutations) {
-      if (
-        mutation.object_type !== "SettingsApplication" ||
-        !applications.has(mutation.object_id)
-      )
-        continue;
-      const app = store.read<SettingsApplication>(mutation.snapshot);
-      if (app.source_ref && app.session_id === sessionID)
-        refs.set(app.source_ref.sha256, app.source_ref);
-    }
+    if (frame.sequence <= boundary)
+      for (const mutation of frame.mutations) {
+        if (
+          mutation.object_type !== "SettingsApplication" ||
+          !applications.has(mutation.object_id)
+        )
+          continue;
+        const app = store.read<SettingsApplication>(mutation.snapshot);
+        if (app.source_ref && app.session_id === sessionID)
+          refs.set(app.source_ref.sha256, app.source_ref);
+      }
   const events = new Map(
     store.logs
       .filter(

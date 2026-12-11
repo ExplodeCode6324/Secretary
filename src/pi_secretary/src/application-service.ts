@@ -1,3 +1,7 @@
+import {
+  maintenanceControl,
+  type MaintenanceCommand,
+} from "./maintenance-control.ts";
 import { diagnosticsQuery } from "./diagnostics.ts";
 import { decisionKindOf, stableID, waitingKindOf } from "./execution-utils.ts";
 import { recall, worldSnapshot } from "./world-recall.ts";
@@ -633,6 +637,17 @@ export class ApplicationService {
           b.state as "COMPLETED" | "CANCELLED",
           b.note as string,
         );
+      case "memory/maintenance/control": {
+        const { request_id: _requestID, ...command } = b;
+        return maintenanceControl(
+          store,
+          host.model,
+          host.sessionID,
+          this.principal,
+          requestID,
+          command as MaintenanceCommand,
+        );
+      }
       case "memory/extraction/retry":
         return host.retryExtractions(requestID);
       case "operations/:id/resolve": {
@@ -934,8 +949,8 @@ export class ApplicationService {
             state: "supported",
             allowed: true,
             reason: null,
-            diagnostics_schema_version: "1",
-            capability_version: 1,
+            diagnostics_schema_version: "2",
+            capability_version: 2,
           },
           ...Object.fromEntries(
             [
@@ -1092,7 +1107,8 @@ export class ApplicationService {
             sources: c.source_refs.map((ref: ObjectRef) =>
               this.sourceView(ref),
             ),
-            source_event_ids: c.source_event_ids ?? c.source_batch?.source_event_ids ?? [],
+            source_event_ids:
+              c.source_event_ids ?? c.source_batch?.source_event_ids ?? [],
             revision: c.revision ?? null,
             progress: c.progress ?? "NONE",
             last_activity_at: c.last_activity_at ?? null,

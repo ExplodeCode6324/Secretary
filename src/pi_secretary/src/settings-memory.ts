@@ -1,5 +1,7 @@
+import { freezeCycle } from "./maintenance-cycle.ts";
+import type { Store } from "./store.ts";
 import { selectMemoryProjection } from "./memory-state.ts";
-import { workingMemoryMessage } from "./context-projection.ts";
+import { projectContext, workingMemoryMessage } from "./context-projection.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { activitiesFor } from "./activity.ts";
@@ -36,6 +38,7 @@ import {
 } from "./summary.ts";
 import type { SettingsPayload } from "./settings-payload.ts";
 export type SettingsSource = {
+  retained_ref?: ObjectRef;
   attachment_boundary?: import("./attachment-form.ts").FormBoundary;
   consciousness: Consciousness;
   context_id: string | null;
@@ -175,6 +178,20 @@ export function settingsSource(host: Host, changes: unknown): SettingsSource {
           },
         }
       : {}),
+    retained_ref: store.put(
+      (session.last_context_id
+        ? projectContext({
+            store,
+            sessionID: session.id,
+            consciousness: cs,
+            messages: store.read<AgentMessage[]>(
+              store.get<Context>("Context", session.last_context_id)
+                .raw_context,
+            ),
+          })
+        : []
+      ).filter((m) => m.role !== "system" && !("secretary_memory_header" in m)),
+    ),
     consciousness: cs,
     context_id: session.last_context_id,
     end_sequence: store.eventSequence,
@@ -328,6 +345,33 @@ export async function summarizeSettings(
     source.chunks.length && !candidate?.extraction_complete
       ? settingsExtractionEvidence(host, source)
       : null;
+  const raw = host.store.read<AgentMessage[]>(source.refs.at(-1)!);
+  let extractionIndex = 0;
+  const occurrences = new Map<string, number>();
+  const sources = raw.map((message) => {
+    const digest = authenticatedIdentityHash(host.store, message);
+    const occurrence = (occurrences.get(digest) ?? 0) + 1;
+    occurrences.set(digest, occurrence);
+    const extracted =
+      (message.role === "user" || message.role === "assistant") &&
+      !isHostNoticeMessage(host.store, message) &&
+      !!typedMessageText(host.store, message);
+    return {
+      id: extracted
+        ? source.extraction_messages[extractionIndex++].id
+        : `${digest}:${occurrence}`,
+      message,
+    };
+  });
+  freezeCycle(host.store, {
+    owner: host.store.get("SettingsApplication", applicationID),
+    consciousness: source.consciousness,
+    start: source.consciousness.covered_event_sequence ?? 0,
+    end: source.end_sequence,
+    refs: source.refs,
+    sources,
+    extractionMessages: source.extraction_messages,
+  });
   let current: SettingsCandidate = candidate ?? {
     items: source.consciousness.items,
     commitments: migrateCommitments(source.consciousness),
@@ -414,6 +458,7 @@ export async function summarizeSettings(
   return current;
 }
 export function rebuiltMessages(
+  store: Store,
   source: SettingsSource,
   candidate: SettingsCandidate,
   applicationID: string,
@@ -436,7 +481,10 @@ export function rebuiltMessages(
           changes: settingsNotice(source.changes),
         }),
     },
-    ...(source.anchors.length
+    ...(source.retained_ref
+      ? store.read<AgentMessage[]>(source.retained_ref)
+      : []),
+    ...(!source.retained_ref && source.anchors.length
       ? [
           {
             role: "user" as const,

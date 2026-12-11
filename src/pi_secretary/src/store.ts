@@ -1,3 +1,4 @@
+import { validateMaintenanceFrame } from "./maintenance-cycle.ts";
 import { validateScopeImportFrame } from "./scope-import-invariants.ts";
 import { validateWorldFrame } from "./world-invariants.ts";
 import { TaskIdentityIndex, IDENTITY_ACTIVATED } from "./task-identity.ts";
@@ -77,6 +78,7 @@ function syncDir(dir: string) {
   }
 }
 const indexFields: Record<string, string[]> = {
+  MaintenanceCycle: ["session_id", "owner_id", "state"],
   MemoryItemState: ["session_id"],
   MemoryDeltaReceipt: ["session_id", "target_id"],
   AuthorizationRequest: ["state"],
@@ -104,7 +106,9 @@ const indexFields: Record<string, string[]> = {
 };
 const fieldValue = (record: Stored, field: string): unknown =>
   field === "pending_extraction" && record.record_type === "MemoryExtractionJob"
-    ? !record.merged && (record.state !== "FAILED" || !!record.next_attempt_at)
+    ? !record.repaired_by &&
+      !record.merged &&
+      (record.state !== "FAILED" || !!record.next_attempt_at)
     : field === "task_round"
       ? JSON.stringify([
           (record as any).task_id,
@@ -219,6 +223,9 @@ export class Store {
   private owner: JournalOwner;
   private closed = false;
   private healthy = true;
+  get writable() {
+    return !this.closed && this.healthy;
+  }
   private eventTransactions = new Map<string, string>();
   transactionForEvent(eventID: string) {
     const tx = this.eventTransactions.get(eventID);
@@ -901,6 +908,7 @@ export class Store {
       )
         throw Error("MISSING_SESSION");
     }
+    validateMaintenanceFrame(this, txn, staged);
     validateWorldFrame(this, txn, staged, replay);
     validateScopeImportFrame(this, txn, staged, replay);
     const identityEvents = txn.log_records.filter(

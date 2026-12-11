@@ -35,6 +35,13 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `progress_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 | `task_refs` | array<ID> | No |  Related: [ID](ID.md) |
 | `policy_id` | string | No |  |
+| `packing_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `ambiguous_quotes` | array<string> | No |  |
+| `merge_error` | string or null | No |  |
+| `merge_next_attempt_at` | Time or null | No |  Related: [Time](Time.md) |
+| `merge_attempts` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
+| `repaired_by` | ID | No |  Related: [ID](ID.md) |
+| `repaired_from` | ID | No |  Related: [ID](ID.md) |
 
 ## Combined constraints
 

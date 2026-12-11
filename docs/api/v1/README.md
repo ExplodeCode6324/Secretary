@@ -112,3 +112,11 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 
 容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。
+
+## owner 维护控制
+
+`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。
+
+提案动作 `link_current`、`reject`、`defer`、`adopt_into_authority` 需要 `proposal_id` 和冻结来源的原文引文。涉及现有目标时带 `target_id`、`target_revision`。`adopt_into_authority` 通过 `authority_action` 指定创建事项或承诺，或增加、撤回、原子替换约束。原子替换提交 `old_constraint` 与 `value`。owner 显式决定由宿主记录，独立于候选原文的来源核验。
+
+修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。

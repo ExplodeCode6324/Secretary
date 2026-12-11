@@ -241,7 +241,8 @@ export function prepareSettingsContext(
     settings_application_id: applicationID,
     recall_ref: this.store.put(assembled.recall),
   };
-  assertRequestBudget(this.model, [system, ...messages]);
+  // Settings/restrictions can activate while retained source work blocks Main.
+  // The caller records CAPACITY_BLOCKED; Main's dispatch gate still checks fit.
   this.store.commit([snapshot]);
   return saveContext(
     this.store,

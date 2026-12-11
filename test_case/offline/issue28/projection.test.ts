@@ -47,7 +47,7 @@ test("E2/E3/E8: whole-input selection skips an oversized middle input; retired i
     );
     const proof = app.store.read<InputProjectionReceipt>(selected.receiptRef!);
     assert.equal(proof.window_input_ids.length, 2);
-    assert.equal(app.store.read<any>(proof.coverage_ref).version, 1);
+    assert.equal(app.store.read<any>(proof.coverage_ref).version, 2);
     const enlarged = select(app, messages, true, messages.length, {
       ...fixtureModel,
       contextWindow: 1000000,
@@ -82,8 +82,8 @@ test("E2: FAILED/STALE, uncovered and current Inputs survive; equal text in diff
     assert.equal(new Set(p.window_input_ids).size, p.window_input_ids.length);
     assert.equal(
       p.window_input_ids.length,
-      0,
-      "mandatory current material consumes the target allowance",
+      1,
+      "mandatory current material is explicitly resident and consumes the target allowance",
     );
   }));
 test("E6/E8: unavailable search freezes previous coverage and permits newly covered old gaps without new exits", () =>
@@ -112,7 +112,7 @@ test("E9: 50 cumulative successful owners retain early coverage with one referen
       const proof = app.store.read<InputProjectionReceipt>(result.receiptRef!);
       assert.equal(Array.isArray(proof.coverage_ref), false);
       assert(proof.window_input_ids.length <= 12);
-      assert.equal(Object.keys(proof).length, 6);
+      assert.equal(Object.keys(proof).length, 7);
       assert.throws(
         () =>
           shapeDefinition("InputProjectionReceipt", {

@@ -97,8 +97,16 @@ jobs:
           python3 -m py_compile scripts/agile-diagnostics/*.py
       - name: Core process recovery, push transports and message projections
         # PostgreSQL history/provenance runs in the Linux full suite above.
-        # issue124 owns its isolated temporary Store fixtures; no PostgreSQL scenario.
-        run: npx tsx --test --test-concurrency=1 test_case/offline/runtime/process-lifecycle.test.ts test_case/offline/issue18/*.test.ts test_case/offline/issue22/*.test.ts test_case/offline/issue19/store-ownership.test.ts test_case/offline/issue24/transport.test.ts test_case/offline/issue80/*.test.ts test_case/offline/issue82/*.test.ts test_case/offline/issue91/*.test.ts test_case/offline/issue83/*.test.ts test_case/offline/issue92/*.test.ts test_case/offline/issue93/*.test.ts test_case/offline/issue94/*.test.ts test_case/offline/issue103/*.test.ts test_case/offline/issue104/*.test.ts test_case/offline/issue105/*.test.ts test_case/offline/issue106/*.test.ts test_case/offline/tui-visual/*.test.ts test_case/offline/issue81/{api,import,input,provider,recovery,withdrawal-provider}.test.ts test_case/offline/issue112/{world,api,recall,snapshot,review-r1}.test.ts test_case/offline/issue113/*.test.ts test_case/offline/issue114/*.test.ts test_case/offline/agile-diagnostics/*.test.ts test_case/offline/agile-diagnostics-ci/*.test.ts test_case/offline/issue123/*.test.ts test_case/offline/issue124/*.test.ts test_case/offline/benchmark/*.test.ts
+        # issue124 and most issue147 fixtures own temporary Stores. The real-PG
+        # issue147 pressure case runs in the Linux full suite.
+        run: |
+          issue147_tests=()
+          for test_file in test_case/offline/issue147/*.test.ts; do
+            if [ "$test_file" != "test_case/offline/issue147/regression-pressure.test.ts" ]; then
+              issue147_tests+=("$test_file")
+            fi
+          done
+          npx tsx --test --test-concurrency=1 test_case/offline/runtime/process-lifecycle.test.ts test_case/offline/issue18/*.test.ts test_case/offline/issue22/*.test.ts test_case/offline/issue19/store-ownership.test.ts test_case/offline/issue24/transport.test.ts test_case/offline/issue80/*.test.ts test_case/offline/issue82/*.test.ts test_case/offline/issue91/*.test.ts test_case/offline/issue83/*.test.ts test_case/offline/issue92/*.test.ts test_case/offline/issue93/*.test.ts test_case/offline/issue94/*.test.ts test_case/offline/issue103/*.test.ts test_case/offline/issue104/*.test.ts test_case/offline/issue105/*.test.ts test_case/offline/issue106/*.test.ts test_case/offline/tui-visual/*.test.ts test_case/offline/issue81/{api,import,input,provider,recovery,withdrawal-provider}.test.ts test_case/offline/issue112/{world,api,recall,snapshot,review-r1}.test.ts test_case/offline/issue113/*.test.ts test_case/offline/issue114/*.test.ts test_case/offline/agile-diagnostics/*.test.ts test_case/offline/agile-diagnostics-ci/*.test.ts test_case/offline/issue123/*.test.ts test_case/offline/issue124/*.test.ts "${issue147_tests[@]}" test_case/offline/benchmark/*.test.ts
 
   verify:
     name: verify

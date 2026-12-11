@@ -15,6 +15,7 @@
 | `agile-diagnostics/`、`agile-diagnostics-ci/` | 敏捷实例只读诊断与 CI 校验 |
 | `benchmark/` | 隔离 benchmark 控制器、checkpoint/restore、恢复与归档离线验证 |
 | `issue124/` | 前置条件分类与有界落盘、有来源事项/承诺权威、当前轮增量、崩溃恢复重放与只读诊断 |
+| `issue147/` | 完整维护、来源退出、历史回执兼容、Settings 保护、诊断与显式修复 |
 
 ## PostgreSQL 与环境要求
 
@@ -22,3 +23,7 @@
 - `benchmark/` 离线套件要求安装 PostgreSQL 18 完整服务端工具（`initdb`、`pg_ctl`、`pg_dump`、`pg_restore`），使用自建临时集群，不依赖 `SECRETARY_TEST_DATABASE_URL`。
 
 定向命令、遗留测试库清理与 CI 配置见[运行手册：开发验证](../../docs/operations.md#开发验证)。历史探针归档在 [historical/offline](../historical/offline/README.md)。
+
+## issue147 完整维护周期
+
+`node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` 运行来源证明、诊断、历史分类、16/20 条约束原子替换、Settings 原文保留、崩溃恢复及显式修复的离线用例。首次失败、复测和真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。

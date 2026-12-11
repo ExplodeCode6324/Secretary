@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import { contentText } from "@earendil-works/pi-ai";
+import {
+  roleModel,
+  type StreamFn,
+} from "../../../src/pi_secretary/src/model.ts";
+import {
+  assertFinalPayload,
+  streamBudgets,
+} from "../../../src/pi_secretary/src/budget.ts";
+import {
+  acceptedWireModels,
+  digest,
+  model,
+  observationMs,
+  provider,
+  requestedModel,
+  scenarioLimit,
+  windowTokens,
+  type ScenarioID,
+} from "./workload.ts";
+import type { Ledger, Reservation } from "./facility.ts";
+
+export type Payload = {
+  model: string;
+  messages: { role: string; content: Parameters<typeof contentText>[0] }[];
+};
+export type CallEvidence = {
+  step: string;
+  role: string;
+  final: Payload;
+  bodyHash: string;
+  estimate: number;
+  output: number;
+  effectiveWindow: number;
+  pressure: number;
+  returnedModels: string[];
+  adapterModel: string;
+  returnedProvider: string;
+  usage?: unknown;
+  responseText: string;
+  reservation?: number;
+};
+export function hasText(
+  payload: Payload,
+  role: "system" | "user",
+  text: string,
+) {
+  return payload.messages.some(
+    (message) =>
+      message.role === role &&
+      message.content &&
+      contentText(message.content).includes(text),
+  );
+}
+
+export function captureTransport(config: {
+  scenario: ScenarioID;
+  run: string;
+  key: string;
+  ledger?: Ledger;
+  offlineFetch?: (role: string, step: string, payload: Payload) => Response;
+  record: (calls: CallEvidence[]) => void;
+  check?: (role: string, step: string, payload: Payload) => void;
+}) {
+  assert(Boolean(config.ledger) !== Boolean(config.offlineFetch));
+  const calls: CallEvidence[] = [];
+  const base = roleModel(model, config.key);
+  const deadlineAt = Date.now() + observationMs;
+  const deadline = AbortSignal.timeout(observationMs);
+  let step = "startup";
+  let stopped: Error | undefined;
+  const ensureRunning = () => {
+    if (deadline.aborted || Date.now() >= deadlineAt)
+      throw Error("NOT_FINISHED_OBSERVATION_EXPIRED");
+    if (stopped) throw stopped;
+  };
+  const stream: StreamFn = async (selected, context, options) => {
+    ensureRunning();
+    const budget = streamBudgets.get(context);
+    assert(
+      budget &&
+        ["main", "summary", "extraction", "task"].includes(budget.role ?? ""),
+      "ROLE_BUDGET_UNAVAILABLE",
+    );
+    assert.equal(selected.id, requestedModel);
+    assert.equal(selected.provider, provider);
+    const role = budget.role!;
+    let final: Payload | undefined;
+    let estimate = 0;
+    let reservation: Reservation | undefined;
+    let response: Response | undefined;
+    let wire: Promise<string | null> | undefined;
+    let bodyHash = "";
+    const currentStep = step;
+    try {
+      const result = await base.stream(selected, context, {
+        ...options,
+        signal: AbortSignal.any([
+          ...(options?.signal ? [options.signal] : []),
+          deadline,
+          AbortSignal.timeout(120_000),
+        ]),
+        onPayload: async (payload, actualModel) => {
+          const changed = await options?.onPayload?.(payload, actualModel);
+          final = (changed ?? payload) as Payload;
+          assert.equal(final.model, requestedModel);
+          assert.equal(budget.effective_context_window, windowTokens);
+          assert(
+            budget.effective_output_tokens <=
+              (role === "extraction" ? 4096 : 8192),
+          );
+          estimate = assertFinalPayload(
+            actualModel,
+            final,
+            budget,
+            context,
+          ).inputTokens;
+          config.check?.(role, currentStep, final);
+          return final;
+        },
+        fetch: async (url, init) => {
+          ensureRunning();
+          assert(
+            final && !response && !reservation,
+            "UNEXPECTED_WIRE_DISPATCH",
+          );
+          const endpoint = new URL(
+            url instanceof Request ? url.url : String(url),
+          );
+          assert.equal(
+            endpoint.origin,
+            "https://api.deepseek.com",
+            "OFFICIAL_PROVIDER_REQUIRED",
+          );
+          assert.match(endpoint.pathname, /^(?:\/v1)?\/chat\/completions$/);
+          assert.equal(init?.method?.toUpperCase(), "POST");
+          assert.equal(typeof init?.body, "string", "UNEXPECTED_WIRE_BODY");
+          const body = init!.body as string;
+          assert.deepEqual(
+            JSON.parse(body),
+            JSON.parse(JSON.stringify(final)),
+            "FINAL_PAYLOAD_WIRE_MISMATCH",
+          );
+          bodyHash = digest(body);
+          assert(calls.length < scenarioLimit, "SCENARIO_CALL_LIMIT");
+          if (config.ledger) {
+            reservation = config.ledger.reserve({
+              run: config.run,
+              scenario: config.scenario,
+              step: currentStep,
+              role,
+              bodyHash,
+              provider,
+              requestedModel,
+            });
+          }
+          response = config.offlineFetch
+            ? config.offlineFetch(role, currentStep, final)
+            : await (options?.fetch ?? globalThis.fetch)(url, {
+                ...init,
+                redirect: "error",
+              });
+          if (response.ok)
+            wire = response
+              .clone()
+              .text()
+              .catch(() => null);
+          return response;
+        },
+      });
+      const done = await result.result();
+      assert(
+        response && final,
+        config.offlineFetch
+          ? `PROVIDER_REQUEST_NOT_DISPATCHED: ${done.errorMessage ?? "unknown"}`
+          : "PROVIDER_REQUEST_NOT_DISPATCHED",
+      );
+      const body = await wire;
+      const events = (body ?? "")
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => line.slice(6));
+      const returnedModels = [
+        ...new Set(
+          events
+            .filter((e) => e !== "[DONE]")
+            .map((e) => (JSON.parse(e) as { model?: string }).model)
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ];
+      const complete =
+        response.ok &&
+        events.includes("[DONE]") &&
+        !["error", "aborted"].includes(done.stopReason);
+      const failed =
+        !response.ok &&
+        response.status >= 400 &&
+        response.status < 500 &&
+        ![408, 409, 429].includes(response.status);
+      if (reservation && (complete || failed)) {
+        config.ledger!.complete({
+          id: reservation.id,
+          state: complete ? "RESPONSE_COMPLETE" : "RESPONSE_FAILED",
+          http: response.status,
+          returnedModels,
+          returnedProvider: done.provider,
+          adapterModel: done.model,
+          stopReason: done.stopReason,
+        });
+      }
+      const evidence = {
+        step: currentStep,
+        role,
+        final,
+        estimate,
+        bodyHash,
+        output: budget.effective_output_tokens,
+        effectiveWindow: budget.effective_context_window,
+        pressure: budget.occupancy,
+        returnedModels,
+        adapterModel: done.model,
+        returnedProvider: done.provider,
+        usage: done.usage,
+        responseText: contentText(done.content),
+        reservation: reservation?.id,
+      };
+      calls.push(evidence);
+      config.record(calls);
+      assert(complete, "PROVIDER_RESPONSE_UNCERTAIN_OR_FAILED");
+      assert(
+        returnedModels.length === 1 &&
+          acceptedWireModels.some((allowed) => allowed === returnedModels[0]),
+        "PROVIDER_RETURNED_UNVERIFIED_MODEL_STOPPED",
+      );
+      assert.equal(done.provider, provider, "ADAPTER_PROVIDER_MISMATCH");
+      return result;
+    } catch (error) {
+      // A response or transport failure must also disable upstream automatic retries.
+      stopped = error instanceof Error ? error : Error("TRANSPORT_STOPPED");
+      throw stopped;
+    }
+  };
+  return {
+    calls,
+    deadline,
+    deadlineAt,
+    stream,
+    ensureRunning,
+    setStep: (value: string) => {
+      ensureRunning();
+      step = value;
+    },
+  };
+}

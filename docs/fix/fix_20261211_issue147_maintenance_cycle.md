@@ -1,6 +1,6 @@
 # Issue #147：完整维护周期、原文退出与恢复可靠性
 
-状态：WAIT_MASTER_APPROVAL；尚未实施、未发起真实模型实验。独立计划复核后须由 Master 确认才实施。[完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。
+**状态 `IMPLEMENTING`**。Master 已批准实施和有界定向验证。首轮离线基础矩阵 60/60 通过，补充用例正在验证。真实模型派发 0/96，完整 benchmark 为 `NOT_RUN_BY_MASTER_SCOPE`。独立实施复核、PR 与 CI 待完成。合并与部署尚未进行。[完整英文计划](fix_20261211_issue147_maintenance_cycle.en.md)。
 
 ## 基线与职责
 

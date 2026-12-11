@@ -116,3 +116,11 @@ SSE emits independent metadata-only Task preview frames (up to 64 KiB with epoch
 Historical versioned verification records are in [API verification](../../../api/v1/verification.md) and [sync verification](../../../api/v1/issue9-verification.md).
 
 Capacity and request evidence are available through the [read-only diagnostic contract](diagnostics-contract.md).
+
+## Owner maintenance control
+
+`POST /api/v1/memory/maintenance/control` uses local owner Bearer authentication and standard command receipts. It remains reachable while Main is `CAPACITY_BLOCKED`. Common fields are `request_id`, `cycle_id`, `expected_cycle_revision`, `expected_memory_revision`, `action`, `source_quote` and `note`. Repeating an accepted intent with the same key returns its existing receipt. Reusing a key for a different intent or submitting a stale revision is rejected. See the [schema](../../../api/v1/schema.json) and [operation inventory](../../../api/v1/operations.json) for field definitions.
+
+Proposal actions `link_current`, `reject`, `defer` and `adopt_into_authority` require `proposal_id` and a quote from the frozen source. Include `target_id` and `target_revision` for an existing target. The `authority_action` for `adopt_into_authority` selects creation of an item or commitment, constraint addition, retraction or atomic replacement. Atomic replacement supplies both `old_constraint` and `value`. The host records the owner's explicit decision separately from verification of the candidate's original source.
+
+Repair actions `replan`, `retry_merge` and `repair_source` require `extraction_job_id` and `expected_job_revision`. Read the cycle, stages and next action from [maintenance diagnostics](diagnostics-contract.md#complete-maintenance-and-observed-exits).

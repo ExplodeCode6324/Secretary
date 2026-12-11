@@ -19,6 +19,7 @@ Run `npm run verify` from the repository root to execute TypeScript checks, doc/
 | `agile-diagnostics/`, `agile-diagnostics-ci/` | Read-only agile instance diagnostics and CI checks |
 | `benchmark/` | Offline tests for the isolated benchmark controller, checkpoint/restore, recovery, and archival |
 | `issue124/` | Prerequisite classification and bounded persistence, sourced item/commitment authority, current-turn deltas, crash recovery replay and read-only diagnostics |
+| `issue147/` | Complete maintenance, raw-source exit, historical receipt compatibility, Settings protection, diagnostics and explicit repair |
 
 ## PostgreSQL and environment requirements
 
@@ -26,3 +27,7 @@ Run `npm run verify` from the repository root to execute TypeScript checks, doc/
 - The `benchmark/` offline suite requires full PostgreSQL 18 server tools (`initdb`, `pg_ctl`, `pg_dump`, `pg_restore`) and manages its own temporary clusters independent of `SECRETARY_TEST_DATABASE_URL`.
 
 See [operations: development checks](../../operations.md#development-checks) for targeted commands, database cleanup, and CI setup. Early probes are archived in [historical/offline](../../../../test_case/historical/offline/README.md).
+
+## issue147 complete maintenance cycles
+
+`node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` runs offline cases for source proofs, diagnostics, historical classification, atomic replacement at the 16- and 20-constraint caps, Settings raw-history retention, crash recovery and explicit repairs. See the [implementation record](../../../fix/evidence/issue147-maintenance-cycle/implementation.md) for first failures, retests and real-model acceptance status.

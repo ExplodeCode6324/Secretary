@@ -1,3 +1,4 @@
+import { completedProofs, proofSources } from "./maintenance-cycle.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { attachmentMessage, attachmentForm } from "./attachment-form.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
@@ -24,19 +25,21 @@ import {
 } from "./attachment-form.ts";
 
 export type CoverageSnapshot = {
-  version: 1;
+  version: 1 | 2;
   session_id: string;
   journal_sequence: number;
   journal_digest: string;
   settings_application_id?: string;
+  cycle_proof_refs?: ObjectRef[];
 };
 export type InputProjectionReceipt = {
-  version: 1;
+  version: 1 | 2;
   session_id: string;
   policy_id: string;
   considered_journal_sequence: number;
   coverage_ref: ObjectRef;
   window_input_ids: string[];
+  previous_receipt_ref?: ObjectRef | null;
 };
 export function inputWindowConfig() {
   const count = Number(process.env.SECRETARY_RECENT_INPUT_MAX_COUNT ?? 12);
@@ -139,7 +142,7 @@ function verifySnapshot(store: Store, value: CoverageSnapshot) {
   if (digest !== value.journal_digest)
     throw Error("INPUT_COVERAGE_SOURCE_MISMATCH");
 }
-// At most two immutable proof views per Store; never persisted as another ledger.
+// Bound immutable historical views without thrashing the v2 ancestry chain.
 const coverageCache = new WeakMap<Store, Map<string, Set<string>>>();
 function coveredInputs(
   store: Store,
@@ -166,6 +169,19 @@ function coveredInputs(
     const input = identify(store, snapshot.session_id, message);
     if (input && input.state !== "WITHDRAWN") result.add(input.id);
   };
+  if (snapshot.version === 2) {
+    for (const ref of snapshot.cycle_proof_refs ?? [])
+      for (const source of proofSources(
+        store,
+        ref,
+        snapshot.session_id,
+        snapshot.journal_sequence,
+      ))
+        observe(store.read<AgentMessage>(source.message_ref));
+    cache.set(key, result);
+    if (cache.size > 256) cache.delete(cache.keys().next().value!);
+    return result;
+  }
   // Inspect immutable owner snapshots at the frozen boundary, never a mutable watermark alone.
   const owners = new Map<string, CompactionJob | SettingsApplication>();
   for (const frame of store.projectionFrames) {
@@ -289,7 +305,7 @@ function coveredInputs(
     }
   }
   cache.set(key, result);
-  if (cache.size > 2) cache.delete(cache.keys().next().value!);
+  if (cache.size > 256) cache.delete(cache.keys().next().value!);
   return result;
 }
 function receipt(
@@ -345,6 +361,83 @@ function rewrite(
     return !input || keep(input, index) ? [message] : [];
   });
 }
+const publicationCache = new WeakMap<
+  Store,
+  { frames: number; refs: Map<string, number> }
+>();
+function publishedReceipts(store: Store) {
+  let cache = publicationCache.get(store);
+  if (!cache)
+    publicationCache.set(store, (cache = { frames: 0, refs: new Map() }));
+  for (; cache.frames < store.projectionFrames.length; cache.frames++) {
+    const frame = store.projectionFrames[cache.frames];
+    for (const mutation of frame.mutations) {
+      if (
+        mutation.object_type !== "Consciousness" &&
+        mutation.object_type !== "SettingsApplication"
+      )
+        continue;
+      const owner = store.read<Consciousness | SettingsApplication>(
+        mutation.snapshot,
+      );
+      if (
+        !owner.input_projection_ref ||
+        (owner.record_type === "SettingsApplication" &&
+          owner.state !== "APPLIED")
+      )
+        continue;
+      const key = owner.session_id + ":" + owner.input_projection_ref.sha256;
+      if (!cache.refs.has(key)) cache.refs.set(key, frame.sequence);
+    }
+  }
+  return cache.refs;
+}
+function exitedInputs(
+  store: Store,
+  value: InputProjectionReceipt,
+): Set<string> {
+  const publications = publishedReceipts(store);
+  const result = new Set<string>(),
+    seen = new Set<string>();
+  let current: InputProjectionReceipt | undefined = value;
+  let upper = value.considered_journal_sequence;
+  while (current) {
+    shapeDefinition("InputProjectionReceipt", current);
+    if (
+      current.session_id !== value.session_id ||
+      current.considered_journal_sequence > upper
+    )
+      throw Error("INPUT_PROJECTION_ANCESTRY_MISMATCH");
+    const snapshot = store.read<CoverageSnapshot>(current.coverage_ref);
+    if (
+      snapshot.session_id !== value.session_id ||
+      snapshot.journal_sequence > current.considered_journal_sequence
+    )
+      throw Error("INPUT_PROJECTION_SOURCE_MISMATCH");
+    const coverage = coveredInputs(store, snapshot),
+      kept = new Set(current.window_input_ids);
+    for (const id of coverage)
+      if (
+        !kept.has(id) &&
+        store.firstSequence("Input", id) <= current.considered_journal_sequence
+      )
+        result.add(id);
+    const ref: ObjectRef | null | undefined =
+      current.version === 2 ? current.previous_receipt_ref : null;
+    if (!ref) break;
+    const published = publications.get(value.session_id + ":" + ref.sha256);
+    if (
+      published === undefined ||
+      published > current.considered_journal_sequence
+    )
+      throw Error("INPUT_PROJECTION_ANCESTRY_UNPUBLISHED");
+    if (seen.has(ref.sha256)) throw Error("INPUT_PROJECTION_ANCESTRY_CYCLE");
+    seen.add(ref.sha256);
+    upper = current.considered_journal_sequence;
+    current = store.read<InputProjectionReceipt>(ref);
+  }
+  return result;
+}
 export function applyInputProjection(
   store: Store,
   cs: Consciousness,
@@ -352,21 +445,13 @@ export function applyInputProjection(
 ): AgentMessage[] {
   const previous = receipt(store, cs);
   if (!previous) return messages;
-  const coverage = coveredInputs(
-    store,
-    store.read<CoverageSnapshot>(previous.coverage_ref),
-  );
-  const kept = new Set(previous.window_input_ids);
+  const exited = exitedInputs(store, previous);
   return rewrite(
     store,
     cs.session_id,
     cs.id,
     messages,
-    (i) =>
-      !coverage.has(i.id) ||
-      store.firstSequence("Input", i.id) >
-        previous.considered_journal_sequence ||
-      kept.has(i.id),
+    (i) => !exited.has(i.id),
   );
 }
 export function selectInputProjection(args: {
@@ -391,58 +476,36 @@ export function selectInputProjection(args: {
     },
     pending?.source,
   );
-  let messages = pending
-    ? args.messages
-    : applyInputProjection(store, cs, args.messages);
-  if (!args.searchReady) {
-    if (pending) {
-      const prev = receipt(store, cs);
-      if (prev) {
-        const covered = coveredInputs(
-          store,
-          store.read<CoverageSnapshot>(prev.coverage_ref),
-        );
-        const window = new Set(prev.window_input_ids);
-        messages = rewrite(
-          store,
-          cs.session_id,
-          cs.id,
-          messages,
-          (i) =>
-            !covered.has(i.id) ||
-            store.firstSequence("Input", i.id) >
-              prev.considered_journal_sequence ||
-            window.has(i.id),
-          pending.source,
-        );
-      }
-    }
+  const previous = receipt(store, cs);
+  const oldExits = previous ? exitedInputs(store, previous) : new Set<string>();
+  let messages = rewrite(
+    store,
+    cs.session_id,
+    cs.id,
+    args.messages,
+    (i) => !oldExits.has(i.id),
+    pending?.source,
+  );
+  if (!args.searchReady)
     return { messages, receiptRef: cs.input_projection_ref };
-  }
+  if (
+    !store.indexed<import("./contracts.ts").MaintenanceCycle>(
+      "MaintenanceCycle",
+      "session_id",
+      [cs.session_id],
+    ).length
+  )
+    return { messages, receiptRef: cs.input_projection_ref };
   const snapshot: CoverageSnapshot = {
-    version: 1,
+    version: 2,
     session_id: cs.session_id,
     journal_sequence: store.sequence,
     journal_digest: store.digest,
-    ...(pending ? { settings_application_id: pending.id } : {}),
+    cycle_proof_refs: completedProofs(store, cs.session_id),
   };
   const coverage = coveredInputs(store, snapshot, pending);
-  const previous = receipt(store, cs);
-  const priorCoverage = previous
-    ? coveredInputs(store, store.read<CoverageSnapshot>(previous.coverage_ref))
-    : new Set<string>();
-  const resident = new Set(previous?.window_input_ids ?? []);
   const eligible = inputs(store, cs.session_id).filter(
-    (i) =>
-      i.state === "HANDLED" &&
-      coverage.has(i.id) &&
-      !(
-        previous &&
-        store.firstSequence("Input", i.id) <=
-          previous.considered_journal_sequence &&
-        priorCoverage.has(i.id) &&
-        !resident.has(i.id)
-      ),
+    (i) => i.state === "HANDLED" && coverage.has(i.id) && !oldExits.has(i.id),
   );
   // Only inputs actually present in this projection may consume the window. Never resurrect removed raw text.
   const present = new Set<string>();
@@ -512,13 +575,16 @@ export function selectInputProjection(args: {
       selected.has(i.id),
     pending?.source,
   );
+  // Protected IDs are resident too; otherwise applying this receipt could drop
+  // a protected turn immediately after selecting it.
   const value: InputProjectionReceipt = {
-    version: 1,
+    version: 2,
     session_id: cs.session_id,
     policy_id: hash(JSON.stringify({ config, budget: baseBudget.policy_id })),
     considered_journal_sequence: store.sequence,
     coverage_ref: store.put(snapshot),
-    window_input_ids: [...selected],
+    window_input_ids: [...new Set([...selected, ...protectedIDs])],
+    previous_receipt_ref: cs.input_projection_ref ?? null,
   };
   shapeDefinition("InputProjectionReceipt", value);
   return { messages, receiptRef: store.put(value) };

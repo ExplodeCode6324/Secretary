@@ -1,3 +1,4 @@
+import { freezeCycle, withCyclePublication } from "./maintenance-cycle.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   summaryMessage,
@@ -71,12 +72,17 @@ export async function maintain(
     pending?.source_end_sequence ?? Math.min(target, this.completedSequence());
   if (!sourceRef || sourceEnd <= (cs.covered_event_sequence ?? 0)) return;
   const delta = this.store
-    .eventsSince("main.message", cs.covered_event_sequence ?? 0)
+    .eventsSince(
+      "main.message",
+      pending?.source_start_sequence ?? cs.covered_event_sequence ?? 0,
+    )
     .filter(
       (l) =>
         l.scope.session_id === this.sessionID &&
         l.event_type === "main.message" &&
-        l.sequence > (cs.covered_event_sequence ?? 0) &&
+        (pending
+          ? pending.source_event_ids.includes(l.event_id)
+          : l.sequence > (cs.covered_event_sequence ?? 0)) &&
         l.sequence <= sourceEnd &&
         summaryMessage(this.store, this.store.read<AgentMessage>(l.payload)) !==
           null,
@@ -127,6 +133,33 @@ export async function maintain(
       }),
     ],
   );
+  const extractionMessages = delta.flatMap((l) => {
+    const m = this.store.read<AgentMessage>(l.payload);
+    return (m.role === "user" || m.role === "assistant") &&
+      !isHostNoticeMessage(this.store, m) &&
+      !!typedMessageText(this.store, m)
+      ? [
+          {
+            id: l.event_id,
+            role: m.role,
+            text: typedMessageText(this.store, m)!,
+          },
+        ]
+      : [];
+  });
+  const cycle = freezeCycle(this.store, {
+    owner: job,
+    consciousness: cs,
+    start: job.source_start_sequence ?? 0,
+    end: sourceEnd,
+    refs: job.source_refs,
+    sources: delta.map((l) => ({
+      id: l.event_id,
+      message: this.store.read<AgentMessage>(l.payload),
+    })),
+    extractionMessages,
+  });
+  const frozen = this.store.read<Consciousness>(cycle.base_authority_ref);
   const activity = activitiesFor(this.store),
     activityID = "compaction:" + job.id;
   activity.start(
@@ -169,8 +202,8 @@ export async function maintain(
       createSummaryPlan({
         model: this.model,
         refs: [sourceRef, evidence],
-        items: cs.items,
-        commitments: migrateCommitments(cs),
+        items: frozen.items,
+        commitments: migrateCommitments(frozen),
         sources: delta.map((l) => ({
           id: l.event_id,
           text: JSON.stringify({
@@ -211,7 +244,7 @@ export async function maintain(
             .slice(-12),
         },
       });
-    const commitmentsBefore = saved?.commitments ?? migrateCommitments(cs);
+    const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
     this.store.commit(
       [],
       [
@@ -226,78 +259,79 @@ export async function maintain(
         ),
       ],
     );
-    const candidate = await runSummary({
-      store: this.store,
-      model: this.model,
-      stream: this.stream,
-      sessionID: this.sessionID,
-      loopID: job.id,
-      consciousnessRevision: cs.revision,
-      refs: [sourceRef, evidence],
-      plan,
-      commitments: commitmentsBefore,
-      round: job.retry_round ?? 0,
-      generation: job.retry_generation ?? 0,
-      candidate: saved?.candidate ?? { items: cs.items, completed: 0 },
-      checkpoint: (candidate) => {
-        job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
-          progress_ref: this.store.put({
-            plan,
-            candidate,
-            commitments: commitmentsBefore,
-          }),
-        });
-        this.store.commit([job]);
-      },
-      progress: (index, attempt, error) => {
-        job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
-          attempt,
-          validation_errors: error
-            ? [...job.validation_errors, error]
-            : job.validation_errors,
-        });
-        this.store.commit(
-          [job],
-          [
-            this.store.event(
-              attempt > 1 ? "consciousness.retry" : "consciousness.segment",
+    const candidate = job.final_candidate_ref
+      ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
+      : await runSummary({
+          store: this.store,
+          model: this.model,
+          stream: this.stream,
+          sessionID: this.sessionID,
+          loopID: job.id,
+          consciousnessRevision: cs.revision,
+          refs: [sourceRef, evidence],
+          plan,
+          commitments: commitmentsBefore,
+          round: job.retry_round ?? 0,
+          generation: job.retry_generation ?? 0,
+          candidate: saved?.candidate ?? { items: frozen.items, completed: 0 },
+          checkpoint: (candidate) => {
+            job = revise(
+              this.store.get<CompactionJob>("CompactionJob", job.id),
               {
-                job_id: job.id,
-                segment: index,
-                attempt,
-                previous_error: error,
+                progress_ref: this.store.put({
+                  plan,
+                  candidate,
+                  commitments: commitmentsBefore,
+                }),
               },
-            ),
-          ],
-        );
-        activity.step(activityID, "正在更新工作记忆", {
-          attempt,
-          max_attempts: 4,
+            );
+            this.store.commit([job]);
+          },
+          progress: (index, attempt, error) => {
+            job = revise(
+              this.store.get<CompactionJob>("CompactionJob", job.id),
+              {
+                attempt,
+                validation_errors: error
+                  ? [...job.validation_errors, error]
+                  : job.validation_errors,
+              },
+            );
+            this.store.commit(
+              [job],
+              [
+                this.store.event(
+                  attempt > 1 ? "consciousness.retry" : "consciousness.segment",
+                  {
+                    job_id: job.id,
+                    segment: index,
+                    attempt,
+                    previous_error: error,
+                  },
+                ),
+              ],
+            );
+            activity.step(activityID, "正在更新工作记忆", {
+              attempt,
+              max_attempts: 4,
+            });
+          },
         });
-      },
-    });
+    if (!job.final_candidate_ref) {
+      job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+        final_candidate_ref: this.store.put(candidate),
+      });
+      this.store.commit(withCyclePublication(this.store, [job]));
+    }
     assertActiveSourceEvents(this.store, job.source_event_ids);
-    const items = candidate.items;
+    const items = structuredClone(candidate.items);
     enqueueExtractions({
       store: this.store,
       sessionID: this.sessionID,
       loopID: job.id,
       taskRefs: items[0]?.task_refs ?? [],
       source: null,
-      completeMessages: delta.flatMap((l) => {
-        const m = this.store.read<AgentMessage>(l.payload);
-        return (m.role === "user" || m.role === "assistant") &&
-          !isHostNoticeMessage(this.store, m) &&
-          !!typedMessageText(this.store, m)
-          ? [
-              {
-                id: l.event_id,
-                role: m.role,
-                text: typedMessageText(this.store, m)!,
-              },
-            ]
-          : [];
-      }),
+      completeMessages: extractionMessages,
     });
     const current = this.memory(),
       latest = this.store.get<CompactionJob>("CompactionJob", job.id);
@@ -331,7 +365,7 @@ export async function maintain(
     const merged = mergeMemoryCandidate(
       this.store,
       current,
-      cs,
+      frozen,
       items,
       commitments,
       {
@@ -342,7 +376,7 @@ export async function maintain(
       },
     );
     this.store.commit(
-      [
+      withCyclePublication(this.store, [
         ...merged.records,
         revise(current, {
           ...merged.patch,
@@ -366,7 +400,7 @@ export async function maintain(
           }),
           covered_event_ids: sources,
         }),
-      ],
+      ]),
       [
         this.store.event("consciousness.committed", {
           job_id: job.id,
@@ -376,8 +410,9 @@ export async function maintain(
     );
   } catch (error) {
     const latest = this.store.get<CompactionJob>("CompactionJob", job.id);
+    if (latest.state === "COMMITTED" || !this.store.writable) throw error;
     this.store.commit(
-      [
+      withCyclePublication(this.store, [
         revise(latest, {
           state: "FAILED",
           validation_errors: [...latest.validation_errors, String(error)],
@@ -387,7 +422,7 @@ export async function maintain(
             error,
           ),
         }),
-      ],
+      ]),
       [
         this.store.event("consciousness.failed", {
           job_id: job.id,

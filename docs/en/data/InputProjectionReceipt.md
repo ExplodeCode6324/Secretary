@@ -8,19 +8,192 @@ Structure or shared type in the current runtime contract.
 
 Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$defs/InputProjectionReceipt). This generated page describes the internal contract; clients use [API v1 DTO](../api/v1/README.md). For behavior, see [Data model](../data-model.md).
 
-| Field | Type / value range | Required | Description and constraints |
-| --- | --- | --- | --- |
-| `version` | 1 | Yes |  |
-| `session_id` | ID | Yes |  Related: [ID](ID.md) |
-| `policy_id` | Digest | Yes |  Related: [Digest](Digest.md) |
-| `considered_journal_sequence` | integer | Yes |  {"minimum": 0} |
-| `coverage_ref` | ObjectRef | Yes |  Related: [ObjectRef](ObjectRef.md) |
-| `window_input_ids` | array<ID> | Yes |  {"maxItems": 100} Related: [ID](ID.md) |
+```json
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/Digest"
+        },
+        "considered_journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "window_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "policy_id",
+        "considered_journal_sequence",
+        "coverage_ref",
+        "window_input_ids"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/Digest"
+        },
+        "considered_journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "window_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "previous_receipt_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "policy_id",
+        "considered_journal_sequence",
+        "coverage_ref",
+        "window_input_ids",
+        "previous_receipt_ref"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}
+```
 
 ## Combined constraints
 
 ```json
 {
-  "additionalProperties": false
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/Digest"
+        },
+        "considered_journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "window_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "policy_id",
+        "considered_journal_sequence",
+        "coverage_ref",
+        "window_input_ids"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/Digest"
+        },
+        "considered_journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "window_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "previous_receipt_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "policy_id",
+        "considered_journal_sequence",
+        "coverage_ref",
+        "window_input_ids",
+        "previous_receipt_ref"
+      ],
+      "additionalProperties": false
+    }
+  ]
 }
 ```

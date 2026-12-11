@@ -8,7 +8,7 @@ Core HTTP is the online diagnostic authority; offline snapshot scripts use the s
 
 ## Version and access
 
-All routes retain the local-owner Bearer token and loopback boundary. `diagnostics_schema_version="1"`, `capability_version=1`, journal/event watermarks and the digest identify a committed observation. Tasks gain no diagnostic port, World, or Store bypass.
+All routes retain the local owner Bearer token and loopback boundary. `diagnostics_schema_version="2"`, `capability_version=2`, the journal and event watermarks and the digest identify a committed observation. Tasks lack access to the diagnostic port, World and Store.
 
 ```text
 GET /api/v1/diagnostics/overview
@@ -18,6 +18,7 @@ GET /api/v1/diagnostics/tasks/:id
 GET /api/v1/diagnostics/executions/:id
 GET /api/v1/diagnostics/memory?kind=commitment&state=OPEN&limit=20
 GET /api/v1/diagnostics/memory-receipts?id=<target_id>&limit=50
+GET /api/v1/diagnostics/maintenance?state=PENDING&limit=20
 ```
 
 Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route.
@@ -48,4 +49,10 @@ A page holds at most 20 targets or 100 receipts; a stale cursor returns `STALE_O
 
 `#124` adds optional item event, provenance and version fields plus the two read-only routes above; `#147` adds complete maintenance stages and exit eligibility; `#144`/`#145` add recall and alignment. Benchmark `#7` migrates the new batch read-only consumer, `#125` handles integration, and formal scoring stays with benchmark `#8`. This round runs no full benchmark. New fields should be optional or bump the capability, never rewriting historical unknown values.
 
-Budget policy and system prompt changes alter the Settings runtimeHash. Before upgrading, Main must be IDLE with no unfinished SettingsApplication and the complete data domain must be backed up; the first start queues memory recomputation. Old code cannot replay data that already contains new fields or the new records (`MemoryItemState`, `MemoryDeltaReceipt`), so rollback must restore the complete pre-upgrade snapshot.
+Changes to budget policy and system prompts change the Settings runtimeHash. Before upgrade, confirm Main is `IDLE` and no SettingsApplication is unfinished, then back up the complete data domain. First startup queues memory recomputation. Once new records such as `MaintenanceCycle` or v2 exit structures have been written, rollback to old code requires restoring the complete pre-upgrade snapshot.
+
+## Complete maintenance and observed exits
+
+`GET /api/v1/diagnostics/maintenance` reports `maintenance_capability_version=1` under global diagnostics version 2. Filter by `state` or `id`, with at most 20 cycles per page. The cursor binds the session, filters, epoch and committed journal watermark. An intervening commit invalidates it with `409 STALE_OR_INVALID_CURSOR`. The response reports summary, extraction and merge stages, required keys and associations, proposal dispositions, first error, source integrity, summary and complete-processing boundaries, and the next action. Unknown counts are `null`. The contiguous processing boundary preserves earlier holes while later completed sources can be evaluated for new exits independently.
+
+`processing_completion.verified` indicates that both the cycle proof and its sources were verified. New exit eligibility additionally depends on input state, protection and search readiness. `actual_exit` observes recorded final Main `model.payload` evidence in the same session. The latest request can supply `resident_input_ids`, while `exited_input_ids` requires evidence from its linked previous Main request as well. An absent previous request leaves the exit difference `null`. Missing evidence for the latest request yields status `unavailable` and observation `unknown`. Source or proof integrity failures prioritize `OWNER_SOURCE_REPAIR`, which calls for restoration of verifiable original evidence. Completed cycles remain immutable. `repair_source` applies only to unfinished or failed cycles that meet the command's prerequisites. The route is read-only.

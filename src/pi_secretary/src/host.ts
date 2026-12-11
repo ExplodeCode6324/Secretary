@@ -1,3 +1,4 @@
+import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
 import type { FailureAction } from "./contracts.ts";
 import type { FailureProposal } from "./failure-handling.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -109,6 +110,7 @@ export class Host {
       store.commit([cs, session]);
     }
     restoreExtractions(store, this.sessionID);
+    restoreMaintenanceCycles(store, this.sessionID);
     this.wakeups = new Wakeups(store, this.sessionID, clock);
 
     this.context = this.createContext();

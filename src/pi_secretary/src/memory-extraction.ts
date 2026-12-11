@@ -1,3 +1,10 @@
+import { stableID } from "./execution-utils.ts";
+import {
+  extractionFits,
+  verifyPacking,
+  type ExtractionPacking,
+} from "./maintenance-repair.ts";
+import { finalizeCycles, withCyclePublication } from "./maintenance-cycle.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import {
@@ -19,7 +26,6 @@ import type {
   Consciousness,
 } from "./contracts.ts";
 import { hash, base, revise, type Store } from "./store.ts";
-import { requestBudget } from "./budget.ts";
 import { durableStream } from "./transport.ts";
 import {
   extractionSourceKey,
@@ -268,7 +274,8 @@ export async function runExtraction(
       state: "QUEUED",
       round: job.round + 1,
       next_attempt_at: null,
-      existing_ref: null,
+      existing_ref:
+        job.progress_ref || job.packing_ref ? job.existing_ref : null,
     });
     store.commit([job]);
   }
@@ -280,42 +287,28 @@ export async function runExtraction(
   job = revise(job, { state: "RUNNING" });
   store.commit([job]);
   try {
+    // Withdrawal is an admission guard, not only a merge guard: never send
+    // the withdrawn original to a provider, including resumed old packing.
+    assertActiveSourceEvents(store, job.source_event_ids);
     if (job.policy_id === "historical-unresolved")
       throw Error(
         "EXTRACTION_SOURCE_MISSING: historical source cannot be linked",
       );
     const source = store.read<unknown>(job.source_ref);
     // Packing is deterministic; each complete message must fit without truncation.
-    const fits = (source: unknown) => {
-      const b = requestBudget(
-        model,
-        [
-          {
-            role: "system",
-            content: [{ type: "text", text: EXTRACTION_SYSTEM }],
-            timestamp: 0,
-          },
-          {
-            role: "user",
-            content: JSON.stringify({ source, existing }),
-            timestamp: 0,
-          },
-        ],
-        {
-          role: "extraction",
-          maxTokens: Math.min(model.maxTokens, 4096),
-          tools: [],
-        },
-      );
-      return b.estimated_tokens <= b.usable_input_tokens;
-    };
+    const fits = (source: unknown) =>
+      extractionFits(model, EXTRACTION_SYSTEM, source, existing);
     const saved = job.progress_ref
       ? store.read<{ groups: unknown[]; completed: number; quotes: string[] }>(
           job.progress_ref,
         )
       : null;
-    const groups: unknown[] = saved?.groups ?? [];
-    if (!saved && Array.isArray(source)) {
+    const packing = job.packing_ref
+      ? store.read<ExtractionPacking>(job.packing_ref)
+      : null;
+    if (packing) verifyPacking(store, job, packing);
+    const groups: unknown[] = saved?.groups ?? packing?.groups ?? [];
+    if (!saved && !packing && Array.isArray(source)) {
       let group: unknown[] = [];
       for (const message of source) {
         if (!fits([message]))
@@ -327,8 +320,9 @@ export async function runExtraction(
         group.push(message);
       }
       if (group.length) groups.push(group);
-    } else if (!saved) groups.push(source);
-    if (groups.length > 64) throw Error("COMMITMENT_EXTRACTION_SEGMENT_LIMIT");
+    } else if (!saved && !packing) groups.push(source);
+    if (!packing && groups.length > 64)
+      throw Error("COMMITMENT_EXTRACTION_SEGMENT_LIMIT");
     const quotes: string[] = saved?.quotes ?? [];
     if (!saved) {
       job = revise(job, {
@@ -336,30 +330,56 @@ export async function runExtraction(
       });
       store.commit([job]);
     }
+    const passEnd = Math.min(groups.length, (saved?.completed ?? 0) + 16);
+    const ambiguous = new Set(job.ambiguous_quotes ?? []);
     for (const [index, source] of groups.entries()) {
       if (index < (saved?.completed ?? 0)) continue;
+      if (index >= passEnd)
+        return store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id);
       if (!fits(source))
         throw Error("COMMITMENT_COMPLETE_SOURCE_CAPACITY_BLOCKED");
-      quotes.push(
-        ...(await extractionRequest({
-          ...options,
-          sessionID: job.session_id,
-          loopID: job.id,
-          source,
-          existing,
-          requestKey: `${job.generation}:${job.round}:${index}`,
-          onPrepared: (call) => {
-            job = revise(
-              store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id),
-              { call_id: call.id },
-            );
-            store.commit([job]);
-          },
-        })),
-      );
+      assertActiveSourceEvents(store, job.source_event_ids);
+      const extracted = await extractionRequest({
+        ...options,
+        sessionID: job.session_id,
+        loopID:
+          packing || index >= 16
+            ? stableID(
+                `${job.id}:batch:${job.packing_ref?.sha256 ?? "original"}:${Math.floor(index / 16)}:${job.generation}:${job.round}`,
+              )
+            : job.id,
+        source,
+        existing,
+        requestKey: `${job.generation}:${job.round}:${index}`,
+        onPrepared: (call) => {
+          job = revise(
+            store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id),
+            { call_id: call.id },
+          );
+          store.commit([job]);
+        },
+      });
+      if (packing) {
+        const range = packing.ranges[index],
+          text = packing.groups[index][0].text;
+        for (const quote of extracted) {
+          const at = text.indexOf(quote);
+          if (
+            at < 0 ||
+            (range.start > 0 && at < packing.overlap) ||
+            (range.end < range.length &&
+              at + quote.length > text.length - packing.overlap)
+          )
+            ambiguous.add(quote);
+        }
+      }
+      quotes.push(...extracted);
       job = revise(
         store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id),
-        { progress_ref: store.put({ groups, completed: index + 1, quotes }) },
+        {
+          progress_ref: store.put({ groups, completed: index + 1, quotes }),
+          ambiguous_quotes: [...ambiguous],
+        },
       );
       store.commit([job]);
     }
@@ -372,8 +392,14 @@ export async function runExtraction(
         next_attempt_at: null,
       },
     );
-    store.commit([job]);
+    store.commit(withCyclePublication(store, [job]));
   } catch (error) {
+    if (
+      !store.writable ||
+      store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id).state ===
+        "SUCCEEDED"
+    )
+      throw error;
     job = revise(
       store.get<MemoryExtractionJob>("MemoryExtractionJob", job.id),
       {
@@ -382,7 +408,7 @@ export async function runExtraction(
         next_attempt_at: maintenanceRetryAt(store, job.round, error),
       },
     );
-    store.commit([job]);
+    store.commit(withCyclePublication(store, [job]));
   }
   return job;
 }
@@ -417,7 +443,14 @@ export function retryExtractions(
     ).job_ids;
   const jobs = store
     .all<MemoryExtractionJob>("MemoryExtractionJob")
-    .filter((j) => j.session_id === sessionID && j.state === "FAILED");
+    .filter(
+      (j) =>
+        j.session_id === sessionID &&
+        j.state === "FAILED" &&
+        !/COMPLETE_SOURCE_CAPACITY_BLOCKED|EXTRACTION_SEGMENT_LIMIT|SOURCE_MISSING|IDENTITY_AMBIGUOUS|ATTACHMENT_SOURCE_WITHDRAWN/.test(
+          j.error ?? "",
+        ),
+    );
   const ids = jobs.map((j) => j.id);
   store.commit(
     jobs.map((j) =>
@@ -427,7 +460,7 @@ export function retryExtractions(
         generation: j.generation + 1,
         next_attempt_at: null,
         error: null,
-        existing_ref: null,
+        existing_ref: j.progress_ref || j.packing_ref ? j.existing_ref : null,
       }),
     ),
     [
@@ -462,7 +495,9 @@ export function mergeExtraction(store: Store, job: MemoryExtractionJob) {
   const items = [
     {
       ...(cs.items[0] ?? {}),
-      unfulfilled_commitments: job.quotes,
+      unfulfilled_commitments: job.quotes.filter(
+        (q) => !job.ambiguous_quotes?.includes(q),
+      ),
       task_refs: job.task_refs ?? [],
     },
   ] as Parameters<typeof reconcileCommitments>[2];
@@ -480,24 +515,45 @@ export function mergeExtraction(store: Store, job: MemoryExtractionJob) {
       source_end_sequence: job.source_end_sequence,
     },
   );
+  const evidence = store.read<AgentMessage[]>(job.evidence_ref);
+  const original = Array.isArray(evidence)
+    ? evidence
+        .map((m) => typedMessageText(store, m))
+        .filter((t): t is string => !!t)
+    : [];
+  const rejectedQuotes = job.quotes.filter(
+    (q) => !original.some((t) => t.includes(q)),
+  );
   const unresolvedQuotes = job.quotes.filter(
-    (quote) => !commitments.some((c) => c.text === quote),
+    (quote) =>
+      !rejectedQuotes.includes(quote) &&
+      (job.ambiguous_quotes?.includes(quote) ||
+        !commitments.some((c) => c.text === quote)),
   );
   const merged = mergeMemoryCandidate(store, cs, cs, [], commitments);
-  store.commit([
-    ...merged.records,
-    revise(cs, merged.patch),
-    revise(job, {
-      merged: true,
-      candidate_ref: store.put({
-        commitments,
-        unresolved_quotes: unresolvedQuotes,
-        unresolved_reason: unresolvedQuotes.length
-          ? "TARGET_LINEAGE_REQUIRES_MAIN_REVIEW"
-          : null,
+  store.commit(
+    withCyclePublication(store, [
+      ...merged.records,
+      revise(cs, merged.patch),
+      revise(job, {
+        merged: true,
+        merge_error: null,
+        merge_next_attempt_at: null,
+        candidate_ref: store.put({
+          commitments,
+          unresolved_quotes: unresolvedQuotes,
+          rejected_quotes: rejectedQuotes.map((quote) => ({
+            quote,
+            reason: "NOT_VERBATIM_SOURCE",
+            evidence_ref: job.evidence_ref,
+          })),
+          unresolved_reason: unresolvedQuotes.length
+            ? "TARGET_LINEAGE_REQUIRES_MAIN_REVIEW"
+            : null,
+        }),
       }),
-    }),
-  ]);
+    ]),
+  );
 }
 export async function drainExtractions(
   options: Pick<ExtractionOptions, "store" | "model" | "stream" | "sessionID">,
@@ -519,8 +575,34 @@ export async function drainExtractions(
       },
       job,
     );
-    mergeExtraction(store, result);
+    if (
+      result.merge_error &&
+      (!result.merge_next_attempt_at ||
+        Date.parse(result.merge_next_attempt_at) > retryNow(store))
+    )
+      continue;
+    try {
+      mergeExtraction(store, result);
+    } catch (error) {
+      if (!store.writable) throw error;
+      const latest = store.get<MemoryExtractionJob>(
+        "MemoryExtractionJob",
+        result.id,
+      );
+      if (latest.merged) continue;
+      const attempts = latest.merge_attempts ?? 0;
+      store.commit(
+        withCyclePublication(store, [
+          revise(latest, {
+            merge_error: String(error),
+            merge_attempts: attempts + 1,
+            merge_next_attempt_at: maintenanceRetryAt(store, attempts, error),
+          }),
+        ]),
+      );
+    }
   }
+  finalizeCycles(store, sessionID);
 }
 /** Upgrade failed/successful historical attempt evidence without rewriting old frames. */
 export function restoreExtractions(store: Store, sessionID: string) {

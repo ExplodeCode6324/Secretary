@@ -55,7 +55,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ModelCall](ModelCall.md) | 18 | Model transport lifecycle; parse tool requests only after storing the full response. |
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
 | [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
-| [CompactionJob](CompactionJob.md) | 24 | Fixed-scope summary job; new inputs do not join its coverage set. |
+| [CompactionJob](CompactionJob.md) | 25 | Fixed-scope summary job; new inputs do not join its coverage set. |
 | [TaskProposal](TaskProposal.md) | 26 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
 | [TaskPlan](TaskPlan.md) | 29 | id is task_id; save the plan before idempotently creating its directory. dispatch starts the agent when runnable. |
 | [Execution](Execution.md) | 35 | Execution lifecycle and short-term retention are independent; terminal history cannot return to RUNNING. |
@@ -108,10 +108,10 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [AssistantProfile](AssistantProfile.md) | 6 |  |
 | [ClientRegistration](ClientRegistration.md) | 7 |  |
 | [ApiCommand](ApiCommand.md) | 13 |  |
-| [MemoryExtractionJob](MemoryExtractionJob.md) | 25 | Frozen commitment-extraction sources and bounded maintenance retries; independent of the summary coverage watermark. |
+| [MemoryExtractionJob](MemoryExtractionJob.md) | 32 | Frozen commitment-extraction sources and bounded maintenance retries; independent of the summary coverage watermark. |
 | [WorkScope](WorkScope.md) | 12 |  |
-| [InputCoverageSnapshot](InputCoverageSnapshot.md) | 5 |  |
-| [InputProjectionReceipt](InputProjectionReceipt.md) | 6 |  |
+| [InputCoverageSnapshot](InputCoverageSnapshot.md) | 0 |  |
+| [InputProjectionReceipt](InputProjectionReceipt.md) | 0 |  |
 | [WakeTimer](WakeTimer.md) | 13 | Durable main-session scheduled wakeup; FIRED and a unique TIMER Input commit in one transaction. |
 | [PushTarget](PushTarget.md) | 12 |  |
 | [PushDispatch](PushDispatch.md) | 15 |  |
@@ -130,3 +130,5 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
 | [MemoryItemState](MemoryItemState.md) | 8 |  |
 | [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |
+| [MaintenanceCycle](MaintenanceCycle.md) | 26 |  |
+| [MaintenanceControlArguments](MaintenanceControlArguments.md) | 16 |  |

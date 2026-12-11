@@ -2241,6 +2241,9 @@
               "type": "null"
             }
           ]
+        },
+        "final_candidate_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [
@@ -6289,7 +6292,8 @@
             "WorldAssertion",
             "WorldGenesis",
             "MemoryItemState",
-            "MemoryDeltaReceipt"
+            "MemoryDeltaReceipt",
+            "MaintenanceCycle"
           ],
           "description": ""
         },
@@ -7614,6 +7618,46 @@
         },
         "policy_id": {
           "type": "string"
+        },
+        "packing_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "ambiguous_quotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "merge_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merge_next_attempt_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merge_attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "repaired_by": {
+          "$ref": "#/$defs/ID"
+        },
+        "repaired_from": {
+          "$ref": "#/$defs/ID"
         }
       },
       "required": [
@@ -7752,70 +7796,159 @@
       ]
     },
     "InputCoverageSnapshot": {
-      "type": "object",
-      "properties": {
-        "version": {
-          "const": 1
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "const": 1
+            },
+            "session_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "journal_sequence": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "journal_digest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "settings_application_id": {
+              "$ref": "#/$defs/ID"
+            }
+          },
+          "required": [
+            "version",
+            "session_id",
+            "journal_sequence",
+            "journal_digest"
+          ],
+          "additionalProperties": false
         },
-        "session_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "journal_sequence": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "journal_digest": {
-          "$ref": "#/$defs/Digest"
-        },
-        "settings_application_id": {
-          "$ref": "#/$defs/ID"
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "const": 2
+            },
+            "session_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "journal_sequence": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "journal_digest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "cycle_proof_refs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            }
+          },
+          "required": [
+            "version",
+            "session_id",
+            "journal_sequence",
+            "journal_digest",
+            "cycle_proof_refs"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "version",
-        "session_id",
-        "journal_sequence",
-        "journal_digest"
-      ],
-      "additionalProperties": false
+      ]
     },
     "InputProjectionReceipt": {
-      "type": "object",
-      "properties": {
-        "version": {
-          "const": 1
-        },
-        "session_id": {
-          "$ref": "#/$defs/ID"
-        },
-        "policy_id": {
-          "$ref": "#/$defs/Digest"
-        },
-        "considered_journal_sequence": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "coverage_ref": {
-          "$ref": "#/$defs/ObjectRef"
-        },
-        "window_input_ids": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ID"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "const": 1
+            },
+            "session_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "policy_id": {
+              "$ref": "#/$defs/Digest"
+            },
+            "considered_journal_sequence": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "coverage_ref": {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "window_input_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ID"
+              },
+              "maxItems": 100,
+              "uniqueItems": true
+            }
           },
-          "maxItems": 100,
-          "uniqueItems": true
+          "required": [
+            "version",
+            "session_id",
+            "policy_id",
+            "considered_journal_sequence",
+            "coverage_ref",
+            "window_input_ids"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "const": 2
+            },
+            "session_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "policy_id": {
+              "$ref": "#/$defs/Digest"
+            },
+            "considered_journal_sequence": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "coverage_ref": {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "window_input_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ID"
+              },
+              "maxItems": 100,
+              "uniqueItems": true
+            },
+            "previous_receipt_ref": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "version",
+            "session_id",
+            "policy_id",
+            "considered_journal_sequence",
+            "coverage_ref",
+            "window_input_ids",
+            "previous_receipt_ref"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "version",
-        "session_id",
-        "policy_id",
-        "considered_journal_sequence",
-        "coverage_ref",
-        "window_input_ids"
-      ],
-      "additionalProperties": false
+      ]
     },
     "WakeTimer": {
       "type": "object",
@@ -9421,6 +9554,293 @@
         "actor",
         "change"
       ]
+    },
+    "MaintenanceCycle": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/ID"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "宿主 CAS revision；从 1 开始。"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Time"
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "record_type": {
+          "const": "MaintenanceCycle"
+        },
+        "owner_type": {
+          "enum": [
+            "CompactionJob",
+            "SettingsApplication"
+          ]
+        },
+        "owner_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "source_manifest_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "base_authority_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "source_start_sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "source_end_sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "PENDING",
+            "COMPLETE",
+            "SUPERSEDED",
+            "TERMINAL_FAILED"
+          ]
+        },
+        "summary_state": {
+          "enum": [
+            "PENDING",
+            "SAVED",
+            "COMMITTED",
+            "NOT_REQUIRED"
+          ]
+        },
+        "extraction_job_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          }
+        },
+        "required_source_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Digest"
+          }
+        },
+        "dispositions_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "proof_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completion_journal_sequence": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "superseded_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_attempt_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finalize_attempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "withdrawn_source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "revision",
+        "updated_at",
+        "session_id",
+        "record_type",
+        "owner_type",
+        "owner_id",
+        "source_manifest_ref",
+        "base_authority_ref",
+        "source_start_sequence",
+        "source_end_sequence",
+        "policy_id",
+        "state",
+        "summary_state",
+        "extraction_job_ids",
+        "required_source_keys",
+        "dispositions_ref",
+        "proof_ref",
+        "completion_journal_sequence",
+        "superseded_by",
+        "reason",
+        "first_error",
+        "next_attempt_at",
+        "finalize_attempts"
+      ],
+      "additionalProperties": false
+    },
+    "MaintenanceControlArguments": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cycle_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "proposal_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "target_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "extraction_job_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "expected_cycle_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expected_memory_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "target_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "expected_job_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "action": {
+          "enum": [
+            "link_current",
+            "reject",
+            "defer",
+            "adopt_into_authority",
+            "replan",
+            "retry_merge",
+            "repair_source"
+          ]
+        },
+        "authority_action": {
+          "enum": [
+            "create_item",
+            "create_commitment",
+            "adopt_constraint",
+            "retract_constraint",
+            "replace_constraint"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "old_constraint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "source_quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "authorization_quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "authorization_event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "cycle_id",
+        "expected_cycle_revision",
+        "expected_memory_revision",
+        "action",
+        "source_quote",
+        "note"
+      ]
     }
   },
   "oneOf": [
@@ -9615,6 +10035,9 @@
     },
     {
       "$ref": "#/$defs/MemoryDeltaReceipt"
+    },
+    {
+      "$ref": "#/$defs/MaintenanceCycle"
     }
   ]
 }

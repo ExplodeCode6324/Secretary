@@ -1,3 +1,5 @@
+import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
+import { finalizeCycles } from "./maintenance-cycle.ts";
 import { resolveCommitmentUI } from "./memory-state.ts";
 import { inputMessage } from "./input-projection.ts";
 import { projectAttachmentResidency } from "./attachment-form.ts";
@@ -129,6 +131,7 @@ export function maintainIfNeeded(this: MemoryMaintenanceContext) {
     !["IDLE", "CAPACITY_BLOCKED"].includes(this.session.state)
   )
     return;
+  finalizeCycles(this.store, this.sessionID);
   const key = this.pressureKey();
   if (this.pressureCache?.key !== key)
     this.pressureCache = {
@@ -150,6 +153,9 @@ export function maintainIfNeeded(this: MemoryMaintenanceContext) {
       (j) =>
         j.session_id === this.sessionID &&
         !j.merged &&
+        (!j.merge_error ||
+          (!!j.merge_next_attempt_at &&
+            Date.parse(j.merge_next_attempt_at) <= retryNow(this.store))) &&
         (j.state !== "FAILED" ||
           (!!j.next_attempt_at &&
             Date.parse(j.next_attempt_at) <= retryNow(this.store))),
@@ -166,6 +172,7 @@ export function compact(this: MemoryMaintenanceContext, reset = true) {
   if (this.session.state === "RECOVERY_BLOCKED")
     return Promise.reject(Error("SESSION_RECOVERY_BLOCKED"));
   if (reset) {
+    restoreMaintenanceCycles(this.store, this.sessionID);
     const pending = this.pendingSummary();
     if (pending && pending.state === "FAILED")
       this.store.commit([
@@ -178,7 +185,18 @@ export function compact(this: MemoryMaintenanceContext, reset = true) {
       ]);
   }
   const active = this.active;
-  if (this.memory().pending_raw_refs.length > 1 && this.fullMemoryRefresh)
+  if (
+    this.memory().pending_raw_refs.length > 1 &&
+    this.fullMemoryRefresh &&
+    !this.store
+      .all<import("./contracts.ts").MaintenanceCycle>("MaintenanceCycle")
+      .some(
+        (c) =>
+          c.session_id === this.sessionID &&
+          c.state !== "COMPLETE" &&
+          c.state !== "SUPERSEDED",
+      )
+  )
     return (async () => {
       await active;
       await this.fullMemoryRefresh!();

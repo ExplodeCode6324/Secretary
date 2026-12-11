@@ -1,3 +1,5 @@
+import { withCyclePublication } from "./maintenance-cycle.ts";
+import { requestBudget } from "./budget.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
   authenticatedIdentityHash,
@@ -430,22 +432,34 @@ export class Settings {
         throw Error("INSTRUCTIONS_CONFLICT");
       // Build and capacity-check before database writes. Orphan snapshots are immutable audit only.
       const mergedMemory = mergeMemoryCandidate(
-        this.store, current, source.consciousness, candidate.items, candidate.commitments,
+        this.store,
+        current,
+        source.consciousness,
+        candidate.items,
+        candidate.commitments,
         {
           sourceEnd: source.end_sequence,
           // Settings snapshots also contain hash:index message keys. Only
           // authenticated journal events belong in source_event_ids.
-          sourceIDs: source.extraction_messages.map((m) => m.id).filter((eventID) => {
-            const event = this.store.eventById(eventID);
-            return event?.event_type === "main.message" &&
-              event.scope.session_id === source.consciousness.session_id &&
-              event.sequence <= source.end_sequence;
-          }),
+          sourceIDs: source.extraction_messages
+            .map((m) => m.id)
+            .filter((eventID) => {
+              const event = this.store.eventById(eventID);
+              return (
+                event?.event_type === "main.message" &&
+                event.scope.session_id === source.consciousness.session_id &&
+                event.sequence <= source.end_sequence
+              );
+            }),
           retractions: candidate.constraint_retractions,
           additions: candidate.constraint_additions,
         },
       );
-      const summary = { ...candidate, items: mergedMemory.patch.items, commitments: mergedMemory.patch.commitments };
+      const summary = {
+        ...candidate,
+        items: mergedMemory.patch.items,
+        commitments: mergedMemory.patch.commitments,
+      };
       const prepareContext = async () => {
         if (
           a.context_id &&
@@ -468,7 +482,13 @@ export class Settings {
           const projection = this.host.prepareSettingsInputs(
             key,
             source,
-            rebuiltMessages(source, summary, key, current.revision + 1),
+            rebuiltMessages(
+              this.store,
+              source,
+              summary,
+              key,
+              current.revision + 1,
+            ),
             changes.instructions?.content ?? settings.content,
           );
           const context = this.host.prepareSettingsContext(
@@ -495,6 +515,18 @@ export class Settings {
         this.store,
         source.extraction_messages.map((m) => m.id),
       );
+      const retainedContext = this.store.get<import("./contracts.ts").Context>(
+        "Context",
+        a.context_id!,
+      );
+      const retainedBudget = requestBudget(
+        this.host.model,
+        this.store.read<import("./model.ts").AgentMessage[]>(
+          retainedContext.raw_context,
+        ),
+      );
+      const capacityBlocked =
+        retainedBudget.estimated_tokens > retainedBudget.usable_input_tokens;
       const mutations: Stored[] = [
         ...mergedMemory.records,
         revise(current, {
@@ -534,11 +566,21 @@ export class Settings {
         }),
         revise(this.host.session, {
           last_context_id: a.context_id,
-          state: "IDLE",
-          recovery_error: null,
+          state: capacityBlocked ? "CAPACITY_BLOCKED" : "IDLE",
+          recovery_error: capacityBlocked
+            ? "MAINTENANCE_SOURCE_PENDING_CAPACITY: use owner maintenance controls or Settings"
+            : null,
           runtime_settings_hash: this.runtimeHash,
         }),
-        revise(a, { state: "APPLIED", error: null, candidate_ref: this.store.put({ ...candidate, unresolved_item_ids: mergedMemory.unresolved, proposed_items: candidate.items }) }),
+        revise(a, {
+          state: "APPLIED",
+          error: null,
+          candidate_ref: this.store.put({
+            ...candidate,
+            unresolved_item_ids: mergedMemory.unresolved,
+            proposed_items: candidate.items,
+          }),
+        }),
       ];
       if (changes.instructions)
         mutations.push(
@@ -547,7 +589,7 @@ export class Settings {
             updated_by: "MASTER_UI",
           }),
         );
-      this.store.commit(mutations, [
+      this.store.commit(withCyclePublication(this.store, mutations), [
         this.store.event("settings.applied", {
           application_id: key,
           context_id: a.context_id,

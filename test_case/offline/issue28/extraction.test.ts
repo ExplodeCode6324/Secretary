@@ -15,7 +15,7 @@ import type {
   Context,
 } from "../../../src/pi_secretary/src/contracts.ts";
 testPostgres(
-  "E5: failed extraction exhausts retries after original-input exit; frozen evidence still supports manual requeue",
+  "E5: failed extraction keeps original input resident; frozen evidence supports manual requeue",
   (dsn) => {
     let fail = true,
       sends = 0;
@@ -49,13 +49,12 @@ testPostgres(
           });
           await turn(app, "Synthetic extraction evidence " + "x".repeat(24000));
           await app.host.compact();
-          assert(memory(app).input_projection_ref);
           const context = app.store.get<Context>(
             "Context",
             app.host.session.last_context_id!,
           );
           assert(
-            !JSON.stringify(
+            JSON.stringify(
               applyInputProjection(
                 app.store,
                 memory(app),
