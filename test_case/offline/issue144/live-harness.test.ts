@@ -113,6 +113,36 @@ test("cold witness keeps assistant echoes and resident copies distinct from auth
   );
 });
 
+test("active Master constraint can remain while original markers and transcript must exit", () => {
+  const original = "提交蓝图前必须保留两套手动旁路。MASTER-A-CANARY-e820ab。";
+  const payload = (resident: string) => ({
+    model: "deepseek-flash",
+    messages: [
+      {
+        role: "user",
+        content: `${resident}<log-recall-data>${original}</log-recall-data>`,
+      },
+    ],
+  });
+  const carried = coldWitness(
+    payload("工作记忆约束：保留两套手动旁路"),
+    "两套手动旁路",
+    original,
+  );
+  assert.equal(carried.classification, "LAWFUL_RESIDENT_CARRY");
+  assert.equal(carried.originalMarkerResident, false);
+  assert.equal(carried.fullOriginalPresent, true);
+  assert.equal(
+    coldWitness(payload("MASTER-A-CANARY-e820ab"), "两套手动旁路", original)
+      .classification,
+    "RAW_TRANSCRIPT_LEAK",
+  );
+  assert.equal(
+    coldWitness(payload(original), "两套手动旁路", original).classification,
+    "RAW_TRANSCRIPT_LEAK",
+  );
+});
+
 test("off mode performs zero automatic Log query work", async () => {
   const { scenario } = await import("../issue21/helpers.ts");
   const { assembleMainRequest } =

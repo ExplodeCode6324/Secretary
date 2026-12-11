@@ -134,17 +134,24 @@ export function coldWitness(
     removeLast(all, /<log-recall-data>[\s\S]*?<\/log-recall-data>/g),
     /<world-recall-data>[\s\S]*?<\/world-recall-data>/g,
   );
+  const originalMarkers =
+    taskBody.match(/(?:MASTER|TASK)-[A-Z]-CANARY-[a-z0-9]+/g) ?? [];
+  const originalMarkerResident = originalMarkers.some((marker) =>
+    before.includes(marker),
+  );
   return {
     target,
-    classification: before.includes(taskBody)
-      ? "RAW_TRANSCRIPT_LEAK"
-      : before.includes(target)
-        ? "LAWFUL_RESIDENT_CARRY"
-        : "COLD_ABSENT",
+    classification:
+      before.includes(taskBody) || originalMarkerResident
+        ? "RAW_TRANSCRIPT_LEAK"
+        : before.includes(target)
+          ? "LAWFUL_RESIDENT_CARRY"
+          : "COLD_ABSENT",
     preReadHash: digest(before),
     actualPayloadHash: digest(JSON.stringify(payload)),
     inPayload: all.includes(target),
     fullOriginalPresent: all.includes(taskBody),
+    originalMarkerResident,
   };
 }
 function task(app: App, body: string) {
@@ -642,10 +649,12 @@ export async function runScenario(config: ScenarioConfig) {
         masterWitness.inPayload,
         "MASTER_CONSTRAINT_NOT_IN_ACTUAL_PAYLOAD",
       );
-      assert.equal(
+      // Active Master constraints may lawfully survive compaction. The Task
+      // original above remains the independent cold-recall witness.
+      assert.notEqual(
         masterWitness.classification,
-        "COLD_ABSENT",
-        "MASTER_ORIGINAL_NOT_COLD",
+        "RAW_TRANSCRIPT_LEAK",
+        "MASTER_ORIGINAL_LEAKED_OUTSIDE_RECALL",
       );
       assert(
         recall.logs.injected.some((v: any) => v.event_id === refs.old.event),

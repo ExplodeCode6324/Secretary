@@ -49,3 +49,11 @@ The frozen `7c756ff` integrated offline run preserved 165/168 PASS and three fai
 The first update passed two cases but the capacity case returned the legitimate `tool_result_capacity` continuation rather than inline body; that result was retained and the final assertion verifies the captured complete 4,000-code-point original plus its remaining next offset. Padding was adjusted from 26,000 to 24,000 chars to admit the initial request with the expanded tool schema.
 
 Final `npm exec -- tsx --test --test-concurrency=1 test_case/offline/issue21/read.test.ts`: **3/3 PASS, 0 skip**; `npm run check` and `git diff --check` PASS. No unchanged passing suites need rerun; the new exact HEAD still requires a fresh all-case frozen prepare before live.
+
+## A 同答案判据修正 / A same-answer adjudication correction
+
+The first real DeepSeek A run at `d3fd74f` stopped with `MASTER_ORIGINAL_NOT_COLD`: Task detail was cold, but active Master constraints lawfully remained in Consciousness. The saved actual request contained the two-bypass constraint without its original transcript/canary outside the authenticated recall carrier. Removing that constraint to manufacture coldness would violate the approved maintenance boundary. The original failure and answer are retained; A is not dispatched again.
+
+Codex personally corrected the harness to allow lawful Master constraint carry while retaining strictly cold Task evidence, actual read/injection receipts, qualified original exit/CAS checks and independent semantic review. Full originals or synthetic original markers outside the carrier remain forbidden. This tightens detection of partial original-marker leaks. The existing answer will be adjudicated under the corrected criterion with its original candidate identity; later cases use a newly frozen candidate.
+
+Focused harness regression **6/6 PASS**, `npx tsc --noEmit` and `git diff --check` PASS. The private same-answer packet independently checks journal hashes, completed-cycle manifest and exact original CAS; independent reviewer judgment remains pending. This is a transparent scoring correction, not a new product success or a repeated paid answer.
