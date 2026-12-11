@@ -19,8 +19,8 @@
 | WP2 lexical search | Complete | GPT-6 Astra; `cfb0a56`, [receipt](wp2-lexical.md); final 14/14, 0 skip, owned PG stopped |
 | WP3 Main integration | Complete | GPT-6 Astra `ef9ae9a`, [receipt](wp3-main.md); final 14/14, integrated 29/29 |
 | WP4 ordinary maintenance | Complete | GPT-6 Astra `5cc0d55`, [receipt](wp4-maintenance.md); integrated 50/50, final 21/21 |
-| WP5 observation | In progress | Fresh executor; read-only DTO/schema + request/source joins |
-| WP6 verification and docs | Online harness and current docs in progress; live execution pending frozen candidate | Sol preparation `ed5ad0b`, [preparation](online-preparation.md); fresh harness/docs sessions |
+| WP5 observation | Complete | Astra `f002332` + `9db511c`; read-only diagnostics v3, owner/source kind collision fixed; final 8/8 |
+| WP6 verification and docs | Harness/docs complete; frozen live validation starting | Harness `44e1346`, docs `1d1530d`; real semantic results not yet available |
 
 No product testing result is claimed at authorization time. Preserve first failures and later reruns in package receipts.
 
@@ -37,3 +37,7 @@ Executor: Codex scheduler personally, following the online-harness executor's as
 Removed the redundant fixed half-coverage gate from automatic Log selection: the search already returns a bounded ordered set of positive lexical matches, and different originals answer different clauses. Historical-dependency, current-input, resident/derived/invalid-source checks and request capacity remain. The original prompt is unchanged. Added a real-PG regression proving both separately relevant sub-half-coverage originals are actually read.
 
 `python3 .local/issue144-wp3/run-pg.py natural-query test_case/offline/issue144/main.test.ts`: **15/15 PASS, 0 skip**; task-owned PG stopped. Existing resident/unrelated, snapshots/Settings and capacity tests also passed. Formatting passed. Final type/whole-candidate checks follow once concurrent harness/schema edits settle. This supersedes WP3 receipt's earlier half-term gate description, preserving its historical test record.
+
+## #145 会话 / Follow-up thread
+
+Master-requested follow-up thread was created with verified `gpt-6-astra` / `high`: `01a2676c-e092-7193-8376-df5a92e18e49`. It must wait for #144 accepted merge/closure before its new implementation baseline. It received the same scheduler/model/full-benchmark scope and the current workflow references; it must not modify this checkout or facilities.
