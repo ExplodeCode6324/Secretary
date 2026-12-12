@@ -64,3 +64,20 @@ Read the complete shared R1 receipt and private full verdict. Targeted source ch
 | Change boundary | Six existing Markdown files only: plans, inventory, review dispositions, this verification and activity index. No product/schema/generated API/workflow diff, no push. |
 
 Mandatory baseline runs, historical wraparound, full forward checking, authority/record isolation and consumer tests are **planned**, not executed. Product/online/CI evidence remains **NOT_RUN**. The exact revised candidate is the commit containing this section, to be pinned by the coordinator for R2.
+
+## R2 修订轮验证 / R2 revision verification
+
+2026-12-12 · revision base `4c2bc350bce002bdc12994a5bfa2b5577b3d8044`; independent R2 reviewed `d19323d15e408510dff25d4aed1e67f09057acb2` and returned **CHANGES_REQUIRED**. This revision accepts R2-B1/B2 and R2-N1–N5; the appended disposition is not an independent PASS. Master reiterated that the completed plan must be shown to him and explicitly confirmed before implementation. R3 and that confirmation remain pending.
+
+完整读 R2 主 verdict 和补充 verdict、共享回执；首次合并读输出截断了共享回执一小段，已补读其完整 R2 部分。定向核对 extraction source-key 去重、delta 顺序/metadata/Task-HOST refinement、ordinary maintenance/compact 及 API 调用。没有产品/online/benchmark/CI 或任何设施操作。 / Both private R2 verdicts and the shared receipt were read; an output-truncated shared section was reread in full. Only relevant source paths were inspected. No product or facility execution occurred.
+
+| Check / 检查 | Result / 结果 |
+| --- | --- |
+| `git diff --check` / `git diff --cached --check` | PASS, no whitespace errors. |
+| `npm run docs:check` | PASS: 673 Markdown files, 4709 local links, zero errors. No new documentation failure this revision. |
+| Localization | PASS: 140 sources, 142 localized pages, 875 translation units current. |
+| Review preservation | Original R1/R2 text, accurate SHAs and the review account-rate-limit first failure remain intact; executor dispositions are appended. Private verdict files unchanged. |
+| Bilingual coverage | Matching all-operative-change gate, MODEL promise source/create isolation, field metadata guards, ordinary priority, four-lane fairness, cross-pass finding dispositions and ordinary-v5 limitation; WP/A/T and new R2 fixtures updated in both languages. |
+| Change boundary | Six existing Markdown files only; no product/schema/generated-contract/workflow changes, no push or reviewer invocation by this executor. |
+
+All new fixtures, pre-fix comparisons and real semantic trajectories are still **NOT_RUN**. The current candidate is the commit containing this receipt, for the coordinator to pin in R3. / 所有新增 fixture、基线和真实语义轨迹仍未运行；调度将以本回执所在准确提交送 R3。

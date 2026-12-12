@@ -108,3 +108,19 @@ B1 历史回卷、B4 独立记录/原文退出证明隔离在计划层面关闭�
 ### R2 回执验证 / R2 receipt validation
 
 `git diff --cached --check` and `npm run docs:check` passed. 本次校验只覆盖复核回执与活动索引。 / Validation covered the review receipt and activity index. Link check covered 673 Markdown files and 4,709 links. Localization confirmed 140 sources, 142 pages and 875 translation units current.
+
+## R2 修订处置 · 待 R3 / R2 disposition · R3 pending
+
+2026-12-12 · revision base `4c2bc350bce002bdc12994a5bfa2b5577b3d8044`，R2 审查计划 `d19323d15e408510dff25d4aed1e67f09057acb2`。完整阅读共享 R2、私有 `r2.verdict.md` 与 `r2.supplement.verdict.md`，接受两项 High 和五项其他意见，无拒绝项。原 R1/R2 结论、发现、账号限流首错、准确 SHA 和私有原件不改。 / Both full R2 verdicts were read. All seven findings are accepted. Earlier verdicts, first failure and exact identities remain preserved. This is executor disposition, not independent approval.
+
+| ID | 修订 / Revision | 验收落点 / Planned verification |
+| --- | --- | --- |
+| R2-B1 · High | §3.2a 对所有有效状态变更应用完整 (s,U]+post-U 核对，明确取消/完成/PARTIAL/WAITING/剩余范围/撤回/替换。后来漏恢复使旧取消 superseded，不先误终结再靠历史 reopen。 / Full forward gate for every operative change, with final lawful disposition and no intermediate wrong terminal state. | 状态写入口、A3、R2-B1 fixture、T3：跨页和 post-U 恢复/scope 改变，缺页 pending；最终 OPEN 不误消失，最终 CANCELLED 不复活。 |
+| R2-B2 · High | §3.3 明确 MODEL final assistant main.message source class；同一 host memory-delta-v2 commitment create，精确身份/hash/quote/未撤回/真实未来承诺/完整前向证据。只复用纯 extraction validators，禁止 enqueue/run/merge、创建/复用普通 job 或占 source key/proof。 / Authenticated MODEL promise repair through the shared host delta, completely separate from ordinary extraction jobs. | WP3、A3、R2-B2、T2：普通提取已处理却漏提仍修复，普通 IDs/keys/proofs 不变；伪造/非 final/撤回/非承诺/越权均拒绝；真实遗漏未出现不得以注入替代。 |
+| R2-N1 · Medium | v2 按 field/source-only 与 lifecycle 分类。字段用 target revision+preimage+前向 proof，不误套旧事件序号门禁；保留 PARTIAL/WAITING、residual、活动、source history 等，receipt 单记修复来源。生命周期继续顺序/终态 guard。HOST Task refinement 排除 ALIGNMENT。 / Operation-specific validation and metadata preservation. | WP3、R2-N1：较新进展后的旧限定/指针可修，不清剩余范围或刷新活动，不借 HOST exception。 |
+| R2-N2 · Medium · required | §3.1 明确普通摘要/压力 compact/到期提取重试 merge/手工 compact 优先下一 alignment 段。compact 段中调用先等待再执行自身普通工作，不能返回 alignment promise 当成功。 / Explicit ordinary-maintenance priority and wait-then-execute manual compaction. | WP4、A1、R2-N2：所有优先来源、重叠调用、失败/重试，无并发/自我等待；未到重试时刻的错误不占据边界。 |
+| R2-N3 · Medium | §3.2a 跨轮 stable finding key 用认证 claim/quote/target kind/scope，不含 paraphrase/pass/易变水位；继承拒绝等处置，依赖真变才重提；有效前向 proof 增量扩新尾。 / Stable claim identity, persistent dispositions and no repeated approval from rewording. | WP3、R2-N3/4：两轮拒绝提案无新 approval/World effect，已采用内容后来消失用同血缘重新检查，来源变更使 proof 失效。 |
+| R2-N4 · Low | §3.2 第四持久 forward-check lane 与 claim/current-work/history 固定轮转；forward 内对 pending finding 轮询，一次一段，保存队列/游标，普通工作优先在前。 / Explicit two-level fair scheduling. | WP2、A1、R2-N3/4：长前向队列和新历史发现双方推进，阻塞/重试项不独占。 |
+| R2-N5 · Low | §3.3 保留普通 v5 同 item 存活及历史专属约束移入新 item 时拒绝的边界，明确 #144 R2-1 可见失败为继承限制，不当本项成功。 / Ordinary v5 remains strict, with explicit survival and rejection cases. | WP4、R2-N5：同 item 维护保留；新 topic 失败无越权发布/旧约束丢失，Main/Settings 合法继续；不放宽政策。 |
+
+Master 再次明确“计划完成先交其查看，确认后再干”；双语 §1/§7 重申。修订无产品实现、模型派发、设施操作或推送；只有计划/doc 验证。独立 R3 由调度安排，之后须等待 Master 确认。 / Master reiterated the plan-first confirmation gate; R3 is scheduled by the coordinator, and implementation still awaits Master's confirmation.

@@ -56,3 +56,14 @@ The applicable historical concepts are M2 (corrections/lifecycles), M3 (authorit
 - `Context.purpose` 当前只有 MAIN/TASK/COMPACTION；计划新增 ALIGNMENT/BudgetRole alignment，模型仅接宿主分片，无工具权限。诊断版本在 `diagnostics.ts` 与 `application-service.ts` 共用，WP5 同步 wire schema/operations/generated API/OpenAPI 和实际消费者。 / Purpose and shared diagnostic-version consumers require explicit migration.
 - `api/contracts.ts` 由 `docs/api/v1/schema.json` 生成，不手改；stored `contracts.ts` 由 `src/contracts/contracts.schema.json` 生成。`api:generate` 另读 operations 生成 OpenAPI。 / Assign both generators and source contracts to their owners.
 - 周期复用 `retryNow(store)` 的现有可注入时钟，不用会创建 TIMER Input 的 Wakeups；未配置为 not_configured、非法值为 BUDGET_CONFIG_INVALID。 / These policy choices are settled in the revised plan.
+
+## R2 定向盘点与修订 / R2 findings and revision
+
+- `memory-state.ts` 当前 lifecycle 以事件顺序判 stale，metadata 默认会重设 progress/residual scope/source events/time。计划把宿主 v2 field/source-only patch 和 lifecycle 明确分派：字段 preimage+完整前向 proof，不套 lifecycle 顺序门禁且保留真实活动/进展/剩余范围/来源历史；lifecycle 仍保留顺序 guard。HOST Task-progress refinement 排除 ALIGNMENT origin。 / Shared entry does not mean sharing lifecycle overwrites with semantic field repairs.
+- 未入账取消之后可能还有未入账“继续保留”或 scope 改变；只检查当前账本不够。所有有效历史动作均完整核验 (s,U] 及 post-U 尾部，不先写取消/完成再企图历史 reopen。 / Full forward validation applies equally to terminal, partial/waiting, retraction and replacement changes; preserve the final supported state.
+- `enqueueExtractions` 以整个会话普通 job 的 source_keys 去重，已处理漏承诺会返回既有 job；创建新普通 job 又会占普通 key/进入待提取和周期 proof。现有 `sourceFor` 不接受 assistant main.message。计划独立认证 MODEL final assistant 原件，通过同一 host memory-delta-v2 commitment create，只复用纯提取验证函数，不创建/复用普通 job/key/proof。 / Normal extraction deduplication is not an omission-repair path; positive tests cover already-processed missing promises and negative tests preserve ordinary artifacts.
+- `compact()` 当前遇任意 maintenance promise 就返回，`session/compact` API 直接调用它。计划按 owner 区分，等待当前 alignment 段后实际执行 ordinary compact；普通到期/pressure/提取重试/手工请求优先于下一对齐段。 / Alignment completion must not falsely fulfill a manual compaction request.
+- 跨轮 finding key 固定认证 claim/quote/target kind/scope，拒绝处置继承；生成文本变化不重复请求 approval。第四条 forward-check lane 与三个 discovery lane 固定轮转，内部 pending finding 再轮询。 / Stable findings and explicit fair scheduling prevent repeated proposals and starvation.
+- 后续普通 summary 可保留同 item 的 adopted 约束，但移入新 item 仍受 v5 历史新主题拒绝限制。WP4 正/负例保留 #144 R2-1 可见失败，不放宽 v5。 / Same-item survival and rejected new-topic migration are separate acceptance cases.
+
+本轮只读现有源码及复核，不运行上述测试；Master 再次要求完成计划先交其查看、确认后实施。 / These are planning conclusions, not test results. Master reiterated the plan-review-and-confirmation gate before implementation.
