@@ -306,3 +306,92 @@ test("malformed proposals, invalid verdicts and unoffered IDs elicit fixed hints
     );
   });
 });
+
+test("older independent evidence survives newer progress and a fresh Master source can reinstate the original value", () =>
+  fixture(async (app, s) => {
+    const { store } = app;
+    const original = "Use violet",
+      revised = "Use silver",
+      qualifier = "Keep the seal intact";
+    const first = await input(app, original);
+    const older = await input(app, qualifier);
+    const correction = await input(app, revised);
+    const progress = await input(
+      app,
+      "The sample is complete. Finish packaging.",
+    );
+    const activity = store.eventById(progress)!.occurred_at;
+    const item = itemCandidate({
+      item_id: id(),
+      summary: "Prepare a sample and pack it.",
+      obligation_scope: "sample and package",
+      source_event_ids: [progress],
+      source_refs: [store.eventById(first)!.payload],
+      revision: 1,
+      state: "OPEN",
+      progress: "PARTIAL",
+      residual_scope: "packaging",
+      last_activity_at: activity,
+      semantic_at: activity,
+      last_source_sequence: store.eventById(progress)!.sequence,
+      decisions: [original],
+    });
+    store.commit([
+      revise(memory(app), { items: [item], memory_updated_at: activity }),
+    ]);
+    const row = () =>
+      memory(app).items.find((i) => i.item_id === item.item_id)!;
+    const replace = async (
+      source: string,
+      preimage: string | null,
+      value: string,
+    ) => {
+      const before = deltas(app).length;
+      s.propose = (p) =>
+        p.sources
+          .filter((a) => a.ref.id === source)
+          .map((a) => ({
+            target_kind: "item",
+            target_id: item.item_id,
+            target_revision: row().revision,
+            scope: item.obligation_scope!,
+            change: "field_patch",
+            source_id: a.key,
+            quote: value,
+            reason: "original",
+            patch: {
+              field: preimage === null ? "constraints" : "decisions",
+              index: 0,
+              preimage,
+              value,
+            },
+          }));
+      await until(app, () => deltas(app).length === before + 1);
+      s.propose = () => [];
+      assert.equal(row().last_activity_at, activity);
+      assert.equal(row().semantic_at, activity);
+      assert.equal(row().progress, "PARTIAL");
+      assert.equal(row().residual_scope, "packaging");
+      assert.equal(
+        deltas(app).at(-1)?.semantic_at,
+        store.eventById(source)!.occurred_at,
+      );
+    };
+    await replace(correction, original, revised);
+    await replace(older, null, qualifier);
+    assert.deepEqual(row().decisions, [revised]);
+    assert.equal(memory(app).memory_updated_at, activity);
+    const fresh = await input(app, "Reinstate the initial choice. " + original);
+    await replace(fresh, revised, original);
+    assert.deepEqual(row().decisions, [original]);
+    assert.deepEqual(row().constraints, [qualifier]);
+    const view = JSON.parse(
+      canonicalHeader(memory(app), store).slice(WORKING_MEMORY_PREFIX.length),
+    );
+    const updates = view.field_corrections.rows.filter(
+      (v: { field: string }) => v.field === "decisions",
+    );
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].replacement, original);
+    assert.equal(updates[0].source_id, fresh);
+  }));
