@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { contentText } from "@earendil-works/pi-ai";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import type {
+  AlignmentSweep,
   CompactionJob,
   Context,
   Input,
@@ -13,6 +14,7 @@ import { base, hash, id, revise } from "../../../src/pi_secretary/src/store.ts";
 import {
   Agent,
   fixtureModel,
+  fixtureStream,
   type AgentMessage,
 } from "../../../src/pi_secretary/src/model.ts";
 import { alignmentSchedule } from "../../../src/pi_secretary/src/memory-alignment-schedule.ts";
@@ -692,7 +694,14 @@ test("#145 / R5-1: unfinished v4 owner with missing original consumes bounded or
   });
   await withApp(
     "issue145-v4-",
-    stream.stream,
+    (model, ctx, options) =>
+      ctx.messages.some(
+        (m) =>
+          m.role === "system" &&
+          contentText(m.content).startsWith("ALIGNMENT_V1."),
+      )
+        ? fixtureStream(model, ctx, options)
+        : stream.stream(model, ctx, options),
     async ({ app }) => {
       await prepare(app);
       const { store, host } = app;
@@ -742,10 +751,24 @@ test("#145 / R5-1: unfinished v4 owner with missing original consumes bounded or
         store.get<ModelCall>("ModelCall", response.id),
         response,
       );
-      await app.pump();
-      await host.settingsIdle();
+      // Complete the entire independent sweep during ordinary cooldown.
+      for (let i = 0; i < 6; i++) {
+        await app.pump();
+        await host.settingsIdle();
+        if (
+          store
+            .all<AlignmentSweep>("AlignmentSweep")
+            .some((s) => s.state === "COMPLETE")
+        )
+          break;
+        ms += 5000;
+      }
       const schedule = alignmentSchedule(store, host.sessionID);
       assert(schedule.last_job_id);
+      assert.equal(
+        store.get<AlignmentSweep>("AlignmentSweep", schedule.sweep_id!).state,
+        "COMPLETE",
+      );
       assert.equal(current().state, "STALE");
       const cycle = cycles(app).find((c) => c.owner_id === job.id)!;
       assert.equal(cycle.superseded_by, null);
