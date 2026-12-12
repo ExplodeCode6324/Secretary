@@ -2635,5 +2635,8 @@
   ],
   "6. 自动 World / 原始 Log 召回放在动态宿主载体中。`SECRETARY_WORLD_RECALL` 默认 `shadow`。`off` 记录未触发并跳过自动查询，`shadow` 查询并记录但不注入，`on` 在容量允许时将选中的材料注入实际请求。容量不足的选取会记录为延期。画像独立控制，默认 `on`。": [
     "6. Automatic World and original Log recall uses the dynamic host turn carrier. `SECRETARY_WORLD_RECALL` defaults to `shadow`. `off` records no trigger and skips automatic queries, `shadow` queries and records without injection, and `on` injects selected material into the request when capacity permits. Deferred selections are recorded. The profile has its own switch and defaults to `on`."
+  ],
+  "模型返回的每个列表仍最多 16 条、每条最多 1200 字符；宿主在去重、筛除或补回旧约束之前验证原始输出。宿主补回的历史约束不受模型输出条数限制，也不会因遗漏或超限被截断；候选连同补回内容仍受冻结的输入字节预算约束。发布沿用既有授权与 `max(16, 原有条数)` 准入守卫，未获准的新增或替换保留为待处置提案。": [
+    "Each model-returned list remains limited to 16 entries of at most 1200 characters; the host validates raw output before deduplication, filtering or restoring existing constraints. Host-retained historical constraints are not subject to the model-output count limit and are never truncated on omission or overflow; the enriched candidate still obeys its frozen input byte budget. Publication retains the existing authorization and `max(16, previous count)` admission guards; unapproved additions or replacements remain pending proposals."
   ]
 }

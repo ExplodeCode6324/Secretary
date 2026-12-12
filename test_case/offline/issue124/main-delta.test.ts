@@ -12,6 +12,7 @@ import {
   type AgentMessage,
   type StreamFn,
 } from "../../../src/pi_secretary/src/model.ts";
+import { budgetConfig } from "../../../src/pi_secretary/src/budget.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import type {
   Consciousness,
@@ -87,7 +88,13 @@ for (const mode of ["fresh", "v3", "v2"] as const)
         model,
       );
     };
-    app = await App.open(dir, { model: fixtureModel, stream });
+    // This test isolates semantic deltas below the normal pressure threshold.
+    // Full Main schemas now exceed that threshold in the 64 Ki fixture model;
+    // pressure-triggered maintenance may legitimately publish a new summary.
+    app = await App.open(dir, {
+      model: { ...fixtureModel, contextWindow: 200_000 },
+      stream,
+    });
     try {
       app.host.accept("prepare both parts");
       await app.host.drain();
@@ -118,9 +125,8 @@ for (const mode of ["fresh", "v3", "v2"] as const)
       );
       app.host.accept("What is the state now?");
       await app.host.drain();
-      // Additional tool schemas can cause real capacity pressure. Cropping is
-      // independent of ordinary summary work; no semantic delta may trigger a
-      // new summary or change this turn's frozen header.
+      // At low load a semantic delta alone must not trigger a summary or
+      // change this turn's frozen header.
       assert.equal(app.store.all<import("../../../src/pi_secretary/src/contracts.ts").CompactionJob>("CompactionJob").filter(j => j.mode !== "CONTEXT_COMPACTION").length, summaryBefore);
       assert(app.store.all<import("../../../src/pi_secretary/src/contracts.ts").CompactionJob>("CompactionJob").filter(j => !jobsBefore.has(j.id)).every(j => j.mode === "CONTEXT_COMPACTION" && j.state === "COMMITTED"));
       assert.equal(
@@ -133,6 +139,13 @@ for (const mode of ["fresh", "v3", "v2"] as const)
           (c) => c.capture_kind === "MODEL_REQUEST" && c.purpose === "MAIN",
         );
       assert(contexts.some((c) => c.current_authority_revision !== undefined));
+      assert(contexts.length > 0);
+      for (const context of contexts)
+        assert(
+          context.request_budget &&
+            context.request_budget.occupancy < budgetConfig().normal,
+          "fixture must stay below normal maintenance pressure",
+        );
       const now = app.store.get<Consciousness>("Consciousness", app.host.session.consciousness_id),
         frozen = { ...cs };
       const merged = mergeMemoryCandidate(
