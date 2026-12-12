@@ -365,6 +365,20 @@ try {
     if (cut.job) assert.deepEqual(old, cut.job);
     mark("recovered", { cut, old, schedule: schedule() });
   }
+  if (fs.existsSync(dir + "/post-cut.json")) {
+    const post = read(dir + "/post-cut.json");
+    assert(
+      post.pid !== process.pid &&
+        post.epoch < store.epoch &&
+        post.domain === info().domain &&
+        post.session === session,
+    );
+    assert.deepEqual(
+      jobs().find((j) => j.id === post.job.id),
+      post.job,
+    );
+    mark("post-recovered", { post, schedule: schedule() });
+  }
   for (; step < planned.length; step++) {
     const [op, arg, other] = planned[step];
     const name = "step-" + String(step).padStart(2, "0") + "-" + op;
@@ -390,7 +404,17 @@ try {
         rows("MemoryExtractionJob").some(
           (j) => !j.merged && (j.next_attempt_at || j.merge_next_attempt_at),
         );
-      while (live && count() < Number(arg) && pending()) await idle(1000);
+      while (live && count() < Number(arg) && pending()) {
+        const last = store.sequence;
+        await idle(1000);
+        if (
+          last === store.sequence &&
+          rows("CompactionJob").some(
+            (j) => j.state === "FAILED" && !j.next_attempt_at,
+          )
+        )
+          break;
+      }
       if (count() < Number(arg)) gap("ORDINARY_PREREQUISITE_NOT_MET");
     } else if (op === "arm") {
       state.armed = true;
@@ -425,7 +449,33 @@ try {
         } else await idle(5000);
         mark("cut", { kind: "IDLE_RESTART" });
         replace = true;
-      } else await tick();
+      } else if (
+        arm === "candidate" &&
+        !fs.existsSync(dir + "/post-cut.json")
+      ) {
+        // Separate, labeled cuts in one real lineage. The original candidate
+        // is recovered first, then its publication must survive a lost ACK.
+        const prior = read(dir + "/cut.json");
+        const commit = store.commit.bind(store);
+        store.commit = (...args) => {
+          commit(...args);
+          const job = args[0].find(
+            (r: any) =>
+              r.record_type === "AlignmentJob" &&
+              r.publication_ref &&
+              r.id === prior.job?.id,
+          );
+          if (job) {
+            mark("post-cut", {
+              job,
+              schedule: schedule(),
+              kind: "AFTER_PUBLICATION_BEFORE_ACK",
+            });
+            process.kill(process.pid, "SIGKILL");
+          }
+        };
+        await tick();
+      }
     } else if (op === "review" || op === "rewind")
       await review(op === "rewind");
     else throw Error("UNKNOWN_STEP");

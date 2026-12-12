@@ -269,9 +269,24 @@ if (cmd === "prepare") {
             fs.existsSync(dir + "/cut.json") &&
             !fs.existsSync(dir + "/killed.json")
           ) {
+            assert.equal(child.pid, read(dir + "/cut.json").pid);
             seal(dir + "/killed.json", {
               pid: child.pid,
               cut: digest(read(dir + "/cut.json")),
+              signal: child.signal,
+            });
+            continue;
+          }
+          if (
+            child.signal === "SIGKILL" &&
+            fs.existsSync(dir + "/post-cut.json") &&
+            !fs.existsSync(dir + "/post-killed.json")
+          ) {
+            const post = read(dir + "/post-cut.json");
+            assert.equal(post.pid, child.pid);
+            seal(dir + "/post-killed.json", {
+              pid: child.pid,
+              cut: digest(post),
               signal: child.signal,
             });
             continue;
