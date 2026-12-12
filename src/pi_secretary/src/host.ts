@@ -222,8 +222,11 @@ export class Host {
   private pressureKey() {
     return memoryMaintenance.pressureKey.call(this.context);
   }
-  maintainIfNeeded() {
-    return memoryMaintenance.maintainIfNeeded.call(this.context);
+  maintainIfNeeded(allowAlignment = true) {
+    return memoryMaintenance.maintainIfNeeded.call(
+      this.context,
+      allowAlignment,
+    );
   }
   compact(reset = true) {
     return memoryMaintenance.compact.call(this.context, reset);

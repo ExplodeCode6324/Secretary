@@ -14,7 +14,8 @@ import { worldContextModes } from "./main-system.ts";
 import { coreIdentity, assistantProfile } from "./core-identity.ts";
 import { Settings } from "./settings.ts";
 import type { TaskPlan, Execution } from "./contracts.ts";
-import { Store } from "./store.ts";
+import { hash, Store } from "./store.ts";
+import { alignmentScheduleID } from "./memory-alignment-frame.ts";
 import { Authorization } from "./authorization.ts";
 import { Scheduler } from "./scheduler.ts";
 import { Host } from "./host.ts";
@@ -22,6 +23,7 @@ import { World } from "./world.ts";
 import { modelConfig, type StreamFn, type ModelConfig } from "./model.ts";
 import type { Model, Api } from "@earendil-works/pi-ai";
 export class App {
+  private dueRegistrationFailed = false;
   private worldWork?: Promise<void>;
   readonly settings: Settings;
   readonly scopeImports: ScopeImports;
@@ -104,8 +106,37 @@ export class App {
   activitySnapshot() {
     return activitiesFor(this.store).snapshot(this);
   }
+  private registerDue() {
+    try {
+      registerAlignmentDue(this.store, this.host.sessionID);
+      this.dueRegistrationFailed = false;
+    } catch (error) {
+      // Owner or journal loss is Store-wide. Otherwise keep the first failure
+      // per outage and let the next tick retry from the durable schedule.
+      if (!this.store.writable) throw error;
+      if (this.dueRegistrationFailed) return;
+      this.dueRegistrationFailed = true;
+      const kind = "alignment.due_registration_failed";
+      const failure = {
+        schedule_id: alignmentScheduleID(this.host.sessionID),
+        error_digest: hash(
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : typeof error,
+        ),
+      };
+      try {
+        this.store.commit([], [this.store.event(kind, failure)]);
+      } catch (auditError) {
+        console.error(kind, failure);
+        if (!this.store.writable) throw auditError;
+      }
+    }
+  }
   async pump() {
-    registerAlignmentDue(this.store, this.host.sessionID);
+    this.registerDue();
     this.scopeImports.drain();
     void this.pushes.tick().catch(() => {});
     void this.world?.memorySearch.advance();
@@ -123,7 +154,9 @@ export class App {
     this.host.wakeups.fireDue();
     void this.host
       .drain()
-      .then(() => this.host.maintainIfNeeded())
+      // Several ticks can share one Main drain. Check the latest registration
+      // result before attempting another schedule read or claiming pending.
+      .then(() => this.host.maintainIfNeeded(!this.dueRegistrationFailed))
       .catch((error) => console.error(String(error)));
   }
   async settle() {

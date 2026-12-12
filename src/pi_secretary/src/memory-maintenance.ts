@@ -128,7 +128,10 @@ export function pressureKey(this: MemoryMaintenanceContext) {
   return `${this.session.last_context_id}:${this.memory().revision}:${JSON.stringify(budgetConfig())}`;
 }
 
-export function maintainIfNeeded(this: MemoryMaintenanceContext) {
+export function maintainIfNeeded(
+  this: MemoryMaintenanceContext,
+  allowAlignment = true,
+) {
   if (
     this.closing ||
     this.active ||
@@ -172,6 +175,7 @@ export function maintainIfNeeded(this: MemoryMaintenanceContext) {
     void this.compact(false).catch((error) => console.error(String(error)));
     return;
   }
+  if (!allowAlignment) return;
   const runner = this.alignmentRunner;
   if (
     !runner ||
