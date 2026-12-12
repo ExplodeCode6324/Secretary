@@ -14,13 +14,9 @@ import {
   validateMainRead,
   readMainSource,
   readMainWorld,
+  readMainRange,
 } from "./main-memory.ts";
-import {
-  listSources,
-  readLogSource,
-  readSource,
-  type SourceRef,
-} from "./memory-sources.ts";
+import { readLogSource, readSource, type SourceRef } from "./memory-sources.ts";
 import { guidanceFor, GUIDANCE_CONTEXT } from "./guidance.ts";
 import { failuresFor, type FailureProposal } from "./failure-handling.ts";
 import { Type } from "typebox";
@@ -618,7 +614,7 @@ export function tools(
         as_of: Type.Optional(Type.String()),
       }),
       execute: async (_call, args) =>
-        this.memoryToolResult(listSources(this.store, args)),
+        this.memoryToolResult(readMainRange(this.store, args)),
     }),
     tool({
       name: "memory_read",
@@ -760,7 +756,7 @@ export function tools(
               readMainWorld(this.store, args.fact_id, args.offset, args.length),
             );
           return this.memoryToolResult(
-            listSources(this.store, {
+            readMainRange(this.store, {
               source: "world",
               subject: args.subject ?? args.subject_id,
               predicate: args.predicate,
