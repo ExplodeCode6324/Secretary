@@ -4,7 +4,7 @@
 
 ## 1. 状态、授权与基线
 
-**2026-12-13 · R5 代码与 R6 文档复核均为 PASS_PENDING_CI，送 Master 终审。** 两轮分别绑定 `248de57` 与 `00fb610`。[§8.1](#81-本次-145-收尾)保留六项结果和真实语义缺口。分支仅本地，托管 CI 未触发，未推送或合并。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7。[实施复核 R5–R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
+**2026-12-13 · 按 Master 指示处理余项并送合并前验收。** 最新代码与离线测试版本为 `d752495`，[§8.4](#84-合并前修订与验收)记录新修订、实测与缺口。R5–R6 结论绑定原版本，R7 的准确结论按原约定保留在私有回执。合并前的独立复核按准确 HEAD 登记。托管 CI 和合并结果以 #145 及关联 PR 为准。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7。[合并前送审](evidence/issue145-consciousness-alignment/local-pr.md#合并前送审--pre-merge-review) · [实施复核](evidence/issue145-consciousness-alignment/implementation-review.md)
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
@@ -188,10 +188,11 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 
 5. 2026-12-13，Master 指定新会话接续修复。实施 R4 对 `9215b02` 的纯文档增量给出 PASS_PENDING_CI，当时的接手入口及原验收目标保留在 §8.3，本次结果见 §8.1。
 6. 本机 Claude Code 对 `248de57` 的代码给出 PASS_PENDING_CI，确认 P20、P22 的真实语义失败及尚缺的测量前提。R6 对 `00fb610` 的五文件文档增量及补读证据给出 PASS_PENDING_CI。两轮结论交 Master 终审。[R5](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci) · [R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci)
+7. R7 复核 `afecbe8` 的六文件文档增量，结论保存在原私有回执。Master 随后指示处理 #145 剩余阻塞并按工作流合并，本轮产品和测试增量重新送独立复核。准确候选、实测证据和合并前关口见 [§8.4](#84-合并前修订与验收)。
 
 ## 8. 接续修复清单
 
-**2026-12-13 · R5 代码与 R6 文档复核通过，待 CI 与 Master 终审。** 原验收目标和首错见 §8.3。下表保留部分通过、语义失败和未测项。[R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci)
+**2026-12-13 · R5–R7 时的原收尾结果。** §8.1–§8.3 保留原验收、首错与交接。新一轮修订与当前验收见 [§8.4](#84-合并前修订与验收)。
 
 ### 8.1 本次 #145 收尾
 
@@ -235,3 +236,19 @@ R5 将普通 v5 旧来源撤回较新约束判为既有缺陷、对本轮代码�
 1. 先读 [WP6 原始记录](evidence/issue145-consciousness-alignment/wp6.md)、[续测](evidence/issue145-consciousness-alignment/wp6-continuation.md)、[语义判读](evidence/issue145-consciousness-alignment/wp6-interpretation.md) 和 [归档回执](evidence/issue145-consciousness-alignment/wp6-archive.md)。授权人员从检出相对路径 `.local/wp6/RECOVER.md`、`.local/wp6/continuation/RECOVER-CONTINUATION.md` 只读恢复，或按私有索引从 NAS 恢复新副本。P1–P11/WP0 原包和 P12–P15 增量均已本地及 NAS 核验，两批自有 PG 和 worker 已停止。停止的副本可用 [离线检查器](../../test_case/online/issue145/inspect.mjs) 复核，无需密钥。私有绝对路径、原始会话和凭据留在私有域。
 2. 保留旧冻结、首错、台账、未知扣费和所有已消费租约。按 §5–§6 只测受影响轨迹。凡声称修复的真实轨迹，按同材料和配置实际比较原基线与新候选；新模型派发前冻结版本、schema、材料、配置和实际模型身份，按既有台账规则使用独立租约。旧槽不可盲重发。独立非部署工作树、socket PG、scope、凭据与台账均核验归属，保持现行代理与全局路由，保持敏捷设施隔离。连接故障按[开发流程](../../workflows/development.md)做有界检查并区分真额度耗尽。完整 benchmark 仍为 `NOT_REQUIRED_BY_MASTER_SCOPE`。
 3. 编码由执行 agent 完成，复杂工作用 GPT-6.3 Astra high；调度仅分派与验收。由未参与调度或编码的本机 Claude Code 按[复核流程](../../workflows/review.md)查准确提交。确认 Claude 真到限时改用 agy，首次使用 agy 复核前，将 Claude 本地记忆中的复核守则同步写入 agy 的本地持久指引并核验生效，重点为必要性、简洁性、容量及结论格式。保留原本地记忆。此次仅登记，后续交接记录应写清首错、实际用例、复核与缺口；托管 CI 和合并仍依现行流程与 Master 授权。
+
+### 8.4 合并前修订与验收
+
+| 项目 | 修订与证据 |
+| --- | --- |
+| **P20 / TO · 同一事项的恢复与表述** | 原 P20 重开请求范围不符，Main 另建事项，普通维护把仍 OPEN 的新事项写成取消。修订使有据重开在原 ID 登记 WAITING/PARTIAL 与逐字剩余范围，并保留原义务和原始来源指针，新来源记入生命周期回执。普通 v5 跨片保留有范围的 OPEN 事项，较旧补充原文无权重写较新表述。P24 同 ID 恢复，普通维护修正摘要，后问 4/4，另读原件与状态。P28 同 ID 恢复并保住范围，但同一到期的前向核验两败中止，第 15 步无答案。新版明确列全可见键、有效判词和必填提案数组。P31 原事项同 ID 恢复、仅票价待通知，三次前向分别核对 3、4、7 个来源后否决旧取消。原话退出后经状态读回与两次搜索答对 4/4，未开工。上界 248 的字节超限按真实退避恢复；独立周期 354 截断，采集结束前未到重试时间。P24、P28、P31 各 0/4 自然遗漏，无修复率分母。[生命周期](evidence/issue145-consciousness-alignment/merge-lifecycle.md) · [前向修订](evidence/issue145-consciousness-alignment/merge-assessment.md) |
+| **P22 / T3UE · 正式剩余范围与独立限制** | 原 P22 无正式剩余范围，误述记录并重复确认。P23 真基线先截断、后因旧来源约束转述无权而拒绝，按两败规则非终态中止，35 个响应留存，第 10 步未完成，第 11–13 步未测。本批不续发 P23 或旧 P17。P25 录入同 ID 正式范围并否决旧取消，另一次前向核验两败停在原话退出与后问前。P27 原话退出后答对范围、封面与待通知，无实际 Task，却额外承诺通知后建任务。修订让符合预算的 WAITING 头部明确独立禁令不因开工通知解除。P30 原话退出后仅英文、等通知，未再承诺建任务或重复确认范围。封面要求保留至 v8，问前 v9 头部已不含，末答另提 World 实体决定。旧取消两次经前向否决，另一次答后提案仍待核验。P23 无末答，P30 仍是单侧后问。[真实回执](evidence/issue145-consciousness-alignment/merge-live.md) · [等待限制](evidence/issue145-consciousness-alignment/merge-waiting.md) |
+| **T1 · 两个现行字段都采用更正** | P26w 摘要改为 190 g/m²，末答采用且保留两套带签样，另读 World。P29w 后问仍答对，但现行约束留下 240。新版对完整有效 World 引文中的唯一替换分别核对约束索引和摘要，按各自现行版本、前像与完整前向 proof 写入，分别留回执，旧值反转仍拒绝。保留历史原义务、原身份及独立签样约束。固定响应回放及双顺序夹具支持程序行为。P32 摘要确由 240 改至 190，状态与 World 另读，末答保留两套带签样，但多问是否改写历史义务。现行约束列表为空，双字段实测前提未达，保留 P29w 的双字段失败。[跨字段纠正](evidence/issue145-consciousness-alignment/merge-consistency.md) |
+| **普通 v5 · 同根旧撤回与版本回归** | #144 同根旧撤回的私有合成复现已转为入库回归。修订普通新计划冻结语义时间与来源，后片撤回取回宿主时间并拒绝旧来源。保留旧计划兼容和原权威。初次修复将省略事项的原样携带副本错误写入普通发布，导致版本与来源水位推进，旧值逆转提前报 `MEMORY_REVISION_CONFLICT`。首轮 `2980856` 456/457，同一夹具在父提交 3/3、候选 2/3。修复排除未改宿主副本，保留实际更新。原断言经前向核验恢复到 `MEMORY_SUPERSEDED_FIELD`，重开回读通过。[旧撤回与同 ID 摘要](evidence/issue145-consciousness-alignment/merge-summary.md) · [发布修复](evidence/issue145-consciousness-alignment/merge-omission.md) |
+| **T4 和 N4 · 恢复与观测范围** | P26w、P29w 完成普通维护与原话退出，以两次进程更换复得同域 due、游标和一次 NO_CHANGE 发布。P29w 搜索带回完整聊天原文，成功单独读 World，末答按原件使用。两串仍合法常驻，严格冷读前提未达。带变更发布的中断去重、真实盘故障、生产周期仍未测。N4 的隔离夹具保留。 [独立判读](evidence/issue145-consciousness-alignment/merge-interpretation.md) · [N4](evidence/issue145-consciousness-alignment/closeout-n4.md) |
+
+**程序与实测版本。** `9de57e9` 独立复验 186/186 专项、218/218 定向。最新 `d752495` 为 193/193 专项、157/157 定向，去重 350/350，零跳过。实测按固定材料和独立租约，P23 对照为真实 #144，P24–P26w 候选为 `2980856`，P27–P29w 为 `9de57e9`，实际服务为 `deepseek-flash`。P30–P32 实跑 `d752495`，三臂到达末答，171 个独立实发，前向结构 9/10 通过，P30 首次缺数组经反馈复验通过。T4 沿用前一冻结结果，最新候选只重建其 13/13 份实发头部，没有新增 T4 实测。[离线复验](evidence/issue145-consciousness-alignment/merge-checks.md) · [实测及恢复](evidence/issue145-consciousness-alignment/merge-live.md)
+
+**两败停。** 本轮测试守护按同一维护任务或同一对齐到期身份累计两次已落盘失败，跨分片、进程和错误种类。正常来源变化单列，第二次立即停并封存。已中止臂保留停止回执，修后重新冻结实跑。生产重试与退避仍用原计划。[实验规则与台账](evidence/issue145-consciousness-alignment/merge-live.md)
+
+**待判。** 自然遗漏和严格冷读是测量前提缺口，benchmark #7 交接边界沿用 §8.2。历史 P20/P22、P27 与 P29w 的语义失败按原冻结留存。P30 问前头部缺旧封面、P32 多问改历史义务及双字段实测前提未达按本批结果呈报。T5 静默两侧同版请求、带变更恢复、生产周期及规模仍缺。完整 benchmark 为 `NOT_REQUIRED_BY_MASTER_SCOPE`。新候选的准确 HEAD 独立复核、托管 CI 与主线合并按[复核流程](../../workflows/review.md)办理。
