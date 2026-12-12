@@ -27,6 +27,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `runtime_settings_hash` | Digest | Yes | Hash of main/task models, prompts, database identity, and runtime options bound to this application; unfinished applications require the original configuration for recovery. Related: [Digest](Digest.md) |
 | `summary_generation` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
 | `input_projection_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `supplement_ref` | ObjectRef | No | #144 resumable read-only supplemental selection frozen before the Settings summary plan. Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 

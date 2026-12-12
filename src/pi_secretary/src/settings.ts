@@ -1,4 +1,5 @@
 import { withCyclePublication } from "./maintenance-cycle.ts";
+import { publicationStale } from "./maintenance-supplements.ts";
 import { requestBudget } from "./budget.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
@@ -29,6 +30,7 @@ import { EXECUTOR_SYSTEM } from "./task-prompt.ts";
 import { getInstructions, BASE_SYSTEM } from "./instructions.ts";
 import {
   settingsSource,
+  validateSettingsSummary,
   summarizeSettings,
   rebuiltMessages,
   type SettingsSource,
@@ -281,6 +283,10 @@ export class Settings {
       ...(a.state === "FAILED"
         ? { source_ref: null, candidate_ref: null }
         : {}),
+      ...(a.state === "FAILED" &&
+      (publicationStale(a.error) || a.error === "Error: SETTINGS_BASE_CONFLICT")
+        ? { supplement_ref: undefined }
+        : {}),
     });
     this.store.commit([next]);
     void this.tick();
@@ -378,15 +384,22 @@ export class Settings {
       if (a.source_ref) source = this.store.read<SettingsSource>(a.source_ref);
       else {
         const changes = await this.changes(a, payload);
-        source = settingsSource(this.host, {
-          ...changes,
-          ...(this.host.session.runtime_settings_hash !== this.runtimeHash
-            ? {
-                runtime_change:
-                  "Model, base prompt or database configuration changed. Re-query current World facts; historical database results are not current authority.",
-              }
-            : {}),
-        });
+        source = settingsSource(
+          this.host,
+          {
+            ...changes,
+            ...(this.host.session.runtime_settings_hash !== this.runtimeHash
+              ? {
+                  runtime_change:
+                    "Model, base prompt or database configuration changed. Re-query current World facts; historical database results are not current authority.",
+                }
+              : {}),
+          },
+          (ref) => {
+            a = this.update(key, { supplement_ref: ref });
+          },
+          a.supplement_ref,
+        );
         a = this.update(key, {
           state: "SUMMARIZING",
           source_ref: this.store.put(source),
@@ -414,6 +427,7 @@ export class Settings {
         this.store,
         source.extraction_messages.map((m) => m.id),
       );
+      validateSettingsSummary(this.store, source, candidate);
       const changes = source.changes as Changes;
       const current = this.store.get<Consciousness>(
         "Consciousness",
@@ -527,6 +541,15 @@ export class Settings {
       );
       const capacityBlocked =
         retainedBudget.estimated_tokens > retainedBudget.usable_input_tokens;
+      // prepareContext may await retrieval. Revalidate at the final synchronous
+      // publication boundary as World or the current context can change there.
+      validateSettingsSummary(this.store, source, candidate);
+      if (
+        this.store.get<Consciousness>("Consciousness", current.id).revision !==
+          source.consciousness.revision ||
+        this.host.session.last_context_id !== source.context_id
+      )
+        throw Error("SETTINGS_BASE_CONFLICT");
       const mutations: Stored[] = [
         ...mergedMemory.records,
         revise(current, {
@@ -628,6 +651,13 @@ export class Settings {
       )
         ? "BLOCKED"
         : "FAILED";
+      // No Settings transaction has committed. The explicit FAILED retry must
+      // rebuild its frozen source/selection, not replay an invalid candidate.
+      if (
+        publicationStale(error) ||
+        (error instanceof Error && error.message === "SETTINGS_BASE_CONFLICT")
+      )
+        state = "FAILED";
       this.update(key, { state, error: String(error) });
     } finally {
       const state = this.store.get<SettingsApplication>(

@@ -56,6 +56,25 @@ The four scenarios exercise ordinary maintenance and observed raw exit, terminal
 
 The script starts its own PostgreSQL instance, creates a separate database per scenario and retains database dumps and first-failure evidence. All runs use isolated domains, leaving the agile instance in its existing domain. See the [implementation record](../../../fix/evidence/issue147-maintenance-cycle/implementation.md) for preparation results and real-model acceptance status.
 
+## Issue #144 Focused Dual-Source Recall Checks
+
+Run [test-issue144-live.ts](../../../../test_case/online/test-issue144-live.ts) from the repository root of a non-deployment checkout. Use a clean environment with `initdb`, `pg_ctl`, `pg_dump`, and `pg_restore` on PATH, and a physical local `.local/` directory. The runner allocates isolated case databases on an owned PostgreSQL Unix socket. Private evidence is stored under `.local/issue144/live-campaign/`.
+
+`--describe` shows frozen identity, corpus, and budgets. `--prepare <run>` exercises the full matrix with a local fixture. `--check-scenario <run> <case>` checks one case (`A`, `B`, `C1`, `C2`, `C3`, `D`, or `E`) with the fixture. Preparation and single-case checks need no provider credentials.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --describe
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --prepare r144-prepare1
+```
+
+Live verification requires the same committed HEAD, frozen source, and complete preparation receipt, with a unique run ID. `--live <run> <preparation> [cases]` accepts a comma-separated case list and defaults to the full matrix. Configure the isolated test credential file `.local/test-credentials/.env.Secretary_test_deepseek` with directory mode `0700` and file mode `0600`.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --live r144-live1 r144-prepare1
+```
+
+Cases cover cold originals, proactive lookup, mode controls, partial sources, ordinary-maintenance raw exit, and cross-process recovery in the same domain. Requests are governed by per-request timeouts, context budgets, and no-progress checks. The dispatch ledger prevents resends of uncertain requests. Actual request and publication evidence still requires independent assessment of semantic use. See [preparation](../../../fix/evidence/issue144-world-log-recall/online-preparation.md) and the [implementation record](../../../fix/evidence/issue144-world-log-recall/implementation.md) for focused acceptance scope and status.
+
 ## Other live topic scripts
 
 | Entry point | Purpose |

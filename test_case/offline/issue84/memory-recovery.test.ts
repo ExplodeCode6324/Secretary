@@ -535,19 +535,20 @@ test("issue84 stale source coverage throttles critical feedback and pressure acr
     }
   }));
 
-test("issue84 oversized historical source retains one failed job and exhausts only scheduled retries", async () =>
+test("issue84 invalid summary tier retains one failed job and exhausts only scheduled retries", async () =>
   fixture(async (app, counts) => {
-    // Synthetic legacy-sized assistant output, never a real-provider request.
-    counts.mainText = "x".repeat(1_100_000);
-    app.host.accept("Synthetic oversized historical reply fixture");
+    // A genuinely invalid candidate keeps failure/backoff coverage after #144
+    // removed the old cumulative 64-fragment quota. No provider is involved.
+    counts.mainText = "Synthetic historical reply.";
+    counts.onSummary = () =>
+      JSON.stringify({ items: [{ ...item, tier: "BACKGROUND" }] });
+    app.host.accept("Synthetic invalid summary retry fixture");
     await app.host.drain();
     await app.host.compact();
     const first = jobs(app)[0];
     assert.equal(first.state, "FAILED");
-    assert(
-      first.validation_errors.some((e) => e.includes("SUMMARY_SEGMENT_LIMIT")),
-    );
-    assert.equal(counts.summary, 0);
+    assert(first.validation_errors.some((e) => e.includes("INVALID_WorkItem")));
+    assert.equal(counts.summary, 1);
     for (let round = 1; round <= 3; round++) {
       const pending = app.store.get<CompactionJob>("CompactionJob", first.id);
       assert(pending.next_attempt_at);
@@ -556,6 +557,7 @@ test("issue84 oversized historical source retains one failed job and exhausts on
         app.store.get<CompactionJob>("CompactionJob", first.id).retry_round,
         round - 1,
       );
+      assert.equal(counts.summary, round, "cooldown does not call the model");
       const due = Date.parse(pending.next_attempt_at);
       retryRuntime.set(app.store, { now: () => due });
       await tick(app);
@@ -563,6 +565,13 @@ test("issue84 oversized historical source retains one failed job and exhausts on
         app.store.get<CompactionJob>("CompactionJob", first.id).retry_round,
         round,
       );
+      assert.equal(
+        counts.summary,
+        round + 1,
+        "one request per scheduled retry",
+      );
+      assert.equal(memory(app).covered_event_sequence ?? 0, 0);
+      assert.deepEqual(memory(app).items, []);
     }
     assert.equal(
       app.store.get<CompactionJob>("CompactionJob", first.id).next_attempt_at,
@@ -570,7 +579,11 @@ test("issue84 oversized historical source retains one failed job and exhausts on
     );
     for (let i = 0; i < 10; i++) await tick(app);
     assert.equal(jobs(app).length, 1);
-    assert.equal(counts.summary, 0);
+    assert.equal(counts.summary, 4);
+    assert.equal(
+      app.store.get<CompactionJob>("CompactionJob", first.id).state,
+      "FAILED",
+    );
     assert.equal(memory(app).covered_event_sequence ?? 0, 0);
     assert(
       !app.store

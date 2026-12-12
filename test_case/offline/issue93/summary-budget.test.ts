@@ -16,6 +16,8 @@ import {
   type SummaryCandidate,
 } from "../../../src/pi_secretary/src/summary.ts";
 import { requestBudget } from "../../../src/pi_secretary/src/budget.ts";
+import { inputMessage } from "../../../src/pi_secretary/src/input-projection.ts";
+import { logSourceDocument } from "../../../src/pi_secretary/src/memory-sources.ts";
 import { id } from "../../../src/pi_secretary/src/store.ts";
 
 const rawItem = () => ({
@@ -294,13 +296,24 @@ test("old frozen summary policy fails closed without a new model send", async ()
   const model = { ...fixtureModel, contextWindow: 120000, maxTokens: 8192 };
   const app = await App.open(dir, { model, stream: fixtureStream });
   try {
-    const refs = [app.store.put("legacy evidence")];
+    const input = app.host.accept("old source");
+    const message = app.store.event(
+      "main.message",
+      inputMessage(app.store, input),
+      { session_id: app.host.sessionID, task_id: null, execution_id: null },
+    );
+    app.store.commit([], [message]);
+    const source = logSourceDocument(app.store, message.event_id);
+    assert.equal(source.status, "ready");
+    assert.equal(source.body, "old source");
+    assert.equal(source.provenance, "MASTER");
+    const refs = [message.payload];
     const options = {
       model,
       refs,
       items: [],
       commitments: [],
-      sources: [{ id: "old", text: "old source" }],
+      sources: [{ id: message.event_id, text: source.body }],
     };
     const plan = {
       ...createSummaryPlan(options),

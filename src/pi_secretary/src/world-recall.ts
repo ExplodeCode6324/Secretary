@@ -11,7 +11,11 @@ import {
 } from "./world-catalog.ts";
 import { worldConflicts } from "./world-accept.ts";
 export type FactView = WorldAssertion & {
-  evidence_status: "ACTIVE" | "PARTLY_WITHDRAWN" | "EVIDENCE_WITHDRAWN";
+  evidence_status:
+    | "ACTIVE"
+    | "PARTLY_WITHDRAWN"
+    | "EVIDENCE_WITHDRAWN"
+    | "EVIDENCE_UNAVAILABLE";
   stale: boolean;
 };
 export type WorldSnapshot = {
@@ -19,61 +23,129 @@ export type WorldSnapshot = {
   entities: WorldEntity[];
   facts: FactView[];
 };
-const storeViews = new WeakMap<Store, { frame: number; view: WorldSnapshot }>();
-export function worldSnapshot(store: Store, asOf: string): WorldSnapshot {
-  const cached = storeViews.get(store);
-  const frames = store.projectionFrames.slice(cached?.frame ?? 0);
-  const changed =
-    !cached ||
-    frames.some(
-      (frame) =>
-        frame.mutations.some((m) =>
-          ["WorldEntity", "WorldAssertion", "WorldGenesis"].includes(
-            m.object_type,
-          ),
-        ) || frame.log_records.some((e) => e.event_type === "input.withdrawn"),
-    );
-  if (!changed && cached) {
-    cached.frame = store.projectionFrames.length;
-    return cached.view;
+/** The cache stores historical records, never present-day membership. Evidence
+ * bytes and current withdrawal are checked afresh by current reads. */
+const historicalViews = new WeakMap<
+  Store,
+  Map<
+    number,
+    {
+      entities: WorldEntity[];
+      facts: WorldAssertion[];
+      inputs: Input[];
+      ready: boolean;
+    }
+  >
+>();
+export function worldSnapshotAt(
+  store: Store,
+  asOf: string,
+  watermark: number,
+): WorldSnapshot {
+  store.journalDigestAt(watermark);
+  let cache = historicalViews.get(store);
+  if (!cache) historicalViews.set(store, (cache = new Map()));
+  let records = cache.get(watermark);
+  if (!records) {
+    records = {
+      entities: store.recordsAt<WorldEntity>("WorldEntity", watermark),
+      facts: store.recordsAt<WorldAssertion>("WorldAssertion", watermark),
+      inputs: store.recordsAt<Input>("Input", watermark),
+      ready: store.recordsAt("WorldGenesis", watermark).length === 1,
+    };
+    if (cache.size >= 4) cache.delete(cache.keys().next().value!);
+    cache.set(watermark, records);
   }
-  const entities = store.all<WorldEntity>("WorldEntity");
-  const facts = store.all<WorldAssertion>("WorldAssertion").map((f) => {
-    const active = f.evidence_event_ids.filter((id) => {
-      const e = store.eventById(id);
-      if (!e) return false;
-      if (e.event_type === "input.accepted") {
-        const i = store.read<Input>(e.payload);
-        return store.find<Input>("Input", i.id)?.state !== "WITHDRAWN";
-      }
-      if (e.event_type === "main.message") {
-        const tag = attachmentTag(store.read<AgentMessage>(e.payload));
-        if (tag) {
-          return (
-            store.find<Input>("Input", tag.input_id)?.state !== "WITHDRAWN"
-          );
+  const view = snapshot(
+    store,
+    records.entities,
+    records.facts,
+    asOf,
+    new Map(records.inputs.map((i) => [i.id, i])),
+    records.ready,
+  );
+  if (view.facts.some((f) => f.evidence_status === "EVIDENCE_UNAVAILABLE"))
+    throw Error("HISTORICAL_EVIDENCE_UNAVAILABLE");
+  return view;
+}
+const currentViews = new WeakMap<
+  Store,
+  { signature: string; view: WorldSnapshot }
+>();
+export function worldSnapshot(store: Store, asOf: string): WorldSnapshot {
+  const view = snapshot(
+    store,
+    store.all<WorldEntity>("WorldEntity"),
+    store.all<WorldAssertion>("WorldAssertion"),
+    asOf,
+    new Map(store.all<Input>("Input").map((i) => [i.id, i])),
+    store.all("WorldGenesis").length === 1,
+  );
+  // Reuse the lexical index when meaning is unchanged, while rechecking CAS,
+  // withdrawal and temporal freshness on every read.
+  const signature = JSON.stringify([
+    view.ready,
+    view.entities.map((e) => [e.id, e.revision]),
+    view.facts.map((f) => [f.id, f.revision, f.evidence_status, f.stale]),
+  ]);
+  const previous = currentViews.get(store);
+  if (previous?.signature === signature) return previous.view;
+  currentViews.set(store, { signature, view });
+  return view;
+}
+function snapshot(
+  store: Store,
+  entities: WorldEntity[],
+  facts: WorldAssertion[],
+  asOf: string,
+  inputs: Map<string, Input>,
+  ready: boolean,
+): WorldSnapshot {
+  return {
+    ready,
+    entities,
+    facts: facts.map((f) => {
+      let active = 0,
+        missing = 0;
+      for (const id of f.evidence_event_ids) {
+        const e = store.eventById(id);
+        if (!e) {
+          missing++;
+          continue;
+        }
+        try {
+          const value = store.read<Input | AgentMessage>(e.payload);
+          const inputID =
+            e.event_type === "input.accepted"
+              ? (value as Input).id
+              : e.event_type === "main.message"
+                ? attachmentTag(value as AgentMessage)?.input_id
+                : undefined;
+          if (inputID && !inputs.has(inputID)) {
+            missing++;
+            continue;
+          }
+          if (inputID && inputs.get(inputID)!.state === "WITHDRAWN") continue;
+          if (e.event_type === "input.accepted")
+            store.bytes((value as Input).payload);
+          active++;
+        } catch {
+          missing++;
         }
       }
-      return true;
-    }).length;
-    return {
-      ...f,
-      evidence_status: !active
-        ? ("EVIDENCE_WITHDRAWN" as const)
-        : active < f.evidence_event_ids.length
-          ? ("PARTLY_WITHDRAWN" as const)
-          : ("ACTIVE" as const),
-      stale: !!f.fresh_until && Date.parse(f.fresh_until) <= Date.parse(asOf),
-    };
-  });
-  const view = {
-    ready: store.all("WorldGenesis").length === 1,
-    entities,
-    facts,
+      return {
+        ...f,
+        evidence_status: missing
+          ? ("EVIDENCE_UNAVAILABLE" as const)
+          : !active
+            ? ("EVIDENCE_WITHDRAWN" as const)
+            : active < f.evidence_event_ids.length
+              ? ("PARTLY_WITHDRAWN" as const)
+              : ("ACTIVE" as const),
+        stale: !!f.fresh_until && Date.parse(f.fresh_until) <= Date.parse(asOf),
+      };
+    }),
   };
-  storeViews.set(store, { frame: store.projectionFrames.length, view });
-  prepareRecall(view);
-  return view;
 }
 const stops = new Set(
   "the and that this with from what does have about please tell where when how are was not for".split(
@@ -100,25 +172,35 @@ function clip(text: string, bytes: number) {
 export function liveFacts(snapshot: WorldSnapshot, at: string) {
   return live(snapshot, at);
 }
-function live(snapshot: WorldSnapshot, at: string) {
-  const entities = new Map(
-    snapshot.entities.filter((e) => !e.retired_at).map((e) => [e.id, e]),
+/** Shared committed/current predicate for browse, recall and source reads. */
+export function currentFactPredicate(snapshot: WorldSnapshot, at: string) {
+  const entities = new Set(
+    snapshot.entities.filter((e) => !e.retired_at).map((e) => e.id),
   );
-  return snapshot.facts
-    .filter(
-      (f) =>
-        f.status === "LIVE" &&
-        f.evidence_status !== "EVIDENCE_WITHDRAWN" &&
-        entities.has(f.subject_id) &&
-        (!f.object_entity_id || entities.has(f.object_entity_id)) &&
-        !predicate(f.predicate_key)?.retired &&
-        Date.parse(f.valid_from) <= Date.parse(at) &&
-        (!f.valid_to || Date.parse(at) < Date.parse(f.valid_to)),
-    )
-    .map((f) => ({
-      ...f,
-      stale: !!f.fresh_until && Date.parse(f.fresh_until) <= Date.parse(at),
-    }));
+  return (f: FactView) =>
+    snapshot.ready &&
+    f.status === "LIVE" &&
+    !["EVIDENCE_WITHDRAWN", "EVIDENCE_UNAVAILABLE"].includes(
+      f.evidence_status,
+    ) &&
+    entities.has(f.subject_id) &&
+    (!f.object_entity_id || entities.has(f.object_entity_id)) &&
+    !predicate(f.predicate_key)?.retired &&
+    Date.parse(f.valid_from) <= Date.parse(at) &&
+    (!f.valid_to || Date.parse(at) < Date.parse(f.valid_to));
+}
+export function isCurrentFact(
+  f: FactView,
+  snapshot: WorldSnapshot,
+  at: string,
+) {
+  return currentFactPredicate(snapshot, at)(f);
+}
+function live(snapshot: WorldSnapshot, at: string) {
+  return snapshot.facts.filter(currentFactPredicate(snapshot, at)).map((f) => ({
+    ...f,
+    stale: !!f.fresh_until && Date.parse(f.fresh_until) <= Date.parse(at),
+  }));
 }
 const authority: Record<string, number> = {
   MASTER: 1,

@@ -52,6 +52,25 @@ node --import tsx test_case/online/test-issue147-live.ts --live r147-live1 r147-
 
 脚本启动自有 PostgreSQL，为每个场景创建独立数据库，并保留数据库转储与首错证据。所有运行使用独立数据域，敏捷实例保留在原有数据域。准备结果与真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。
 
+## Issue #144 双源召回定向验证
+
+在非部署检出的仓库根目录运行 [test-issue144-live.ts](test-issue144-live.ts)。使用干净环境，确保 `initdb`、`pg_ctl`、`pg_dump` 与 `pg_restore` 可从 PATH 调用，并准备本地实体 `.local/` 目录。脚本为每个用例分配隔离数据库，使用自有 PostgreSQL 的 Unix socket。证据保存在私有 `.local/issue144/live-campaign/`。
+
+`--describe` 显示冻结身份、语料及预算。`--prepare <run>` 用本地夹具跑完整矩阵。`--check-scenario <run> <case>` 用夹具单独核查一项（`A`、`B`、`C1`、`C2`、`C3`、`D`、`E`）。准备与单项核查均无需提供者凭据。
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --describe
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --prepare r144-prepare1
+```
+
+真实运行要求相同已提交 HEAD、源码冻结和完整准备回执，使用唯一运行号。`--live <run> <preparation> [cases]` 接受逗号分隔的用例集合，省略时运行全部用例。配置独立测试凭据文件 `.local/test-credentials/.env.Secretary_test_deepseek`，目录权限 `0700`、文件权限 `0600`。
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/online/test-issue144-live.ts --live r144-live1 r144-prepare1
+```
+
+用例覆盖冷原件、主动查询、模式对照、部分来源、普通维护下的原文退出与同域跨进程恢复。请求受单次超时、上下文预算与无进展检测约束。派发台账防止不明请求重复发送。核查实际请求与发布证据后仍需独立评定语义使用。定向验收范围与状态见[准备记录](../../docs/fix/evidence/issue144-world-log-recall/online-preparation.md)和[实施记录](../../docs/fix/evidence/issue144-world-log-recall/implementation.md)。
+
 ## 其他专题在线脚本
 
 | 入口 | 用途 |

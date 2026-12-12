@@ -68,6 +68,12 @@
 22. **条件检查分类且稳定结果不落盘。** 条件评估执行真实 lookup/stat 并区分 `MET`、`NOT_MET`、`UNKNOWN` 与可选 `reason_code`、`error_fingerprint`；`ready()` 与派发前最终复查使用同一权威，只在状态、代码、指纹或证据变化时提交，`checked_at` 记录建立该持久结果的检查，稳定轮询不产生新的 Execution revision、事件或通知。
     实现：[task-conditions](../src/pi_secretary/src/task-conditions.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[execution-runner](../src/pi_secretary/src/execution-runner.ts)。测试：[conditions](../test_case/offline/issue124/conditions.test.ts)。
 
+23. **冻结来源范围与读取时状态独立。** Log 枚举按事件序号扫描，World 按固定 journal 水位和时间重建成员。游标绑定数据域、策略与过滤范围，空页仍可续读。原件读取复核来源身份、hash 与撤回状态。撤回内容不能通过索引、分页或已保存工具结果恢复正文。Main 和宿主维护可读取，两种 Task 模式均无该查询权限。
+    实现见 [memory-sources](../src/pi_secretary/src/memory-sources.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts)、[main-memory](../src/pi_secretary/src/main-memory.ts)。回归见[来源](../test_case/offline/issue144/sources.test.ts)、[词法](../test_case/offline/issue144/lexical.test.ts)、[Main](../test_case/offline/issue144/main.test.ts)。
+
+24. **补充阅读不产生原文退出证明或 World 写入。** 维护冻结经校验的来源与切片，分段处理后再尝试发布。原文覆盖沿用原始消息与完整周期清单。接受约束更改时记录有权来源，发布前复核证据、事实状态与权威版本。必要来源未读完时周期保持未完成。
+    实现见 [maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts)、[summary-authority](../src/pi_secretary/src/summary-authority.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)。回归见[维护](../test_case/offline/issue144/maintenance.test.ts)。
+
 图片附件的容量预留、不可变 CAS 绑定、K=0 驻留与安全撤回约束见[本地图片附件](api/v1/attachments.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

@@ -37,6 +37,7 @@ flowchart TD
 | [host](../src/pi_secretary/src/host.ts)、[main-loop](../src/pi_secretary/src/main-loop.ts)、[main-tools](../src/pi_secretary/src/main-tools.ts)、[main-system](../src/pi_secretary/src/main-system.ts) | 主会话输入批次、系统提示组装、14 个主会话工具及会话恢复 |
 | [memory-maintenance](../src/pi_secretary/src/memory-maintenance.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)、[memory-extraction](../src/pi_secretary/src/memory-extraction.ts)、[input-projection](../src/pi_secretary/src/input-projection.ts)、[budget](../src/pi_secretary/src/budget.ts) | 工作记忆摘要、承诺提取合并、旧原文退出与上下文容量估算 |
 | [world](../src/pi_secretary/src/world.ts)、[world-admission](../src/pi_secretary/src/world-admission.ts)、[world-undo](../src/pi_secretary/src/world-undo.ts)、[world-recall](../src/pi_secretary/src/world-recall.ts)、[world-memory](../src/pi_secretary/src/world-memory.ts)、[world-accept](../src/pi_secretary/src/world-accept.ts)、[world-import](../src/pi_secretary/src/world-import.ts)、[memory-search](../src/pi_secretary/src/memory-search.ts) | journal+CAS World 事实管理、分层有来源准入与版本安全撤销、角色画像与自动召回、历史 SQL 导入、PostgreSQL 日志检索 |
+| [memory-sources](../src/pi_secretary/src/memory-sources.ts)、[main-memory](../src/pi_secretary/src/main-memory.ts)、[maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts) | 共享 World 与原始 Log 读取及冻结范围、Main 主动和自动召回、普通维护补充来源与续读 |
 | [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-mode](../src/pi_secretary/src/task-mode.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、模式治理（`default\|strict`）、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
 | [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[task-sandbox](../src/pi_secretary/src/task-sandbox.ts)、[effects](../src/pi_secretary/src/effects.ts)、[execution-recovery](../src/pi_secretary/src/execution-recovery.ts)、[guidance](../src/pi_secretary/src/guidance.ts)、[retention](../src/pi_secretary/src/retention.ts) | 执行器工具、OS 沙箱 World 隔离、外部会话交接（`external_session`）、执行中指导、崩溃恢复与归档退役 |
 | [authorization](../src/pi_secretary/src/authorization.ts)、[scopes](../src/pi_secretary/src/scopes.ts)、[scope-import](../src/pi_secretary/src/scope-import.ts) | 操作审批、持久授权规则、未知效果裁定、工作目录绑定与 Scope 导入事务 |
@@ -58,7 +59,7 @@ Pi Agent 与模型适配固定为上游指定版本，见 [UPSTREAM.json](../src
 3. 初始化或读取 `coreIdentity` 与 `assistantProfile`。
 4. 构造 `Authorization` 与 `World`，调用 `world.initialize()` 完成 World genesis 或一次性只读历史 SQL 导入，随后恢复 `Authorization` 与 `Scheduler`。
 5. 构造 `Host`、`App`（含 `ScopeImports`、`Pushes`、`Settings.draft()`），立即推进 `scopeImports.drain()`。
-6. 若已配置 PostgreSQL，初始化 `mem` 日志检索表结构（失败时标记检索不可用，不影响 Store 中的 World 事实读取）；最后预热只读显示索引（`activityHistoryFor`、`taskMessagesFor`）。
+6. 已配置 PostgreSQL 时初始化 `mem` 日志索引。查询不可用时，World 与 Log 的确定性列举和原件读取仍直接使用 Store。最后预热只读显示索引（`activityHistoryFor`、`taskMessagesFor`）。
 
 HTTP 服务每 300 ms 触发一次 `app.pump()`，依次推进 Scope 导入结果修复、推送、日志索引追平、World、Settings、Scheduler 调度与归档、反馈投递、定时唤醒和主会话处理。停止时依次中止模型调用，关闭推送、Settings、Host、Scheduler、World 数据库连接与 Store writer。
 
@@ -98,7 +99,7 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 
 - **条件诊断与事项/承诺语义（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 本轮实现）**：前置条件检查已区分 `MET`、`NOT_MET`、`UNKNOWN` 与 `reason_code`、`error_fingerprint`，摘要保留稳定 `item_id` 与真实来源时间，一般承诺可由当前轮有来源增量完成或取消；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现将摘要覆盖、完整处理证明和实际 Main 请求中的退出观察分别持久化或诊断。实现与验证状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
-- **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。
+- **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**仍待实现。[#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 已将双源读取接入 Main 与由输入、反馈或压力触发的普通维护。更广的词法、释义和历史检索边界继续跟踪在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 - **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。
 - **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。
 

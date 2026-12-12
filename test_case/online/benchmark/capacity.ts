@@ -21,7 +21,10 @@ import { configureProfile, descriptor, modelIDs } from "./live-model.ts";
 import { sha, readJSON, requireThat } from "./io.ts";
 
 /** Actual initial product prompts/tools; forecast sources are explicitly synthetic. No model send. */
-export function capacityForecast(app: App) {
+export function capacityForecast(
+  app: App,
+  completed?: (phase: string) => void,
+) {
   const context = (app.host as unknown as { context: HostContext }).context;
   const tools = context.tools("benchmark-offline-capacity");
   const system = assembleMainSystem(
@@ -111,6 +114,7 @@ export function capacityForecast(app: App) {
           limitation:
             "Initial resident base; 24 x 2048-byte synthetic sources, two full CAS provenance refs and empty commitments. Actual episode state and crop must be measured live.",
         });
+        completed?.(`forecast-${profile}-${id}`);
       }
     }
   } finally {

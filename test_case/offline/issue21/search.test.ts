@@ -179,7 +179,10 @@ testPostgres(
         task_id,
         kinds: ["task"],
       });
-      assert.equal(tasks.hits.length, 2);
+      // Policy 2 associates TaskResult/Feedback by original detail identity.
+      assert.equal(tasks.hits.length, 1);
+      assert.equal(tasks.hits[0].match_field, "summary");
+      assert.equal(tasks.hits[0].related_event_ids.length, 1);
       assert(
         tasks.hits.every(
           (h) => h.scope_id === scope_id && h.task_id === task_id,
@@ -194,7 +197,7 @@ testPostgres(
         0,
       );
       const all = await search.search({ query: "杭州见" });
-      assert.equal(all.hits.length, 4);
+      assert.equal(all.hits.length, 3);
       for (const hit of all.hits)
         assert("body" in readLog(app.store, hit.event_id));
     }),

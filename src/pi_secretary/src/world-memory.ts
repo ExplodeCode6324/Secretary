@@ -23,14 +23,14 @@ export async function readWorld(
       options.cursor ?? undefined,
       options.limit,
     );
-  if (options.subject) {
+  if (options.subject && !options.cursor) {
     const resolved = world.resolve(options.subject, !!options.history);
     if (resolved.status !== "resolved") return resolved;
   }
+  const { catalog: _catalog, ...query } = options;
   return {
-    status: "ready",
     ...(await world.browse({
-      ...options,
+      ...query,
       subject: options.subject ?? undefined,
       predicate: options.predicate ?? undefined,
       cursor: options.cursor ?? undefined,

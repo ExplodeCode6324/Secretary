@@ -22,6 +22,12 @@ Field definitions are in [MemoryItemState](data/MemoryItemState.md), [MemoryDelt
 
 When a legacy embedded item view is first bounded, its full array is retained in immutable `legacy_items_ref`. Per-item authority records override that snapshot, preserving omitted items without eagerly backfilling thousands of records. A legacy commitment ledger already above 512 KiB still permits closing or bounded updates of existing obligations, with at most 16 KiB growth per update; creation remains subject to admission limits.
 
+## Frozen Sources and Read Receipts
+
+`SourceRef` binds the data domain, World genesis, contract version, source kind, event or fact ID, revision, journal watermark, and payload hash. Reads also report original `body_hash`, Unicode code-point offsets, continuation, source relations, and current status. The event sequence orders Log enumeration. The journal sequence identifies historical snapshots, index watermarks, and record versions.
+
+`MainPromptSnapshot.recall_ref` stores automatic recall query, selection, original-read, and injection metadata. `CompactionJob.supplement_ref` and `SettingsApplication.supplement_ref` reference independent CAS receipts with frozen ranges, pagination, original hashes, slices, and unread positions. Supplemental receipts leave raw coverage in the complete-cycle manifest unchanged. Older records can omit these fields. Recovery interprets them according to the frozen plan.
+
 ## Complete cycles and exit receipts
 
 [MaintenanceCycle](data/MaintenanceCycle.md) lives in the existing Store and journal and supports lookup by session, owner and state. Its immutable manifest records source identities, original references, extraction keys and ranges. `base_authority_ref` freezes semantic dependencies. Completion proof binds the commit sequence, owner, required extraction snapshots and proposal dispositions. Historical v1 [coverage snapshots](data/InputCoverageSnapshot.md) and [exit receipts](data/InputProjectionReceipt.md) retain their original interpretation. A new v2 snapshot references cycle proofs, and a v2 receipt carries forward verified historical exits by referencing a published predecessor in the same session. Rollback after writing these records or v2 structures requires restoring the complete pre-upgrade snapshot.

@@ -1,3 +1,4 @@
+import { recallDiagnostics } from "./recall-diagnostics.ts";
 import {
   memoryDiagnostics,
   memoryReceiptDiagnostics,
@@ -128,15 +129,17 @@ export function diagnosticsWatermark(app: App) {
 }
 export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const allowed = new Set(
-    route === "diagnostics/calls"
-      ? ["role", "purpose", "execution_id", "loop_id", "cursor", "limit"]
-      : route === "diagnostics/memory"
-        ? ["kind", "state", "id", "cursor", "limit"]
-        : route === "diagnostics/memory-receipts"
-          ? ["id", "cursor", "limit"]
-          : route === "diagnostics/maintenance"
-            ? ["state", "id", "cursor", "limit"]
-            : [],
+    route === "diagnostics/recall"
+      ? ["kind", "id", "view", "cursor", "limit"]
+      : route === "diagnostics/calls"
+        ? ["role", "purpose", "execution_id", "loop_id", "cursor", "limit"]
+        : route === "diagnostics/memory"
+          ? ["kind", "state", "id", "cursor", "limit"]
+          : route === "diagnostics/memory-receipts"
+            ? ["id", "cursor", "limit"]
+            : route === "diagnostics/maintenance"
+              ? ["state", "id", "cursor", "limit"]
+              : [],
   );
   for (const key of q.keys())
     if (!allowed.has(key) || q.getAll(key).length > 1)
@@ -144,10 +147,12 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const p = projection(app),
     store = app.store;
   const common = {
-    diagnostics_schema_version: "2",
-    capability_version: 2,
+    diagnostics_schema_version: "3",
+    capability_version: 3,
     watermark: diagnosticsWatermark(app),
   };
+  if (route === "diagnostics/recall")
+    return { ...common, ...recallDiagnostics(app, q) };
   if (route === "diagnostics/memory")
     return { ...common, ...memoryDiagnostics(app, q) };
   if (route === "diagnostics/memory-receipts")

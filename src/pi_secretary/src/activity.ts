@@ -93,6 +93,8 @@ export function toolPhase(name: string, args: unknown) {
   return (
     (
       {
+        memory_list: "正在列出记忆来源",
+        memory_search: "正在检索长期记忆",
         task_propose: "正在分发 task",
         task_query: "正在查询 task 状态",
         task_control: "正在控制 task",

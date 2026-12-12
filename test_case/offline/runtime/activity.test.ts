@@ -523,80 +523,94 @@ test("real decision/auth waits and cancellation remain separate from execution",
   }
 });
 
-test("real Host tool boundary maps World/history/task tools without leaking arguments or results", async () => {
-  const dir = temp(),
-    entered = gate(),
-    release = gate();
-  const stream: StreamFn = (m, c) =>
-    c.messages.at(-1)?.role === "toolResult"
-      ? replyStream([{ type: "text", text: "done" }])
-      : replyStream([
-          {
-            type: "toolCall",
-            id: id(),
-            name: "memory_read",
-            arguments: { source: "world" },
-          },
-          {
-            type: "toolCall",
-            id: id(),
-            name: "memory_read",
-            arguments: { source: "log" },
-          },
-          {
-            type: "toolCall",
-            id: id(),
-            name: "task_propose",
-            arguments: { goal: "PRIVATE_SYNTHETIC_GOAL" },
-          },
-          { type: "toolCall", id: id(), name: "task_query", arguments: {} },
-        ]);
-  const app = await App.open(dir, { model: fixtureModel, stream });
-  Object.defineProperty(app, "world", {
-    value: {
-      browse: async () => {
-        entered.release();
-        await release.promise;
-        return { text: "PRIVATE_SYNTHETIC_RESULT" };
+test(
+  "real Host tool boundary maps World/history/task tools without leaking arguments or results",
+  { timeout: 15000 },
+  async () => {
+    const dir = temp(),
+      entered = gate(),
+      release = gate();
+    const stream: StreamFn = (m, c) =>
+      c.messages.at(-1)?.role === "toolResult"
+        ? replyStream([{ type: "text", text: "done" }])
+        : replyStream([
+            {
+              type: "toolCall",
+              id: id(),
+              name: "memory_read",
+              arguments: { source: "world", catalog: "predicates" },
+            },
+            {
+              type: "toolCall",
+              id: id(),
+              name: "memory_read",
+              arguments: { source: "log" },
+            },
+            {
+              type: "toolCall",
+              id: id(),
+              name: "task_propose",
+              arguments: { goal: "PRIVATE_SYNTHETIC_GOAL" },
+            },
+            { type: "toolCall", id: id(), name: "task_query", arguments: {} },
+          ]);
+    const app = await App.open(dir, { model: fixtureModel, stream });
+    Object.defineProperty(app, "world", {
+      value: {
+        catalogPage: async () => {
+          entered.release();
+          await release.promise;
+          return { text: "PRIVATE_SYNTHETIC_RESULT" };
+        },
+        close: async () => {},
       },
-      close: async () => {},
-    },
-  });
-  Object.defineProperty(app.host, "world", { value: app.world });
-  try {
-    app.host.accept("PRIVATE_SYNTHETIC_INPUT");
-    const work = app.host.drain();
-    await entered.promise;
-    const s = app.activitySnapshot();
-    assert(s.activities.some((a) => a.phase === "正在查看 World Model"));
-    assert(!s.activities.some((a) => a.kind === "model"));
-    const liveTool = s.activities.find((a) => a.kind === "tool")!;
-    const historical = activityHistoryFor(app.store).page(app.host.sessionID);
-    assert.equal(
-      historical.items.filter((a) => a.id === liveTool.id).length,
-      1,
-    );
-    assert.equal(
-      historical.items.find((a) => a.id === liveTool.id)!.status,
-      "interrupted",
-    );
-    release.release();
-    await work;
-    const finished = app.activitySnapshot();
-    for (const phase of [
-      "正在查看 World Model",
-      "正在查询历史记录",
-      "正在分发 task",
-      "正在查询 task 状态",
-    ])
-      assert(finished.recent.some((a) => a.phase === phase));
-    assert(!JSON.stringify(finished).includes("PRIVATE_SYNTHETIC"));
-    const saved = activityHistoryFor(app.store).page(app.host.sessionID).items;
-    assert.equal(saved.filter((a) => a.id === liveTool.id).length, 1);
-    assert.equal(saved.find((a) => a.id === liveTool.id)!.status, "succeeded");
-  } finally {
-    release.release();
-    await app.close();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
+    });
+    Object.defineProperty(app.host, "world", { value: app.world });
+    try {
+      app.host.accept("PRIVATE_SYNTHETIC_INPUT");
+      const work = app.host.drain();
+      await Promise.race([
+        entered.promise,
+        work.then(() => {
+          throw Error("Host finished before entering World catalog read");
+        }),
+      ]);
+      const s = app.activitySnapshot();
+      assert(s.activities.some((a) => a.phase === "正在查看 World Model"));
+      assert(!s.activities.some((a) => a.kind === "model"));
+      const liveTool = s.activities.find((a) => a.kind === "tool")!;
+      const historical = activityHistoryFor(app.store).page(app.host.sessionID);
+      assert.equal(
+        historical.items.filter((a) => a.id === liveTool.id).length,
+        1,
+      );
+      assert.equal(
+        historical.items.find((a) => a.id === liveTool.id)!.status,
+        "interrupted",
+      );
+      release.release();
+      await work;
+      const finished = app.activitySnapshot();
+      for (const phase of [
+        "正在查看 World Model",
+        "正在查询历史记录",
+        "正在分发 task",
+        "正在查询 task 状态",
+      ])
+        assert(finished.recent.some((a) => a.phase === phase));
+      assert(!JSON.stringify(finished).includes("PRIVATE_SYNTHETIC"));
+      const saved = activityHistoryFor(app.store).page(
+        app.host.sessionID,
+      ).items;
+      assert.equal(saved.filter((a) => a.id === liveTool.id).length, 1);
+      assert.equal(
+        saved.find((a) => a.id === liveTool.id)!.status,
+        "succeeded",
+      );
+    } finally {
+      release.release();
+      await app.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

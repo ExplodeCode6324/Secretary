@@ -1,26 +1,39 @@
-import { contentText } from "@earendil-works/pi-ai";
+import {
+  logSourceDocument,
+  readLogSource,
+  sourceIdentity,
+  type SourceRead,
+} from "./memory-sources.ts";
 import type { Pool, PoolClient } from "pg";
-import type { AgentMessage } from "./model.ts";
 import type {
-  Execution,
-  Feedback,
   Input,
-  Notification,
   OperationLogRecord,
+  WorldEntity,
   TaskResult,
 } from "./contracts.ts";
 import { hash, type Store } from "./store.ts";
 
-export const SEARCH_POLICY = 1;
+import {
+  lexicalPlan,
+  likePattern,
+  matchOffsets,
+  normalizedText,
+  type LexicalPlan,
+} from "./memory-lexical.ts";
+
+export const SEARCH_POLICY = 2;
 export type SearchKind = "input" | "reply" | "task" | "notification";
 export type SearchOptions = {
   query: string;
+  mode?: "exact" | "lexical";
   from?: string | null;
   to?: string | null;
   kinds?: SearchKind[] | null;
   scope_id?: string | null;
   task_id?: string | null;
+  session_id?: string | null;
   limit?: number;
+  cursor?: string | null;
 };
 export type SearchDocument = {
   event_id: string;
@@ -31,74 +44,44 @@ export type SearchDocument = {
   scope_id: string | null;
   task_id: string | null;
   body: string;
+  summary: string;
+  canonical_id: string;
+  original_event_ids: string[];
 };
-
-/** Frozen events, rather than mutable record revisions, define searchable text. */
+/** Authenticated originals only. Summary remains a separate searchable field. */
 export function searchDocument(
   store: Store,
   event: OperationLogRecord,
 ): SearchDocument | null {
-  let body: string,
-    kind: SearchKind,
-    scopeID: string | null = null;
-  let taskID = event.scope.task_id;
-  if (event.event_type === "input.accepted") {
-    const input = store.read<Input>(event.payload);
-    if (
-      input.producer !== "MASTER" ||
-      store.get<Input>("Input", input.id).state === "WITHDRAWN"
-    )
-      return null;
-    body =
-      store.bytes(input.payload).toString() +
-      (input.attachments?.length
-        ? "\nUninspected attachment metadata: " +
-          JSON.stringify(
-            input.attachments.map((a) => ({
-              attachment_id: a.attachment_id,
-              name: a.name,
-              sha256: a.content.sha256,
-              media_type: a.content.media_type,
-              bytes: a.content.bytes,
-              width: a.width,
-              height: a.height,
-            })),
-          )
-        : "");
-    kind = "input";
-  } else if (event.event_type === "main.message") {
-    const message = store.read<AgentMessage>(event.payload);
-    if (message.role !== "assistant" || message.stopReason !== "stop")
-      return null;
-    body = contentText(message.content.filter((p) => p.type === "text"));
-    kind = "reply";
-  } else if (
-    event.event_type === "execution.finished" ||
-    event.event_type === "feedback.delivered"
-  ) {
-    const value = store.read<TaskResult | Feedback>(event.payload);
-    body = value.summary;
-    kind = "task";
-    scopeID =
-      value.scope_id ??
-      store.find<Execution>("Execution", value.execution_id)?.scope_id ??
-      null;
-    taskID = value.task_id;
-  } else if (event.event_type === "notification.queued") {
-    const value = store.read<Notification>(event.payload);
-    body = store.bytes(value.message).toString();
-    kind = "notification";
-  } else return null;
-  if (!body) return null;
+  const source = logSourceDocument(store, event.event_id);
+  if (
+    source.status !== "ready" ||
+    source.derived ||
+    !source.kind ||
+    !source.body
+  )
+    return null;
   return {
     event_id: event.event_id,
     log_sequence: event.sequence,
     occurred_at: event.occurred_at,
-    kind,
+    kind: source.kind,
     session_id: event.scope.session_id,
-    scope_id: scopeID,
-    task_id: taskID,
-    body,
+    scope_id: source.scope_id ?? null,
+    task_id: source.task_id ?? null,
+    body: source.body,
+    summary: source.summary ?? "",
+    canonical_id:
+      source.kind === "task"
+        ? hash(
+            JSON.stringify([
+              source.task_id,
+              store.read<TaskResult>(event.payload).execution_id,
+              source.body_hash,
+            ]),
+          )
+        : event.event_id,
+    original_event_ids: source.original_event_ids,
   };
 }
 
@@ -141,36 +124,36 @@ export function readLog(
       })),
       truncated: store.logs.length > 20,
     };
-  const event = store.logs.find((e) => e.event_id === eventID);
-  if (!event) throw Error("LOG_EVENT_NOT_FOUND");
-  const doc = searchDocument(store, event);
-  const body = doc?.body ?? store.bytes(event.payload).toString();
-  const chars = Array.from(body);
-  if (offset > chars.length) throw Error("INVALID_LOG_OFFSET");
-  const end = Math.min(chars.length, offset + length);
-  return {
-    event_id: eventID,
-    event_type: event.event_type,
-    occurred_at: event.occurred_at,
-    scope: event.scope,
-    kind: doc?.kind ?? null,
-    body: chars.slice(offset, end).join(""),
-    offset,
-    total_length: chars.length,
-    body_hash: hash(body),
-    next_offset: end < chars.length ? end : null,
-    truncated: end < chars.length,
-  };
+  return readLogSource(store, eventID, offset, length);
 }
 
-export function searchQuery(sourceID: string, options: SearchOptions) {
+function validate(options: SearchOptions) {
+  if (
+    Object.keys(options).some(
+      (k) =>
+        ![
+          "query",
+          "mode",
+          "from",
+          "to",
+          "kinds",
+          "scope_id",
+          "task_id",
+          "session_id",
+          "limit",
+          "cursor",
+        ].includes(k),
+    )
+  )
+    throw Error("UNSUPPORTED_SEARCH_FILTER");
   const limit = options.limit ?? 10;
   if (
     !options.query?.trim() ||
     Array.from(options.query).length > 256 ||
     !Number.isSafeInteger(limit) ||
     limit < 1 ||
-    limit > 20
+    limit > 20 ||
+    !["exact", "lexical"].includes(options.mode ?? "exact")
   )
     throw Error("INVALID_MEMORY_SEARCH");
   for (const date of [options.from, options.to])
@@ -191,7 +174,7 @@ export function searchQuery(sourceID: string, options: SearchOptions) {
     )
   )
     throw Error("INVALID_SEARCH_KIND");
-  for (const key of [options.scope_id, options.task_id])
+  for (const key of [options.scope_id, options.task_id, options.session_id])
     if (
       key &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -199,28 +182,161 @@ export function searchQuery(sourceID: string, options: SearchOptions) {
       )
     )
       throw Error("INVALID_SEARCH_FILTER");
-  const pattern = "%" + options.query.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
-  return {
-    text: `WITH matches AS (
-    SELECT DISTINCT d.* FROM mem.document d JOIN mem.chunk c USING(source_id,event_id)
-    WHERE d.source_id=$1 AND c.body ILIKE $2 ESCAPE '\\'
-      AND ($3::timestamptz IS NULL OR d.occurred_at >= $3) AND ($4::timestamptz IS NULL OR d.occurred_at < $4)
-      AND ($5::text[] IS NULL OR d.kind=ANY($5)) AND ($6::uuid IS NULL OR d.scope_id=$6) AND ($7::uuid IS NULL OR d.task_id=$7)
-    ORDER BY d.occurred_at DESC,d.event_id DESC LIMIT $8
-  ) SELECT m.*, hit.body,hit.body_offset FROM matches m CROSS JOIN LATERAL (
-    SELECT body,body_offset FROM mem.chunk WHERE source_id=m.source_id AND event_id=m.event_id
-      AND body ILIKE $2 ESCAPE '\\' ORDER BY chunk_index LIMIT 1
-  ) hit ORDER BY m.occurred_at DESC,m.event_id DESC`,
-    values: [
-      sourceID,
-      pattern,
-      options.from ?? null,
-      options.to ?? null,
-      options.kinds ?? null,
+}
+type SearchCursor = ReturnType<typeof sourceIdentity> & {
+  policy: number;
+  filter_digest: string;
+  journal_sequence: number;
+  journal_digest: string;
+  upper_event_sequence: number;
+  source_upper_journal_sequence: number;
+  plan: LexicalPlan;
+  after: { score: number; occurred_at: string; event_id: string } | null;
+};
+function binding(options: SearchOptions) {
+  return hash(
+    JSON.stringify([
+      options.query,
+      options.mode ?? "exact",
+      options.from ? new Date(options.from).toISOString() : null,
+      options.to ? new Date(options.to).toISOString() : null,
+      options.kinds ? [...new Set(options.kinds)].sort() : null,
       options.scope_id ?? null,
       options.task_id ?? null,
-      limit,
-    ],
+      options.session_id ?? null,
+    ]),
+  );
+}
+function planAt(
+  store: Store,
+  options: SearchOptions,
+  watermark: number,
+): LexicalPlan {
+  return (options.mode ?? "exact") === "exact"
+    ? { phrase: options.query, groups: [[options.query]], ambiguities: [] }
+    : lexicalPlan(options.query, {
+        ready: store.recordsAt("WorldGenesis", watermark).length === 1,
+        entities: store.recordsAt<WorldEntity>("WorldEntity", watermark),
+        facts: [],
+      });
+}
+function decodeCursor(
+  store: Store,
+  options: SearchOptions,
+): SearchCursor | undefined {
+  if (!options.cursor) return;
+  try {
+    const c = JSON.parse(
+      Buffer.from(options.cursor, "base64url").toString(),
+    ) as SearchCursor;
+    const identity = sourceIdentity(store);
+    if (
+      c.policy !== SEARCH_POLICY ||
+      c.domain !== identity.domain ||
+      c.genesis !== identity.genesis ||
+      c.filter_digest !== binding(options) ||
+      !Number.isSafeInteger(c.journal_sequence) ||
+      c.journal_sequence < 0 ||
+      c.journal_sequence > store.sequence ||
+      c.journal_digest !== store.journalDigestAt(c.journal_sequence) ||
+      !Number.isSafeInteger(c.upper_event_sequence) ||
+      c.upper_event_sequence > store.eventSequence ||
+      !Number.isSafeInteger(c.source_upper_journal_sequence) ||
+      c.source_upper_journal_sequence < c.journal_sequence ||
+      c.source_upper_journal_sequence > store.sequence ||
+      JSON.stringify(c.plan) !==
+        JSON.stringify(planAt(store, options, c.journal_sequence)) ||
+      !Array.isArray(c.plan.groups) ||
+      c.plan.groups.some(
+        (g) => !Array.isArray(g) || g.some((t) => typeof t !== "string"),
+      ) ||
+      typeof c.plan.phrase !== "string" ||
+      !c.after ||
+      !Number.isFinite(c.after.score) ||
+      !Number.isFinite(Date.parse(c.after.occurred_at)) ||
+      !/^[0-9a-f-]{36}$/i.test(c.after.event_id)
+    )
+      throw Error();
+    return c;
+  } catch {
+    throw Error("INVALID_SEARCH_CURSOR");
+  }
+}
+/** SQL operates on the complete derived body: term coverage is document-wide,
+ * including distant chunks. All patterns are parameters with literal escaping. */
+export function searchQuery(
+  sourceID: string,
+  options: SearchOptions,
+  cursor?: SearchCursor,
+) {
+  validate(options);
+  const plan = cursor?.plan ?? lexicalPlan(options.query);
+  const values: unknown[] = [
+    sourceID,
+    options.from ?? null,
+    options.to ?? null,
+    options.kinds ?? null,
+    options.scope_id ?? null,
+    options.task_id ?? null,
+    options.session_id ?? null,
+    cursor?.journal_sequence ?? Number.MAX_SAFE_INTEGER,
+    cursor?.upper_event_sequence ?? Number.MAX_SAFE_INTEGER,
+  ];
+  const param = (v: unknown) => {
+    values.push(v);
+    return `$${values.length}`;
+  };
+  const match = (column: string, term: string) =>
+    `${column} ILIKE ${param(likePattern(term))} ESCAPE '\\'`;
+  let score: string;
+  const candidates: string[] = [];
+  if ((options.mode ?? "exact") === "exact") {
+    const p = param(likePattern(options.query));
+    candidates.push(
+      `d.body ILIKE ${p} ESCAPE '\\'`,
+      `d.summary ILIKE ${p} ESCAPE '\\'`,
+    );
+    score = `(CASE WHEN d.body ILIKE ${p} ESCAPE '\\' THEN 2 WHEN d.summary ILIKE ${p} ESCAPE '\\' THEN 1 ELSE 0 END)`;
+  } else {
+    const coverage = plan.groups.map(
+      (g) =>
+        `(CASE WHEN (${g
+          .map((t) => {
+            const condition = match("d.normalized_body", t);
+            candidates.push(condition);
+            return condition;
+          })
+          .join(" OR ")}) THEN 1 ELSE 0 END)`,
+    );
+    const summary = plan.groups.map(
+      (g) =>
+        `(CASE WHEN (${g
+          .map((t) => {
+            const condition = match("d.normalized_summary", t);
+            candidates.push(condition);
+            return condition;
+          })
+          .join(" OR ")}) THEN 1 ELSE 0 END)`,
+    );
+    score = `(CASE WHEN ${match("d.normalized_body", plan.phrase)} THEN 4000000 ELSE 0 END + 1000000 * (${coverage.join(" + ") || "0"}) / ${Math.max(1, plan.groups.length)} + 1000 * (${summary.join(" + ") || "0"}) / ${Math.max(1, plan.groups.length)})`;
+  }
+  const after = cursor?.after;
+  const continuation = after
+    ? `WHERE (score,occurred_at,event_id) < (${param(after.score)}::integer,${param(after.occurred_at)}::timestamptz,${param(after.event_id)}::uuid)`
+    : "";
+  return {
+    text: `WITH scored AS (
+      SELECT d.*, ${score}::integer AS score FROM mem.document d
+      WHERE d.source_id=$1 AND d.journal_sequence <= $8 AND d.log_sequence <= $9
+        AND (${candidates.join(" OR ")})
+        AND ($2::timestamptz IS NULL OR d.occurred_at >= $2) AND ($3::timestamptz IS NULL OR d.occurred_at < $3)
+        AND ($4::text[] IS NULL OR d.kind=ANY($4)) AND ($5::uuid IS NULL OR d.scope_id=$5)
+        AND ($6::uuid IS NULL OR d.task_id=$6) AND ($7::uuid IS NULL OR d.session_id=$7)
+    ), canonical AS (
+      SELECT DISTINCT ON (canonical_id) * FROM scored WHERE score > 0
+      ORDER BY canonical_id,score DESC,log_sequence ASC,event_id ASC
+    ) SELECT * FROM canonical ${continuation} ORDER BY score DESC,occurred_at DESC,event_id DESC LIMIT ${param((options.limit ?? 10) + 1)}`,
+    values,
   };
 }
 
@@ -292,7 +408,9 @@ export class MemorySearch {
         ) {
           this.state = "rebuilding";
           await db.query("BEGIN");
-          await db.query("TRUNCATE mem.chunk,mem.document,mem.checkpoint");
+          await db.query(
+            "TRUNCATE mem.chunk,mem.document,mem.checkpoint,mem.unavailable",
+          );
           await db.query("COMMIT");
           this.indexedSequence = 0;
         } else this.indexedSequence = Number(p.journal_sequence);
@@ -307,24 +425,67 @@ export class MemorySearch {
           for (const event of frame.log_records) {
             if (event.event_type === "input.withdrawn") {
               const input = this.store.read<Input>(event.payload);
-              const accepted = this.store
-                .events("input.accepted")
-                .find((e) => this.store.read<Input>(e.payload).id === input.id);
-              if (accepted) {
-                await db.query(
-                  "DELETE FROM mem.chunk WHERE source_id=$1 AND event_id=$2",
-                  [this.sourceID, accepted.event_id],
-                );
-                await db.query(
-                  "DELETE FROM mem.document WHERE source_id=$1 AND event_id=$2",
-                  [this.sourceID, accepted.event_id],
-                );
-              }
+              const accepted = [...this.store.inputAcceptedEventIDs(input.id)];
+              // Cascading chunk deletion also removes attachment-associated projections.
+              await db.query(
+                "DELETE FROM mem.document WHERE source_id=$1 AND (event_id=ANY($2::uuid[]) OR original_event_ids && $2::uuid[])",
+                [this.sourceID, accepted],
+              );
+              await db.query(
+                "DELETE FROM mem.unavailable WHERE source_id=$1 AND event_id=ANY($2::uuid[])",
+                [this.sourceID, accepted],
+              );
             }
             const doc = searchDocument(this.store, event);
-            if (!doc) continue;
+            if (!doc) {
+              if (
+                [
+                  "input.accepted",
+                  "execution.finished",
+                  "feedback.delivered",
+                  "notification.queued",
+                  "main.message",
+                ].includes(event.event_type)
+              ) {
+                const source = logSourceDocument(this.store, event.event_id);
+                if (
+                  [
+                    "missing_cas",
+                    "corrupt_cas",
+                    "unavailable",
+                    "unsupported_format",
+                    "retired",
+                  ].includes(source.status)
+                )
+                  await db.query(
+                    `INSERT INTO mem.unavailable VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+                    [
+                      this.sourceID,
+                      event.event_id,
+                      frame.sequence,
+                      event.occurred_at,
+                      source.kind ??
+                        (
+                          {
+                            "input.accepted": "input",
+                            "execution.finished": "task",
+                            "feedback.delivered": "task",
+                            "notification.queued": "notification",
+                          } as Record<string, string>
+                        )[event.event_type] ??
+                        null,
+                      source.scope_id ?? null,
+                      source.task_id ?? event.scope.task_id,
+                      event.scope.session_id,
+                      source.status,
+                    ],
+                  );
+              }
+              continue;
+            }
             await db.query(
-              `INSERT INTO mem.document VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+              `INSERT INTO mem.document (source_id,event_id,log_sequence,occurred_at,kind,session_id,scope_id,task_id,body_hash,body,summary,normalized_body,normalized_summary,canonical_id,original_event_ids,journal_sequence)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT DO NOTHING`,
               [
                 this.sourceID,
                 doc.event_id,
@@ -335,6 +496,13 @@ export class MemorySearch {
                 doc.scope_id,
                 doc.task_id,
                 hash(doc.body),
+                doc.body,
+                doc.summary,
+                normalizedText(doc.body).value,
+                normalizedText(doc.summary).value,
+                doc.canonical_id,
+                doc.original_event_ids,
+                frame.sequence,
               ],
             );
             const chunks = bodyChunks(doc.body);
@@ -388,59 +556,286 @@ export class MemorySearch {
     this.state = "unavailable";
     this.error = String(error);
   }
-  async search(options: SearchOptions) {
-    const query = searchQuery(this.sourceID, options);
-    // Bulk reconstruction never blocks a model/tool request. Expose the watermark.
-    void this.advance();
-    if (!this.initialized || !this.indexedSequence)
-      return { ...this.status(), hits: [] };
-    let db: PoolClient | undefined;
-    try {
-      db = await this.pool!.connect();
-      await db.query("BEGIN READ ONLY");
-      await db.query("SET LOCAL statement_timeout=5000");
-      const { rows } = await db.query(query);
-      await db.query("COMMIT");
-      const hits = rows
-        .filter((row) => {
-          const e = this.store.logs.find((e) => e.event_id === row.event_id);
-          return !!e && !!searchDocument(this.store, e);
-        })
-        .map((row) => {
-          const chars = Array.from(row.body as string),
-            at = (row.body as string)
-              .toLocaleLowerCase()
-              .indexOf(options.query.toLocaleLowerCase());
-          const start = Math.max(
-            0,
-            at < 0
-              ? 0
-              : Array.from((row.body as string).slice(0, at)).length - 50,
-          );
-          return {
-            event_id: row.event_id,
-            occurred_at: new Date(row.occurred_at).toISOString(),
-            kind: row.kind,
-            session_id: row.session_id,
-            scope_id: row.scope_id,
-            task_id: row.task_id,
-            snippet: chars.slice(start, start + 200).join(""),
-            offset: row.body_offset + start,
-          };
-        });
-      return { ...this.status(), hits };
-    } catch (error) {
-      await db?.query("ROLLBACK").catch(() => {});
+  async search(options: SearchOptions): Promise<SearchResult> {
+    validate(options);
+    let cursor = decodeCursor(this.store, options);
+    // Capture a SQL snapshot first; background advance must not alter the reported
+    // watermark or the canonical membership of this page.
+    if (!this.pool)
       return {
         ...this.status(),
+        status: "not_configured",
+        indexed_journal_sequence: null,
+        policy: SEARCH_POLICY,
+        hits: [] as SearchHit[],
+        next_cursor: null,
+        complete: false,
+      };
+    let db: PoolClient | undefined;
+    try {
+      db = await this.pool.connect();
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await db.query("SET LOCAL statement_timeout=5000");
+      const checkpoint = (
+        await db.query("SELECT * FROM mem.checkpoint WHERE source_id=$1", [
+          this.sourceID,
+        ])
+      ).rows[0];
+      if (!checkpoint || checkpoint.policy_version !== SEARCH_POLICY) {
+        await db.query("COMMIT");
+        void this.advance();
+        return {
+          ...this.status(),
+          status: "rebuilding",
+          indexed_journal_sequence: null,
+          policy: SEARCH_POLICY,
+          hits: [] as SearchHit[],
+          next_cursor: null,
+          complete: false,
+        };
+      }
+      const queriedWatermark = Number(checkpoint.journal_sequence);
+      if (cursor && queriedWatermark < cursor.journal_sequence)
+        throw Error("SEARCH_CURSOR_INDEX_BEHIND");
+      if (!cursor) {
+        const upper =
+          this.store.projectionFrames
+            .filter((f) => f.sequence <= queriedWatermark)
+            .flatMap((f) => f.log_records)
+            .at(-1)?.sequence ?? 0;
+        cursor = {
+          ...sourceIdentity(this.store),
+          policy: SEARCH_POLICY,
+          filter_digest: binding(options),
+          journal_sequence: queriedWatermark,
+          journal_digest: checkpoint.journal_digest,
+          upper_event_sequence: upper,
+          source_upper_journal_sequence: this.store.sequence,
+          plan: planAt(this.store, options, queriedWatermark),
+          after: null,
+        };
+      }
+      if (
+        this.store.journalDigestAt(cursor.journal_sequence) !==
+        cursor.journal_digest
+      )
+        throw Error("SEARCH_INDEX_IDENTITY_MISMATCH");
+      const unavailable = (
+        await db.query(
+          `SELECT status,count(*)::integer AS count FROM mem.unavailable
+        WHERE source_id=$1 AND journal_sequence <= $2
+        AND ($3::timestamptz IS NULL OR occurred_at >= $3) AND ($4::timestamptz IS NULL OR occurred_at < $4)
+        AND ($5::text[] IS NULL OR kind=ANY($5) OR kind IS NULL) AND ($6::uuid IS NULL OR scope_id=$6 OR scope_id IS NULL)
+        AND ($7::uuid IS NULL OR task_id=$7 OR task_id IS NULL) AND ($8::uuid IS NULL OR session_id=$8)
+        GROUP BY status ORDER BY status`,
+          [
+            this.sourceID,
+            cursor.journal_sequence,
+            options.from ?? null,
+            options.to ?? null,
+            options.kinds ?? null,
+            options.scope_id ?? null,
+            options.task_id ?? null,
+            options.session_id ?? null,
+          ],
+        )
+      ).rows;
+      const { rows } = await db.query(
+        searchQuery(this.sourceID, options, cursor),
+      );
+      await db.query("COMMIT");
+      const limit = options.limit ?? 10,
+        scanned = rows.slice(0, limit),
+        hits: SearchHit[] = [],
+        skipped: { event_id: string; status: string }[] = [];
+      for (const row of scanned) {
+        const source = logSourceDocument(this.store, row.event_id);
+        if (
+          source.status !== "ready" ||
+          source.derived ||
+          !source.body ||
+          source.body_hash !== row.body_hash
+        ) {
+          skipped.push({
+            event_id: row.event_id,
+            status:
+              source.status === "ready" ? "changed_original" : source.status,
+          });
+          continue;
+        }
+        const exact = (options.mode ?? "exact") === "exact";
+        const offsets = matchOffsets(source.body, cursor.plan, exact);
+        const summaryMatch = !offsets.length && !!source.summary;
+        const text = summaryMatch ? source.summary! : source.body;
+        const matches = summaryMatch
+          ? matchOffsets(text, cursor.plan, exact)
+          : offsets;
+        const start = Math.max(0, (matches[0]?.start ?? 0) - 50);
+        hits.push({
+          event_id: row.event_id,
+          occurred_at: new Date(row.occurred_at).toISOString(),
+          kind: row.kind,
+          session_id: row.session_id,
+          scope_id: row.scope_id,
+          task_id: row.task_id,
+          snippet: Array.from(text)
+            .slice(start, start + 200)
+            .join(""),
+          offset: start,
+          read_offset: summaryMatch ? 0 : start,
+          match_field: summaryMatch ? "summary" : "body",
+          matches,
+          score: Number(row.score),
+          ref: source.ref!,
+          body_hash: source.body_hash!,
+          original_event_ids: source.original_event_ids,
+          related_event_ids: source.related_event_ids ?? [],
+          provenance: source.provenance,
+          derived: summaryMatch,
+          total_length: Array.from(source.body).length,
+        });
+      }
+      const last = scanned.at(-1);
+      const next_cursor =
+        rows.length > limit && last
+          ? Buffer.from(
+              JSON.stringify({
+                ...cursor,
+                after: {
+                  score: Number(last.score),
+                  occurred_at: new Date(last.occurred_at).toISOString(),
+                  event_id: last.event_id,
+                },
+              }),
+            ).toString("base64url")
+          : null;
+      const lag =
+        cursor.journal_sequence < cursor.source_upper_journal_sequence;
+      const partial =
+        lag ||
+        !!next_cursor ||
+        unavailable.length > 0 ||
+        skipped.length > 0 ||
+        !!this.error;
+      const result: SearchResult = {
+        status: partial
+          ? hits.length
+            ? "partial"
+            : this.error
+              ? "unavailable"
+              : lag
+                ? "index_lag"
+                : "partial"
+          : hits.length
+            ? "ready"
+            : "no_hit",
+        mode: options.mode ?? "exact",
+        policy: SEARCH_POLICY,
+        hits,
+        next_cursor,
+        complete: !partial,
+        partial,
+        indexed_journal_sequence: cursor.journal_sequence,
+        range: {
+          ...sourceIdentity(this.store),
+          filter_digest: cursor.filter_digest,
+          journal_sequence: cursor.journal_sequence,
+          journal_digest: cursor.journal_digest,
+          upper_event_sequence: cursor.upper_event_sequence,
+          source_upper_journal_sequence: cursor.source_upper_journal_sequence,
+          current_journal_sequence: this.store.sequence,
+        },
+        coverage: {
+          scanned: scanned.length,
+          returned: hits.length,
+          skipped,
+          unavailable,
+          index_lag: lag,
+          unread: !!next_cursor,
+        },
+        ambiguities: cursor.plan.ambiguities,
+      };
+      void this.advance();
+      return result;
+    } catch (error) {
+      await db?.query("ROLLBACK").catch(() => {});
+      if (/SEARCH_CURSOR|SEARCH_INDEX_IDENTITY/.test(String(error)))
+        throw error;
+      return {
         status:
           (error as { code?: string }).code === "57014"
             ? "search_timeout"
-            : "unavailable",
-        hits: [],
+            : (error as { code?: string }).code === "42P01"
+              ? "not_migrated"
+              : "unavailable",
+        hits: [] as SearchHit[],
+        next_cursor: options.cursor ?? null,
+        complete: false,
+        partial: true,
+        indexed_journal_sequence: cursor?.journal_sequence ?? null,
+        policy: SEARCH_POLICY,
       };
     } finally {
       db?.release();
     }
   }
 }
+export type SearchHit = {
+  event_id: string;
+  occurred_at: string;
+  kind: SearchKind;
+  session_id: string | null;
+  scope_id: string | null;
+  task_id: string | null;
+  snippet: string;
+  offset: number;
+  read_offset: number;
+  match_field: "body" | "summary";
+  matches: { start: number; end: number }[];
+  score: number;
+  ref: NonNullable<SourceRead["ref"]>;
+  body_hash: string;
+  original_event_ids: string[];
+  related_event_ids: string[];
+  provenance?: string;
+  derived: boolean;
+  total_length: number;
+};
+
+export type SearchResult = {
+  status:
+    | "not_configured"
+    | "not_migrated"
+    | "rebuilding"
+    | "ready"
+    | "no_hit"
+    | "index_lag"
+    | "partial"
+    | "search_timeout"
+    | "unavailable";
+  hits: SearchHit[];
+  next_cursor: string | null;
+  complete: boolean;
+  partial?: boolean;
+  policy?: number;
+  mode?: "exact" | "lexical";
+  error?: string;
+  indexed_journal_sequence: number | null;
+  range?: ReturnType<typeof sourceIdentity> & {
+    filter_digest: string;
+    journal_sequence: number;
+    journal_digest: string;
+    upper_event_sequence: number;
+    source_upper_journal_sequence: number;
+    current_journal_sequence: number;
+  };
+  coverage?: {
+    scanned: number;
+    returned: number;
+    skipped: { event_id: string; status: string }[];
+    unavailable: { status: string; count: number }[];
+    index_lag: boolean;
+    unread: boolean;
+  };
+  ambiguities?: LexicalPlan["ambiguities"];
+};

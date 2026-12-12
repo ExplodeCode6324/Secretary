@@ -35,6 +35,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `retry_generation` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
 | `next_attempt_at` | Time or null | No |  Related: [Time](Time.md) |
 | `final_candidate_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `supplement_ref` | ObjectRef | No | #144 independent read-only supplemental selection, ranges and progress; never part of raw cycle coverage. Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 

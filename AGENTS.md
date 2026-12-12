@@ -3,10 +3,7 @@
 称用户为 Master。开工先确认 issue 或 PR、所在仓库、分支、目标分支。
 
 ## 职责划分
-agent按职责分为：调度、执行、复核。
-调度agent - 硬性注册为codex
-执行agent - 可用agent有：codex调度agent兼任、agy、gemini桌面应用、本机hermes
-复核agent - 本机claude code
+agent 按职责分为：调度、执行、复核。调度 agent 由 Master 指定；执行与复核 agent 的可用列表及调用方式统一见 [agent 注册表](workflows/agent-registry.md)。
 
 | 接到的工作 | 阅读入口 | 交付点 |
 | --- | --- | --- |
@@ -16,7 +13,7 @@ agent按职责分为：调度、执行、复核。
 
 每一轮在 [docs/fix](docs/fix/README.md) 留下方案、构建记录、测试证据与复核结论。测试范围按 程序正确性 和 记忆体系性能 选择，跨两类的变更两者都测。保留首次失败与缺失证据。发布前检查改动，私有数据和凭据留在对应私有位置。
 
-本文件与 `workflows/` 由 Git 跟踪。开发检出和敏捷实例使用相同版本的规范。按本轮任务及目标环境选择流程。Codex、Antigravity CLI、本地 Hermes 和 Gemini 桌面应用均从上表进入对应工作流。
+本文件与 `workflows/` 由 Git 跟踪。开发检出和敏捷实例使用相同版本的规范。所有参与 agent 均按本轮任务及目标环境从上表进入对应工作流。
 
 ## 工程边界
 

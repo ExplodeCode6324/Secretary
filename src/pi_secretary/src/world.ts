@@ -1,4 +1,4 @@
-import { worldSnapshot } from "./world-recall.ts";
+import { listSources } from "./memory-sources.ts";
 import { Pool } from "pg";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,7 +34,7 @@ import {
 import { assertActiveSourceEvents } from "./attachment-form.ts";
 import { coreIdentity, assistantProfile } from "./core-identity.ts";
 import { stableID } from "./execution-utils.ts";
-import { PREDICATES, predicate } from "./world-catalog.ts";
+import { PREDICATES } from "./world-catalog.ts";
 import { importLegacyWorld } from "./world-import.ts";
 export class World {
   readonly pool: Pool;
@@ -60,7 +60,11 @@ export class World {
     this.pool.on("error", (e) => this.memorySearch.unavailable(e));
   }
   get ready() {
-    return this.store.all("WorldGenesis").length === 1;
+    return (
+      this.store.indexed<WorldGenesis>("WorldGenesis", "record_type", [
+        "WorldGenesis",
+      ]).length === 1
+    );
   }
   requireReady() {
     if (!this.ready)
@@ -615,10 +619,9 @@ export class World {
           return [];
         const batch = this.store.read<WorldBatch>(op.action.parameters_ref);
         if (!this.pendingBatchActive(op, batch)) return [];
-        const sourceIDs =
-          op.world_admission?.source_event_ids ?? [
-            ...new Set(batch.changes.flatMap((c) => c.source_event_ids ?? [])),
-          ];
+        const sourceIDs = op.world_admission?.source_event_ids ?? [
+          ...new Set(batch.changes.flatMap((c) => c.source_event_ids ?? [])),
+        ];
         return [
           {
             id: op.action.intent_id,
@@ -915,47 +918,17 @@ export class World {
     cursor?: string;
     limit?: number;
   }) {
-    let subject = options.subject;
-    if (subject) {
-      const r = this.resolve(subject, !!options.history);
-      if (r.status !== "resolved")
-        throw Error("ENTITY_" + r.status.toUpperCase());
-      subject = r.entity.id;
-    }
-    const at = now();
-    const facts = worldSnapshot(this.store, at)
-      .facts.map((f) => ({
-        ...f,
-        stale: !!f.fresh_until && Date.parse(f.fresh_until) <= Date.parse(at),
-      }))
-      .filter(
-        (f) =>
-          (!subject || f.subject_id === subject) &&
-          (!options.predicate || f.predicate_key === options.predicate) &&
-          (!options.topic || f.topic === options.topic) &&
-          (!options.fact_id || f.id === options.fact_id) &&
-          (options.history ||
-            options.fact_id ||
-            (f.status === "LIVE" &&
-              f.evidence_status !== "EVIDENCE_WITHDRAWN" &&
-              !predicate(f.predicate_key)?.retired &&
-              Date.parse(f.valid_from) <= Date.parse(at) &&
-              (!f.valid_to || Date.parse(at) < Date.parse(f.valid_to)))),
-      );
-    const page = keyset(
-      facts,
-      options.cursor,
-      options.limit ?? 20,
-      JSON.stringify([
-        subject,
-        options.predicate,
-        options.topic,
-        options.fact_id,
-        options.history,
-      ]),
-    );
-    return { ...page, conflicts: worldConflicts(facts, at) };
+    const page = listSources(this.store, { source: "world", ...options });
+    return {
+      ...page,
+      rows: page.rows.map((row) => ({
+        ...row.fact!,
+        source_ref: row.ref!,
+        current: row.current!,
+      })),
+    };
   }
+
   async close() {
     if (this.closed) return;
     this.closed = true;

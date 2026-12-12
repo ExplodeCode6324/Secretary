@@ -207,7 +207,7 @@ export type Execution = {
    * @minItems 0
    */
   unknown_operation_ids: ID[];
-  proposal_ref?: ObjectRef3;
+  proposal_ref?: ObjectRef4;
   recovery_call_id?: ID;
   scope_id?: ID | null;
   workspace_binding?: {
@@ -393,7 +393,7 @@ export type AuthorizationRequest = {
   operation_id: ID;
   action: ActionScope;
   scope: Scope;
-  display_ref: ObjectRef5;
+  display_ref: ObjectRef6;
   display_hash: Digest;
   expires_at: Time | null;
   decision_id: ID | null;
@@ -883,6 +883,22 @@ export interface CompactionJob {
   retry_generation?: number;
   next_attempt_at?: Time | null;
   final_candidate_ref?: ObjectRef;
+  supplement_ref?: ObjectRef3;
+}
+/**
+ * 不可变对象引用；必须校验内容散列。
+ */
+export interface ObjectRef3 {
+  path: RelativePath;
+  sha256: Digest;
+  /**
+   * 原始字节长度
+   */
+  bytes: number;
+  /**
+   * 如 application/json；不得用摘要代替原件。
+   */
+  media_type: string;
 }
 /**
  * 主会话只提出任务；不接受 authorized、grant 等模型声明。
@@ -1050,7 +1066,7 @@ export interface ConditionResult {
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef3 {
+export interface ObjectRef4 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -1260,7 +1276,7 @@ export interface ActionScope {
    * 规范化对象标识
    */
   resource: string;
-  parameters_ref: ObjectRef4;
+  parameters_ref: ObjectRef5;
   parameters_hash: Digest;
   expected_resource_revision: string | null;
   /**
@@ -1271,7 +1287,7 @@ export interface ActionScope {
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef4 {
+export interface ObjectRef5 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -1308,7 +1324,7 @@ export interface WorldAdmission {
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef5 {
+export interface ObjectRef6 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -1362,7 +1378,7 @@ export interface AuthorizationRule {
    * @minItems 1
    */
   resource_prefixes: string[];
-  parameter_constraints: ObjectRef6;
+  parameter_constraints: ObjectRef7;
   valid_from: Time;
   expires_at: Time | null;
   created_by: "MASTER_UI";
@@ -1371,7 +1387,7 @@ export interface AuthorizationRule {
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef6 {
+export interface ObjectRef7 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -1488,7 +1504,7 @@ export interface OperationLogRecord {
   occurred_at: Time;
   recorded_at: Time;
   actor: "MASTER_UI" | "MAIN" | "EXECUTOR" | "SCHEDULER" | "HOST" | "PROGRAM";
-  payload: ObjectRef7;
+  payload: ObjectRef8;
   causation_id: ID | null;
   correlation_id: ID;
   /**
@@ -1499,7 +1515,7 @@ export interface OperationLogRecord {
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef7 {
+export interface ObjectRef8 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -2021,12 +2037,12 @@ export interface SettingsDraft {
   revision: number;
   updated_at: Time;
   record_type: "SettingsDraft";
-  payload_ref: ObjectRef8;
+  payload_ref: ObjectRef9;
 }
 /**
  * 不可变对象引用；必须校验内容散列。
  */
-export interface ObjectRef8 {
+export interface ObjectRef9 {
   path: RelativePath;
   sha256: Digest;
   /**
@@ -2078,6 +2094,22 @@ export interface SettingsApplication {
   runtime_settings_hash: string;
   summary_generation?: number;
   input_projection_ref?: ObjectRef;
+  supplement_ref?: ObjectRef10;
+}
+/**
+ * 不可变对象引用；必须校验内容散列。
+ */
+export interface ObjectRef10 {
+  path: RelativePath;
+  sha256: Digest;
+  /**
+   * 原始字节长度
+   */
+  bytes: number;
+  /**
+   * 如 application/json；不得用摘要代替原件。
+   */
+  media_type: string;
 }
 /**
  * 历史提取恢复记录，仅保留读取旧 journal；生产路径不再创建。

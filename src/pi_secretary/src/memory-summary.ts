@@ -1,3 +1,15 @@
+import {
+  createMaintenanceSupplements,
+  readMaintenanceSupplements,
+  supplementFragments,
+  revalidateSupplements,
+  publicationStale,
+  type MaintenanceSupplements,
+} from "./maintenance-supplements.ts";
+import {
+  summaryAuthorities,
+  revalidateConstraintChanges,
+} from "./summary-authority.ts";
 import { freezeCycle, withCyclePublication } from "./maintenance-cycle.ts";
 import { mergeMemoryCandidate } from "./memory-state.ts";
 import {
@@ -29,6 +41,7 @@ import { presentedNotification } from "./notification-service.ts";
 import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
+  assertSummaryAuthorityPolicy,
   createSummaryPlan,
   runSummary,
   type SummaryCandidate,
@@ -75,7 +88,10 @@ export async function maintain(
   const activity = activitiesFor(this.store),
     activityID = "compaction:" + jobID;
   let freezingSource = true;
+  let authorityRecovery = false;
   try {
+    authorityRecovery =
+      !!pending && legacyAuthorityRecovery(this.store, pending);
     const delta = this.store
       .eventsSince(
         "main.message",
@@ -104,7 +120,12 @@ export async function maintain(
           state: "SUMMARIZING",
           base_revision: cs.revision,
           retry_round:
-            pending.state === "FAILED"
+            pending.state === "FAILED" &&
+            !authorityRecovery &&
+            !(
+              pending.final_candidate_ref &&
+              publicationStale(pending.validation_errors.at(-1))
+            )
               ? (pending.retry_round ?? 0) + 1
               : (pending.retry_round ?? 0),
           next_attempt_at: null,
@@ -203,10 +224,45 @@ export async function maintain(
           commitments?: ReturnType<typeof migrateCommitments>;
         }>(job.progress_ref)
       : null;
+    // Unfinished legacy candidates retain immutable evidence but cannot publish
+    // under v5 authority rules. Planless owners can select and freeze a v5 plan.
+    if (saved || job.final_candidate_ref)
+      assertSummaryAuthorityPolicy(
+        this.store,
+        saved?.plan,
+        job.source_event_ids,
+        saved?.plan.version ?? job.policy_id,
+      );
+    let supplements: MaintenanceSupplements | undefined;
+    if (job.supplement_ref || (!saved && !job.final_candidate_ref)) {
+      supplements = job.supplement_ref
+        ? this.store.read<MaintenanceSupplements>(job.supplement_ref)
+        : createMaintenanceSupplements(this.store, frozen, delta, sourceEnd);
+      supplements = readMaintenanceSupplements(
+        this.store,
+        supplements,
+        (state) => {
+          job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+            supplement_ref: this.store.put(state),
+          });
+          this.store.commit([job]);
+        },
+      );
+    }
+    const fragments = supplements
+      ? supplementFragments(this.store, supplements)
+      : [];
     const plan =
       saved?.plan ??
       createSummaryPlan({
         model: this.model,
+        supplements: fragments,
+        authorities: summaryAuthorities(
+          this.store,
+          frozen.items,
+          sources,
+          fragments,
+        ),
         refs: [sourceRef, evidence],
         items: frozen.items,
         commitments: migrateCommitments(frozen),
@@ -251,6 +307,17 @@ export async function maintain(
         },
       });
     const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
+    if (!saved && !job.final_candidate_ref) {
+      job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+        policy_id: SUMMARY_POLICY,
+        progress_ref: this.store.put({
+          plan,
+          candidate: { items: frozen.items, completed: 0 },
+          commitments: commitmentsBefore,
+        }),
+      });
+      this.store.commit([job]);
+    }
     this.store.commit(
       [],
       [
@@ -276,6 +343,10 @@ export async function maintain(
           consciousnessRevision: cs.revision,
           refs: [sourceRef, evidence],
           plan,
+          validateSources: () => {
+            assertActiveSourceEvents(this.store, job.source_event_ids);
+            if (supplements) revalidateSupplements(this.store, supplements);
+          },
           commitments: commitmentsBefore,
           round: job.retry_round ?? 0,
           generation: job.retry_generation ?? 0,
@@ -330,6 +401,10 @@ export async function maintain(
       this.store.commit(withCyclePublication(this.store, [job]));
     }
     assertActiveSourceEvents(this.store, job.source_event_ids);
+    if (supplements) revalidateSupplements(this.store, supplements);
+    assertSummaryAuthorityPolicy(this.store, plan, job.source_event_ids);
+    revalidateConstraintChanges(this.store, candidate.constraint_retractions);
+    revalidateConstraintChanges(this.store, candidate.constraint_additions);
     const items = structuredClone(candidate.items);
     enqueueExtractions({
       store: this.store,
@@ -346,7 +421,9 @@ export async function maintain(
       (current.covered_event_sequence ?? 0) !== (cs.covered_event_sequence ?? 0)
     ) {
       this.store.commit(
-        [revise(latest, { state: "STALE" })],
+        withCyclePublication(this.store, [
+          revise(latest, { state: "STALE", next_attempt_at: null }),
+        ]),
         [this.store.event("consciousness.stale", { job_id: job.id })],
       );
       return this.store.get<CompactionJob>("CompactionJob", job.id);
@@ -421,22 +498,41 @@ export async function maintain(
     const failure = freezingSource
       ? "SUMMARY_SOURCE_INTEGRITY_BLOCKED: " + String(error)
       : String(error);
+    // A proven authority change invalidates this frozen candidate permanently.
+    // Preserve its response, selection and cycle; a later maintenance pass takes
+    // a fresh snapshot. Only a completed replacement can supersede the old cycle.
+    const stale = !freezingSource && publicationStale(error);
     try {
       this.store.commit(
         withCyclePublication(this.store, [
           revise(latest, {
-            state: "FAILED",
-            validation_errors: [...latest.validation_errors, failure],
-            next_attempt_at: freezingSource
-              ? null
-              : maintenanceRetryAt(this.store, latest.retry_round ?? 0, error),
+            state: stale ? "STALE" : "FAILED",
+            validation_errors: [
+              ...latest.validation_errors,
+              ...(authorityRecovery &&
+              !latest.validation_errors.includes(AUTHORITY_RECOVERY_CHECK)
+                ? [AUTHORITY_RECOVERY_CHECK]
+                : []),
+              failure,
+            ],
+            next_attempt_at:
+              freezingSource || stale
+                ? null
+                : maintenanceRetryAt(
+                    this.store,
+                    latest.retry_round ?? 0,
+                    error,
+                  ),
           }),
         ]),
         [
-          this.store.event("consciousness.failed", {
-            job_id: jobID,
-            error: failure,
-          }),
+          this.store.event(
+            stale ? "consciousness.stale" : "consciousness.failed",
+            {
+              job_id: jobID,
+              error: failure,
+            },
+          ),
         ],
       );
     } catch (writeError) {
@@ -467,7 +563,7 @@ export async function maintain(
       return latest;
     }
     const failed = this.store.get<CompactionJob>("CompactionJob", jobID);
-    if (!failed.next_attempt_at)
+    if (!stale && !failed.next_attempt_at)
       this.notifyFailure(
         `summary:${jobID}:${latest.retry_generation ?? 0}`,
         failure,
@@ -489,10 +585,7 @@ export function summaryCoolingDown(
   context: Pick<MemorySummaryContext, "store" | "sessionID">,
 ) {
   const { store, sessionID } = context;
-  const last = store
-    .all<CompactionJob>("CompactionJob")
-    .filter((j) => j.session_id === sessionID && j.mode === "WORKING_MEMORY")
-    .at(-1);
+  const last = store.latestWorkingMemoryJob(sessionID);
   const staleUntil =
     last?.state === "STALE"
       ? Date.parse(last.updated_at) +
@@ -570,12 +663,31 @@ function summaryRefsReadable(store: Store, job: CompactionJob) {
       job.candidate_ref,
       job.progress_ref,
       job.final_candidate_ref,
+      job.supplement_ref,
     ]) {
       if (ref) store.bytes(ref);
     }
     return true;
   } catch {
     return false;
+  }
+}
+
+// Persist a one-time recovery audit in the existing validation history. A
+// missing original must not turn an exhausted legacy owner into a busy loop;
+// restoring evidence and the existing explicit retry remain available.
+const AUTHORITY_RECOVERY_CHECK = "SUMMARY_AUTHORITY_POLICY_RECOVERY_CHECK";
+function legacyAuthorityRecovery(store: Store, job: CompactionJob) {
+  if (!job.progress_ref && !job.final_candidate_ref) return false;
+  if (job.policy_id !== SUMMARY_POLICY) return true;
+  try {
+    return (
+      !!job.progress_ref &&
+      store.read<{ plan: SummaryPlan }>(job.progress_ref).plan.version !==
+        SUMMARY_POLICY
+    );
+  } catch {
+    return false; // Corrupt progress retains the ordinary integrity-repair path.
   }
 }
 
@@ -586,6 +698,15 @@ export function summaryDue(
   if (!job) return false;
   const due =
     job.state === "SUMMARIZING" ||
+    (job.state === "FAILED" &&
+      !job.validation_errors.includes(AUTHORITY_RECOVERY_CHECK) &&
+      legacyAuthorityRecovery(this.store, job)) ||
+    // Pre-fix owners may have exhausted retries for a saved stale candidate.
+    // Recheck that exact candidate once through the normal validator; a genuine
+    // read fault remains FAILED, while confirmed staleness releases this owner.
+    (job.state === "FAILED" &&
+      !!job.final_candidate_ref &&
+      publicationStale(job.validation_errors.at(-1))) ||
     (!!job.next_attempt_at &&
       Date.parse(job.next_attempt_at) <= retryNow(this.store));
   if (!due) return false;

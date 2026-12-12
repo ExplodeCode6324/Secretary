@@ -1,3 +1,4 @@
+import { summaryAuthorities } from "../../../src/pi_secretary/src/summary-authority.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -64,6 +65,8 @@ test("explicit sourced constraint retraction replaces old value; omission retain
     ]);
     const cs = app.store.all<Consciousness>("Consciousness")[0];
     const text = "Correct budget from 300 to 450, keeping no debt.";
+    app.host.accept(text);
+    const sourceID = app.store.events("input.accepted").at(-1)!.event_id;
     const source = app.store.put(text, "text/plain");
     const model = { ...fixtureModel, contextWindow: 120000, maxTokens: 8192 };
     const plan = createSummaryPlan({
@@ -71,7 +74,8 @@ test("explicit sourced constraint retraction replaces old value; omission retain
       refs: [source],
       items: [old],
       commitments: [],
-      sources: [{ id: "correction", text }],
+      sources: [{ id: sourceID, text }],
+      authorities: summaryAuthorities(app.store, [old], [sourceID]),
     });
     const candidate = await runSummary({
       store: app.store,
@@ -110,7 +114,11 @@ test("explicit sourced constraint retraction replaces old value; omission retain
       cs,
       candidate.items,
       [],
-      { sourceEnd: 1, retractions: candidate.constraint_retractions },
+      {
+        sourceEnd: 1,
+        retractions: candidate.constraint_retractions,
+        additions: candidate.constraint_additions,
+      },
     );
     assert.deepEqual(merged.patch.items[0].constraints, [
       "no debt",
@@ -331,6 +339,8 @@ test("source-quoted new constraint is admitted without retracting an unrelated r
     ]);
     const cs = app.store.all<Consciousness>("Consciousness")[0];
     const text = "From now on require receipts, while retaining no debt.";
+    app.host.accept(text);
+    const sourceID = app.store.events("input.accepted").at(-1)!.event_id;
     const ref = app.store.put(text, "text/plain");
     const model = { ...fixtureModel, contextWindow: 120000, maxTokens: 8192 };
     const plan = createSummaryPlan({
@@ -338,7 +348,8 @@ test("source-quoted new constraint is admitted without retracting an unrelated r
       refs: [ref],
       items: [old],
       commitments: [],
-      sources: [{ id: "addition", text }],
+      sources: [{ id: sourceID, text }],
+      authorities: summaryAuthorities(app.store, [old], [sourceID]),
     });
     const candidate = await runSummary({
       store: app.store,

@@ -60,7 +60,7 @@ testPostgres(
       await lock.connect();
       try {
         await lock.query(
-          "BEGIN; LOCK TABLE mem.chunk IN ACCESS EXCLUSIVE MODE",
+          "BEGIN; LOCK TABLE mem.document IN ACCESS EXCLUSIVE MODE",
         );
         const result = await app.world!.memorySearch.search({ query: "杭州" });
         assert.equal(result.status, "search_timeout");

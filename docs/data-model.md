@@ -18,6 +18,12 @@
 
 旧版嵌入事项首次收缩投影时，完整数组保存在不可变的 `legacy_items_ref` 中；单项权威记录覆盖该快照，避免丢失被省略的事项，也不批量回填数千条记录。已超过 512 KiB 的旧承诺账本仍可关闭或有界更新已有义务，单次增长最多 16 KiB；新建增长继续受准入限制。
 
+## 冻结来源与读取回执
+
+`SourceRef` 绑定数据域、World genesis、合同版本、来源种类、事件或事实 ID、revision、journal 水位与 payload hash。读取另报原件的 `body_hash`、Unicode 码点偏移、续读位置、来源关系及当前状态。事件序号用于 Log 枚举，journal 序号用于历史快照、索引水位和版本关联。
+
+`MainPromptSnapshot.recall_ref` 保存自动召回的查询、选取、原件读取与注入元数据。`CompactionJob.supplement_ref` 以及 `SettingsApplication.supplement_ref` 指向独立 CAS 回执，记录冻结的范围、分页、原件散列、已读切片和未读位置。补充回执不扩展完整周期清单的原文覆盖。旧记录可缺少这些字段，恢复按其已冻结的计划解释。
+
 ## 完整周期与退出回执
 
 [MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。

@@ -6,7 +6,7 @@
 | 实施 | 本地本次实现的目录、相对上轮的差异 | 独立 reviewer 复核该 HEAD，通过后交 Master 终审确认 |
 | 合并 | 目标分支、当前 PR、必需 CI | 按下文核查当前 issue 的阻塞项，向 Master 报告结果 |
 
-**独立 reviewer。** 由未参与本轮调度或编码的 reviewer 复核计划和 本地实现。采用调度模式时，调度 agent 的工作包验收和整体验证作为送审证据。独立 reviewer 出具复核结论，Master 负责终审确认。默认使用claude code cli。不可用时记录具体阻断，由 Master 决定是否更换reviewer。
+**独立 reviewer。** 由未参与本轮调度或编码的 reviewer 复核计划和 本地实现。采用调度模式时，调度 agent 的工作包验收和整体验证作为送审证据。独立 reviewer 出具复核结论，Master 负责终审确认。复核 agent 的可用列表、调用方式及不可用时的处置见 [agent 注册表](agent-registry.md)。
 
 **处理意见。** 按轮记录独立 reviewer 实际查阅的材料、发现、采纳或异议及依据。CHANGES_REQUIRED 需解决后回审，PASS_PENDING_CI 需补齐 CI；实施后追加提交需提交对应变化重新复核。
 

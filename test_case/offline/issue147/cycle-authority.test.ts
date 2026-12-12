@@ -79,6 +79,18 @@ async function setup(
     (c) => c.reason === "PROPOSAL_DISPOSITION_REQUIRED",
   )!;
   assert(cycle, "source-grounded proposal remains pending");
+  const retained = memoryItems(f.app.store, memory(f.app)).find(
+    (i) => i.item_id === item.item_id,
+  )!;
+  assert.deepEqual(
+    retained.constraints,
+    item.constraints,
+    "all legacy constraints survive; an unapproved replacement is not authority",
+  );
+  assert(
+    !cycles(f.app).some((c) => c.reason === "SUMMARY_REPAIR_REQUIRED"),
+    "host-retained constraints must not fail the model-output field bound",
+  );
   const listing = queryMemoryState(f.app.store, cs.session_id, {
     view: "proposals",
   }) as { results: { cycle_id: string; proposal_id: string }[] };
@@ -104,6 +116,15 @@ for (const count of [16, 20])
           (i) => i.item_id === ctx.item.item_id,
         )!;
       const before = current();
+      if (count === 20) {
+        await f.restart(script.stream);
+        assert.deepEqual(current().constraints, before.constraints);
+        assert.equal(
+          cycles(f.app).find((c) => c.id === ctx.cycle.id)!.reason,
+          "PROPOSAL_DISPOSITION_REQUIRED",
+          "restart retains pending owner disposition without promoting the proposal",
+        );
+      }
       const command = {
         cycle_id: ctx.cycle.id,
         expected_cycle_revision: ctx.cycle.revision,

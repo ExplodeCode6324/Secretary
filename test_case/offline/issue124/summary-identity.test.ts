@@ -130,13 +130,18 @@ function summaryStream(script?: { interruptAt?: number }): StreamFn {
       const previous: WorkItem[] = body.previous_items ?? [];
       const chunk: number = body.chunk ?? 1;
       const knownB = previous.find((i) => i.summary.startsWith("Topic B"));
+      const constraintVisible = String(body.source_chunk).includes(
+        "retain A constraint",
+      );
+      const retainConstraint = constraintVisible ||
+        previous[0]?.constraints.includes("retain A constraint");
       const items: Semantic[] = [
         {
           ...active(
             chunk === 1 && !previous.length
               ? "Stable topic A"
               : "Stable topic A, paraphrased summary",
-            { constraints: ["retain A constraint"] },
+            { constraints: retainConstraint ? ["retain A constraint"] : [] },
           ),
           ...(previous[0]?.item_id
             ? { item_id: previous[0].item_id }
@@ -157,7 +162,20 @@ function summaryStream(script?: { interruptAt?: number }): StreamFn {
           }),
         );
       return replyStream(
-        [{ type: "text", text: JSON.stringify({ items }) }],
+        [{
+          type: "text",
+          text: JSON.stringify({
+            items,
+            ...(constraintVisible && previous[0]?.item_id &&
+              !previous[0].constraints.includes("retain A constraint") ? {
+                constraint_additions: [{
+                  item_id: previous[0].item_id,
+                  constraint: "retain A constraint",
+                  source_quote: "retain A constraint",
+                }],
+              } : {}),
+          }),
+        }],
         m,
       );
     }
@@ -177,7 +195,11 @@ const maxTime = (times: string[]) =>
   new Date(Math.max(...times.map((t) => Date.parse(t)))).toISOString();
 async function turns(app: App, prefix: string, count: number) {
   for (let i = 0; i < count; i++) {
-    app.host.accept(`${prefix}-${i} ` + `source-${i} `.repeat(600));
+    // The identity fixture proposes a standing constraint: ground it in the
+    // actual Master input instead of relying on silent removal by summary.
+    app.host.accept(
+      `${prefix}-${i} retain A constraint ` + `source-${i} `.repeat(600),
+    );
     await app.host.drain();
     assert.equal(app.host.session.state, "IDLE");
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -209,6 +231,7 @@ test("real multi-chunk summary keeps model-visible IDs, per-chunk source activit
       const a = cs.items.find((i) => i.summary.startsWith("Stable topic A"))!;
       const b = cs.items.find((i) => i.summary.startsWith("Topic B"))!;
       assert(a && b, JSON.stringify(cs.items.map((i) => i.summary)));
+      assert.deepEqual(a.constraints, ["retain A constraint"]);
       const chunkZero = sourceTimes(app, progress.plan.chunks[0]);
       assert.equal(
         a.last_activity_at,
@@ -324,6 +347,7 @@ test("summary restart after a failed chunk resumes the same previous_items ident
       );
       const item = cs.items.find((i) => i.item_id === held.item_id);
       assert(item, "the pre-crash identity survives the resumed chunks");
+      assert.deepEqual(item.constraints, ["retain A constraint"]);
       assert.equal(item.last_activity_at, heldActivity);
       assert(
         cs.items.some((i) => i.summary.startsWith("Topic B")),

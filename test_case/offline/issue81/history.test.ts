@@ -20,6 +20,7 @@ import type {
   Input,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import { settingsSource } from "../../../src/pi_secretary/src/settings-memory.ts";
+import { readLogSource } from "../../../src/pi_secretary/src/memory-sources.ts";
 import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts";
 import { proposeWorld } from "../../../src/pi_secretary/src/world-memory.ts";
 import type {
@@ -102,13 +103,29 @@ testPostgres(
           app.store.get<Context>("Context", app.host.session.last_context_id!)
             .raw_context,
         );
-        assert.ok(imageLeaves(messages).length <= 1);
+        assert.ok(
+          imageLeaves(messages).length <= 1,
+          `turn ${n}: image paths ${JSON.stringify(imageLeaves(messages).map((image) => image.path))}`,
+        );
       }
       await app.world!.memorySearch.catchUp();
       assert.equal(app.world!.memorySearch.state, "ready");
+      const found = await app.world!.memorySearch.search({
+        query: "synthetic image turn 0",
+      });
       assert.ok(
+        found.hits.length > 0,
+        "typed image-turn prose remains searchable",
+      );
+      const original = readLogSource(app.store, found.hits[0].event_id);
+      assert.equal(original.body, "synthetic image turn 0");
+      assert.equal(original.attachments?.[0].name, "fixture.png");
+      assert.equal(original.attachments?.[0].inspected, false);
+      assert.equal(
         (await app.world!.memorySearch.search({ query: "fixture.png" })).hits
-          .length > 0,
+          .length,
+        0,
+        "uninspected binary locator metadata is not a content hit",
       );
       await app.host.compact();
       assert.equal(
@@ -214,6 +231,11 @@ testPostgres(
           "MODEL_INFERENCE",
         );
         await app.world!.memorySearch.catchUp();
+        const source = readLogSource(app.store, event.event_id);
+        assert.equal(source.status, "ready");
+        assert.equal(source.body, text);
+        assert.equal(source.attachments?.[0].name, "fixture.png");
+        assert.equal(source.attachments?.[0].inspected, false);
         assert.equal(
           (
             await app.world!.pool.query(
@@ -221,12 +243,17 @@ testPostgres(
               [event.event_id],
             )
           ).rows[0].count,
-          "1",
+          text ? "1" : "0",
+          "only readable original prose enters the content index",
         );
         service.command(service.principal, `inputs/${input.id}/withdraw`, {
           request_id: id(),
           expected_revision: String(input.revision),
         });
+        const withdrawn = readLogSource(app.store, event.event_id);
+        assert.equal(withdrawn.status, "withdrawn");
+        assert.equal(withdrawn.body, undefined);
+        assert.equal(withdrawn.attachments, undefined);
         // SQL intentionally lags the withdrawal: query-time authority must already suppress it.
         const hits = await app.world!.memorySearch.search({
           query: text || "fixture.png",

@@ -1,4 +1,5 @@
 import { tracedSync } from "./trace.ts";
+import { watchStartup } from "./startup.ts";
 import { initializeGuard, forbiddenPayload } from "./payload-guard.ts";
 import { fingerprint } from "./source.ts";
 import fs from "node:fs";
@@ -412,6 +413,7 @@ export class Domains {
       ),
     );
     fs.closeSync(output);
+    const startup = watchStartup(child, run);
     try {
       requireThat(child.pid, "WORKER_NO_PID");
       run.process = processIdentity(child.pid, run.id);
@@ -419,13 +421,7 @@ export class Domains {
       child.send({
         permit: { ...workerPermit(run), ...(live ? { live } : {}) },
       }); // Secrets only cross transient IPC; never enter the registry.
-      await until(
-        () =>
-          fs.existsSync(readyFile) ||
-          child.exitCode !== null ||
-          child.signalCode !== null,
-        30000,
-      );
+      await startup.wait(() => fs.existsSync(readyFile));
       requireThat(fs.existsSync(readyFile), "WORKER_START_FAILED");
       const ready = readJSON(readyFile);
       requireThat(
@@ -445,14 +441,40 @@ export class Domains {
       );
       if (child.connected) child.disconnect();
       child.unref();
+      writeJSON(path.join(run.evidence, "startup.json"), startup.receipt());
       return run;
     } catch (e) {
+      // Metadata only: make hosted failures diagnosable without publishing the
+      // private worker log, DSN, configuration, journal or model requests.
+      console.error(
+        "WORKER_START_DIAGNOSTIC " + JSON.stringify(startup.receipt()),
+      );
+      writeJSON(
+        path.join(run.evidence, "startup-failure-" + randomUUID() + ".json"),
+        startup.receipt(),
+      );
       if (child.connected) child.disconnect();
-      if (run.process) await stopOwned(run.process);
       run.state = "INCOMPLETE";
       run.failure = String(e);
       this.save(run);
+      // Keep the first failure and all worker state. Release only this run's
+      // identity-verified resources, even if the caller never received its ID.
+      try {
+        if (run.process)
+          requireThat(
+            (await stopOwned(run.process)) === "STOPPED",
+            "WORKER_STOP_UNCONFIRMED",
+          );
+        await stopDatabase(run.database);
+      } catch (error) {
+        writeJSON(
+          path.join(run.evidence, "shutdown-failure-" + randomUUID() + ".json"),
+          { error: String(error) },
+        );
+      }
       throw e;
+    } finally {
+      startup.close();
     }
   }
   async stop(id: string) {

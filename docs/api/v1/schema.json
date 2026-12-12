@@ -7817,10 +7817,10 @@
           "type": "null"
         },
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         }
       },
       "required": [
@@ -8165,10 +8165,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8506,10 +8506,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8544,10 +8544,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8754,10 +8754,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8850,10 +8850,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -9106,10 +9106,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -9338,10 +9338,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "2"
+          "const": "3"
         },
         "capability_version": {
-          "const": 2
+          "const": 3
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -10522,6 +10522,658 @@
         "boundaries",
         "integrity_notices"
       ]
+    },
+    "RecallMetadata": {
+      "description": "Allowlisted recorded metadata only. Absent fields are unknown. Source status/current fields describe the captured read, not a new source read. Nested arrays cap at 20 and metadata_truncated marks omissions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source_status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "facts": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "logs": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "event_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "fact_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "genesis": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "payload_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "body_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "query_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "policy": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "maxLength": 256
+        },
+        "profile_mode": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "recall_mode": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "trigger": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "selection_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "supplement_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "supplement_policy": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "version": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "maxLength": 256
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "as_of": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "journal_digest": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "filter_digest": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "through_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "after_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "match_field": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "provenance": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "evidence_status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "replaces_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "item_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "source_ref": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "semantic_at": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "text_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "tool_name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "session_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "task_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "scope_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "argument_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "tool_call_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "reference_status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "carrier_status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "request_status": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "observation": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "meaning": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "reason_hash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "continuation_event_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "contract_version": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "journal_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "world_journal_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "indexed_journal_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "upper_event_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "source_upper_journal_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "current_journal_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "current_upper_event_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "after_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "through_sequence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "offset": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "next_offset": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_length": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "read_offset": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "match_offset": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scanned": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "returned": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "end": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "source_end": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "completed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "batch": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "chunks": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "hit_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "read_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "selected_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "injected_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "profile_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "range_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "entry_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "observation_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "slice_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "page_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "request_count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "policy_version": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "segment_index": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "effective": {
+          "type": "boolean"
+        },
+        "same_revision": {
+          "type": "boolean"
+        },
+        "constraint_authority": {
+          "type": "boolean"
+        },
+        "derived": {
+          "type": "boolean"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "unread": {
+          "type": "boolean"
+        },
+        "index_lag": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "injection_capacity_deferred": {
+          "type": "boolean"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "metadata_truncated": {
+          "type": "boolean"
+        },
+        "original_event_ids": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "replaced_by_ids": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "item_ids": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "ref": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "current": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "range": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "coverage": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "filters": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "sources": {
+          "$ref": "#/$defs/RecallMetadata"
+        }
+      }
+    },
+    "RecallReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content_version": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bytes": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "media_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_version",
+        "bytes",
+        "media_type"
+      ]
+    },
+    "RecallObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/RecallMetadata"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecallReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "category",
+        "metadata",
+        "reference"
+      ]
+    },
+    "DiagnosticsRecall": {
+      "description": "Owner-only recorded recall/supplement witnesses. Queries do not search, refresh, call a model or change product state. Read/injection evidence never establishes semantic correctness. Non-owner views require id. Cursors bind the exact journal watermark and become stale on change.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "3"
+        },
+        "capability_version": {
+          "const": 3
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "recall_capability_version": {
+          "const": 1
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "view": {
+          "enum": [
+            "owners",
+            "observations",
+            "requests"
+          ]
+        },
+        "status": {
+          "enum": [
+            "available",
+            "unavailable",
+            "capacity_unavailable"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/RecallObservation"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "recall_capability_version",
+        "session_id",
+        "view",
+        "status",
+        "total",
+        "items",
+        "next_cursor"
+      ]
     }
   },
   "oneOf": [
@@ -10575,6 +11227,9 @@
     },
     {
       "$ref": "#/$defs/GuidancePage"
+    },
+    {
+      "$ref": "#/$defs/DiagnosticsRecall"
     }
   ]
 }
