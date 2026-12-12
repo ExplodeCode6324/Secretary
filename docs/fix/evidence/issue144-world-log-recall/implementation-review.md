@@ -369,3 +369,52 @@ This is direct live evidence for the new-topic field and the restored natural-co
 2. I do a read-only check of that final docs delta and the CI result. Then merge, backup/cleanup and issue closure proceed under your standing authorization.
 
 I made no edits, commits, model calls or merge.
+
+## R5：最终实现增量通过，等待 CI / Final implementation delta PASS_PENDING_CI
+
+独立 reviewer 复核源头 `80a9fb8158c4d803fcacf28980ccf07f20d77917`，增量基线为 R4 接受的 `25193004e6eabecf80809f9f935e61074ca68d10`（产品基线为 R3 的 `6f69613`）。范围是 `9a0b633`、`344aa32`、`44ebc30`、`977612e`、`d1bd9c7` 和 `80a9fb8`，涵盖 CI 测试对齐、运行时修复、旧 v4 摘要权限重规划及文档。复核以只读 Git 和代码检查为主，另在临时目录本地运行了两个定向测试文件。本回执提交只修改本文件和 `docs/fix/README.md`，不改产品、测试、工作流或方案。未声明 CI 已通过，也未合并。
+
+Independent review of source HEAD `80a9fb8158c4d803fcacf28980ccf07f20d77917`. The delta base is the R4-accepted `25193004e6eabecf80809f9f935e61074ca68d10`; the product base is R3's `6f69613`. The scope is commits `9a0b633`, `344aa32`, `44ebc30`, `977612e`, `d1bd9c7` and `80a9fb8`: CI test alignment, runtime fixes, legacy v4 summary-authority replanning and docs. This receipt commit changes only this file and `docs/fix/README.md`. It claims no CI pass and no merge.
+
+### 检查方式 / How it was checked
+
+- **仓库状态 / Repository state:** `git status` clean before review. `workflows/` and `AGENTS.md` show an empty diff against `8be8e4d`; the CN/EN plan and the issue snapshot show an empty diff against `e91ac219`. `git diff --check 25193004..80a9fb8` passes.
+- **代码 / Code:** the full `src` diff (`summary.ts`, `memory-summary.ts`, `maintenance-supplements.ts`, `settings-memory.ts`, `store.ts`, `world.ts`, and `main-loop.ts` read with whitespace ignored), plus `maintenanceRetryAt`, the Main `catch` block and the Settings `retry` path.
+- **测试 / Tests:**
+  - every changed test diff was checked for removed assertions;
+  - the new `legacy-authority-recovery.test.ts` (v4 progress/final/extract retirement, the three integrity faults, the three Settings stages) was read;
+  - the plan's line 90 was checked: unexpanded binary attachments give locator metadata only, not content hits;
+  - `legacy-authority-recovery.test.ts` and `issue84/summary-contract.test.ts` were run locally: **13/13 pass**, 0 skipped, and the tree was clean afterwards.
+- **回执 / Receipts:** `ci-runtime.md`, `ci-summary.md`, `ci-edge-contracts.md`, `legacy-authority.md` and `ci-docs.md` are accurate. Partial runs are reported as partial (for example, 53/54 plus a separately corrected 7/7). The nonexistent test path is not counted as coverage. First failures are preserved.
+
+### 结论 / Findings
+
+- **旧 v4 权限 / Legacy v4 authority:** sound.
+  - Every unfinished v4 plan or final candidate first has its originals checked: missing, corrupt or unavailable originals throw `SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE`, and source-ref faults take the integrity-blocked path.
+  - The job then throws `SUMMARY_AUTHORITY_POLICY_REPLAN_REQUIRED`, which follows the existing F3 STALE path into a fresh v5 cycle. Saved responses, plans, candidates and cycles are kept.
+  - The old cycle is superseded only when the new cycle completes over the same raw identities.
+  - The guard runs before any model dispatch and again before publication, so no saved final candidate or completed extraction can bypass it. The old v4 exception that skipped constraint revalidation has been removed.
+  - Committed v4 history is untouched. Planless legacy jobs build a v5 plan and record `policy_id`.
+  - Settings ends FAILED; the existing explicit retry rebuilds the source, candidate and supplements under v5, with no automatic apply.
+- **运行时 / Runtime:**
+  - The latest-WORKING_MEMORY-job index keeps first-insertion order, so a revision of an older job cannot displace a newer one, and replay rebuilds it.
+  - `WorldGenesis` lookup now goes through the index.
+  - Main snapshot and recall preflight now sit inside the existing fail-closed `RECOVERY_BLOCKED` catch: the input stays ACCEPTED and nothing is dispatched.
+- **测试含义 / Test meaning:**
+  - The removed issue84 oversized-source test depended on the 64-fragment aggregate quota the plan removed. Replacements cover an over-64 resumable run with request-capacity checks, plus invalid-tier failure with scheduled retries.
+  - The activity test keeps all its assertions and now waits on the actual `catalogPage` path, with a 15-second limit.
+  - The World selector test is stronger (typed rows, original reads, complete empty result).
+- **R5-1 — 低，非阻塞 / Low, non-blocking:**
+  - Trigger: an unfinished legacy job whose retries are not yet exhausted, and whose original is unavailable while its source refs are still readable.
+  - Effect: `authorityRecovery` keeps `retry_round` from incrementing, so `maintenanceRetryAt` keeps rescheduling at the same interval. No model call is made and no data is corrupted, but there is no terminal notification.
+  - Tests cover only exhausted (`retry_round: 3`) owners.
+  - Follow-up: increment the round on non-policy failures during recovery, or add a test for the non-exhausted case.
+- **未变 / Unchanged:**
+  - R2-2 to R2-4 and F4/F5 remain non-blocking.
+  - The 142 live requests stay tied to their original frozen product, and the 2 R4 summary calls to theirs, with their stated limits.
+  - The full benchmark is not a gate.
+
+### 合并前仍需 / Still required before merge
+
+1. CI passes on the exact final HEAD, both macOS and Linux. The 6f CI run is superseded.
+2. A final read-only check of the issue, the PR head and that CI result. After that, merge, backup/cleanup and issue closure proceed under Master's standing authorization.
