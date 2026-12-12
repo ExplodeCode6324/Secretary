@@ -84,3 +84,74 @@ The first schema probe read `context.tools` and failed with `0 !== 1`. The fixtu
 - 本回执在 `042e016` 的独立副本暂存后检查 734 份 Markdown、5,625 个链接，零错误。 / Staging this receipt in the independent copy of `042e016` passed validation for 734 Markdown files and 5,625 links.
 
 本轮为离线宿主和协议验证。修后新模型语义、T2/T3 自然遗漏、T4 严格冷读、生产周期、部署和托管 CI 均为 `NOT_TESTED`。P20/P22 的历史语义失败及 P17 配对未完成仍按原判读保留。完整 benchmark 为 `NOT_REQUIRED_BY_MASTER_SCOPE`。 / This run validates offline host and protocol behavior. Fresh model semantics, natural T2/T3 omissions, strict T4 cold retrieval, production cadence, deployment and hosted CI remain `NOT_TESTED`. The P20/P22 live semantic failures and incomplete P17 pairing retain their prior disposition. The full benchmark remains `NOT_REQUIRED_BY_MASTER_SCOPE`. [历史判读 / Historical interpretation](closeout-final-interpretation.md)
+
+## 修复后独立复验 / Independent post-fix retest
+
+2026-12-13 HKT · 实测 / Tested `9de57e98669a16aa3db92d3564b0a430a176cf07`，包含普通发布修复 / Includes ordinary publication fix `9a8496aed76f455360a373646028b028bda721c9`。
+
+| Git 对象 / Git object | SHA-1 |
+| --- | --- |
+| 完整树 / Root tree | `40795c4b65c2d399e5fc1c5a66f3ab94603465aa` |
+| 源码 / Source `src` | `86af91b175d302532c5262c9f9b67f0e28acb38f` |
+| 离线测试 / Offline tests `test_case/offline` | `6442920eb438368b537a774a03cc8e20ce96cb75` |
+| #145 专项 / Focused `test_case/offline/issue145` | `3a96536ed6feb28f96c9adfe5ab9470972725ee0` |
+| 文档 / Docs `docs` | `2bc06a310e98d35e15c4dfe77c655699254b8e53` |
+
+仍使用 macOS arm64、Node 22.22.0、npm 10.9.4、PostgreSQL 18.6 及上表锁文件和 Pi 对象。在新的干净检出离线重新安装。每组用最小环境、独立 Unix socket PG 与临时数据域，组内以 `CI=true` 和各自 `SECRETARY_TEST_DATABASE_URL` 串行运行 `./node_modules/.bin/tsx --test --test-concurrency=1`。四组均在测试前及停机前核验 PID、UID、数据、socket、角色、端口及无 TCP 监听。停机状态均为 3，零遗留库及 PID、socket、socket 锁。
+
+A new clean checkout installed the same lockfile offline and used the Pi pin and tool versions recorded above. Each group ran serially in a minimal environment with a dedicated temporary data domain and socket-only PG. Process and SQL checks verified the cluster identity and absence of TCP listeners before tests and shutdown. All four clusters reached stopped status 3 with zero leftover scenario databases and no PID file, socket or socket lock.
+
+| 实跑组 / Executed group | 文件 / Files | PASS / Total | 首轮 TAP SHA-256 / First-run TAP SHA-256 |
+| --- | ---: | ---: | --- |
+| #145 专项 A / Focused A | 9 | 24/24 | `56fbed80787b87e8c20b4eee315814869d9ad0e08ddb40d6fe6de8ee30bed7dd` |
+| #145 专项 B / Focused B | 16 | 162/162 | `782502ea52089786d0f4e6c2956b9d2264bb42695925b9a8fa1fce5ea6dad496` |
+| 定向 A / Targeted A | 18 | 133/133 | `17502e2694ed27db14a0c2dabe39b4a61f988a70ea2dbb3f71dee4fa5b4dc23d` |
+| 定向 B / Targeted B | 17 | 85/85 | `8b347f080d7bd259cafe17033674b0733bfc91c9e2a281d61f89ba426c9dd8e3` |
+| 此候选去重实跑 / Distinct tests on this candidate | **60** | **404/404** | — |
+
+专项 **186/186**，含原 182 项和新增 4 项。定向 **218/218**。四组零失败、跳过、取消和 TODO。原 `wp6-correction` 夹具内容未变，3/3 通过。旧值回退经原前向核验以 `MEMORY_SUPERSEDED_FIELD` 拒绝，后续回读和重启断言通过。新增夹具确认省略事项在落盘后重启保持原版本和来源水位，且另一个事项的更改仍能发布。多源夹具验证从两次不完整回包恢复时仍复用冻结包并要求完整判断与提案数组。
+
+All **186/186** focused cases passed, including the original 182 and four new tests. All **218/218** targeted cases passed. The four groups had zero failures, skips, cancellations or TODOs. The unchanged correction fixture passed all three cases. The attempted reversal reached the forward check and then returned `MEMORY_SUPERSEDED_FIELD`, and the readback and restart assertions passed. The new publication fixture preserves the omitted item’s revision and watermark after restart and publishes another item’s supported update. The multi-source fixture verifies recovery after two incomplete replies, reusing the frozen packet and requiring all assessments and the proposals array.
+
+两组专项覆盖全部 25 个 `test_case/offline/issue145/*.test.ts` 跟踪文件。A 组为 `{closeout-feedback,closeout-to-scope,merge-assessment,merge-lifecycle,merge-omission,merge-summary,wp6-correction,wp6-summary,wp6-world-range}.test.ts`，B 组为其余 16 个。两组定向覆盖受影响的普通发布、前向/历史来源、装包压力、Settings 与恢复。以下相对路径均位于 `test_case/offline/` 并以 `.test.ts` 结尾。
+
+The focused groups cover all 25 tracked #145 files. Group A uses the nine files listed above, and group B runs the remaining 16. The targeted groups cover affected ordinary publication, forward and historical sources, packing pressure, Settings and recovery. The paths below are relative to `test_case/offline/` and end in `.test.ts`.
+
+```text
+定向 A / Targeted A
+issue19/retry
+issue124/{candidate-race,diagnostics,policy-recovery,recovery,settings-catchup,summary-identity}
+issue144/{authority-natural,diagnostics,legacy-authority-recovery,main,maintenance,stale-publication,summary-bounds}
+issue146/world-admission
+issue147/{cycle-authority,cycle-core,diagnostics}
+
+定向 B / Targeted B
+issue2/{projection,summary-settings}
+issue24/pump
+issue84/summary-contract
+issue93/summary-budget
+issue147/{regression-cycle,regression-exit,regression-pressure,regression-proposals,regression-recovery,regression-repair,regression-settings,regression-source,summary-freeze}
+runtime/settings
+issue124/{main-delta,task-semantics}
+
+复用上轮 / Earlier run reused
+issue123/{capacity,diagnostics,replay,request-stability}
+issue124/{memory-state,source-admission}
+issue144/sources
+issue146/{recovery-handoff,task-mode,world-isolation}
+issue93/deadline
+```
+
+原 46 文件中，其余 11 个的既有证据沿用，范围为 Main 请求与容量原语、来源读/准入、Task 入口/隔离及传输截止期限。文件内容未变。两轮定向 TAP 的标题多重集合核对得到旧轮剩余 57/57。去重证据总计 **461/461**，其中本候选实跑 **404/404**，前次版本复用 **57/57**。首轮 **456/457** 仍保留在上文。
+
+Eleven unchanged targeted files reuse earlier evidence on Main requests and capacity primitives, source reads and admission, Task entry and isolation, and transport deadlines. Comparing the TAP test titles with their multiplicities leaves 57/57 passing cases from the earlier run. The distinct evidence covers **461/461**, with **404/404** executed on this candidate and **57/57** carried forward. The original **456/457** first run remains recorded above.
+
+修后准确候选的 TypeScript、基线以来 98 个变更 TS 文件的 Prettier、差异空白及 API v1 Swift 解码通过。Main 夹具 transcript 的 `memory_update` schema 复跑，接受 9 个合法形状、拒绝 5 个非法形状，另计。独立副本重建 types、API、docs，工作树无差异。准确候选文档检查 738 份 Markdown、5,655 个链接、零错误，148 个源文档、150 个本地化页面与 956 条翻译单元为当前版本。
+
+TypeScript, Prettier across all 98 changed TS files since #144, the baseline whitespace check and API v1 Swift decoding passed. A separate Main fixture transcript check accepted nine valid schema shapes and rejected five invalid ones. Rebuilding types, API and docs in an independent worktree left it clean. Docs validation passed with 738 Markdown files, 5,655 links and zero errors. All 148 sources, 150 localized pages and 956 translation units were current.
+
+首次安装在检出完成前启动，报 `EUSAGE` 缺锁文件，SHA-256 `2ffea30f5bb6add252252bd7f81be2d94c7835e020110fa8bd2131d68dc9c276`。完成 SHA、子模块和锁文件核验后离线重跑通过。首错发生在启动任何 PG 或产品用例前。
+
+The initial install ran before checkout completed and returned `EUSAGE` for a missing lockfile. The first log digest is recorded above. An offline rerun passed after verifying the commit, submodule and lockfile. No database or product fixture had started.
+
+本轮为离线复验。修后真实语义、生产周期、部署和托管 CI 为 `NOT_TESTED`，历史语义结果仍按所用候选计。 / This run provides offline evidence. Fresh live semantics, production cadence, deployment and hosted CI remain `NOT_TESTED`. Prior live outcomes retain their tested revisions. [普通发布修复 / Publication fix](merge-omission.md) · [多源对齐修订 / Multi-source alignment change](merge-assessment.md)
