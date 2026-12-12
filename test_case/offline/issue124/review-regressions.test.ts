@@ -64,7 +64,7 @@ test("explicit sourced constraint retraction replaces old value; omission retain
       }),
     ]);
     const cs = app.store.all<Consciousness>("Consciousness")[0];
-    const text = "Replace budget <= 300 with budget <= 450, keeping no debt.";
+    const text = "Correct budget from 300 to 450, keeping no debt.";
     app.host.accept(text);
     const sourceID = app.store.events("input.accepted").at(-1)!.event_id;
     const source = app.store.put(text, "text/plain");
@@ -87,13 +87,6 @@ test("explicit sourced constraint retraction replaces old value; omission retain
               type: "text",
               text: JSON.stringify({
                 items: [{ ...old, constraints: ["budget <= 450"] }],
-                constraint_additions: [
-                  {
-                    item_id: old.item_id,
-                    constraint: "budget <= 450",
-                    source_quote: text,
-                  },
-                ],
                 constraint_retractions: [
                   {
                     item_id: old.item_id,

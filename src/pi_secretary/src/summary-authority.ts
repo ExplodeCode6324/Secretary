@@ -172,8 +172,9 @@ const retracts = (text: string) =>
   /(?:取消|撤销|撤回|废止|不再|改为|改成|更正|取代|替换|修正|不必|无需|改到|切换|retract|withdraw|revoke|cancel|no longer|replace|correct|instead|change|supersede|remove)/iu.test(
     text,
   );
-/** Scope and verbatim semantic checks intentionally fail closed: ambiguous
- * paraphrases remain deferred proposals, never acquire standing authority. */
+/** Current raw Master text retains the summary's semantic interpretation
+ * contract. Historical supplements keep the stricter scoped/literal contract;
+ * merely placing their text beside a raw source never upgrades their authority. */
 export function authorizeConstraint(
   store: Store,
   change: ConstraintChange,
@@ -181,11 +182,13 @@ export function authorizeConstraint(
   authorities: SummaryAuthority[],
   visible: Map<string, string>,
   item: WorkItem,
+  currentRawIDs: ReadonlySet<string> = new Set(),
 ): SummaryAuthority | null {
   const eligible = authorities.filter(
     (a) =>
       (!change.source_ref || a.id === change.source_ref) &&
-      a.item_ids.includes(change.item_id) &&
+      (a.item_ids.includes(change.item_id) ||
+        (a.kind === "MASTER_ORIGINAL" && currentRawIDs.has(a.id))) &&
       !!visible.get(a.id)?.includes(change.source_quote),
   );
   for (const a of eligible) {
@@ -197,6 +200,14 @@ export function authorizeConstraint(
       a.semantic_at < item.semantic_at
     )
       continue;
+    if (a.kind === "MASTER_ORIGINAL" && currentRawIDs.has(a.id)) {
+      // The quote must be real original text, not forged wrapper metadata or
+      // a Task/tool quote that happens to be visible in the same request.
+      const original = logSourceDocument(store, a.id);
+      if (change.source_quote && original.body?.includes(change.source_quote))
+        return a;
+      continue;
+    }
     if (operation === "add") {
       const position = change.source_quote.indexOf(change.constraint);
       if (
@@ -246,7 +257,54 @@ export function revalidateConstraintChanges(
 ) {
   for (const c of changes) {
     if (!c.authority) throw Error("SUMMARY_CONSTRAINT_AUTHORITY_MISSING");
-    if (c.authority.kind !== "SETTINGS" && !authentic(store, c.authority))
-      throw Error("SUMMARY_CONSTRAINT_AUTHORITY_STALE");
+    if (c.authority.kind !== "SETTINGS") {
+      const a = c.authority;
+      const unavailable = (s: SourceRead) =>
+        [
+          "missing_cas",
+          "corrupt_cas",
+          "unavailable",
+          "missing_event",
+          "missing_fact",
+        ].includes(s.status);
+      let source: SourceRead | null;
+      try {
+        source = a.ref ? readSource(store, a.ref, 0, 1) : null;
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "SOURCE_IDENTITY_MISMATCH"
+        )
+          throw Error("SUMMARY_CONSTRAINT_AUTHORITY_STALE");
+        throw error;
+      }
+      if (source && unavailable(source))
+        throw Error("SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE");
+      if (
+        source?.status === "withdrawn" ||
+        source?.status === "retired" ||
+        (source?.current &&
+          (!source.current.same_revision ||
+            source.current.status !== "LIVE" ||
+            source.current.evidence_status === "EVIDENCE_WITHDRAWN"))
+      )
+        throw Error("SUMMARY_CONSTRAINT_AUTHORITY_STALE");
+      if (source?.current?.evidence_status === "EVIDENCE_UNAVAILABLE")
+        throw Error("SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE");
+      for (const id of a.original_event_ids) {
+        const event = store.eventById(id);
+        if (event?.event_type === "world.owner_requested") {
+          try {
+            store.bytes(event.payload);
+          } catch {
+            throw Error("SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE");
+          }
+        } else if (unavailable(logSourceDocument(store, id))) {
+          throw Error("SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE");
+        }
+      }
+      if (!authentic(store, a))
+        throw Error("SUMMARY_CONSTRAINT_AUTHORITY_STALE");
+    }
   }
 }
