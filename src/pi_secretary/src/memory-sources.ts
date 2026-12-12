@@ -511,6 +511,35 @@ export function readSource(
   return result;
 }
 
+/** Reauthenticate one host-composed contiguous span of #144 slices. Public
+ * calls remain bounded by validateSlice and do not accept a wider range. */
+export function readSourceRange(
+  store: Store,
+  ref: SourceRef,
+  offset: number,
+  length: number,
+): SourceRead {
+  if (!Number.isSafeInteger(length) || length < 1)
+    throw Error("INVALID_LOG_SLICE");
+  let result = readSource(store, ref, offset, Math.min(4000, length));
+  while (result.next_offset != null && result.next_offset - offset < length) {
+    const next = readSource(
+      store,
+      ref,
+      result.next_offset,
+      Math.min(4000, length - (result.next_offset - offset)),
+    );
+    if (
+      next.body === undefined ||
+      next.body_hash !== result.body_hash ||
+      next.offset !== result.next_offset
+    )
+      throw Error("SOURCE_IDENTITY_MISMATCH");
+    result = { ...next, offset, body: result.body! + next.body };
+  }
+  return result;
+}
+
 export type SourceListOptions = {
   source: "log" | "world";
   cursor?: string | null;
