@@ -740,9 +740,19 @@ test("incomplete assistant tool response cannot invoke a tool or publish", () =>
       return unchanged;
     };
     await tick(app);
-    assert.equal(job(app).state, "FAILED");
-    assert.equal(job(app).publication_ref, null);
-    assert.match(job(app).first_error!, /ALIGNMENT_RESPONSE_INCOMPLETE/);
+    const replacement = job(app);
+    assert.equal(replacement.state, "PENDING");
+    const rejected = app.store.get<AlignmentJob>(
+      "AlignmentJob",
+      replacement.replaces_id!,
+    );
+    assert.equal(rejected.state, "STALE");
+    assert.equal(rejected.replaced_by, replacement.id);
+    assert.match(rejected.first_error!, /ALIGNMENT_RESPONSE_INCOMPLETE/);
+    assert(rejected.result_ref && !replacement.result_ref);
+    assert.equal(rejected.publication_ref, null);
+    assert.equal(replacement.publication_ref, null);
+    assert.equal(app.store.all("ModelCall").length, 1);
     assert.equal(app.store.all("Operation").length, 0);
   }));
 
