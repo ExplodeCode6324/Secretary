@@ -454,3 +454,59 @@ Independent review of source HEAD `f3432837647892b9d8662d755c2bad45b0537ab0`, ag
 
 1. CI passes on the exact final HEAD, both macOS and Linux.
 2. A final read-only check of the PR head, the current issue acceptance and that CI result. After that, merge proceeds under Master's standing authorization.
+
+## R7：测试夹具与启动进度增量通过，等待 CI / Fixture and startup-progress delta PASS_PENDING_CI
+
+独立 reviewer 复核源头 `af3706b47b5d1aff4349b028892fa0adeeafef15`，基线为 R6 接受的候选 `d1c32b564d523ffe144c9ba3ff330b22eba72529`。范围是 `36aecf9`（v2 旧策略 fixture 改用真实认证原件）和 `af3706b`（benchmark worker 启动进度与失败清理），以及回执 `ci-policy-fixture.md`、`ci-readiness.md`。本回执提交只修改本文件和 `docs/fix/README.md`。未声明 CI 已通过，也未合并。
+
+Independent review of source HEAD `af3706b47b5d1aff4349b028892fa0adeeafef15`, against the R6-accepted candidate `d1c32b564d523ffe144c9ba3ff330b22eba72529`. The scope is `36aecf9`, where the v2 legacy-policy fixture now uses a real authenticated original, and `af3706b`, which adds benchmark worker startup progress and failure cleanup. It also covers the receipts `ci-policy-fixture.md` and `ci-readiness.md`. This receipt commit changes only this file and `docs/fix/README.md`. It claims no CI pass and no merge.
+
+### 检查方式 / How it was checked
+
+- **改动范围 / Scope:**
+  - `git status` was clean.
+  - Against `d1c32b5`, the diff is empty for `src`, `.github/`, `package.json`, the CN/EN plan and the issue snapshot.
+  - `workflows/` and `AGENTS.md` are byte-identical to `8be8e4d`.
+  - `git diff --check` passes.
+  - Only benchmark harness and test files plus the two receipts changed; there are no prompt, provider or CI platform-selection changes.
+- **启动进度 / Startup progress (`startup.ts`, `domain.ts`, `worker.ts`, `capacity.ts`):**
+  - The phase list is finite and ordered, with nine phases: permit, Core opened, the six RC/DEP × `modelIDs` forecasts, forecast written.
+  - The forecast phases are derived from the same `modelIDs`, in the same RC-then-DEP order as the `capacityForecast` loop.
+  - Only the next exact phase from the same child, with matching run id and nonce, renews the deadline. Replayed, out-of-order, unknown, foreign or post-sequence messages are ignored, and there is no heartbeat renewal.
+  - The no-progress bound is 30 seconds on the monotonic `performance.now()` clock.
+  - Worker exit is checked on every 30 ms poll.
+  - The ready-file nonce/PID and Core endpoint/domain checks are unchanged.
+  - Forecast profiles, models, synthetic sources and values are unchanged; only the completion callback was added.
+- **失败清理 / Failure cleanup:**
+  - On a startup failure, the original error is recorded and the run saved as INCOMPLETE first.
+  - Then only this run's identity-verified worker (which must reach STOPPED) and its owned PG are stopped. `stopDatabase` checks ownership through `controlID`.
+  - Cleanup errors go to a separate file and never replace the first failure.
+  - Diagnostics printed to CI contain only phases, timings and exit status.
+  - The archive fixture now records the run ID right after `create`, so its `finally` can always stop the run.
+- **测试含义 / Test meaning:**
+  - The #93 fixture change only replaces a fictitious event ID with a real `Host.accept` → `main.message` original. It still asserts `SUMMARY_POLICY_RECOVERY_MISMATCH`, zero model calls and zero checkpoints.
+  - The archive change only moves when the ID is recorded.
+  - No assertion was removed.
+- **证据 / Evidence:**
+  - The CI receipt matches its log hashes: Linux 1642/1645 (one #93 fixture failure, two darwin-only skips); macOS 900/908 (the same fixture plus seven `WAIT_TIMEOUT`).
+  - In the owned-PG manifest, all 24 runs have workers STOPPED and none has a `postmaster.pid`, and no issue144 process is running.
+  - The receipts honestly preserve the `FROZEN_SOURCE_CHANGED` first failure and the 24/25 + 1/1 split.
+- **本地运行 / Local run:** under `CI=true` with no DSN, `benchmark/startup.test.ts` plus `issue93/summary-budget.test.ts` gave **13/13 pass**, 0 skipped. That includes the real Core/PG ready-identity failure, which leaves the worker STOPPED, PG stopped and the first failure kept. No stray process remained and the tree stayed clean.
+
+### 结论与局限 / Findings and limits
+
+- **无阻塞 / No blockers.**
+- **局限 / Limits:**
+  - The startup change only reclassifies finite, still-progressing offline CPU work. If hosted macOS is much slower, a single forecast cell could still exceed 30 seconds without progress; locally the first cell takes about 12 seconds.
+  - The real cause of the hosted timeouts is shown only by local profiling.
+  - **Exact final CI on both platforms remains the gate.**
+- **未变 / Unchanged:**
+  - The R1–R6 product conclusions.
+  - The non-blocking items R2-2 to R2-4, R5-1 and F4/F5.
+  - The frozen identities of the 142 + 2 live model calls.
+  - The full benchmark is not a gate.
+
+### 合并前仍需 / Still required before merge
+
+1. CI passes on the exact final HEAD, both macOS and Linux.
+2. A final read-only check of the PR head, issue acceptance and that CI result. Master has already authorized merge after a successful review and CI, the necessary private backup, cleanup of this task's branch and files, and issue closure, with no further confirmation and no deployment.
