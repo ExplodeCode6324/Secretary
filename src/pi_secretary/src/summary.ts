@@ -40,6 +40,10 @@ export type SummaryPlan = {
   max_candidate_bytes: number;
   prior_bytes: number;
   prior_input_bytes: number;
+  item_scopes?: Record<
+    string,
+    Pick<WorkItem, "obligation_scope" | "residual_scope" | "progress">
+  >;
   metadata_bytes: number;
   refs_hash: string;
   ledger_bytes: number;
@@ -159,6 +163,12 @@ function validateChange(
     rawSourceIDs(plan, index),
   );
 }
+// Project frozen host fields only into requests. They are never model output
+// or part of the semantic candidate. Old plans keep their original wire shape.
+function previousItems(plan: SummaryPlan, items: WorkItem[]) {
+  const scopes = plan.item_scopes;
+  return scopes ? items.map((i) => ({ ...i, ...scopes[i.item_id] })) : items;
+}
 function body(
   plan: SummaryPlan,
   items: WorkItem[],
@@ -170,7 +180,7 @@ function body(
   total = plan.chunks.length,
 ) {
   return JSON.stringify({
-    previous_items: items,
+    previous_items: previousItems(plan, items),
     commitments,
     source_chunk: chunk,
     supplemental_context: plan.supplemental_context?.[index] ?? "[]",
@@ -216,6 +226,7 @@ function transcript(system: string, content: string): AgentMessage[] {
   ];
 }
 export function createSummaryPlan({
+  ordinary = false,
   model,
   refs,
   items,
@@ -226,6 +237,7 @@ export function createSummaryPlan({
   supplements = [],
   authorities = [],
 }: {
+  ordinary?: boolean;
   model: Model<Api>;
   refs: ObjectRef[];
   items: WorkItem[];
@@ -240,7 +252,32 @@ export function createSummaryPlan({
     summaryOutputBudget(model, 1),
     summaryOutputBudget(model, 2),
   ];
+  const scopes: NonNullable<SummaryPlan["item_scopes"]> = {};
+  let scopeBytes = 0;
+  if (ordinary) {
+    const reserved = escapedBytes(metadataText(refs));
+    for (const item of items) {
+      const { item_id, obligation_scope, residual_scope, progress } = item;
+      if (!obligation_scope && !residual_scope && !progress) continue;
+      const row = { obligation_scope, residual_scope, progress };
+      scopes[item_id] = row;
+      // Each existing ID can occur at most once and keeps its own refs.
+      // Charge only the excess over that slot's existing metadata reserve.
+      // The two braces cover the comma before the added fields.
+      scopeBytes += Math.max(
+        0,
+        escapedBytes(metadataText(item.source_refs)) +
+          escapedBytes(JSON.stringify(row)) -
+          reserved,
+      );
+    }
+  }
+  const scoped = Object.keys(scopes).length > 0;
+  if (scoped)
+    system +=
+      "\nHost state, progress and residual_scope override older fragments.";
   const plan: SummaryPlan = {
+    ...(scoped ? { item_scopes: scopes } : {}),
     version: SUMMARY_POLICY,
     source_hash: hash(JSON.stringify(sources)),
     chunks: [],
@@ -274,7 +311,9 @@ export function createSummaryPlan({
   // separate exact bound; never subtract their bytes from a future allowance.
   plan.prior_input_bytes = Math.max(
     escapedBytes(JSON.stringify(items)),
-    2 * plan.max_candidate_bytes + 12 * escapedBytes(metadataText(refs)),
+    2 * plan.max_candidate_bytes +
+      12 * escapedBytes(metadataText(refs)) +
+      scopeBytes,
   );
   // Error text is truncated to 512 UTF-16 units; control characters cover its
   // worst double escaping. The meter still sees the entire fixed transcript.
@@ -481,7 +520,10 @@ export async function runSummary({
       const attempt = round + 1;
       if (Buffer.byteLength(JSON.stringify(current.items)) > plan.prior_bytes)
         throw Error("SUMMARY_PRIOR_BOUND_EXCEEDED");
-      if (escapedBytes(JSON.stringify(current.items)) > plan.prior_input_bytes)
+      if (
+        escapedBytes(JSON.stringify(previousItems(plan, current.items))) >
+        plan.prior_input_bytes
+      )
         throw Error("SUMMARY_PRIOR_INPUT_BOUND_EXCEEDED");
       current = {
         ...current,

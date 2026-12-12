@@ -266,6 +266,7 @@ export async function maintain(
       // One frozen prompt covers every segment. Reserve World guidance only
       // when the plan actually supplies a MASTER_WORLD authority.
       plan = createSummaryPlan({
+        ordinary: true,
         system: authorities.some((a) => a.kind === "MASTER_WORLD")
           ? ORDINARY_SUMMARY_SYSTEM
           : SUMMARY_SYSTEM,
