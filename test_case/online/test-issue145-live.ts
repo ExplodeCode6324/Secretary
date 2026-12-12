@@ -1,0 +1,307 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync, execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import {
+  corpus,
+  inputs,
+  run,
+  hash,
+  digest,
+  manifest,
+  owned,
+  read,
+  seal,
+  stamp,
+  key,
+} from "./issue145/common.ts";
+import { create, inspect, stop, dumpRestore } from "./issue145/pg.ts";
+import { parseSSE, auditLedger } from "./issue145/wire.ts";
+import { verify } from "./issue145/verify.ts";
+
+process.umask(0o077);
+const [cmd, campaign, scenario, arm = "candidate"] = process.argv.slice(2);
+assert(campaign && /^[a-z0-9-]+$/.test(campaign));
+assert(
+  !Object.keys(process.env).some(
+    (k) => k.startsWith("SECRETARY_") || k.startsWith("PG"),
+  ),
+);
+const root = process.cwd(),
+  git = (...args: string[]) => run("git", args);
+assert.equal(root, git("rev-parse", "--show-toplevel"));
+assert.equal(
+  git("symbolic-ref", "--short", "HEAD"),
+  "codex/issue145-consciousness-alignment",
+);
+assert.equal(git("check-ignore", ".local/wp6/"), ".local/wp6/");
+const local = owned(root + "/.local");
+if (!fs.existsSync(local + "/wp6")) fs.mkdirSync(local + "/wp6");
+const base = owned(local + "/wp6") + "/" + campaign;
+const head = git("rev-parse", "HEAD");
+const script = "test_case/online/test-issue145-live.ts";
+const harness = [
+  script,
+  "test_case/online/issue145",
+  "test_case/online/issue144",
+  "docs/fix/evidence/issue145-consciousness-alignment/wp0-cases.json",
+];
+assert.equal(
+  git("status", "--porcelain", "--", ...harness, "src", "package-lock.json"),
+  "",
+  "DIRTY_BUILD",
+);
+const clean = { PATH: process.env.PATH, LC_ALL: "C", TZ: "UTC", HOME: base };
+const arms = ["baseline", "candidate"];
+const builds = [corpus.baseline, head];
+if (cmd === "prepare") {
+  fs.mkdirSync(base);
+  const products: any = {};
+  for (const [i, a] of arms.entries()) {
+    const build = base + "/" + a;
+    fs.mkdirSync(build);
+    const commit = builds[i];
+    const pi = git("rev-parse", commit + ":src/pi_resource");
+    function extract(cwd: string, dir: string, args: string[]) {
+      const tar = execFileSync("git", ["archive", ...args], {
+        cwd,
+        maxBuffer: 1 << 27,
+      });
+      execFileSync("tar", ["-xf", "-", "-C", dir], { input: tar });
+    }
+    extract(root, build, [
+      commit,
+      "src",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.json",
+    ]);
+    extract(root + "/src/pi_resource", build + "/src/pi_resource", [pi]);
+    extract(root, build, [head, ...harness]);
+    assert.equal(
+      hash(fs.readFileSync(build + "/package-lock.json")),
+      hash(fs.readFileSync("package-lock.json")),
+    );
+    products[a] = {
+      commit,
+      tree: git("rev-parse", commit + "^{tree}"),
+      source: git("rev-parse", commit + ":src"),
+      pi,
+      files: manifest(build),
+    };
+  }
+  seal(base + "/build.json", {
+    at: stamp(),
+    head,
+    products,
+    runner: git("rev-parse", head + ":test_case/online/issue145"),
+    inputs: inputs(),
+    node: process.version,
+    pg: run("pg_ctl", ["--version"]),
+    lock: hash(fs.readFileSync("node_modules/.package-lock.json")),
+    command: process.argv.slice(1),
+    config: corpus,
+  });
+  console.log(digest(read(base + "/build.json")));
+} else {
+  owned(base);
+  const build = read(base + "/build.json");
+  const check = (a: string) => {
+    assert.equal(build.head, head);
+    assert.equal(
+      build.lock,
+      hash(fs.readFileSync("node_modules/.package-lock.json")),
+    );
+    assert.deepEqual(build.inputs, inputs());
+    assert.deepEqual(build.products[a].files, manifest(base + "/" + a));
+  };
+  if (cmd === "freeze") {
+    for (const a of arms) check(a);
+    const prepared = Object.fromEntries(
+      ["baseline-T1", "candidate-T1", "candidate-T2S", "candidate-T4"].map(
+        (id) => {
+          const report = read(base + "/fixture-" + id + "/verified.json");
+          assert(report.calls > 0 && report.build === digest(build));
+          return [id, digest(report)];
+        },
+      ),
+    );
+    const probe = randomUUID();
+    seal(base + "/probe.json", {
+      probe,
+      prepared,
+      at: stamp(),
+      build: digest(build),
+    });
+    const headers = {
+      Authorization: "Bearer " + key(),
+      "Content-Type": "application/json",
+    };
+    for (const [label, route, body] of [
+      ["catalog", "/models", undefined],
+      [
+        "identity",
+        "/chat/completions",
+        JSON.stringify({
+          model: corpus.requested,
+          messages: [{ role: "user", content: "Reply OK." }],
+          stream: true,
+          stream_options: { include_usage: true },
+          thinking: { type: "disabled" },
+          max_tokens: 16,
+        }),
+      ],
+    ] as const) {
+      const req = { at: stamp(), probe, route, body, sha: hash(body ?? "") };
+      seal(base + "/" + label + ".request", req);
+      const response = await fetch(corpus.origin + route, {
+        method: body ? "POST" : "GET",
+        body,
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(45000),
+      });
+      const wire = await response.text();
+      seal(base + "/" + label + ".result", {
+        http: response.status,
+        wire,
+        sha: hash(wire),
+        request: digest(req),
+      });
+      assert.equal(response.status, 200);
+      if (!body)
+        assert(
+          JSON.parse(wire).data.some((m: any) => m.id === corpus.requested),
+        );
+      else {
+        const served = parseSSE(wire);
+        assert.equal(served.finish, "stop");
+        seal(base + "/frozen.json", {
+          at: stamp(),
+          probe,
+          build: digest(build),
+          prepared,
+          served,
+        });
+        console.log(
+          digest(read(base + "/frozen.json")),
+          served.model,
+          served.usage,
+        );
+      }
+    }
+  } else {
+    const live = cmd !== "fixture" && !cmd.startsWith("fixture-");
+    const op = cmd.replace(/^fixture-/, "");
+    assert(arms.includes(arm) && corpus.cases.some((c) => c.id === scenario));
+    const dir =
+      base + "/" + (live ? "live" : "fixture") + "-" + arm + "-" + scenario;
+    if (op === "stop") await stop(owned(dir), "pg");
+    else if (op === "verify") {
+      const receipt = read(dir + "/verified.json");
+      assert.equal(receipt.audit, await verify(owned(dir)));
+      for (const [name, sha] of Object.entries(receipt.files))
+        assert.equal(hash(fs.readFileSync(path.join(dir, name))), sha);
+      console.log("verified", scenario, arm, receipt.calls);
+    } else {
+      assert(["fixture", "run", "resume"].includes(op));
+      check(arm);
+      const freeze = live ? read(base + "/frozen.json") : null;
+      if (live) assert.equal(freeze.build, digest(build));
+      const prior =
+        live && arm === "candidate"
+          ? read(base + "/live-baseline-" + scenario + "/verified.json")
+          : null;
+      if (prior) assert.equal(prior.build, digest(build));
+      if (op === "resume") {
+        owned(dir);
+        const old = read(dir + "/freeze.json");
+        assert.equal(old.build, digest(build));
+        assert.equal(old.probe, digest(freeze));
+        assert.equal(old.arm, arm);
+        assert.equal(old.scenario, scenario);
+        assert.equal(old.live, live);
+        auditLedger(dir + "/calls");
+      } else {
+        fs.mkdirSync(dir);
+        fs.mkdirSync(dir + "/calls");
+        const runID = randomUUID();
+        const pg = await create(dir, "pg", runID);
+        seal(dir + "/freeze.json", {
+          runID,
+          scenario,
+          arm,
+          live,
+          at: stamp(),
+          owner: process.getuid!(),
+          inputs: inputs(),
+          probe: digest(freeze),
+          prior: digest(prior),
+          build: digest(build),
+          pg: await inspect(pg),
+          command: process.argv.slice(1),
+        });
+      }
+      const lock = dir + "/lock";
+      seal(lock, { pid: process.pid, at: stamp() });
+      let finished = false;
+      try {
+        for (;;) {
+          check(arm);
+          auditLedger(dir + "/calls");
+          const child = spawnSync(
+            process.execPath,
+            ["--import", "tsx", "test_case/online/issue145/worker.ts", dir],
+            {
+              cwd: base + "/" + arm,
+              stdio: "inherit",
+              env: {
+                ...clean,
+                ...(live ? { WP6_KEYS: process.env.WP6_KEYS } : {}),
+              },
+            },
+          );
+          if (child.status === 10) continue;
+          if (
+            child.signal === "SIGKILL" &&
+            fs.existsSync(dir + "/cut.json") &&
+            !fs.existsSync(dir + "/killed.json")
+          ) {
+            seal(dir + "/killed.json", {
+              pid: child.pid,
+              cut: digest(read(dir + "/cut.json")),
+              signal: child.signal,
+            });
+            continue;
+          }
+          assert.equal(child.status, 0, "WORKER_FAILURE");
+          break;
+        }
+        finished = true;
+      } finally {
+        fs.unlinkSync(lock);
+        if (finished) {
+          try {
+            await dumpRestore(dir);
+          } finally {
+            await stop(dir, "pg");
+          }
+        } else if (!live) await stop(dir, "pg");
+      }
+      const audit = await verify(dir);
+      const files = manifest(dir);
+      for (const [name, sha] of Object.entries(files))
+        assert.equal(hash(fs.readFileSync(dir + "/" + name)), sha);
+      const calls = auditLedger(dir + "/calls").length;
+      seal(dir + "/verified.json", {
+        at: stamp(),
+        build: digest(build),
+        audit,
+        calls,
+        files,
+      });
+      console.log("verified", scenario, arm, calls);
+    }
+  }
+}
