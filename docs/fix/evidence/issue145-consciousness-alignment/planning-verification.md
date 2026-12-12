@@ -1,0 +1,47 @@
+# #145 计划验证 / Planning verification
+
+2026-12-12 · [中文计划](../../fix_20261212_issue145_consciousness_alignment.md) · [English plan](../../fix_20261212_issue145_consciousness_alignment.en.md) · [Inventory](inventory.md) · [Issue snapshot](issue-snapshot.md)
+
+## 范围与版本 / Scope and version
+
+Repository `ExplodeCode6324/Secretary`, branch `codex/issue145-consciousness-alignment`, target `main`, product baseline `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`. Only plan/evidence/activity-index Markdown changes in the isolated task checkout. The exact planning commit is the commit containing this receipt; the coordinator records its SHA in the independent-review submission. No product code, workflow, generated contract or current product-behavior manual was changed.
+
+仅计划/盘点文件及活动索引；准确计划提交为包含本回执的提交，由调度在独立送审记录中固定 SHA。未改产品、工作流、生成合同或声称产品行为已变化的现行说明。
+
+## 只读盘点 / Read-only inspection
+
+- Read current `AGENTS.md`, development/review/registry workflows and `docs/fix/README.md`.
+- Git HEAD exactly matches the supplied #144 merged baseline; worktree was clean before this package.
+- GitHub connector read live #145: OPEN, `updated_at=2026-12-10T04:41:59Z`, complete body retained in the snapshot. No issue/comment/assignment mutation.
+- Inspected normal pump/maintenance, source selection/read, delta authority, summary/extraction/cycle, Settings and diagnostics callers, existing affected test inventories, #144 review/live/authority receipts and #122/#147 historical trajectory descriptions. Source-level facts and unexecuted gaps are separated in inventory.
+- No private archive, source conversation or credential was accessed. Original #122 materials and original failures must be resolved by approved WP0; the planning package has not independently reproduced them.
+
+## 首次错误与处置 / First errors and disposition
+
+These are planning/tooling errors, not product test failures. / 以下仅盘点工具错误，不是产品测试失败。
+
+1. The first running-summary update used the wrong argument shape; the subsequent one-heading attempt was also rejected with `Provide single-line headings between 1 and 50 characters.` The documented `labels` array with two headings succeeded. No repository effect.
+2. The first broad source search used an unmatched unquoted `docs/settings*` glob under zsh and stopped before search (`no matches found`). Replaced with `rg --files` and existing explicit paths.
+3. Exploratory source reads guessed absent filenames such as `config.ts`, `env.ts`, and server/CLI entry names, producing `rg` exit 2; an empty filename-filter match also returned 1 and skipped later chained reads. Re-ran discovery on actual paths and inspected `api-v1.ts` → `app.ts`/host and settings directly. Required planning facts were read successfully; no product action was attempted.
+4. The initial #144 combined receipt read was output-truncated. Follow-up targeted reads covered R2-2–R2-4, R5-1, F4/F5, C2/D/E and the two-request authority receipt; do not claim a fresh full audit of historical private evidence.
+5. First `npm run docs:check` failed on two existing links to `src/pi_resource/README.md`: the new worktree had an unpopulated pinned submodule directory. The tracked gitlink is `16787ad5b2dc748047f314ca1bfe7708f30f54f3`. Read that commit's README from the existing local submodule object database and materialized only the exact README in this task worktree; verified Git blob `04fc9f476a5965b330d28552014d6d7445b3f357`. No submodule initialization, network fetch, shared Git configuration change or original-checkout write. The retry passed. / 首次文档检查为新工作树缺固定子模块 README；只补齐本工作树该固定 blob 后通过，未修改原检出或子模块版本。
+
+## 文档验证 / Documentation checks
+
+New documents were staged before checks because the link checker uses `git ls-files`. / 新文档先 stage，再检查。
+
+| Check / 检查 | Result / 结果 |
+| --- | --- |
+| `git diff --cached --check` | PASS, no whitespace errors. |
+| First `npm run docs:check` | FAIL: only the two missing pinned-submodule README links above; 672 Markdown files, 4701 links. Preserved, not overwritten as a pass. |
+| `npm run docs:localize:check` (separate after first failure) | PASS: 140 sources, 142 pages, 875 translation units current. |
+| `npm run docs:check` after exact README materialization | PASS: 672 Markdown files, 4701 links, zero errors; localization also PASS with the same counts. |
+| Change scope | Six Markdown files only: bilingual plan, bilingual inventory/verification, full issue snapshot and one bilingual status row. No product/workflow/generated translation diff. |
+
+The activity index provides bilingual plan/status navigation; it is not among generated `docs/en` sources in `localize-docs.py`. This package therefore does not add an invented generated index or alter unrelated translation units. The Chinese and English plans have the same contract sections, WP0–WP6, A1–A8 and T1–T5 identifiers and approval boundary.
+
+## 未运行与后续关口 / Not run and next gates
+
+Product build/typecheck/correctness/CI/online/benchmark: **NOT_RUN — planning-only scope**, not passed or failed. No installation, product start, database creation, real request, credential access, push, PR, merge, deployment, closure, archive mutation or cleanup occurred.
+
+Independent local Claude Code plan review: **NOT_YET_RUN** by this executor; the coordinator arranges it after handoff. Master plan approval: **PENDING**. Product/semantic claims A1–A8 remain **NOT_RUN**. The #144 CI/live numbers cited are inherited version-bound receipts, not new #145 acceptance.
