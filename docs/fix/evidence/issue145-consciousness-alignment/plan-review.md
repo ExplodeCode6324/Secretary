@@ -47,7 +47,7 @@
 
 `git diff --cached --check` and `npm run docs:check` passed. Link check covered 673 Markdown files and 4,706 links. Localization confirmed 140 sources, 142 pages and 875 translation units current. 本次仅校验复核回执文档。
 
-## R1 修订处置 · 待 R2 / R1 disposition · R2 pending
+## R1 修订处置 / R1 disposition
 
 2026-12-12 · 修订起点 / revision base `5931ba82faa523ebc57c60434b145908c5b911e2`（原计划 `df9ad3b` 加 R1 回执）。本节仅执行 agent 的逐项处置，不是 reviewer 通过结论。原 R1 表、私有完整 verdict 及原 SHA 保留不变。 / This is the executor's response, not independent approval; the original R1 findings, private full verdict and reviewed SHA are preserved.
 
@@ -69,4 +69,42 @@
 | N8 | ALIGNMENT purpose、alignment role、宿主分片无模型工具；v4 为全路由和 /core 统一升级，v3-only 消费者明确不支持，普通 maintenance 不含 alignment。 / Distinct request attribution, host reads and explicit consumer migration. | §3.5、WP1/WP5：列明 API/generated contracts、diagnostics、activity/transport、offline snapshot/report、TUI/client/benchmark adapters，v3 历史/v4 当前分测。 |
 | N9 | 英文改为 “Segments sized to actual request capacity”，对应中文实际容量分段。 / Capacity wording aligned. | §3.2；每次请求边界不是整轮累计配额。 |
 
-修订仍为纯计划；没有产品、schema 或生成代码变更，没有 correctness/online/benchmark/CI 运行，也没有创建新模型请求。独立 R2 由调度另行安排，Master 确认待定。 / Revision remains planning only. The coordinator arranges R2; Master approval remains pending.
+修订为纯计划，独立结论见下方 R2。 / This was a planning-only revision. See R2 below for the independent verdict.
+
+## R2 · CHANGES_REQUIRED
+
+2026-12-12 · Reviewed plan `d19323d15e408510dff25d4aed1e67f09057acb2`, product baseline `5413fdf3d8eeece6455829e7b60c5a8a15b872d8` · `codex/issue145-consciousness-alignment` → `main`
+
+- 本机独立 reviewer / Independent reviewer: Claude Code 2.1.336, requested `opus` with high effort, served `claude-opus-5-5`, fresh session `318a40fd-8903-42e4-8628-91f12479486a`. The reviewer used the same session for the supplementary reads. 两次完整返回均为 exit 0、JSON `is_error=false`。Both completed returns used Read/Glob/Grep in plan mode without MCP.
+- Reviewer 原结论 / Verbatim supplementary verdict: “Master, the R2 verdict is unchanged: **CHANGES_REQUIRED** for `d19323d15e408510dff25d4aed1e67f09057acb2`, with the same two blockers.”
+- 首次错误 / First failure: session `ac34dbf5-541a-490e-98fe-85225be605f1` hit the five-hour account rate limit before a verdict, exit 1, JSON `is_error=true`. The operator preserved the partial transcript and restarted in a fresh session after the 13:40 Hong Kong reset. Private inputs and transcripts, including the two final responses and first failure, remain under `.local/issue145-plan-review/`.
+- 操作核对 / Operator checks: candidate was clean at submission and unmodified throughout the review. The live issue was OPEN, `updated_at=2026-12-10T04:41:59Z`. The full body sent to Claude matched the repository snapshot after trimming surrounding whitespace. [Live issue](https://github.com/ExplodeCode6324/Secretary/issues/145)
+
+### 阻塞及处置 / Blockers and disposition
+
+| 项 / Finding | Reviewer 结论与最小修改 / Reviewer finding and minimum fix |
+| --- | --- |
+| R2-B1 · High · 历史状态变更 / Historical state changes | 双语 §3.2a 的完整前向核验目前只覆盖创建、旧约束/值采用与 World admission。此前漏记的取消若先落地，此后同样未入账的恢复会被旧历史禁止重开规则挡住，令 OPEN 义务错误消失。将完整前向核验用于所有会改变有效状态的历史动作，包括完成、取消、PARTIAL/WAITING、撤回与值替换。R-B2/T3 加入终态变更后恢复或范围调整的例子，覆盖冻结边界后的新输入。 / Apply the full later-history check to every historical operative change, including terminal, partial/waiting, retraction and replacement. Test a missed reinstatement or scope change in the frozen history and post-freeze tail. See plan lines 50, 70, 121 and `memory-state.ts:362–375`. |
+| R2-B2 · High · 历史助手承诺 / Historical model commitments | 重用提取路径时，已处理但漏提取的助手消息会返回旧 job。创建新普通 job 会占用普通来源键并可能进入其证明，现有 `sourceFor` 又不接收助手 `main.message`。明确走同一 `memory-delta-v2` 宿主承诺新增，认证助手原文并保持 MODEL 来源。仅复用提取校验函数。验证已处理漏提取可修复，且不新增/复用普通 extraction job，普通键与证明保持稳定。 / Create the commitment through host `memory-delta-v2` with authenticated assistant `main.message` and MODEL provenance under `alignment-authority-v1`. Reuse validation functions and test successful repair plus extraction job/key/proof isolation. See plan line 69, `memory-extraction.ts:153–191`, `memory-maintenance.ts:148–162` and `memory-state.ts:209–256`. |
+
+B1 历史回卷、B4 独立记录/原文退出证明隔离在计划层面关闭。原 B2/B3 各剩上表一项。R1 N1–N9 在计划中已有处置，N7 执行者渠道与 Master 的本轮覆盖随计划提交确认。 / At plan level, B1 and B4 closed. B2 and B3 have the two residual blockers above. The R1 N1–N9 changes were addressed in the plan. For N7, Claude asked Master to confirm the task-specific executor override with plan approval.
+
+### 其他发现 / Other findings
+
+1. **R2-N1 · Medium**。旧值或来源修复应按字段前像及前向证据验证。沿用终态的旧事件顺序守卫会拒绝有效的字段修复，复用默认覆盖路径可能抹掉 PARTIAL/WAITING、剩余范围与活动证据。 / Field patches need preimage and forward-proof validation while preserving activity, residual scope, progress and source history. Lifecycle transitions retain the existing order guard.
+2. **R2-N2 · Medium · 本次须解决 / Required in this revision**。普通维护、压力 compact、提取重试与手动 compact 应优先于下一对齐分段。手动 compact 需要等当前对齐分段结束再完成自身工作，避免把对齐 promise 当作 compact 成功。 / Give ordinary maintenance priority before the next alignment segment. Manual compact waits and then performs compaction. Claude's supplementary review confirmed this directly against the issue's serial safe-boundary requirement. See issue snapshot line 29, `memory-maintenance.ts:129,171` and `application-service.ts:627`.
+3. **R2-N3 · Medium**。跨轮以认证来源/引用、引文指纹、目标类型和 scope 维持 finding 身份和处置，只有来源或依赖变化后才重提已拒绝候选。 / Carry stable finding keys and dispositions across passes and extend the later-history proof incrementally.
+4. **R2-N4 · Low**。明确前向检查如何进入固定轮转，避免检查与历史页互相饿死。 / Place later-history checks in the fixed lane rotation so both kinds of work make progress.
+5. **R2-N5 · Low**。已采用的历史约束若被后续普通 summary 移进新事项，仍可能触发 #144 R2-1 的 v5 失败。补普通维护负例或明确继承限制。 / Test ordinary maintenance over an alignment-adopted constraint or record the inherited new-topic authority limit.
+
+### 实际复核范围 / Review coverage
+
+- 双语计划、R1 完整 verdict、完整修订 diff、R1 处置、盘点、验证、issue 正文及当前工作流。 / Both revised plans, original R1 verdict, all 434 diff lines across the two review responses, disposition, inventory, planning checks, complete issue text, `AGENTS.md` and the current workflows.
+- 直接查看 #144 `live-verification.md` 与 `authority-live.md`、实现复核的 R2-1–R2-4、R5-1、F4/F5。另读 #124 `online-r1.md`、`online-r3.md` 及 #147 `live-verification.md`，定向查看两项实现回执。 / Claude directly checked the scope of both #144 live receipts and relevant implementation review findings, #124 R1/R3 online evidence and #147 live evidence, plus targeted #124/#147 implementation receipt lines. Inherited results retain their own model and build identities.
+- 定向源码与现有测试 / Source and baseline tests: `memory-state.ts`, `memory-extraction.ts`, `memory-maintenance.ts`, `summary.ts`, `summary-authority.ts`, `world.ts`, `world-accept.ts`, `store.ts`, `host.ts`, `main-loop.ts`, `model-retry.ts`, diagnostics and API call sites. Supplementary regression reads include `issue124/{memory-state,main-delta,task-semantics,source-admission}.test.ts`, `issue84/memory-recovery.test.ts`, `issue147/{regression-source,regression-repair}.test.ts` and `issue144/authority-natural.test.ts`.
+- A3 当前方案受阻。A1/A2 的可行性须落实上列优先级与字段合同。其余条目在计划层面可行。 / A3 remains blocked. A1/A2 depend on the maintenance-priority and field-patch refinements. Remaining criteria are feasible at the plan level.
+- 未核验范围 / Unverified: private #122 source artifacts and future implementation, product correctness, real online trajectories and CI. 本次仅复核计划，完整 benchmark 维持非门槛，局部正确性与受影响 online 证据仍是后续验收要求。Master 计划确认待定。 / The full benchmark remains outside the gate. Scoped correctness and affected online evidence remain required for later acceptance, following Master's approval.
+
+### R2 回执验证 / R2 receipt validation
+
+`git diff --cached --check` and `npm run docs:check` passed. 本次校验只覆盖复核回执与活动索引。 / Validation covered the review receipt and activity index. Link check covered 673 Markdown files and 4,709 links. Localization confirmed 140 sources, 142 pages and 875 translation units current.
