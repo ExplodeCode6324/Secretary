@@ -4,7 +4,7 @@
 
 ## 1. 状态、授权与基线
 
-**Master 已批准实施与测试，WP0–WP5 已交付冻结输入、代码、现行手册与局部本地证据。** 独立 R3 在计划提交 `a0ab615e` 给出 PASS_READY_FOR_MASTER。Master 查阅后批准，并指定复杂执行使用 GPT 6.3 Astra high。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) 保留原发现与送审 SHA。WP6 真实语义、最终候选验收、托管 CI 与独立实施复核待完成。push、合并、部署、关闭与破坏性清理须另行授权。
+**本地送审草稿，局部验证通过，真实语义部分成立。** 独立 R3 在计划提交 `a0ab615e` 给出 PASS_READY_FOR_MASTER。Master 查阅后批准实施与测试，并指定复杂执行使用 GPT 6.3 Astra high。WP0–WP5 已交付冻结输入、代码、现行双语手册与局部本地证据。WP6 已记录专项运行、续测终态与独立语义判读。当前候选仍待托管 CI 和独立代码复核，合并条件未满足且未获合并授权。push、部署、关闭与破坏性清理须另行授权。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
@@ -92,7 +92,7 @@ World 提案沿 #146 Main admission，保留明确 Master 原话/纠正，同时
 
 选用**独立持久 record type，不扩展 `MaintenanceCycle` 及其 owner union**：`AlignmentSchedule`（session/config/anchor/due/coalesce）、`AlignmentSweep`（generation/bounds/路径游标/空洞）、`AlignmentJob`（segment/stage/request/candidate/dependencies/首错）、`AlignmentFinding`（有来源判断/前向门槛/处置/修复 receipt）。`AlignmentJob.publication_ref` 指向独立版本化 `AlignmentPublication` CAS proof。记录/状态合同及 Store replay/index 注册归 WP1。复用 #147 来源冻结、checkpoint、CAS 校验和原子提交模式/辅助函数，但**不把 alignment 记录传给 `withCyclePublication`**，不创建普通来源 complete proof，不成为普通 cycle owner。
 
-每类记录有 schema/policy 版本、session/domain 和稳定 ID。Schedule 状态为 `not_configured|active`，pending due identity 与 owner 分开；Sweep 为 `IN_PROGRESS|COMPLETE|BLOCKED`，COMPLETE 仅表示冻结枚举范围均有显式处置，保留空洞数，不代表普遍语义成功。Job 为 `PENDING|READING|JUDGING|VALIDATING|COMMITTED|NO_CHANGE|STALE|FAILED`，恢复保留 stage cursor、request/result ref、next attempt、first error。Finding 为 `PENDING_FORWARD_CHECK|UNRESOLVED|ADOPTED|REJECTED|SUPERSEDED|POINTER_ONLY|NO_CHANGE`，包含前向边界/coverage proof、来源/目标依赖和可选 mutation/World receipt。失败/stale job 关联 replacement，不删除；集合身份和实际读回分别验证。这是 WP1 要实现的设计合同，不是假称现有代码。
+每类记录有 schema/policy 版本、session/domain 和稳定 ID。Schedule 状态为 `not_configured|active`，pending due identity 与 owner 分开；Sweep 为 `IN_PROGRESS|COMPLETE|BLOCKED`，COMPLETE 仅表示冻结枚举范围均有显式处置，保留空洞数，不代表普遍语义成功。Job 为 `PENDING|READING|JUDGING|VALIDATING|COMMITTED|NO_CHANGE|STALE|FAILED`，恢复保留 stage cursor、request/result ref、next attempt、first error。Finding 为 `PENDING_FORWARD_CHECK|UNRESOLVED|ADOPTED|REJECTED|SUPERSEDED|POINTER_ONLY|NO_CHANGE`，包含前向边界/coverage proof、来源/目标依赖和可选 mutation/World receipt。失败/stale job 关联 replacement，不删除；集合身份和实际读回分别验证。以上为批准的设计合同，实施和测试范围见 [WP1 回执](evidence/issue145-consciousness-alignment/wp1.md)及 §7。
 
 全局 consciousness revision 仅记录为观察基础；发布门槛用相关 target/field preimage、事项/承诺版本、World 有效性/admission、来源撤回、Task 状态及适用 Settings 身份。无关 item 更新可基于当前 consciousness 重新组合，保留无关字段；相关变更才 STALE/重读。不能仅因全局 revision 不同饿死合法修复；有效分段复核后复用，保留 stale 血缘，不覆盖新事实。
 
@@ -136,7 +136,7 @@ R2 补充所有权与必测：WP2 管四路径及 forward 内部公平调度、�
 
 ## 5. 需求—证据覆盖矩阵
 
-以下映射 issue 八项验收及正文要求，不缩减为样例演示。已有局部程序证据，见 §7 的 WP1–WP5 回执。各项最终结论及真实语义证据待 WP6。
+以下保留 issue 八项验收及正文要求。局部程序证据见 §7，WP6 实际覆盖、失败和前提未达见[独立语义判读](evidence/issue145-consciousness-alignment/wp6-interpretation.md)。
 
 | ID / issue 验收 | 必要程序证据 | 必要真实语义证据 / 工作包 |
 | --- | --- | --- |
@@ -183,4 +183,5 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 
 1. 本机 Claude Code 已完成独立计划复核。保留 R1、R2 原发现及处置。R3 对准确计划提交 `a0ab615e` 给出 PASS_READY_FOR_MASTER。Master 随后批准实施与测试，复杂执行指定 GPT 6.3 Astra high。[R1–R3](evidence/issue145-consciousness-alignment/plan-review.md)
 2. WP0 已冻结专项输入及仅供测试的 5 秒周期。WP1–WP4 交付调度、审阅、权威与集成恢复并完成局部验证。WP5 交付 v4 合同、仓库内消费者和现行双语手册。[WP0](evidence/issue145-consciousness-alignment/wp0-freeze.md) · [WP1](evidence/issue145-consciousness-alignment/wp1.md) · [WP2](evidence/issue145-consciousness-alignment/wp2.md) · [WP3](evidence/issue145-consciousness-alignment/wp3.md) · [WP4](evidence/issue145-consciousness-alignment/wp4.md) · [WP5 API](evidence/issue145-consciousness-alignment/wp5-api.md) · [WP5 文档](evidence/issue145-consciousness-alignment/wp5-docs.md)
-3. WP6 仍需冻结实际 runner 与候选、完成隔离预检、运行修复前后真实请求与恢复、独立判读 A1–A8 的语义证据。调度核对候选覆盖和 CI 后交精确实现版本独立复核。draft PR 及后续合并、部署、关闭交 Master 决定。生产周期、#125/#126 联调与规模验收仍待安排。
+3. WP6 完成版本冻结、隔离局部回归、真实请求与续测取证。T4 两组普通维护均终止失败并容量阻塞，退出、指定重启、冷读与最终使用未测。T2 两项自然漏记前提均未达，T3U 常驻旧范围残留。T5 后问及另行 owner 恢复各自成立，原第 10 步保持缺证。A1–A8 的实际覆盖分列在送审材料。 [WP6](evidence/issue145-consciousness-alignment/wp6.md) · [续测](evidence/issue145-consciousness-alignment/wp6-continuation.md) · [独立语义判读](evidence/issue145-consciousness-alignment/wp6-interpretation.md)
+4. 调度已核对局部测试与语义缺口，送审草稿等待独立代码复核。当前候选的托管 CI 尚未完成，合并权限尚未授予。生产周期、#125/#126 后续验收与规模验证仍待安排。[本地送审草稿](evidence/issue145-consciousness-alignment/local-pr.md)
