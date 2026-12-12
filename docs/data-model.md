@@ -27,3 +27,11 @@
 ## 完整周期与退出回执
 
 [MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。
+
+## 独立对齐记录
+
+[AlignmentSchedule](data/AlignmentSchedule.md) 绑定会话、数据域、genesis、策略、配置版本和时间锚点，引用在办作业、最近作业和已发布轮转。[AlignmentJob](data/AlignmentJob.md) 保存当前段的冻结引用、调用、保存的响应、候选、首错、恢复、替代及发布引用。[AlignmentSweep](data/AlignmentSweep.md) 保存发现代次、冻结 journal/event 边界、游标和覆盖计数。[AlignmentFinding](data/AlignmentFinding.md) 以来源血缘与规范语义识别跨轮发现，分列前向核验、处置与修复回执。
+
+选取、读回、判断、前向检查及发布证据使用独立 CAS 引用。[AlignmentPublication](data/AlignmentPublication.md) 绑定发布事务和同帧 finding 与 delta receipt；修复需通过同帧前序 journal 边界校验。历史 `MemoryDeltaReceipt` 可缺少新增字段，对齐回执保留 `origin=ALIGNMENT`、`alignment_finding_id` 与 `payload_ref` 以核验发现和共享 v2 增量。World 通过独立准入保留自己的操作和回执。
+
+Alignment 记录独立于 `MaintenanceCycle` 与 PostgreSQL `mem`。新增原文退出仍需普通摘要覆盖、原文完整处理证明与已追平的检索水位，并通过 `HANDLED`、近期保留和工具组守卫。独立审阅水位参见[对齐诊断](api/v1/diagnostics-contract.md#固定周期对齐观察)。

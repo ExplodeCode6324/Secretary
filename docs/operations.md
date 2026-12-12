@@ -45,8 +45,17 @@ wrapper 默认读取 `.demo-data/deepseek-credentials.json` 与 `.demo-data/inte
 | `SECRETARY_PROVIDER` / `SECRETARY_MODEL` | 直接启动 Core 时的共享默认值 |
 | `SECRETARY_DATABASE_URL` | PostgreSQL 日志检索与旧库迁移 DSN |
 | `SECRETARY_MAX_WORKERS` | 并发执行槽上限（默认 `2`） |
+| `SECRETARY_ALIGNMENT_PERIOD_SECONDS` | 独立对齐周期（正安全整数秒，默认未配置） |
 
 `start-live.ts` 在默认目录会读取可选的 `.demo-data/live-runtime.json`（支持 `database_url` 与 `local_postgres_data`；环境 `SECRETARY_DATABASE_URL` 优先，未设时若配置了 `local_postgres_data` 则自动用 `pg_ctl` 拉起本地集群）。Core 启动时自动初始化 `mem` 日志检索表结构；`POST /api/v1/admin/world/migrate` 可重试初始化或导入。Core 停止时仅关闭连接，不停止 PostgreSQL。上下文与记忆参数见[记忆与提示词：容量与配置](memory-and-prompts.md#容量与配置)。
+
+## 固定周期对齐的配置与排查
+
+Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `not_configured`，已有作业和游标保留。无效值使启动返回 `BUDGET_CONFIG_INVALID`。变更配置后由同一数据域重启生效。#145 冻结的 5 秒周期只用于隔离测试，生产周期未配置，部署取值需另行验证。
+
+用 owner `GET /api/v1/diagnostics/alignment` 核对配置版本、时间锚点、`next_due_ms`、待处理触发和当前作业，再按 `view=sweeps` 或 `view=findings` 查看审阅进度、空洞和待处置证据。查询仅观察已提交状态。返回 `409 STALE_OR_INVALID_CURSOR` 时从首屏重新查询。`STALE` 的替代关系和首错帮助区分正常重新核验与持续缺证。来源损坏时先保留证据并核对原始引用；一般维护的 owner `repair_source` 只处理符合前置条件的普通周期。 对齐路由没有重试写操作。结果不明的请求先对账，不能盲目重发。
+
+原文退出、失败提取和 Settings 状态分别查询对应的普通维护、索引和应用记录。对齐覆盖不会推进普通处理证明，也不会代替 Settings 发布或解除原文保留。字段见[对齐诊断](api/v1/diagnostics-contract.md#固定周期对齐观察)。
 
 ## 常用管理
 
@@ -135,4 +144,4 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 
 先读取[维护诊断](api/v1/diagnostics-contract.md#完整维护与实际退出观察)核对具体周期、首错、缺失阶段和下一动作。暂时提取失败按既有退避处理。确定性容量或分段错误使用 owner `replan`，已成功提取的本地合并失败使用 `retry_merge`。来源证据损坏或缺失时，恢复与原 SHA-256 相符的 CAS 对象。已完成周期只恢复原始证据；仍待处置且缺少历史关联的周期可在满足命令前置条件时使用 `repair_source` 核验关联。合法撤回沿用来源认证入口，仅免除该来源的处理义务；完成或取消既有义务仍占用权威总量。
 
-写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。验证使用隔离数据域。真实模型场景另行记录。按 Master 批准范围，本轮完整 benchmark 标记为 `NOT_RUN_BY_MASTER_SCOPE`。
+写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。新版 `AlignmentSchedule` 等记录也要求使用同一完整回退流程，未配置周期时启动仍可能写入调度元数据。完整周期与对齐分别在隔离数据域验证，真实模型场景各自记录。 #147 完整 benchmark 的历史状态为 `NOT_RUN_BY_MASTER_SCOPE`。

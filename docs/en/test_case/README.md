@@ -26,6 +26,10 @@ Verification scope is chosen by change category:
 
 [Offline regressions](../../../test_case/offline/issue144) cover source ranges, originals, permissions, real PostgreSQL lexical retrieval, frozen Main requests, and maintenance recovery. Use dedicated test PostgreSQL for SQL cases and check the report for skips. [Focused online verification](online/README.md#issue-144-focused-dual-source-recall-checks) separately checks originals, actual requests, semantic use, and maintenance publication with a real model. A full benchmark is outside this issue's acceptance gate.
 
+## Issue #145 focused alignment verification
+
+[Offline regressions](offline/README.md#issue145-fixed-period-alignment) cover scheduling, forward checks, authorized repair, process recovery, separation from ordinary maintenance and v4 diagnostics. The [focused live plan](online/README.md#issue-145-focused-alignment-verification) separately tests naturally occurring omissions, actual original evidence and later Main use. The full benchmark is `NOT_REQUIRED_BY_MASTER_SCOPE`.
+
 ## Runtime isolation rules
 
 - Offline tests and benchmarks use isolated temp directories and databases and must never connect to the persistent agile instance’s data directory, credentials, or PostgreSQL cluster.

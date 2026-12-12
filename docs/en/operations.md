@@ -49,8 +49,17 @@ By default the wrapper uses `.demo-data/deepseek-credentials.json` and `.demo-da
 | `SECRETARY_PROVIDER` / `SECRETARY_MODEL` | Shared default provider/model for direct Core startup |
 | `SECRETARY_DATABASE_URL` | PostgreSQL DSN for log search and legacy import |
 | `SECRETARY_MAX_WORKERS` | Concurrent execution slot limit (default `2`) |
+| `SECRETARY_ALIGNMENT_PERIOD_SECONDS` | Independent alignment period in seconds (positive safe integer, unset by default) |
 
 In the default live directory, `start-live.ts` reads optional `.demo-data/live-runtime.json` (`database_url`, `local_postgres_data`; env `SECRETARY_DATABASE_URL` takes priority, and when unset `local_postgres_data` starts the local cluster via `pg_ctl`). Core initializes the `mem` log-search schema at startup; `POST /api/v1/admin/world/migrate` retries initialization or import. Stopping Core closes connections without stopping PostgreSQL. See [memory and prompts: capacity and configuration](memory-and-prompts.md#capacity-and-configuration).
+
+## Configuring and troubleshooting periodic alignment
+
+Core reads `SECRETARY_ALIGNMENT_PERIOD_SECONDS` at startup. Leaving it unset reports `not_configured` and preserves jobs and cursors. An invalid value fails startup with `BUDGET_CONFIG_INVALID`. Apply a configuration change by restarting the same data domain. The frozen 5-second period in #145 is for isolated testing. Production has no configured period and deployment requires separate validation of the value.
+
+Use owner `GET /api/v1/diagnostics/alignment` to inspect the configuration version, anchor, `next_due_ms`, pending triggers and current job. Use `view=sweeps` or `view=findings` for review progress, holes and pending evidence. Queries only observe committed state. Restart paging on `409 STALE_OR_INVALID_CURSOR`. Replacement lineage and the first failure on a `STALE` job distinguish ordinary rechecking from persistent evidence gaps. If a source is damaged, preserve the evidence and verify the original reference. The ordinary owner `repair_source` command applies to ordinary cycles meeting its prerequisites. Alignment diagnostics has no retry write route. Reconcile requests with unknown outcomes before any resend.
+
+Consult the corresponding ordinary maintenance, index and application records for raw exit, extraction failure and Settings state. Alignment coverage cannot advance ordinary processing proof, publish Settings or release protected originals. For fields see [alignment diagnostics](api/v1/diagnostics-contract.md#fixed-period-alignment-observations).
 
 ## Common administration tasks
 
@@ -139,4 +148,4 @@ See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stab
 
 Read [maintenance diagnostics](api/v1/diagnostics-contract.md#complete-maintenance-and-observed-exits) for the exact cycle, first error, missing stage and next action. Transient extraction failures follow existing backoff. Use owner `replan` for deterministic capacity or segment failures and `retry_merge` if a successful extraction's local merge fails. For missing or damaged source evidence, restore CAS objects that match the original SHA-256. For a completed cycle, restore the original evidence only. A pending cycle with missing historical linkage can use `repair_source` when the command prerequisites are met. A lawful withdrawal uses the source-authenticated entry point and waives processing for that source only. Completed and cancelled obligations still count toward aggregate authority limits.
 
-After writing `MaintenanceCycle` records or v2 exit receipts, rollback requires stopping the facility and restoring the complete pre-upgrade [backup](#backup-and-upgrades). Verification uses an isolated data domain. Real-model scenarios have their own evidence record. Master's approved scope records the full benchmark as `NOT_RUN_BY_MASTER_SCOPE`.
+After writing `MaintenanceCycle` records or v2 exit receipts, downgrade by stopping the affected facilities and restoring the [complete pre-upgrade backup](#backup-and-upgrades). New `AlignmentSchedule` and related records require the same full rollback. Startup can record schedule metadata even with the period unset. Verify ordinary cycles and alignment in isolated data domains and record their live model cases separately. The historical full-benchmark status for #147 is `NOT_RUN_BY_MASTER_SCOPE`.

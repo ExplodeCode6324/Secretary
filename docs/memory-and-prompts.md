@@ -51,6 +51,18 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 
 [MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决，或由主会话在当前轮用有来源增量关闭。
 
+## 固定周期双向对齐
+
+配置周期后，Core 以独立的 `ALIGNMENT` 审阅当前会话完整历史（含已退出原文），以及活跃 Scope/Task 关联的有效 World 和原始 Log。正向从现有事项和独立承诺账本核对来源，反向从独立列举的来源发现遗漏。四条路径依次轮转 `claim`、`current-work`、`history`、`forward-check`。冻结的发现轮转可以跨多段和多个周期，完成后从会话起点开启新代次。已审范围、不可读空洞和待校验修复分别保留。
+
+每段的模型请求无工具，使用独立 `alignment` 预算角色，沿用摘要容量配置。现行 Settings 优先，已读原件只作为证据。模型逐片返回判断，宿主核实真实来源、目标与字段前像，以及从该主张到提交前最新边界的完整前向证据（含冻结后的尾部）。缺页、冲突或权威不明时保留待处置发现或来源指针。Main 可用 `memory_state(view=alignment_findings)` 分页查看状态、来源引用和回执，再经 `memory_read` 验证原件。 只读发现不授予 Main 自动采用未决修复的权威。Main 仍须取得当前合格的 Master 证据。
+
+历史修复经 `alignment-authority-v1` 和共享 `memory-delta-v2` 准入，保留来源旧时间、稳定身份、活动时间、剩余义务范围和既有生命周期守卫。明确且仍有效的 Master 原话可支持补回遗漏约束。普通 `bounded-summary-v5` 继续按原事项限制补充授权，旧事项的补充来源不能授权新主题。与新约束无关的后续状态保持原版本。
+
+普通提取漏掉的助手承诺可由对齐补建。原件须为同会话中已认证、未撤回的最终助手回复，并逐字给出明确、尚未履行的承诺。保存 `MODEL` 来源和旧时间，回执为 `HOST / ALIGNMENT`。这种来源仅支持有来源的承诺创建，不能提供 Master 命令、World 准入、Task 完成或重新开启终态的权威。普通提取作业、来源键及证明继续沿用原身份。一般承诺仍须经有来源的关闭路径解决；审阅本身不刷新活动。
+
+无变化段只发布审阅进度，模型可见工作记忆字节保持相同。发布修复不产生普通处理证明或新原文退出资格。调度和恢复见[状态与调度](state-machines.md#固定周期对齐调度与恢复)，公开观察见[诊断合同](api/v1/diagnostics-contract.md#固定周期对齐观察)。
+
 ## 有来源的当前轮更新
 
 主会话通过 `memory_state` 与 `memory_update` 两个正常工具读写事项和承诺权威。`memory_state` 按 ID、种类或状态有界读取权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），不写记录、不刷新活动。`memory_update` 提交目标种类、目标 ID、预期 `target_revision`、变更类型（`create`、`progress`、`waiting`、`partial`、`complete`、`cancel`、`reopen`）、来源事件 ID、原文引文、解释、义务范围与剩余范围；宿主从持久工具操作派生操作身份，只接受本轮已领取输入的真实接受事件及其时间，Master 文本保持 `MASTER_UI` 来源，主会话回执记 `MAIN`，宿主任务投影记 `HOST`，不伪造 UI 来源。
@@ -145,7 +157,7 @@ Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾
 - **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：本轮已实现有来源的事项与承诺权威、稳定身份、真实活动时间与只读观察，见上文“有来源的当前轮更新”；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
-- **缺少固定周期双向回源对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：当前仅在有新输入、反馈或容量压力时增量维护，尚无固定时间周期的双向对齐机制在无新输入时核验旧状态并从 World/原始日志中查漏。
+- **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入正常 Core 入口，默认未配置周期。局部回归与待验收的真实语义轨迹见[活动索引](fix/README.md)。
 - **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

@@ -71,6 +71,12 @@ env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/onl
 
 用例覆盖冷原件、主动查询、模式对照、部分来源、普通维护下的原文退出与同域跨进程恢复。请求受单次超时、上下文预算与无进展检测约束。派发台账防止不明请求重复发送。核查实际请求与发布证据后仍需独立评定语义使用。定向验收范围与状态见[准备记录](../../docs/fix/evidence/issue144-world-log-recall/online-preparation.md)和[实施记录](../../docs/fix/evidence/issue144-world-log-recall/implementation.md)。
 
+## Issue #145 固定周期对齐定向验证
+
+[批准计划](../../docs/fix/fix_20261212_issue145_consciousness_alignment.md)及 [WP0 冻结](../../docs/fix/evidence/issue145-consciousness-alignment/wp0-freeze.md)定义基线、测试专用 5 秒周期、来源和轨迹。WP6 在自有设施验证 prepare/freeze/run/verify/resume/stop、先预留再派发的持久台账及恢复语义，随后记录准确真实执行命令。当前在线入口尚待 WP6，旧 #144/#147 脚本不提供对齐验收。
+
+需以合并 #144 基线及候选的相同材料和配置核对自然遗漏、实际对齐请求、发布证据和后续真实 Main 答复或动作。测试时钟、真实经过时间、故障注入和真实语义分别报告，引用或单次无变化不足以证明修复。
+
 ## 其他专题在线脚本
 
 | 入口 | 用途 |

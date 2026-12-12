@@ -20,6 +20,7 @@ Run `npm run verify` from the repository root to execute TypeScript checks, doc/
 | `benchmark/` | Offline tests for the isolated benchmark controller, checkpoint/restore, recovery, and archival |
 | `issue124/` | Prerequisite classification and bounded persistence, sourced item/commitment authority, current-turn deltas, crash recovery replay and read-only diagnostics |
 | `issue147/` | Complete maintenance, raw-source exit, historical receipt compatibility, Settings protection, diagnostics and explicit repair |
+| `issue145/` | Fixed cadence, bidirectional source review, forward evidence, sourced repair, recovery, four watermarks and v4 read-only diagnostics |
 
 ## PostgreSQL and environment requirements
 
@@ -31,3 +32,13 @@ See [operations: development checks](../../operations.md#development-checks) for
 ## issue147 complete maintenance cycles
 
 `node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` runs offline cases for source proofs, diagnostics, historical classification, atomic replacement at the 16- and 20-constraint caps, Settings raw-history retention, crash recovery and explicit repairs. See the [implementation record](../../../fix/evidence/issue147-maintenance-cycle/implementation.md) for first failures, retests and real-model acceptance status.
+
+## issue145 fixed-period alignment
+
+Run the focused offline suite from the nondeployment checkout root.
+
+```sh
+npx tsx --test --test-concurrency=1 test_case/offline/issue145/*.test.ts
+```
+
+`wp4-watermarks-pg.test.ts` requires owned, isolated PostgreSQL configured through `SECRETARY_TEST_DATABASE_URL` as above. Check skipped cases. A skipped SQL case does not count as a pass. The suite uses fixture judgments and controlled time, including real recovery of owned processes and independent PostgreSQL boundary checks. See [WP4](../../../fix/evidence/issue145-consciousness-alignment/wp4.md) and [WP5 API](../../../fix/evidence/issue145-consciousness-alignment/wp5-api.md) for first failures, reruns and related regressions.

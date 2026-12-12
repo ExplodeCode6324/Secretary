@@ -7,3 +7,11 @@
 ## 维护周期的持久阶段
 
 `MaintenanceCycle` 的状态为 `PENDING`、`COMPLETE`、`SUPERSEDED` 或 `TERMINAL_FAILED`。摘要阶段单独记录 `PENDING`、`SAVED`、`COMMITTED` 或 `NOT_REQUIRED`。提取达到 `SUCCEEDED` 后仍须等待本地合并；必要提案也须完成处置。条件已齐备时，幂等 finalizer 可独立发布完整证明，无需调用模型。观察超时只描述观察结果。对旧摘要或 Settings owner 的 `STALE`、`FAILED` 恢复，旧周期仅可在显式关联的 `COMPLETE` 替代周期覆盖相同未处理来源后标为 `SUPERSEDED`。
+
+## 固定周期对齐调度与恢复
+
+Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`，接受正安全整数秒。配置变更持久更新版本和时间锚点，保留已有作业和审阅游标，独立于 Settings 运行配置指纹。未配置时记录 `not_configured`，暂停对齐派发，新到期及回卷都由宿主 pump 推进。到期使用 Store 的重试时钟，忙碌或重启跨过多个点时合并到同一个排队触发并保留最早到期时间。到期不创建 `WakeTimer`、`TIMER` Input 或新 Main 轮次。
+
+Main 空闲、无待领或已领输入、Settings 和其他写者让出后才能开始对齐段。普通整理、容量压力、到期提取和合并重试优先。手工 compact 在对齐段让出后执行自身普通整理，再完成原命令。每段最多一次对齐模型请求，段间重新检查优先工作。无效或相关依赖过期的候选记录 `STALE`、原证据及替代血缘；无法确认的请求停在相应失败证据上。重启可沿同一作业复用已持久化且核验通过的响应。审阅发布与适用的记忆改变同帧提交，World 准入另有回执。
+
+`AlignmentSweep` 的 `COMPLETE` 只描述该代次的发现轮转。处理中的前向校验、缺页和待处置发现各自追踪。普通 `MaintenanceCycle` 仍只用于普通整理和 Settings，发布对齐不会完成或替代普通失败周期。

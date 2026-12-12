@@ -4,11 +4,11 @@
 
 ## 1. 状态、授权与基线
 
-**仅计划——独立 R3 结论为 PASS_READY_FOR_MASTER，待 Master 确认。** 本文提出实施与验证方案，尚未执行。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) 保留每轮原发现及送审 SHA。Master 再次明确：**计划完成后先给 Master 看，确认后再干**。调度安排本机 Claude Code 独立复核，再交准确候选。本计划仍不授权实施、真实派发、push、合并、部署、关闭或破坏性清理；#144 收尾授权不延伸至 #145。
+**Master 已批准实施与测试，WP0–WP5 已交付冻结输入、代码、现行手册与局部本地证据。** 独立 R3 在计划提交 `a0ab615e` 给出 PASS_READY_FOR_MASTER。Master 查阅后批准，并指定复杂执行使用 GPT 6.3 Astra high。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) 保留原发现与送审 SHA。WP6 真实语义、最终候选验收、托管 CI 与独立实施复核待完成。push、合并、部署、关闭与破坏性清理须另行授权。
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
-- 调度主代理**只调度和验收，不编码**。全部实现、测试、轨迹构造和集成运行由新执行 session 完成。Master 本轮明确覆盖注册表默认执行列表：复杂工作通过 Codex `collaboration.spawn_agent` 开新的 **GPT-6-Astra、high** session，显式传 model/effort；不修改注册表。边缘文档/证据可用合适的注册执行器/模型，记录渠道和实际身份。本机 Claude Code 仍仅独立复核，不参与调度或编码。
+- 调度主代理**只调度和验收，不编码**。全部实现、测试、轨迹构造和集成运行由新执行 session 完成。Master 本轮明确覆盖注册表默认执行列表：复杂工作通过 Codex `collaboration.spawn_agent` 开新的 **GPT 6.3 Astra、high** session，显式传 model/effort；不修改注册表。边缘文档/证据可用合适的注册执行器/模型，记录渠道和实际身份。本机 Claude Code 仍仅独立复核，不参与调度或编码。
 - 实际记忆效果优先。完整 benchmark 为 **NOT_REQUIRED_BY_MASTER_SCOPE**，不豁免局部 correctness、受影响真实 online 语义和后续 Main 使用证据。不设累计 token、调用、费用或整场时长上限截断正常工作；保留每请求容量、输出/工具余量、分页、可恢复分段、请求故障及有界无进展保护。
 
 ## 2. 目标与范围
@@ -114,7 +114,7 @@ WP5 负责 `docs/api/v1/schema.json`、`operations.json`，通过 `npm run api:g
 
 ## 4. 工作包、文件所有权与顺序
 
-除本计划包外，以下均为 **Master 批准后的拟执行工作**。每包使用新 session，交付准确 commit、文件、命令、首错及缺失证据。调度 agent 等待派出包返回，验收或指出具体缺口退回，不接管编码和运行。
+下表保留 Master 批准的工作分包与验收边界。每包使用新 session，交付准确 commit、文件、命令、首错及缺失证据。调度 agent 等待派出包返回，验收或指出具体缺口退回，不接管编码和运行。
 
 | 工作包 / 执行角色 | 交付与正常入口 | 验收及文件所有权 |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ R2 补充所有权与必测：WP2 管四路径及 forward 内部公平调度、�
 
 ## 5. 需求—证据覆盖矩阵
 
-以下映射 issue 八项验收及正文要求，不缩减为样例演示。全部当前均为 **NOT_RUN**。
+以下映射 issue 八项验收及正文要求，不缩减为样例演示。已有局部程序证据，见 §7 的 WP1–WP5 回执。各项最终结论及真实语义证据待 WP6。
 
 | ID / issue 验收 | 必要程序证据 | 必要真实语义证据 / 工作包 |
 | --- | --- | --- |
@@ -181,8 +181,6 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 
 ## 7. 复核关口、待决项与交付
 
-1. 调度 agent 将完整英文/中文计划、需求快照、盘点、准确计划提交交本机 Claude Code 独立复核。记录实际查阅材料、发现、处置、复核 SHA；CHANGES_REQUIRED 交执行者修改后回审。
-2. **Master 确认已复核计划后，才开始实施/真实工作。** 不编造生产周期绕过部署验证。未定政策/接口在复核回执显式列出，不能静默延后再宣称验收完成。
-3. 批准工作完成后，调度对照 A1–A8 准确版本/证据验收；独立实施复核针对真实候选，后续提交接受相应复核。将发现、覆盖、首错、缺证及 draft PR 交 Master 决定，不继承 #144 合并授权。
-
-独立 R3 已通过计划复核。接下来将完整计划交 Master 查看并等待明确确认。WP0 后续冻结测试周期/模型 ID 和可用 #122 归档，不延后已定回卷、所有有效变更前向门槛、MODEL delta、patch/优先/去重、记录隔离、v4 合同。生产周期、部署、#125/#126 规模验收仍后续。目前仅完成独立计划复核，Master 确认待定。实施、产品与 online 验证待批准后开展。
+1. 本机 Claude Code 已完成独立计划复核。保留 R1、R2 原发现及处置。R3 对准确计划提交 `a0ab615e` 给出 PASS_READY_FOR_MASTER。Master 随后批准实施与测试，复杂执行指定 GPT 6.3 Astra high。[R1–R3](evidence/issue145-consciousness-alignment/plan-review.md)
+2. WP0 已冻结专项输入及仅供测试的 5 秒周期。WP1–WP4 交付调度、审阅、权威与集成恢复并完成局部验证。WP5 交付 v4 合同、仓库内消费者和现行双语手册。[WP0](evidence/issue145-consciousness-alignment/wp0-freeze.md) · [WP1](evidence/issue145-consciousness-alignment/wp1.md) · [WP2](evidence/issue145-consciousness-alignment/wp2.md) · [WP3](evidence/issue145-consciousness-alignment/wp3.md) · [WP4](evidence/issue145-consciousness-alignment/wp4.md) · [WP5 API](evidence/issue145-consciousness-alignment/wp5-api.md) · [WP5 文档](evidence/issue145-consciousness-alignment/wp5-docs.md)
+3. WP6 仍需冻结实际 runner 与候选、完成隔离预检、运行修复前后真实请求与恢复、独立判读 A1–A8 的语义证据。调度核对候选覆盖和 CI 后交精确实现版本独立复核。draft PR 及后续合并、部署、关闭交 Master 决定。生产周期、#125/#126 联调与规模验收仍待安排。

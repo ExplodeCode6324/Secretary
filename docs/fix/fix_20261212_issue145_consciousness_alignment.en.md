@@ -4,11 +4,11 @@
 
 ## 1. Status, authority and baseline
 
-**PLAN ONLY — Independent R3 verdict PASS_READY_FOR_MASTER. Awaiting Master's confirmation.** This document proposes implementation and verification; none has run. [Review history and dispositions](evidence/issue145-consciousness-alignment/plan-review.md) preserve every original finding and reviewed SHA. Master has reiterated: **finish the plan, show it to Master, and wait for confirmation before doing the work**. The coordinator obtains independent local Claude Code review and presents the exact reviewed candidate to Master. Implementation, live dispatch, push, merge, deployment, issue closure and destructive cleanup remain unauthorized. #144's closeout authorization does not transfer to #145.
+**Implementation authorized. WP0–WP5 have delivered planning, code, current manuals and focused local evidence.** Independent R3 marked plan commit `a0ab615e` PASS_READY_FOR_MASTER. Master subsequently approved implementation and testing and specified GPT 6.3 Astra high for complex execution. [Review history and dispositions](evidence/issue145-consciousness-alignment/plan-review.md) preserve the original findings and reviewed SHAs. WP6 live semantics, final candidate validation, hosted CI and independent implementation review remain pending. Push, merge, deployment, issue closure and destructive cleanup need separate authorization.
 
 - Repository: `ExplodeCode6324/Secretary`; branch: `codex/issue145-consciousness-alignment`; target: `main`; baseline: `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`, the #144 / PR #184 merge. The coordinator verified the serial dependency as completed and closed. #123/#124/#146/#147 are inherited contracts, not work to reopen.
 - Use the isolated non-deployment task checkout. Preserve tracked `AGENTS.md` and `workflows/` (approved workflow lineage `8be8e4d`). Never modify the original checkout, agile instance, old evidence, credentials or shared facilities.
-- The coordinator **only dispatches and accepts work**. All coding, tests, scenario construction and integration execution go to fresh execution-agent sessions. Master's task-specific override explicitly selects **GPT-6-Astra, high** through Codex `collaboration.spawn_agent` (fresh session, explicit model/effort), overriding the registry's normal executor list for complex work; it does not modify that registry. Peripheral documentation/evidence tasks may use an appropriate registered executor/model, recording the channel and actual identity. Local Claude Code remains the independent reviewer and does not implement or coordinate.
+- The coordinator **only dispatches and accepts work**. All coding, tests, scenario construction and integration execution go to fresh execution-agent sessions. Master's task-specific override explicitly selects **GPT 6.3 Astra, high** through Codex `collaboration.spawn_agent` (fresh session, explicit model/effort), overriding the registry's normal executor list for complex work; it does not modify that registry. Peripheral documentation/evidence tasks may use an appropriate registered executor/model, recording the channel and actual identity. Local Claude Code remains the independent reviewer and does not implement or coordinate.
 - Actual memory effect takes priority. The full benchmark is **NOT_REQUIRED_BY_MASTER_SCOPE**; this does not waive targeted correctness, real online semantics or later Main use. No cumulative token, call, fee or elapsed-time cutoff truncates normal work. Keep per-request capacity/output/tool reserves, paging, resumable segments, request faults and bounded no-progress protection.
 
 ## 2. Outcome and scope
@@ -114,7 +114,7 @@ WP5 owns `docs/api/v1/schema.json` and `operations.json`, generated `openapi.jso
 
 ## 4. Work packages, file ownership and sequence
 
-All packages below are **proposed after Master approval** except this planning package. Each executor uses a new session, reports exact commit, files, commands, first failures and missing evidence. The coordinator waits while an assigned package runs, then accepts or returns a concrete gap; it does not code or reproduce the package itself.
+The table records the approved work and its acceptance boundaries. Each executor uses a new session, reports exact commit, files, commands, first failures and missing evidence. The coordinator waits while an assigned package runs, then accepts or returns a concrete gap; it does not code or reproduce the package itself.
 
 | Package / executor | Delivery and normal entry | Acceptance and ownership |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ R2 ownership and mandatory tests extend those fixtures: WP2 owns four-lane/withi
 
 ## 5. Requirement-to-evidence matrix
 
-The IDs below map the issue's eight acceptance bullets and detailed requirements without reducing them to demonstrations. All rows are currently **NOT_RUN**.
+The IDs below map the issue's eight acceptance bullets and detailed requirements without reducing them to demonstrations. Focused fixture evidence is available in the WP1–WP5 receipts in §7. Each row still requires final WP6 evidence, including its live semantic claims.
 
 | ID / issue acceptance | Mandatory correctness evidence | Mandatory real semantic evidence / package |
 | --- | --- | --- |
@@ -181,8 +181,6 @@ Stop only owned facilities after evidence export. At authorized closeout verify 
 
 ## 7. Review gates, decisions and delivery
 
-1. Local plan review: coordinator supplies this complete English plan, Chinese plan, issue snapshot, inventory and exact planning commit to independent local Claude Code. Record actual inspected files, findings, disposition and reviewed SHA; CHANGES_REQUIRED returns to an executor and is re-reviewed.
-2. **Master confirms the reviewed plan before implementation/live work.** The selected production period is not invented to bypass deployment validation. Any remaining policy/interface decision must be explicit in the review receipt, not silently deferred into claims of acceptance.
-3. After approved work, coordinator compares all A1–A8 rows against exact commits and evidence. Independent implementation review uses the actual candidate; later commits receive corresponding review. Present findings, test coverage, first failures, missing evidence and draft PR to Master for final decision. No inherited #144 merge authorization.
-
-Independent R3 review is complete. Present the completed plan to Master and await explicit confirmation. WP0 later freezes exact test periods/model IDs and accessible #122 mapping; it does not defer the settled wraparound, all-operative-change forward gate, MODEL delta, patch/priority/deduplication, record-isolation or v4 decisions. Production period, deployment and #125/#126 scale acceptance remain later work. Master approval remains pending. Implementation and product and online verification follow approval.
+1. Local Claude Code completed the independent plan review. R1 and R2 findings and their dispositions remain in the record. R3 marked the exact reviewed plan `a0ab615e` PASS_READY_FOR_MASTER. Master then approved implementation and testing with GPT 6.3 Astra high for complex execution. [R1–R3](evidence/issue145-consciousness-alignment/plan-review.md)
+2. WP0 froze focused inputs and the test-only 5-second period. WP1–WP4 delivered and locally tested the scheduler, review, authority and integrated recovery. WP5 delivered the v4 wire contract, repository consumer changes and bilingual manuals. [WP0](evidence/issue145-consciousness-alignment/wp0-freeze.md) · [WP1](evidence/issue145-consciousness-alignment/wp1.md) · [WP2](evidence/issue145-consciousness-alignment/wp2.md) · [WP3](evidence/issue145-consciousness-alignment/wp3.md) · [WP4](evidence/issue145-consciousness-alignment/wp4.md) · [WP5 API](evidence/issue145-consciousness-alignment/wp5-api.md) · [WP5 manuals](evidence/issue145-consciousness-alignment/wp5-docs.md)
+3. WP6 still needs the exact frozen runner and candidate, verified isolated preparation, real before/after requests, recovery and independent semantic assessment for A1–A8. The coordinator then checks candidate coverage and CI and submits the exact implementation for independent review. Master decides on the draft PR and any subsequent merge, deployment or closure. The production period and #125/#126 follow-up acceptance remain open.

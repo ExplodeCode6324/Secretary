@@ -8,7 +8,9 @@ Core HTTP is the online diagnostic authority; offline snapshot scripts use the s
 
 ## Version and access
 
-All routes keep the local owner Bearer token and loopback boundary. `diagnostics_schema_version="3"`, `capability_version=3`, and the journal and event watermarks and digest identify a committed observation. Task cannot access the diagnostics port, World, or Store.
+The routes use the local owner Bearer token and loopback boundary. `capabilities.diagnostics` in `GET /api/v1/core`, all live diagnostics responses and individual call list entries use `diagnostics_schema_version="4"` and `capability_version=4`. The journal and event watermarks and digest identify a committed observation. `capabilities.diagnostics` and the alignment route additionally advertise `alignment_capability_version=1`. Memory, Recall and Maintenance retain their individual v1 capabilities. Task cannot access diagnostics, World or Store.
+
+Archive readers decode the snapshot's own v3 or v4 version. A v3 snapshot provides the evidence recorded at the time. Consumers limited to v3 should explicitly reject v4. Live routes have no implicit downgrade. In v4 call details, `request_evidence.reference` uses `content_version`, `bytes` (a decimal string) and `media_type`. The former `sha256` field maps to `content_version`.
 
 ```text
 GET /api/v1/diagnostics/overview
@@ -22,6 +24,7 @@ GET /api/v1/diagnostics/maintenance?state=PENDING&limit=20
 GET /api/v1/diagnostics/recall?kind=main&limit=20
 GET /api/v1/diagnostics/recall?id=<owner_id>&view=observations
 GET /api/v1/diagnostics/recall?id=<owner_id>&view=requests
+GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 ```
 
 Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route.
@@ -48,15 +51,17 @@ The owner-only read route `diagnostics/memory` returns `memory_state_capability_
 
 A page holds at most 20 targets or 100 receipts; a stale cursor returns `STALE_OR_INVALID_CURSOR` and an invalid filter returns `INVALID_QUERY`. Responses carry no source bodies, and queries write no record, refresh no activity, touch no retention and trigger neither maintenance nor task advancement.
 
+Nullable `origin` and `alignment_finding_id` link targets and receipts to alignment repairs. A committed historical repair has `actor=HOST` and `origin=ALIGNMENT`. Field patches use `field_patch`. Historical records can have absent fields.
+
 ## Follow-up extensions and upgrades
 
-`#124` adds item events, provenance, and revisions. `#147` adds complete maintenance stages and exit eligibility. `#144` adds recall observations. `#145` tracks fixed-interval reconciliation. Benchmark `#7` updates read-only consumers for new batches, `#125` covers integration, and benchmark `#8` owns formal scoring. Extension uses optional fields or capability versions. Historical unknown values keep their meaning.
+`#124` adds events, sources and revisions, `#147` adds maintenance stages and exit eligibility, `#144` adds recall observations, and `#145` adds separate alignment diagnostics. Benchmark `#7` tracks v4 migration for external read-only consumers. `#125` covers integration and benchmark `#8` covers formal scoring. Additive fields are optional or gated by a capability version. Historical unknowns retain their original meaning.
 
 Changes to budget policy and system prompts change the Settings runtimeHash. Before upgrade, confirm Main is `IDLE` and no SettingsApplication is unfinished, then back up the complete data domain. First startup queues memory recomputation. Once new records such as `MaintenanceCycle` or v2 exit structures have been written, rollback to old code requires restoring the complete pre-upgrade snapshot.
 
 ## Complete maintenance and observed exits
 
-`GET /api/v1/diagnostics/maintenance` returns `maintenance_capability_version=1` under global version 3. Filter by `state` or `id` and page through up to 20 cycles at a time. The cursor binds the session, filters, epoch, and committed journal watermark. A commit invalidates an older cursor with `409 STALE_OR_INVALID_CURSOR`. Results show summary, extraction, and merge phases, required keys and links, proposal dispositions, first failure, source integrity, summary and processing boundaries, and next actions. Unknown counts are `null`. The contiguous boundary preserves earlier gaps. A later complete source can independently qualify for exit.
+`GET /api/v1/diagnostics/maintenance` retains `maintenance_capability_version=1` under global v4. It projects ordinary `MaintenanceCycle` records whose owner is either `CompactionJob` or `SettingsApplication`. Filter by `state` or `id` for up to 20 cycles per page. The cursor binds the session, filters, epoch and committed journal watermark. After a commit, the old cursor returns `409 STALE_OR_INVALID_CURSOR`. The result shows summary, extraction and merge stages, required keys and links, dispositions, first failure, source completeness, summary and processing boundaries, and next action. Unknown counts are `null`. Earlier gaps hold the contiguous processing boundary. A later complete source can independently qualify for exit.
 
 `processing_completion.verified` indicates that both the cycle proof and its sources were verified. New exit eligibility additionally depends on input state, protection and search readiness. `actual_exit` observes recorded final Main `model.payload` evidence in the same session. The latest request can supply `resident_input_ids`, while `exited_input_ids` requires evidence from its linked previous Main request as well. An absent previous request leaves the exit difference `null`. Missing evidence for the latest request yields status `unavailable` and observation `unknown`. Source or proof integrity failures prioritize `OWNER_SOURCE_REPAIR`, which calls for restoration of verifiable original evidence. Completed cycles remain immutable. `repair_source` applies only to unfinished or failed cycles that meet the command's prerequisites. The route is read-only.
 
@@ -67,3 +72,17 @@ Changes to budget policy and system prompts change the Settings runtimeHash. Bef
 The response includes `session_id`, `view`, `status`, `total`, and `next_cursor`. Each item has `category`, `metadata`, and a nullable `reference`. References report content version, byte count, and media type. Recorded evidence covers effective modes, triggers, query hashes, ranges, watermarks, source references, original slices, Main injection, maintenance sources, summary progress, and authorizing references for constraints. Nested lists hold up to 20 items and signal omissions with `metadata_truncated`. Source status represents the captured read. Source bodies and private requests remain in CAS.
 
 Request observations verify the frozen carrier, tool result, or supplemental material against final wire evidence. Missing evidence is `unavailable`. Evidence beyond the observation read limit is `capacity_unavailable`. Hits, selection, original reads, and inclusion in actual requests are independently verifiable. Judge semantic use separately from the answer or published outcome. Diagnostics read committed evidence without searching, rebuilding indexes, calling a model, or advancing state.
+
+## Fixed-period alignment observations
+
+`GET /api/v1/diagnostics/alignment` defaults to `view=jobs` and also supports `sweeps` and `findings`. Filter by `id` and a `state` allowed for that view. `limit` accepts 1–20 and defaults to 20. Only the selected array contains results, paged in original creation order. The cursor binds the session, epoch, journal sequence and digest, filters and position. Start again from the first page after a change of filters, a restart or a journal commit. A stale or invalid cursor returns `409 STALE_OR_INVALID_CURSOR`. An invalid filter returns `INVALID_QUERY`, an invalid page size returns `INVALID_LIMIT`, and an unknown ID returns `404 NOT_FOUND`.
+
+`schedule` gives the period, configuration version, anchor, `next_due_at`, exact decimal `next_due_ms`, pending trigger, coalesced count, and current and last jobs. With the period unset it reports `not_configured`. The GET reads committed records even after the due time passes.
+
+`coverage` reports four separate watermarks. `summary_covered_event_sequence` is the ordinary summary event bound. `processing` is the contiguous boundary backed by complete processing and retains earlier gaps. `index` is the PostgreSQL search index watermark. `alignment` is the latest published independent sweep, with its frozen boundary, generation, next lane, cursor reference and per-discovery-lane remaining counts. `reviewed_count`, `hole_count` and bounded samples describe the selected scope. An unpublished job's frozen selection appears in `jobs[].selected.frozen`. An unobservable index has `index.indexed_journal_sequence=null`. An unproven contiguous processing boundary has `processing.sequence=null`. Before any sweep is published, `alignment=null`.
+
+`jobs` shows `selected`, `reads` and `judgment` separately, along with calls, requests, responses, first and latest failures (allowlisted code and digest), recovery, yields and replacements. `reads.total` counts records in all states, and `body_count` counts `ready` or `sliced` reads carrying a body and hash. `judged_ids` can include host-classified withdrawn or derived records. One slice cannot establish a complete source read. An explicit empty array counts as zero. Missing fields, unreadable CAS and individual observation JSON above 16 MiB yield `null` while retaining any reference. Nested samples expose at most 20 entries with totals and a truncation flag.
+
+Call diagnostics use `role=alignment` and `purpose=ALIGNMENT`. The overview reports the alignment budget separately. Alignment calls are outside recall requests, ordinary maintenance and Main raw-residency and exit observations. Live and replayed activity use `kind=alignment` and `scope=maintenance`. The TUI shows memory activity.
+
+`findings` reports source and quote/scope digests, targets, dispositions, full forward-check boundaries and holes, and links to repair and World receipts. A verified `publication` gives the transaction sequence, finding and receipt links, and `first_later_main`, the first later observed final Main request and response references in the same session. Missing evidence is `null`. The link establishes chronology. Verify semantic use against the actual answer or action. Request, candidate, exception, quotation and World result bodies and local paths stay private.

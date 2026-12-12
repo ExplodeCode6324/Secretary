@@ -1,6 +1,6 @@
 # Core API v1
 
-Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 111 个端点（72 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
+Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 115 个端点（75 GET / 40 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
 
 ## 连接与认证
 
@@ -111,7 +111,7 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 
-容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。
+容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4；`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史 v3 读取及四种覆盖水位见[固定周期对齐观察](diagnostics-contract.md#固定周期对齐观察)。
 
 ## owner 维护控制
 

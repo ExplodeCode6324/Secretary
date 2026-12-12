@@ -22,6 +22,10 @@
 
 [离线回归](offline/issue144/)覆盖来源范围、原件、权限、真实 PostgreSQL 词法检索、Main 冻结请求和维护恢复。使用专用测试 PostgreSQL 运行涉及 SQL 的用例，检查报告中的跳过数。[定向在线验证](online/README.md#issue-144-双源召回定向验证)另外核查真实模型调用中的原件、实际请求、语义运用和维护发布。完整 benchmark 本轮不作为门槛。
 
+## Issue #145 固定周期对齐定向验证
+
+[离线回归](offline/README.md#issue145-固定周期对齐)覆盖调度、前向校验、合法修复、进程恢复、与普通周期隔离及 v4 诊断。[定向在线计划](online/README.md#issue-145-固定周期对齐定向验证)另行验证自然遗漏、实际原件与后续 Main 使用。按 Master 批准范围，完整 benchmark 为 `NOT_REQUIRED_BY_MASTER_SCOPE`。
+
 ## 运行隔离约定
 
 - 离线测试与 benchmark 均使用独立临时目录和独立测试数据库，禁止连接唯一持久敏捷实例的数据目录、凭据或数据库集群。

@@ -129,6 +129,14 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ScopeImportProposal](ScopeImportProposal.md) | 6 |  |
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
 | [MemoryItemState](MemoryItemState.md) | 8 |  |
-| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |
+| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 20 |  |
 | [MaintenanceCycle](MaintenanceCycle.md) | 26 |  |
 | [MaintenanceControlArguments](MaintenanceControlArguments.md) | 16 |  |
+| [AlignmentDue](AlignmentDue.md) | 5 |  |
+| [AlignmentLane](AlignmentLane.md) | 0 |  |
+| [AlignmentSourceRef](AlignmentSourceRef.md) | 8 |  |
+| [AlignmentSchedule](AlignmentSchedule.md) | 21 |  |
+| [AlignmentSweep](AlignmentSweep.md) | 23 |  |
+| [AlignmentJob](AlignmentJob.md) | 34 |  |
+| [AlignmentFinding](AlignmentFinding.md) | 28 |  |
+| [AlignmentPublication](AlignmentPublication.md) | 17 |  |

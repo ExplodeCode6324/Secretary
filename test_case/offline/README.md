@@ -16,6 +16,7 @@
 | `benchmark/` | 隔离 benchmark 控制器、checkpoint/restore、恢复与归档离线验证 |
 | `issue124/` | 前置条件分类与有界落盘、有来源事项/承诺权威、当前轮增量、崩溃恢复重放与只读诊断 |
 | `issue147/` | 完整维护、来源退出、历史回执兼容、Settings 保护、诊断与显式修复 |
+| `issue145/` | 固定周期、双向来源审阅、前向证据、有来源修复、恢复、四水位与 v4 只读诊断 |
 
 ## PostgreSQL 与环境要求
 
@@ -27,3 +28,13 @@
 ## issue147 完整维护周期
 
 `node --import tsx --test --test-concurrency=1 test_case/offline/issue147/*.test.ts` 运行来源证明、诊断、历史分类、16/20 条约束原子替换、Settings 原文保留、崩溃恢复及显式修复的离线用例。首次失败、复测和真实模型验收状态见[实施记录](../../docs/fix/evidence/issue147-maintenance-cycle/implementation.md)。
+
+## issue145 固定周期对齐
+
+从非部署检出根目录运行专项离线套件。
+
+```sh
+npx tsx --test --test-concurrency=1 test_case/offline/issue145/*.test.ts
+```
+
+`wp4-watermarks-pg.test.ts` 需要自有隔离 PostgreSQL，运行前按上文配置 `SECRETARY_TEST_DATABASE_URL`。检查跳过项，未配置的 SQL 场景不计通过。该套件使用合成模型响应和受控时间，含真实自有进程恢复与独立 PostgreSQL 边界验证。首错、复验和相关回归清单见 [WP4](../../docs/fix/evidence/issue145-consciousness-alignment/wp4.md) 与 [WP5 API](../../docs/fix/evidence/issue145-consciousness-alignment/wp5-api.md)。
