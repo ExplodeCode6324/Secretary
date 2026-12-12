@@ -15,10 +15,10 @@
 | `memory-sources.ts` | typed `SourceRef` 绑定 domain/genesis、源 ID/revision、journal boundary 和 payload hash；`sourceRangeCursor`/`listSources` 固定上界并按 Log sequence/ID 或 World ID 分页；`readSource` 按原件读取，保留 derived/withdrawn/missing/corrupt 状态。Reuse authenticated source reads; list metadata is not a semantic read receipt. |
 | `maintenance-supplements.ts:createMaintenanceSupplements` | 当前根据 delta、OPEN item 的不可变起点与 receipt lineage、相关 Task/World entity 建立范围。能回读已有事项的旧来源，但无 item、无 entity、无新提示的全旧片段没有独立入口。Add current-session full-history rotation, independent of summary themes/keywords; keep the existing supplements for priority reads. |
 | `memory-sources.ts:logSourceDocument` | 原始 Master input、assistant final reply、Task result/feedback 等有 typed 身份；user projection 指向输入原件，host/tool 中间 projection 不能当独立事实。主会话历史不能只列 `input.accepted` 而丢失模型作出的承诺。Include final assistant replies with MODEL authority, authenticated Task originals and explicitly classified unsupported/derived rows. |
-| `memory-state.ts:applyMemoryDelta` / `sourceFor` | 当前仅接受同一 Main loop 的 CLAIMED inputs；稳定 create ID、receipt 幂等、当前 target revision、newer source、terminal/unknown-effect/Task guards 已有。#145 不能直接用旧 event 调用或伪造 CLAIMED。Extend this same pipeline with a host-only frozen historical source context and shared staged mutation builder; preserve active-batch enforcement for Main tools. |
+| `memory-state.ts:applyMemoryDelta` / `sourceFor` | 当前仅接受同一 Main loop 的 CLAIMED inputs，非 create delta 只改状态/metadata，没有约束/值 field patch；actor 固定 MAIN，旧来源时间可能使 memory_updated_at 倒退。保留 Main 批次门禁，计划新增同管线 host-only v2 field patch、历史认证、HOST/ALIGNMENT receipt 和单调 memory_updated_at，不能伪造 CLAIMED。Existing stable IDs/lifecycle guards remain; current code alone cannot perform the promised historical value/constraint repairs. |
 | `memory-state.ts:adoptMaintenanceAuthority` | 这是明确 Master 控制决定的路径，使用现在时间和 decision event 更新活动；不是无新指令的历史修复入口。Do not reuse it to stamp audits as fresh activity or to invent Master approval. |
-| `summary-authority.ts`, `summary.ts`, `memory-summary.ts` | 当前 summary authority policy v5，认证原话/约束，旧 v4 unfinished plan 依保留原件 replan。summary checkpoint、supplement revalidation、STALE 已有。Retain this boundary; new alignment policy must not revive legacy permission paths. |
-| `maintenance-cycle.ts`, `maintenance-recovery.ts`, `memory-extraction.ts`, `settings.ts` | `freezeCycle`、stage candidates、`withCyclePublication`、原文 proof、recovery 已有；owner 目前为 CompactionJob/SettingsApplication。对齐须显式新增 owner/kind 及 recovery 校验，不能将空 delta 的普通 job 当全历史审计，也不能扩大 raw-exit proof。 |
+| `summary-authority.ts`, `summary.ts`, `memory-summary.ts` | v5 的新主题约束只接受 current raw/Settings，已有约束 authorizer 要关联 item；`issue144/authority-natural.test.ts` 明确拒绝新 topic 借别的 item supplement。因此保留普通 v5 和拒绝测试，计划新增独立 alignment-authority-v1 + 完整前向门槛，认证历史新主题自动采用或歧义待审；旧 v4 保留证据 replan v5。 |
+| `maintenance-cycle.ts`, `maintenance-recovery.ts`, `memory-extraction.ts`, `settings.ts`, `store.ts` | completedProofs 不分 owner 收集所有 COMPLETE cycle，supersession 及 completedMaintenanceBySource 用来源匹配，compact 受 open cycle 影响；普通 owner 仅 CompactionJob/SettingsApplication。计划改为独立 AlignmentSchedule/Sweep/Job/Finding 与独立 CAS proof/index，复用 checkpoint/原子提交模式，不把对齐塞进 MaintenanceCycle。WP4 对上述退出/替代/索引/compact 入口做负例。 |
 | `world-admission.ts`, `world.ts`, `world-recall.ts` | World admission 与当前有效性、撤回/替代、候选分流独立。对齐宿主可读有效事实及分别标记的候选，写入仍走 Main 独立准入；Task default/strict 无 World 能力。 |
 | `settings.ts` runtime hash、`host.ts` config validation | 普通维护环境配置有验证及 hash。增加周期配置的正值验证、持久生效版本/时间及下一到期；不把普通最小维护间隔拿来充当 #145 周期。 |
 | `diagnostics.ts`, `maintenance-diagnostics.ts`, API service/router | 当前 diagnostics v3，维护只读投影能区分 unknown/error。新增版本显式表示 due/coalesce、范围、读回、判断、修复和恢复；查询不得创建任务或补写状态。 |
@@ -34,6 +34,7 @@ The original 142 requests and two later summary requests remain bound to their s
 
 | 前置后续项 / Prior follow-up | #145 处置 / Disposition |
 | --- | --- |
+| R2-1：新主题模型缺 constraint_sources 可能反复失败并终止 | 已读源码/原复核确认与 #145 历史新主题直接相关；普通 v5 不放宽。新 alignment 输出合同要求精确 quote/ref、显式 validation/retry/pending，不把缺注解计成功；WP3/WP6 覆盖缺注解 fixture 及真实新主题/纠正。原后续 2 次 summary 请求只证明其小样本，不能抹掉此风险。 |
 | R2-2：一条 superseded World 引用使整个原始消息失去约束授权 | 在 WP3/WP4 测“同源旧值被替代、其他旧约束仍有效”的字段级权威分解。若影响双向修复必须在 #145 限定路径修；不做全库策略重写。Test partial supersession; repair the shared path only where #145 needs it. |
 | R2-3：Settings 新主题释义要求逐字引用 | 保留可见失败与独立 Settings 生效合同，覆盖失败不永久阻塞新限制；一般释义能力不是本轮自动扩展。Keep explicit failure and Settings progress; broad paraphrase policy remains separate. |
 | R2-4：required supplement 不可得最终停止自动重试 | 对齐显式 BLOCKED/重试/修复恢复回执，未读范围不可丢弃。不取消故障保护，不因周期反复重发。Preserve incomplete ranges and a recoverable fault, rather than a due-trigger retry storm. |
@@ -46,3 +47,12 @@ The original 142 requests and two later summary requests remain bound to their s
 [#122 原工作包 §3](../../archive/fix_20261204_issue122_capability_workpackages.en.md) 固定 M2/M3/M5/M6/C16 的能力边界；[#147 archive analysis](../issue147-maintenance-cycle/history-analysis.md) 区分混合 job 数、真实故障和未完成窗口。#145 WP0 必须在隔离只读材料中解析可用的实际轨迹与首次结果，记录原冻结 hash、适用断言、缺失归档。没有在本计划轮打开私有档案；不得宣称已复现或具备新成绩。
 
 The applicable historical concepts are M2 (corrections/lifecycles), M3 (authority through repeated maintenance), M5 (obligations/restart/effects), M6 (source authority and retraction), and C16 (one lineage, two ordinary cycles, actual raw exit, OS process replacement and later original-source use). WP0 must map actual accessible artifacts before execution. Historical scores remain report-only; unavailable evidence is explicitly missing.
+
+## R1 定向复核后的设计补充 / Design facts added after R1
+
+- `memory-state.ts` create 仅查当前 item/commitment；`world-accept.ts` 同会话来源可接受、`world-admission.ts` Master direct statement 可自动准入，均不能发现从未入账的后续撤回。计划在历史采用之前增加完整 (s,U] 前向读回/判断和新增尾部验证，覆盖不足只存 finding，不产生有效义务/World。 / Current-state checks are insufficient for uncaptured later cancellation; the new host gate precedes all historical adoption.
+- 已完成审阅并不保证后续普通 summary 不遗忘；每轮结束须从会话起点回卷，新的上界可以等于旧上界，无输入仍复查。 / Repeat full passes, not delta-only tails.
+- 只读冷指针/冲突有独立 `AlignmentFinding` 落点及 `memory_state view=alignment_findings`；不是丢在看不到的模型响应中，也不自动常驻。 / Pointer and conflict persistence is explicit and queryable.
+- `Context.purpose` 当前只有 MAIN/TASK/COMPACTION；计划新增 ALIGNMENT/BudgetRole alignment，模型仅接宿主分片，无工具权限。诊断版本在 `diagnostics.ts` 与 `application-service.ts` 共用，WP5 同步 wire schema/operations/generated API/OpenAPI 和实际消费者。 / Purpose and shared diagnostic-version consumers require explicit migration.
+- `api/contracts.ts` 由 `docs/api/v1/schema.json` 生成，不手改；stored `contracts.ts` 由 `src/contracts/contracts.schema.json` 生成。`api:generate` 另读 operations 生成 OpenAPI。 / Assign both generators and source contracts to their owners.
+- 周期复用 `retryNow(store)` 的现有可注入时钟，不用会创建 TIMER Input 的 Wakeups；未配置为 not_configured、非法值为 BUDGET_CONFIG_INVALID。 / These policy choices are settled in the revised plan.

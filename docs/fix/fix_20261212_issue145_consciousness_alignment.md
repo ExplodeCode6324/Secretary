@@ -4,11 +4,11 @@
 
 ## 1. 状态、授权与基线
 
-**仅计划——待独立复核及 Master 确认。** 本文提出实施与验证方案，尚未执行。Master 当前授权领取、盘点和双语计划；调度 agent 安排本机 Claude Code 独立计划复核、解决意见，再把准确复核候选交 Master 确认。本计划不授权实施、真实派发、push、合并、部署、关闭 issue 或破坏性清理。#144 的收尾授权不延伸至 #145。
+**仅计划——本次修订处理 R1 CHANGES_REQUIRED，待独立 R2 回审及 Master 确认。** 本文提出实施与验证方案，尚未执行。[R1 与逐项处置](evidence/issue145-consciousness-alignment/plan-review.md) 保留原发现和准确送审 SHA。Master 当前授权领取、盘点和双语计划；调度安排本机 Claude Code 独立复核，再把准确复核候选交 Master。本计划不授权实施、真实派发、push、合并、部署、关闭 issue 或破坏性清理。#144 的收尾授权不延伸至 #145。
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
-- 调度主代理**只调度和验收，不编码**。全部实现、测试、轨迹构造和集成运行由新的执行 session 完成。复杂编码使用新的 **GPT-6-Astra、high** 执行 agent；边缘文档/证据工作可用合适的注册执行器/模型，记录实际身份。本机 Claude Code 仅独立复核，不参与本轮调度和编码。
+- 调度主代理**只调度和验收，不编码**。全部实现、测试、轨迹构造和集成运行由新执行 session 完成。Master 本轮明确覆盖注册表默认执行列表：复杂工作通过 Codex `collaboration.spawn_agent` 开新的 **GPT-6-Astra、high** session，显式传 model/effort；不修改注册表。边缘文档/证据可用合适的注册执行器/模型，记录渠道和实际身份。本机 Claude Code 仍仅独立复核，不参与调度或编码。
 - 实际记忆效果优先。完整 benchmark 为 **NOT_REQUIRED_BY_MASTER_SCOPE**，不豁免局部 correctness、受影响真实 online 语义和后续 Main 使用证据。不设累计 token、调用、费用或整场时长上限截断正常工作；保留每请求容量、输出/工具余量、分页、可恢复分段、请求故障及有界无进展保护。
 
 ## 2. 目标与范围
@@ -23,11 +23,11 @@
 
 ### 3.1 固定周期、所有权与公平推进
 
-增加独立于普通摘要节奏的正值固定周期运行配置，拟名 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。持久保存数值、配置 hash/版本、生效时间、锚点和 `next_due_at`。**本计划不预设生产周期数值。** WP0 冻结测试周期并说明来源；部署周期由后续实际部署验证决定。配置变更是明确版本化迁移，不按轮次、token 或缓存自适应决定是否到期。缺失/非法配置须有明确文档状态/错误，不能暗示一个未配置的周期服务已启用；旧数据兼容打开，不冒充已有审阅覆盖。
+增加独立于普通摘要节奏的正安全整数周期 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`，持久保存数值、配置 hash/版本、生效时间、锚点及 `next_due_at`。**不预设生产周期。** 未配置明确为 `not_configured`：不生成 due、不派发，诊断如实呈现；已有未完成工作保留，配置合法周期后才恢复。非法、零、负数、小数、非有限值沿既有 `BUDGET_CONFIG_INVALID` 在工作开始前失败。WP0 冻结测试周期及来源，生产值依据部署验证。配置变更是版本化迁移，不按轮次/token/缓存自适应；旧记录不能冒充既有审阅覆盖。
 
-`startServer` 的 pump 只是唤醒来源。即使 Main/Settings/普通维护忙碌，也登记到期，执行等待共享安全边界。保存最早 `first_due_at`、最新到期边界及合并数量；当前未完成 owner 之外，最多一个尚未开始的触发。下一到期基于持久锚点计算，不从完成时间重新计时。向前跳时钟或停机合并错过周期；向后跳时钟不得重复已有到期身份。fixture 使用可注入业务时钟，online 另记真实经过时间。
+`startServer` pump 只是唤醒来源。到期和 fixture 复用现有每 Store 的 `retryNow(store)` / `retryRuntime.now`，不另设第三套时钟。**不使用 Wakeups 触发对齐**：它会创建 TIMER Input，把审阅变成新输入/活动。即使 Main/Settings/普通维护忙碌也登记到期，执行等待共享安全边界。保存最早 `first_due_at`、最新边界/合并次数，未完成 owner 外最多一个未开始触发。下一到期依持久锚点，不依完成时间；前跳/停机合并，后跳不重复身份。真实经过时间单列。
 
-对齐与 Main、Settings、普通摘要/提取发布及关闭共享单写者边界。不持有独立 alignment 锁再等待既有 maintenance promise，避免互等。冻结、选取/读回、模型判断、验证、发布均分阶段落盘。新 accepted input 在下一 checkpoint 边界优先；不为赶周期丢弃正在进行的请求或已完成分段。记录让出，再于交互后继续原进度。当前请求可先完成再让出，沿用单请求 timeout/abort；不能饿死输入或 Settings，安全机会重新出现时对齐也须继续。
+对齐与 Main、Settings、普通摘要/提取发布及关闭共享单写者边界。每次取得 maintenance 所有权**最多处理一个来源/判断分段且最多一个模型请求**，checkpoint 后释放 promise，再考虑下一段；不持锁跑完整轮转/前向校验。当前请求沿单请求 timeout/abort 完成；再次取得所有权前检查输入和 Settings，二者优先。冻结/选取/读回/判断/验证/发布各阶段持久保存。不拿 alignment 锁等待 maintenance，不丢成功进度，不创建第二写者；记录让出/恢复，后续安全机会继续。
 
 owner/epoch 和进度保存在 journal/CAS。更换进程后先核对所有权及保存的请求结果，再派发；复用成功分段。不兼容策略/依赖候选明确标记 STALE 血缘。多次到期不能并发重写或重放风暴。无进展保护按不变的来源/依赖/分段/错误指纹识别故障，给出可恢复阻塞；真正推进后重置保护，不把它当整场工作配额。
 
@@ -43,7 +43,13 @@ owner/epoch 和进度保存在 journal/CAS。更换进程后先核对所有权�
 
 各非空路径按固定循环顺序推进并保存页/片段游标，紧急事项不能不断重启或饿死历史路径。历史范围尚未结束时，连续安全机会必须继续选择下一历史分段。每次机会由实际容量分段，不限制整个轮转总量。原文可跨多次请求，以 offset/hash 接续，保留必要上下文；截断片段不能支持无条件“完整来源已判断”。权威、原话或冲突需要时读回 World fact 的原始证据。
 
-本轮不得不断追逐新增历史：后加事件进入独立冻结的下一轮/范围。当前明确上界读完后，显式开启下一上界，保留已完成范围及不可得空洞。变更来源可优先重查，但不清空无关完成段；来源恢复/版本变化时，以可追踪血缘重开其未解决段。诊断报告冻结全集、选取/读回/判断范围、续读与未审/不可得空洞。**独立审阅游标、普通 `covered_event_sequence`、完整处理/退出 proof、检索索引水位是四个不同概念。**
+本轮不能不断追新增历史。冻结上界 U 到达后，递增 sweep generation，冻结新上界 U2，**从当前会话最早边界重新完整轮转**，即使 U2=U、没有新输入也如此。既往完成只是证据，不豁免今后重查。新增 (U,U2] 在当前工作路径内优先，历史路径仍回到起点，固定轮转避免互相饿死。旧原文重新对照当前记忆，发现后来普通摘要丢掉的约束。完成轮转后的下一到期选择新一轮首段，不选择空尾部；保留旧 generation 回执和空洞，恢复来源显式重开。**独立审阅游标、普通 `covered_event_sequence`、完整处理/退出 proof、检索索引水位是四个不同概念。**
+
+### 3.2a 历史采用前必须完整限定范围前向校验
+
+任何基于序号 s 的历史 add/create、旧约束/值采用或 World 准入，先持久保存为 `PENDING_FORWARD_CHECK`。必须认证并完整读取/判断**当前会话全部 (s,U] 历史**，以及冻结活跃 Scope/Task 关联原件范围和当前权威记录；不能用关键词、已有目标或搜索命中缩小前向范围。这用于发现本身从未入账的后续取消/纠正。只有绑定相同 finding/scope 及来源/依赖身份的完整覆盖才能复用，否则接续完整前向检查。缺片段、来源不可得/不支持但相关、指代或取消含义不明，均保留 unresolved/pending，不创建 OPEN 事项/承诺、有效约束或生效 World。局部分段可记录发现，不能提前采用。
+
+前向门槛通过后，重新校验当前目标/来源/Task/World 权威。若 U 后有新输入，先用显式扩展冻结边界完整分类中间会话尾部与此 finding 的关系，再采用；新输入优先，进度持久保留，不能假定旧快照仍是当前。取消/替代/撤回形成 rejected/superseded finding，原件仍可查，不先制造临时有效义务再取消。全部读完仍有语义歧义时，待合法 Main/Master 决定。当前空账本、Master `DIRECT_STATEMENT` 自动准入都不能绕过此宿主前置校验。
 
 ### 3.3 通过同一权威管线做有依据的修复
 
@@ -51,17 +57,36 @@ owner/epoch 和进度保存在 journal/CAS。更换进程后先核对所有权�
 
 当前 `applyMemoryDelta` 只认证活跃 Main loop 的 CLAIMED inputs，旧事件不能原样合法进入。将其**同一**验证/变更/receipt 管线抽为共享的 prepared delta 与组合提交，保持正常 Main tool 的当前批次校验。增加不暴露给模型/Task 的宿主历史 context，认证冻结审阅 owner、已选源 ref、原始 event/quote、当前目标 revision 和当前替代/生命周期权威。不得伪造新 input、活跃 loop、Master 决定或新 Task 结果。历史修复不是用今天的时间调用 `adoptMaintenanceAuthority`。
 
-operation 幂等身份基于来源血缘、目标/变更及语义 payload，不含运行时间、周期或 attempt；持久保存 payload 身份和 receipt 引用。漏事项/承诺先匹配已有权威身份，再按既有有来源 creation identity 创建；歧义保留未解决，不复制义务。旧观察不能覆盖新进展。历史补限定/纠正对照当前权威作有来源归并，不伪造来源顺序：审阅未带来真实进展时保留当前 activity/source-state 元数据；确实补入当时漏掉且未被替代的状态转移时用真实旧事件时间。审阅时间另记。terminal、partial/waiting scope、unknown effects 保持既有 guard；旧原件不能重开完成/取消义务，真正 reopen 仍要求既有政策下的新 Master 原件。
+operation 幂等身份基于来源血缘、目标/变更和规范语义 payload，不含时间/周期/attempt；保留 payload 与 receipt。先匹配已有身份再创建，歧义不复制义务。历史修复的同一 delta receipt/event 明确 `actor=HOST`、`origin=ALIGNMENT`，正常 Main 保持 `MAIN`。事项 `last_activity_at`、真实 source/semantic time 如实保留，审阅不是活动，旧来源不能覆盖新进展。`Consciousness.memory_updated_at` 保持单调（既有值与真实来源语义时间的 max），不能倒退到旧事件、也不因审阅推进到现在；audit/commit 时间另列。terminal、residual scope、unknown-effect guard 不变；旧证据不能 reopen，仍需既有合格新 Master 原件。
 
-约束修复复用已认证 summary-authority/merge 规则；同一消息只有部分内容被替代时按相关 claim/quote 判断，不能整段复活或丢掉其他有效规则。独立账本保护 OPEN 承诺，包括无 Task 义务。模型自身承诺保留 MODEL 来源并沿既有提取规则，不能当 Master 指令。Task 成功只解除其权威结果确实覆盖的义务；对齐不伪造 Task 完成或授权外部效果。
+普通 summary authority **v5 保持严格**，保留 `authority-natural.test.ts` 中新主题不能继承别的 item supplement 权威的拒绝断言。新增独立宿主能力 `alignment-authority-v1`，不放宽普通 summary authorizer，也不伪造 Master control 决定。共享 prepared-delta payload 版本为 `memory-delta-v2`，兼容 v1 Main-tool 输入；宿主专用 variant 在现有 lifecycle delta 外新增显式字段 patch。准备 mutation 前校验真实 quote、claim 权威、前向 proof、target revision 和字段 preimage。部分替代按 claim，不整段复活/抹除。来源注解缺失/畸形须形成可见 validation finding/retry 或 pending，不能静默采用或标完整成功。#144 R2-1 纳入回归和 online 请求合同。
+
+| 发现类型 | 具体写入口及权威 / 发布 |
+| --- | --- |
+| 修正事项值 / 决定 | 宿主 `memory-delta-v2` field patch 更新 `MemoryItemState.item.summary` 或指定 `decisions` 条目，沿共享 prepared delta/组合提交；校验旧字段 preimage、权威替换 quote、前向门槛及当前 revision。改文本不等于改 World。 |
+| 为既有断言补限定 | 同一宿主 field patch 更新指定 summary/constraint/decision 和 provenance ref；保留其他字段/约束和真实活动。来源关联/scope 歧义只保存 pending finding。 |
+| 遗漏历史 Master 约束，包括新主题 | 完整前向门槛后，明确且仍有效的 Master 原件通过 `alignment-authority-v1` 自动采用；共享有来源 create/field-patch，稳定身份和旧时间。不能因 historical-only 就永远 pending；推断/权威歧义仍 pending。普通 v5 拒绝测试不变。 |
+| 漏事项 / 承诺 | 共享 prepared delta 的既有 create 语义，加宿主历史认证及前向门槛；模型原生承诺沿既有 commitment-extraction 证据路径，保留 MODEL，不推成 Master 授权。身份/scope 不明则 pending。 |
+| 状态转移 | 既有 lifecycle delta，宿主历史 context/当前 target revision，完整后续状态核对；terminal/Task/residual/unknown-effect guard 不变，不直接写 Task 域。 |
+| World 新增 / 纠正 | #146 Main 既有 proposal/admission，先过宿主前向门槛；独立 World receipt，准入后重建 memory 依赖。推断/第三方/冲突保持既有 pending 政策。 |
+| 冷历史仅指针 | `AlignmentFinding` 保存 typed source refs、scope、disposition、provenance；只读 alignment diagnostics 及既有 `memory_state` 新 `view=alignment_findings` 提供查询。当前事项确需的指针经 source-only host patch 加入 `source_refs`，不刷新活动；无关冷 finding 不进常驻文本。 |
+| 冲突 / 覆盖不足 | `AlignmentFinding` 保存 unresolved/pending、竞争来源和缺失范围，不成为有效事实/义务；同一只读 view 供 Main 查看，后续只能经合法 Main/Master 权威解决。 |
+
+T2 修复成功要求有效遗漏真正采用且后续 Main 正确使用；pending 只能计发现证据。OPEN 承诺保持独立保护。Task 成功只解除实际覆盖义务，对齐不能授权效果。
 
 World 提案沿 #146 Main admission，保留明确 Master 原话/纠正，同时独立保留推断、第三方、冲突和 pending 候选。读回/重复待审候选不得晋升为有效 World。World 准入有自身 operation/receipt 和重校验；若改变对齐依赖，最终记忆发布前重建受影响候选。既有域分别提交时，不伪称跨 World+memory 原子事务。
 
 ### 3.4 完整发布、无变化、STALE 与恢复
 
-为 #147 显式扩展 alignment owner/kind，复用 freeze、持久候选、阶段证据、`withCyclePublication`/journal-CAS 不变量和恢复校验。保存基础 consciousness revision、目标版本、World fact/admission 版本及有效性、来源撤回状态、Task/承诺版本、Settings 身份、来源边界和 policy。发布前验证所有相关依赖；基础失效则 STALE，保留原因和读回进度。受影响段重新读取/判断，未受影响段经校验后复用；不能盲重试同一 stale 候选或覆盖新事实。
+选用**独立持久 record type，不扩展 `MaintenanceCycle` 及其 owner union**：`AlignmentSchedule`（session/config/anchor/due/coalesce）、`AlignmentSweep`（generation/bounds/路径游标/空洞）、`AlignmentJob`（segment/stage/request/candidate/dependencies/首错）、`AlignmentFinding`（有来源判断/前向门槛/处置/修复 receipt）。`AlignmentJob.publication_ref` 指向独立版本化 `AlignmentPublication` CAS proof。记录/状态合同及 Store replay/index 注册归 WP1。复用 #147 来源冻结、checkpoint、CAS 校验和原子提交模式/辅助函数，但**不把 alignment 记录传给 `withCyclePublication`**，不创建普通来源 complete proof，不成为普通 cycle owner。
 
-prepared memory deltas、候选投影与 alignment 发布回执在适当的同一 journal 事务组合提交。owner 的必要阶段及适用提取/准入处置完成才算 complete；deferred 提案明确 pending。单段 finding 完成和整轮覆盖完成是不同状态。普通 summary、commitment extraction、alignment review 和 raw exit 各有回执及关联。缺失提取或必要来源阻止依赖它的判断/发布/普通退出 proof；Settings、新 Master 限制及无关安全 Main 工作通过既有合法路径继续，测试要证明没有全局互等。
+每类记录有 schema/policy 版本、session/domain 和稳定 ID。Schedule 状态为 `not_configured|active`，pending due identity 与 owner 分开；Sweep 为 `IN_PROGRESS|COMPLETE|BLOCKED`，COMPLETE 仅表示冻结枚举范围均有显式处置，保留空洞数，不代表普遍语义成功。Job 为 `PENDING|READING|JUDGING|VALIDATING|COMMITTED|NO_CHANGE|STALE|FAILED`，恢复保留 stage cursor、request/result ref、next attempt、first error。Finding 为 `PENDING_FORWARD_CHECK|UNRESOLVED|ADOPTED|REJECTED|SUPERSEDED|POINTER_ONLY|NO_CHANGE`，包含前向边界/coverage proof、来源/目标依赖和可选 mutation/World receipt。失败/stale job 关联 replacement，不删除；集合身份和实际读回分别验证。这是 WP1 要实现的设计合同，不是假称现有代码。
+
+全局 consciousness revision 仅记录为观察基础；发布门槛用相关 target/field preimage、事项/承诺版本、World 有效性/admission、来源撤回、Task 状态及适用 Settings 身份。无关 item 更新可基于当前 consciousness 重新组合，保留无关字段；相关变更才 STALE/重读。不能仅因全局 revision 不同饿死合法修复；有效分段复核后复用，保留 stale 血缘，不覆盖新事实。
+
+prepared memory deltas、当前合并投影、finding 处置和 `AlignmentJob` 发布引用在同一 journal 事务提交。job 可完成审阅但明确含 unresolved finding，不能把 pending 修复标 adopted。轮转覆盖和语义解决状态分开。普通 summary、extraction、alignment、raw exit 各自回执/关联；提取/来源缺失阻止其依赖的采用，以及独立需要它的普通退出 proof，不阻止 Settings/新限制和无关 Main 合法推进，不能全局互等。
+
+WP4 在 `completedProofs`/`proofSources`/`unprocessedMessages`、`withCyclePublication` supersession、`Store.completedMaintenanceBySource`/`completedMaintenanceForSource` 及 `compact()` open-`MaintenanceCycle` 分支执行负例。alignment 记录绝不进入这些 index/枚举：同一 `main.message` 上 COMPLETE alignment 不授予退出、不替代 FAILED/STALE 普通周期；PENDING alignment 不改变普通 full refresh 路径。普通 owner union 保持 `CompactionJob|SettingsApplication`；alignment 索引使用独立 record type。replay/read 拒绝跨类型 proof/ref 混淆。共享互斥不等于共享处理覆盖。
 
 无变化基于规范化后的模型可见语义内容，不基于时间、journal sequence、World-ref bookkeeping 或 record revision。无差异时只提交 audit/progress/diagnostic 记录，consciousness 渲染字节、事项身份、真实活动和义务状态相同。真正修复及时发布，不以缓存设门槛；保留修复前版本和所有原始 journal/CAS。
 
@@ -69,9 +94,11 @@ prepared memory deltas、候选投影与 alignment 发布回执在适当的同�
 
 ### 3.5 请求组织与版本化只读观察
 
-沿 #123 请求组织和 #144 动态 typed 来源。静态 system/tool 权限保持稳定，当前源 ref/材料进入适当动态请求证据；验证真实序列化请求、输出/工具余量、原文分片。分别计发现、实际原文读取、判断、语义使用，不为缓存跳过到期工作。
+沿 #123 请求组织和 #144 typed 来源。对齐请求使用 `Context.purpose=ALIGNMENT`、`BudgetRole=alignment`，初始明确回退既有 summary-role 容量配置，但独立归因。WP1 扩展 purpose/role 与正常 request/transport metadata，不伪装 MAIN、Task 或普通 compaction。模型**只接收宿主认证分片和结构化 finding，不授予读写工具**；可返回需要更多 source ID/上下文的结构请求，由宿主校验集合后在下一 checkpoint 分段读取。可选模型请求不能取代确定性完整前向覆盖。真实最终请求保留 refs、容量/输出/工具余量及证据，发现/读回/判断/使用分列。
 
-拟升级 diagnostics schema/capability 为 **v4**，新增 alignment capability v1，并定义 v3 消费者的兼容行为。通过既有诊断服务提供 owner-only 分页 alignment view 与 overview 摘要；精确 route/type 在 WP1 冻结，预期路径为 `GET /api/v1/diagnostics/alignment`。返回 config/due/coalesce、owner/basis、路径/范围/游标、selected/read/judged/unreviewed、发现/修正/no-change、World 待审分流、STALE/恢复/首错、stage/publication 及后续使用引用。普通维护和索引各自标识；未知为 null/unavailable，不写零或 complete。只返 ref/hash 和有界 metadata，不返回原始私有 prompt/源正文。GET 不 pump、catch-up、调度、重试、写入或调用模型；重复查询保持 journal/object/request 数不变。
+所有既有路由及 `/core` capability 统一升级 diagnostics schema/capability **v4**；`GET /api/v1/diagnostics/alignment` 提供 alignment capability v1。不存在带 alignment owner 的 v3-shaped response；maintenance view 仍只列普通 `MaintenanceCycle`，保留原封闭 owner union。仅支持 v3 的消费者须明确拒绝/报告 unsupported v4，不能静默视为普通维护；不声称隐式 v3 协商/回退。新消费者读历史 v3 snapshot 不编造 alignment 字段。返回 due/coalesce、basis/dependency、前向检查/回卷 generation、read/judged/unreviewed、处置/修复/pending/STALE/恢复/首错和 publication/use refs，未知保持 null/unavailable。GET 只读，不返回私有原文，不 pump/catch-up/调度/重试/写入/模型派发。
+
+WP5 负责 `docs/api/v1/schema.json`、`operations.json`，通过 `npm run api:generate` 生成 `openapi.json` 和 `src/pi_secretary/src/api/contracts.ts`，以及路由和 `application-service.ts` `/core` 版本声明。盘点/更新仓库消费者：diagnostics/maintenance/recall/memory view；API client/schema 校验与 #123/#124/#144/#147 测试；`scripts/agile-diagnostics` snapshot/report 及测试；`activity-history.ts`、`transport.ts` 和 ALIGNMENT 影响的 request/retry/outcome 测试；使用 capability 的 TUI/client、Core benchmark adapter。外部通用 secretary-benchmark 消费者迁移仍归 benchmark #7，交付 v4 兼容合同，不反向阻塞；即使无需改代码也记录盘点结论。WP1 负责 stored schema/生成 `contracts.ts` 及 BudgetRole；WP5 负责 wire schema/生成 API contracts，跨所有者变更串行协调。
 
 ## 4. 工作包、文件所有权与顺序
 
@@ -80,14 +107,18 @@ prepared memory deltas、候选投影与 alignment 发布回执在适当的同�
 | 工作包 / 执行角色 | 交付与正常入口 | 验收及文件所有权 |
 | --- | --- | --- |
 | WP0 — 轨迹及隔离冻结；证据执行 agent，复杂 harness 设计由 Astra high | 映射实际 #122 M2/M3/M5/M6/C16 轨迹/首次结果，冻结受影响题、来源全集、测试周期、前后判据及设施归属。历史材料只读，不重放旧请求。产品对照基线为 #144 合并树。 | 来源/断言映射及缺档；自然问题与注入诊断分开；online 角色/模型 ID、逐请求防重/恢复及完整性清单。Core 证据在本 issue 目录；确有需要且获授权的通用 benchmark 基建在 secretary-benchmark。 |
-| WP1 — 持久合同与调度；Astra high | schema/生成类型、周期配置、owner/progress/dependency、pump 到期登记和共享安全边界。`src/contracts/contracts.schema.json`、生成 `contracts.ts`、`host.ts`、`host-context.ts`、`app.ts`、`memory-maintenance.ts`、`settings.ts`、新 `memory-alignment*.ts`，调度/重启 fixture。 | 零新输入也到期；配置版本切换；最早 pending 保留/合并；单写者；公平让出；前后时钟跳变；到期 checkpoint 前后重启；bookkeeping 不改记忆。并行前先冻结 WP2/3/5 接口。 |
-| WP2 — 确定性双源审阅；Astra high | 路径选择、完整会话冻结轮转、活跃 Scope/Task 来源、typed 分页分片和证据判断。新 `alignment-sources.ts` / `alignment-review.ts`，必要时最小修改 `memory-sources.ts`、`maintenance-supplements.ts`、`summary-authority.ts`，这些文件归本包。 | 缺于 consciousness/World/新输入的旧主题仍可发现；World/Log 实际读取；显式空洞；无关键词依赖；多页/多请求续读无丢失、无路径饥饿。M2/M6 fixture，不提交私有原件。 |
-| WP3 — 统一历史增量与合法修复；Astra high | prepared delta/提交管线、宿主历史认证、稳定身份/语义活动/权威及 World 分流。`memory-state.ts`、`memory-extraction.ts`、必要的 `world-admission.ts`/Main adapter，权威 fixture。 | Main 当前批次门禁不变；漏事项/承诺用同一管线和旧时间幂等修复；终态/撤回/替代/pending 不越权；部分替代保留其余有效限定；无直接 Task 状态写入。M3/M5/M6 fixture 与重复审阅不变性。 |
-| WP4 — 完整周期集成与恢复；新 Astra high | 将 WP1–3 接入 #147 owner/stage 发布、请求 checkpoint/让出、Settings 和原文退出。`maintenance-cycle.ts`、`maintenance-recovery.ts`、`maintenance-repair.ts`、`memory-summary.ts`、`settings-memory.ts`、`main-loop.ts`，必要 Store/验证扩展。 | 冻结候选竞态 STALE 后正确恢复；增量/发布原子崩溃点；复用已保存完整响应；提取失败不永久拖住 Settings/Main；退出仍需普通 proof；v4→v5 unfinished-owner，含 R5-1。具体集成测试由执行 agent 完成。 |
+| WP1 — 持久合同与调度；Astra high | 独立 Alignment schema/状态/索引和生成类型、固定配置/时钟、ALIGNMENT purpose/role、pump 到期及共享安全边界。`src/contracts/contracts.schema.json`、生成 `contracts.ts`、`host.ts`、`host-context.ts`、`app.ts`、`memory-maintenance.ts`、`settings.ts`、新 `memory-alignment*.ts`，调度/重启 fixture。 | 零新输入也到期；配置版本切换；最早 pending 保留/合并；单写者；公平让出；前后时钟跳变；到期 checkpoint 前后重启；bookkeeping 不改记忆。并行前先冻结 WP2/3/5 接口。 |
+| WP2 — 确定性双源审阅；Astra high | 完整会话持续回卷、限定范围完整前向门槛、活跃 Scope/Task 来源、typed 分页分片和判断。新 `alignment-sources.ts` / `alignment-review.ts`，最小来源读取变更限 `memory-sources.ts`、`maintenance-supplements.ts`；普通 summary-authority v5 不变。 | 缺于 consciousness/World/新输入的旧主题仍可发现；World/Log 实际读取；显式空洞；无关键词依赖；多页/多请求续读无丢失、无路径饥饿。M2/M6 fixture，不提交私有原件。 |
+| WP3 — 统一历史增量与合法修复；Astra high | 共享 v2 prepared delta/field-patch、独立 alignment-authority-v1、宿主归因/旧活动、finding/指针及 World 分流。`memory-state.ts`、`memory-extraction.ts`、必要的 `world-admission.ts`/Main adapter，权威 fixture。 | Main 当前批次门禁不变；漏事项/承诺用同一管线和旧时间幂等修复；终态/撤回/替代/pending 不越权；部分替代保留其余有效限定；无直接 Task 状态写入。M3/M5/M6 fixture 与重复审阅不变性。 |
+| WP4 — 完整周期集成与恢复；新 Astra high | WP1–3 采用独立 Alignment 记录，复用 #147 checkpoint/原子提交模式；单请求让出、Settings、普通周期/退出隔离。`maintenance-cycle.ts`、`maintenance-recovery.ts`、`maintenance-repair.ts`、`memory-summary.ts`、`settings-memory.ts`、`main-loop.ts`，必要 Store/验证扩展。 | 相关依赖竞态 STALE 后恢复，无关更新安全重组；普通 proof/index/compact 负例；增量/发布原子崩溃点；复用已保存完整响应；提取失败不永久拖住 Settings/Main；退出仍需普通 proof；v4→v5 unfinished-owner，含 R5-1。具体集成测试由执行 agent 完成。 |
 | WP5 — 诊断与双语文档；诊断编码 Astra high，边缘文档另一个合适执行 session | 版本化 route/projection、兼容 fixture、现行说明和测试入口。`diagnostics.ts`、`maintenance-diagnostics.ts`、`memory-diagnostics.ts`、既有 API service/router、新 alignment diagnostics；`docs/{memory-and-prompts,state-machines,data-model,operations,world-memory}.md`、diagnostics contract、相关 `docs/data`、test README、translations/生成。 | 只读不变性、稳定分页、unknown/zero 区分、四种覆盖分开、正确错误/私有引用；生成英文镜像并 `npm run docs:check`，不生成 docs/ja 或 docs/fr；仅改受影响现行说明。 |
 | WP6 — 局部 correctness 与真实语义验收；新 Astra high 测试执行 agent，独立证据判读 session | 隔离正常入口预检、冻结轨迹/恢复实验、真实请求与后续 Main 行为核对、覆盖矩阵及 #125 交接。Core 专用 harness `test_case/online/issue145/`、`test-issue145-live.ts`，`test_case/offline/issue145/`。 | §5 每项必要能力有准确 candidate/config/run 证据，或明确 failure/blocker；保留首错、合法同响应裁定和重新冻结。调度整体验收后交独立 Claude 实施复核；工具跑通/局部 benchmark 不能替代语义缺口。 |
 
-顺序：WP0 与 WP1 可并行，因为历史证据/题目不改 schema/runtime。WP1 接口验收后，WP2 与 WP3 按分离文件所有权并行，共享接口变动交回 owner；不能并发改 `summary-authority.ts` 或 schema。WP4 依赖 WP2/3，对维护/Settings/host 集成文件互斥。WP5 诊断可在 WP1 接口冻结后独立开展；现行手册生成待 WP4 行为确定。WP6 在 WP4/5 和 freeze 验证完成后开始。online runner 不共享设施或请求 reservation 台账。新增范围/schema 迁移风险交 Master 决定；已批准范围内的实现细节由执行者记录，不反复请示。
+R1 修订现在固定 schema/权威设计，WP1 负责落地验证，不再延后选择互相矛盾的路线。补充所有权：WP1 管独立 Alignment 状态/`store.ts` index 注册、stored schema/生成类型、`budget.ts` role、`transport.ts` 初始 purpose；WP2 管回卷 generation 和完整前向读回/判断；WP3 管 `alignment-authority-v1`、v2 field-patch/receipt、finding 持久化和只读 `memory_state` view；WP4 管指定普通周期隔离负例及原子组合提交；WP5 管 API schema/operations/OpenAPI/生成合同及消费者迁移。`transport.ts`、`main-tools.ts`、stored schema 和生成文件串行交接，不能多人并改。WP4 集成独立 Alignment 记录，**不扩展普通 cycle owner**。
+
+顺序：WP0/1 可并行，证据/题目不改 runtime。WP1 接口验收后 WP2/3 按分离文件并行，共享接口交回 owner；普通 v5 的 `summary-authority.ts` 保持，alignment 权威独立模块。WP4 依赖 WP2/3，独占维护/Settings/host 集成。WP5 可在 WP1 后改自身文件，但共享 purpose 消费者须明确交接，最终手册等 WP4。WP6 待 WP4/5 和 freeze 验证。online 不共享设施/请求台账。新范围/不可逆迁移交 Master，已批准细节记录不逐次确认。
+
+新增必需 fixture：(R-B1) 完整轮转后无输入周期回卷并推进；后续普通摘要漏掉已审旧约束，下一完整轮转重新发现。(R-B2) s 的历史创建与不同页 t≤U 的未入账取消/撤回，当前无 item/World：完整前向判断前无有效采用，之后也不采用；末页缺失保持 pending，恢复后接续，并覆盖校验期间 U 后新增尾部。(R-B3) 写入口表每行都有正/负来源、field preimage、HOST receipt、旧活动、单调 `memory_updated_at` 断言；缺注解、历史新主题采用、普通 v5 拒绝不变分别验证。(R-B4) COMPLETE/PENDING alignment 不授权退出、不替代普通 failed/stale、不进普通 source index、不改 compact 选择；v3 历史与 v4 当前 schema 分别验证。另测无关 item 更新不 stale、相关更新 stale、非法/未配置周期、无 TIMER Input、每次最多一个请求后让出。
 
 ## 5. 需求—证据覆盖矩阵
 
@@ -95,9 +126,9 @@ prepared memory deltas、候选投影与 alignment 发布回执在适当的同�
 
 | ID / issue 验收 | 必要程序证据 | 必要真实语义证据 / 工作包 |
 | --- | --- | --- |
-| A1 — 周期空闲、忙碌/合并/让出/重启 | 受控业务时钟、配置周期/无新 turn、错过周期、长忙碌、分段让出、epoch/进程更换、配置变更、无并发写者/重复派发。 | 真实经过无输入周期，实际读取 World+Log 并推进独立历史游标；穿插真实 Main 交互并恢复。WP1/4/6。 |
+| A1 — 周期空闲、忙碌/合并/让出/重启 | 既有可注入时钟，已配置/未配置/非法周期，无 TIMER Input，到期/合并/回卷、单请求让出、进程更换/配置切换，无并发写者/重复派发。 | 真实经过无输入周期，实际读取 World+Log 并推进独立历史游标；穿插真实 Main 交互并恢复。WP1/4/6。 |
 | A2 — 双向、漏旧历史 | 全会话边界包含已退出且所有摘要都未提及的片段；活跃 Scope/Task 来源；多页多段轮转及空洞。 | 自然形成的旧常驻值由权威原件纠正，同时无新提示独立找回旧遗漏；实际使用原话，记录修复前失败/缺失。WP2/3/6；M2/M6。 |
-| A3 — 义务、身份、权威、不复活 | 同一 delta receipt、稳定 ID/旧活动、重复 replay、终态/撤回/替代/pending、partial/waiting/residual scope、模型承诺与 Master 区分、Task 无新能力。 | 至少两个普通维护周期，保留旧约束和 OPEN 义务，推断/pending 不升级、旧值/完成义务不复活，Main 答复/动作正确使用修复状态。WP3/4/6；M2/M3/M5/M6。 |
+| A3 — 义务、身份、权威、不复活 | 同一 delta receipt、稳定 ID/旧活动、重复 replay、终态/撤回/替代/pending、partial/waiting/residual scope、模型承诺与 Master 区分、Task 无新能力。 | 至少两个普通周期保留旧约束/OPEN 义务；采用前发现未入账后续取消；推断/pending/终态权威不变，Main 正确使用修复状态。WP3/4/6；M2/M3/M5/M6。 |
 | A4 — 无变化与观察 | consciousness 渲染字节相同，审阅 bookkeeping 不改活动/身份；v4 兼容/只读/分页/unknown。 | 无变化到期仍读取并留进度；真实纠正及时生效。核对最终 wire 中记忆块稳定，不用 provider cache 分数代替。WP1/5/6。 |
 | A5 — 原文使用及边界明示 | list/read/slice/judgment/repair 回执分开；未解决/缺失范围与冲突处置；双源 hash。 | 核对真实对齐请求、发布修复及随后真实 Main 请求/答复/动作；命中不是读回，读回不是正确使用。WP2/5/6。 |
 | A6 — stale/Settings/提取/退出/重启 | freeze 到 commit 间注入 World/Task/承诺/Settings/consciousness 变更，响应落盘后崩溃，退出负例，来源恢复，legacy plan。 | 同血缘 online 恢复轨迹，自然形成记忆、真实进程更换和正常 Main 接续；transport/fault injection 明确独立标注。WP4/6；C16/M5。 |
@@ -110,11 +141,11 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 
 - **T1 / M2+M6：** 自然多事项输入、权威纠正与独立长期限定、相关有效 World 和原始措辞；普通维护形成待检查状态。空闲对齐修复旧值/漏限定，Main 后续使用新值并保留限定。含同一原消息内一个 fact 被替代、另一个约束仍有效。
 - **T2 / M2+M5：** 当前会话中旧义务/约束缺于 World、items 和当前上下文，无后续主题提示。先记录对齐前缺失和原始 event，再让确定性轮转发现；统一增量修复漏事项/承诺，保留稳定身份/旧时间；随后真实 Main 规划或隔离授权效果。活跃 Scope/Task 原件作为第二覆盖切片，不能改写成 Master 发言。
-- **T3 / M3+M6：** 暂定推断、第三方报告、pending World 候选历经至少两个普通周期和定期检查不提升权威；含撤回/替代及完成/取消义务，旧原件不能复活。Main 后续区分 confirmed/uncertain/withdrawn，不执行已取消效果。
+- **T3 / M3+M6：** 暂定推断、第三方报告、pending World 候选历经至少两次普通周期和检查不升级。含旧未入账义务/事实与远后、不同页同样未入账的取消/撤回：两者均不在当前权威，完整前向核对前 pending，之后拒绝采用；Main 不执行取消效果、不陈述撤回事实。同时覆盖已入账撤回/替代/完成及不确定性区分。
 - **T4 / C16+M5：** 同一血缘至少两个**普通**完整维护周期、可证明的原始上下文退出、真实 OS 进程更换、恢复 due/分段状态及 Main 原文读取/使用。STALE/提取失败/Settings 放在明确分支或 fixture 诊断，不拼接无关 run 充当 C16。
-- **T5 / A1+A4：** 无新事件的连续到期检查，审阅分段期间加入真实输入；证明持久公平推进、未完成进度保留、无重复效果，无语义变化时渲染完全相同。真实经过时间与加速业务时钟 fixture 各自回执。
+- **T5 / A1+A4：** 无新事件连续到期直至一轮完成并回卷新完整轮转，再在分段期间加入真实输入；观察公平推进、保存进度、无重复、无变化时渲染相同。自然出现后续普通维护遗漏时验证无输入重新发现；否则明确该语义机会未达，fixture 注入不能证明 online 重新发现。真实与受控时钟回执分列。
 
-不得直接改/破坏 consciousness 制造 online 成功；这种注入仅作标注的诊断 fixture。普通维护若未自然形成必要修复机会，应报前提未达，no-op 不是修复能力证明。可用时在 #144 基线上保留预定对照轨迹及观察失败/缺失，再以相同材料/配置运行批准候选。需要改场景时保留失败/未达 run，说明理由重新冻结，不能无限追加历史直到出期望成绩。批准范围内复测沿工作流执行，不逐请求请示。
+不得直接改 consciousness 制造 online 成功；注入仅作标注诊断 fixture。未自然形成修复机会则报前提未达，no-op 不是修复证明。**每条声称修复的轨迹必须实际运行 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8` 修复前基线**，保留失败/缺失和准确证据，再以相同材料/配置跑候选。基线走其正常 pump/维护，记录 #145 能力缺失，不能修改基线模拟对齐。“可获得时”仅适用 #122 归档，不豁免该基线。改场景保留旧结果和有理由的新 freeze，不无限追加直到成功；批准范围内复测不逐请求请示。
 
 主组使用官方可用 DeepSeek Flash 系列，冻结前核实请求和实际 served ID。若批准冻结包含对照，则为 GPT 6 Luna、GPT 6.2 Sol；额度耗尽如实登记，不暗中替换。不引入全 benchmark 排名或强制全对照矩阵。支持语义结论的 Main 和受影响维护/判断角色必须真实；fixture 角色明确标注，不能证明后续 Main 使用。独立语义判读对照来源包和实际行为；exact-match regex 不能静默覆盖首次失败，同响应裁定另列且不重发。
 
@@ -140,4 +171,4 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 2. **Master 确认已复核计划后，才开始实施/真实工作。** 不编造生产周期绕过部署验证。未定政策/接口在复核回执显式列出，不能静默延后再宣称验收完成。
 3. 批准工作完成后，调度对照 A1–A8 准确版本/证据验收；独立实施复核针对真实候选，后续提交接受相应复核。将发现、覆盖、首错、缺证及 draft PR 交 Master 决定，不继承 #144 合并授权。
 
-计划待决项：Master 批准；独立复核结论；WP0 准确测试周期/模型身份及可用原始轨迹映射；WP1 最终持久 schema/route 兼容及周期配置缺失时的文档行为。它们是有界设计/freeze 决策，不允许缩减无输入触发或历史范围。生产周期、部署与 #125/#126 规模验收为后续事项。当前 #145 状态为**计划已准备，实施及产品/online 测试未运行**。
+待决关口为独立 R2 结论与 Master 批准。WP0 仍需冻结测试周期/模型 ID 和可用 #122 归档映射，但不再延后本轮已固定的回卷、前向门槛、修复权威、记录隔离、未配置周期和 v4 兼容决定。生产周期、部署、#125/#126 规模验收为后续事项。当前状态为**R1 计划修订已准备、独立回审待定，实施及产品/online 未运行**。

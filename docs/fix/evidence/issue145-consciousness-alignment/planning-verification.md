@@ -45,3 +45,22 @@ The activity index provides bilingual plan/status navigation; it is not among ge
 Product build/typecheck/correctness/CI/online/benchmark: **NOT_RUN — planning-only scope**, not passed or failed. No installation, product start, database creation, real request, credential access, push, PR, merge, deployment, closure, archive mutation or cleanup occurred.
 
 Independent local Claude Code plan review: **NOT_YET_RUN** by this executor; the coordinator arranges it after handoff. Master plan approval: **PENDING**. Product/semantic claims A1–A8 remain **NOT_RUN**. The #144 CI/live numbers cited are inherited version-bound receipts, not new #145 acceptance.
+
+## R1 修订轮验证 / R1 revision verification
+
+2026-12-12 · revision base `5931ba82faa523ebc57c60434b145908c5b911e2`. The earlier NOT_YET_RUN status above describes the initial planning package; the coordinator subsequently obtained independent R1 **CHANGES_REQUIRED** on `df9ad3beefdc888b2d53424c125a2eece87632ac`. This revision accepts all B1–B4 and N1–N9 and records dispositions in `plan-review.md`; independent R2 and Master confirmation remain pending. / 上段未复核为初始轮次历史状态；本轮已经处理 R1 全部意见，但未自称独立通过。
+
+Read the complete shared R1 receipt and private full verdict. Targeted source checks confirmed delta field limitations, ordinary v5 new-topic rejection, source-based ordinary cycle proof/supersession indexes, compaction open-cycle branch, injectable clock/Wakeups distinction, API generators and shared diagnostic-version consumers. No implementation, real model dispatch, benchmark, facilities or credentials were touched. The private reviewer files and original R1 text/SHA remain unchanged.
+
+本轮定向检索误列了不存在的 `request-diagnostics.ts`，`rg` 报该文件不存在；已直接查阅实际 `diagnostics.ts`、`transport.ts`、`application-service.ts` 及 API generator/消费者。仅盘点工具错误，无产品测试失败。 / One exploratory `rg` named absent `request-diagnostics.ts`; actual diagnostics/transport/service and consumers were inspected instead. This was a read-only tooling error, not a product failure.
+
+| Check / 检查 | Result / 结果 |
+| --- | --- |
+| `git diff --check` / `git diff --cached --check` | PASS; no whitespace errors. |
+| `npm run docs:check` | PASS on this revision: 673 Markdown files, 4709 local links, zero errors. |
+| Localization phase | PASS: 140 sources, 142 localized pages, 875 translation units current. |
+| Bilingual scope | Both plans contain matching contract sections, write-path table, WP0–WP6, A1–A8, T1–T5 and R-B1–R-B4 tests; English capacity wording now matches Chinese. |
+| Original review preservation | Changes to `plan-review.md` append executor dispositions only; original R1 findings, verdict and reviewed SHA remain intact. |
+| Change boundary | Six existing Markdown files only: plans, inventory, review dispositions, this verification and activity index. No product/schema/generated API/workflow diff, no push. |
+
+Mandatory baseline runs, historical wraparound, full forward checking, authority/record isolation and consumer tests are **planned**, not executed. Product/online/CI evidence remains **NOT_RUN**. The exact revised candidate is the commit containing this section, to be pinned by the coordinator for R2.

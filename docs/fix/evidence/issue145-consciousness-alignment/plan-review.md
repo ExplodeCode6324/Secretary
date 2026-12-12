@@ -46,3 +46,27 @@
 ### 回执验证 / Receipt validation
 
 `git diff --cached --check` and `npm run docs:check` passed. Link check covered 673 Markdown files and 4,706 links. Localization confirmed 140 sources, 142 pages and 875 translation units current. 本次仅校验复核回执文档。
+
+## R1 修订处置 · 待 R2 / R1 disposition · R2 pending
+
+2026-12-12 · 修订起点 / revision base `5931ba82faa523ebc57c60434b145908c5b911e2`（原计划 `df9ad3b` 加 R1 回执）。本节仅执行 agent 的逐项处置，不是 reviewer 通过结论。原 R1 表、私有完整 verdict 及原 SHA 保留不变。 / This is the executor's response, not independent approval; the original R1 findings, private full verdict and reviewed SHA are preserved.
+
+全部四项阻塞及九项建议采纳，未拒绝任何发现。 / All four blockers and nine nonblocking findings are accepted.
+
+| ID | 处置 / Disposition | 文档位置及计划验收 / Location and planned acceptance |
+| --- | --- | --- |
+| B1 | 明确每轮从会话起点重新完整回卷，新上界可等于旧上界；新尾部在当前工作路径优先，不挤掉历史。 / Explicit repeated full passes, even with no new input. | 双语 §3.2、R-B1、T5：完整轮转后无输入继续游标；普通维护后来遗失旧约束时下一轮找回。未自然发生的 online 机会单列未达。 |
+| B2 | 历史采用先完整核对 (s,U] 全会话及冻结活跃关联范围，再验证新增尾部/当前权威；缺页或歧义只 pending，不能先创建后取消。 / Full bounded forward gate before any historical adoption, including World direct statements. | §3.2a、R-B2、T3：不同页、创建和后续取消均未入账；缺末页/恢复、U 后新增输入；必须无临时 live 义务/事实。 |
+| B3 | 独立 alignment-authority-v1 + 同管线 memory-delta-v2 host field patches；逐类表固定值/限定/新约束/事项承诺/状态/World/指针/冲突入口。明确有效旧 Master 约束可自动采用、歧义 pending；普通 v5 和拒绝测试不变。 / Concrete per-finding write paths and host authority, preserving ordinary summary v5. | §3.3 写入口表、R-B3、T1–T3；T2 adopted+Main 使用才计修复，pending 只计发现。AlignmentFinding 为指针/冲突落点，read-only memory_state view 可查。盘点新增 R2-1 和缺注解验证。 |
+| B4 | 固定独立 AlignmentSchedule/Sweep/Job/Finding 与独立 CAS publication proof，绝不作为 MaintenanceCycle owner；单独 Store index/replay。 / Separate record/proof namespaces, not owner-union expansion. | §3.4/3.5、R-B4：completedProofs/proofSources/unprocessedMessages、supersession、completedMaintenanceBySource、compact 分支负例。WP1 stored schema/index，WP5 API schema/operations/generated API/OpenAPI，普通 closed owner union 不变。 |
+| N1 | 全局 consciousness revision 仅观察；相关 target/field/来源/Settings 依赖判 stale，无关更新基于当前状态重组。 / Relevant dependency validation avoids unrelated revision starvation. | §3.4、WP4/R-B4 后续测试：无关 item 可继续，相关更新 stale/re-read。 |
+| N2 | 未设周期 not_configured、不产生 due/派发，保留未完成记录；非法值沿 BUDGET_CONFIG_INVALID。 / Settled absent/invalid configuration semantics. | §3.1、WP1/A1：未配置、重新配置、零/负/小数/非有限值；不预设生产周期。 |
+| N3 | 复用 retryNow/retryRuntime.now；明确不用会创建 TIMER Input 的 Wakeups。 / Existing injectable clock, input-free trigger. | §3.1、WP1/A1：到期无 input.accepted、无虚假活动。 |
+| N4 | 每次维护占用最多一个分段且最多一个模型请求，checkpoint 后释放，再检查输入/Settings。 / At most one segment/request per maintenance acquisition. | §3.1、WP4/A1：真实交互在下一边界优先，不持 promise 跑整轮/前向扫描。 |
+| N5 | 历史 receipt/event 为 HOST、origin ALIGNMENT，真实旧活动不变；memory_updated_at 取既有值和真实 source time 的 max，不倒退或记审阅时间。 / Truthful host attribution and monotone memory timestamp. | §3.3、R-B3：旧来源修复、纯 pointer/no-change、正常 MAIN 路径区分。 |
+| N6 | 每条声称修复的轨迹必须实际跑 5413fdf 基线；可获得条件仅限 #122 归档。 / Mandatory actual pre-fix baseline per repair claim. | §5.1、WP0/WP6：相同材料/配置、保留基线失败/缺失，基线不改造成对齐器。 |
+| N7 | 记录 Master 本轮明确覆盖注册表，通过 Codex collaboration.spawn_agent 新 GPT-6-Astra high session；不改全局 registry。 / Explicit task-specific executor override/channel. | §1、WP 分工：主代理只调度/验收，独立 Claude 不实现。 |
+| N8 | ALIGNMENT purpose、alignment role、宿主分片无模型工具；v4 为全路由和 /core 统一升级，v3-only 消费者明确不支持，普通 maintenance 不含 alignment。 / Distinct request attribution, host reads and explicit consumer migration. | §3.5、WP1/WP5：列明 API/generated contracts、diagnostics、activity/transport、offline snapshot/report、TUI/client/benchmark adapters，v3 历史/v4 当前分测。 |
+| N9 | 英文改为 “Segments sized to actual request capacity”，对应中文实际容量分段。 / Capacity wording aligned. | §3.2；每次请求边界不是整轮累计配额。 |
+
+修订仍为纯计划；没有产品、schema 或生成代码变更，没有 correctness/online/benchmark/CI 运行，也没有创建新模型请求。独立 R2 由调度另行安排，Master 确认待定。 / Revision remains planning only. The coordinator arranges R2; Master approval remains pending.
