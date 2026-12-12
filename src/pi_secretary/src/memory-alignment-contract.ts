@@ -59,7 +59,7 @@ export class AlignmentStale extends Error {}
 // These are different diagnostics for the same lack of progress on a
 // confirmed response. Neither permits reusing that response as a judgment.
 export function invalidAlignmentResponse(message: string | null) {
-  return /^(?:Error: )?ALIGNMENT_(?:JUDGMENT_INVALID|RESPONSE_INCOMPLETE)$/.test(
+  return /^(?:Error: )?ALIGNMENT_(?:JUDGMENT_INVALID(?::[A-Z]+)?|RESPONSE_INCOMPLETE)$/.test(
     message ?? "",
   );
 }

@@ -1,3 +1,4 @@
+import { fieldContext } from "./memory-field-corrections.ts";
 import {
   maintenanceControl,
   type MaintenanceCommand,
@@ -774,7 +775,11 @@ export function tools(
           const { input_projection_ref: _receipt, ...memory } = this.memory();
           const { input_projection_ref: _diagnostic, ...maintenance } =
             this.memoryStatus();
-          return this.memoryToolResult({ ...memory, maintenance });
+          return this.memoryToolResult({
+            ...memory,
+            ...fieldContext(this.store, this.sessionID, memory.items),
+            maintenance,
+          });
         }
         return this.memoryToolResult(
           readLogSource(

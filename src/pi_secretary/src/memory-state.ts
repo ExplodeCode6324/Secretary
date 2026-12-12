@@ -1,3 +1,7 @@
+import {
+  fieldContext,
+  reversesFieldCorrection,
+} from "./memory-field-corrections.ts";
 import { proposalsForCycle, type Disposition } from "./maintenance-cycle.ts";
 import type { ConstraintRetraction } from "./summary.ts";
 import type {
@@ -597,6 +601,17 @@ function prepareMemoryDelta(
   let target: WorkItem | MemoryCommitment;
   if (delta.target_kind === "item") {
     const oldItem = old as WorkItem | undefined;
+    if (
+      patching &&
+      reversesFieldCorrection(
+        store,
+        context.sessionID,
+        oldItem!,
+        alignment!.patch!,
+        sources.sequence,
+      )
+    )
+      fail("MEMORY_SUPERSEDED_FIELD");
     target = patching
       ? {
           ...patchItem(oldItem!, alignment!.patch, sources.refs),
@@ -1023,10 +1038,15 @@ export function queryMemoryState(
     Math.min(MEMORY_LIMITS.readCount, query.limit ?? MEMORY_LIMITS.readCount),
   );
   for (const row of rows.slice(offset, offset + limit)) {
+    const repairs =
+      row.target_kind === "item"
+        ? fieldContext(store, sessionID, [row.value])
+        : {};
     let entry: object = {
       ...row,
       revision: revision(row.value),
       legacy_linkage: row.value.source_event_ids ? "sourced" : "unresolved",
+      ...repairs,
     };
     if (bytes(entry) > MEMORY_LIMITS.readBytes / 2)
       entry = {
@@ -1036,6 +1056,7 @@ export function queryMemoryState(
         state: row.value.state ?? "OPEN",
         truncated: true,
         source_refs: row.value.source_refs.slice(0, 4),
+        ...repairs,
         text_excerpt: ("summary" in row.value
           ? row.value.summary
           : row.value.text

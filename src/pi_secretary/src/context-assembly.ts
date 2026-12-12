@@ -65,7 +65,7 @@ export function history(this: ContextAssemblyContext): AgentMessage[] {
           .map((i) => i.payload.sha256),
       );
       messages = [
-        workingMemoryMessage(cs),
+        workingMemoryMessage(cs, this.store),
         // Model summaries cannot certify that explicit input constraints survived.
         // Keep original user/input messages verbatim in the next model context.
         ...covered.filter(

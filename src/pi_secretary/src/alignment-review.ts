@@ -31,6 +31,7 @@ import {
   classify,
   planSegment,
   retryOutputBudget,
+  retryTranscript,
   verifyBasis,
   type Decision,
 } from "./alignment-judgment.ts";
@@ -205,13 +206,13 @@ function acquire(ctx: AlignmentContext) {
   const { store, job } = ctx;
   let selection_ref = job.selection_ref;
   let staleID: string | undefined;
-  let retry = false;
+  let retry: AlignmentJob | undefined;
   if (job.replaces_id) {
     const old = store.get<AlignmentJob>("AlignmentJob", job.replaces_id);
     if (old.state === "STALE" && old.selection_ref) {
       if (old.result_ref && invalidAlignmentResponse(old.last_error)) {
         selection_ref ??= old.selection_ref;
-        retry = selection_ref.sha256 === old.selection_ref.sha256;
+        if (selection_ref.sha256 === old.selection_ref.sha256) retry = old;
       } else if (
         /ALIGNMENT_((DEPENDENCY|SOURCE|FINDING|FORWARD_PROOF)_STALE|TARGET_CHANGED)/.test(
           old.last_error ?? "",
@@ -338,11 +339,15 @@ export const reviewAlignmentSegment: AlignmentReview = async (
   if (ctx.job.candidate_ref) d = store.read<Decision>(ctx.job.candidate_ref);
   else {
     if (!ctx.job.result_ref) ctx.checkpoint({ stage: "JUDGE" });
-    const answer = messages
+    const transcript =
+      retry && messages
+        ? retryTranscript(ctx, messages, maxTokens, retry.last_error)
+        : messages;
+    const answer = transcript
       ? await ctx.judge(
-          messages,
+          transcript,
           retry && !ctx.job.call_id
-            ? retryOutputBudget(ctx, messages, maxTokens)
+            ? retryOutputBudget(ctx, transcript, maxTokens)
             : maxTokens,
         )
       : undefined;

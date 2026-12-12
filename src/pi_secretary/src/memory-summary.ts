@@ -1,3 +1,4 @@
+import { fieldContext } from "./memory-field-corrections.ts";
 import {
   createMaintenanceSupplements,
   readMaintenanceSupplements,
@@ -279,6 +280,7 @@ export async function maintain(
           }),
         })),
         extra: {
+          ...fieldContext(this.store, this.sessionID, frozen.items),
           runtime_tasks: tasks,
           source_end_sequence: sourceEnd,
           delivered_notifications: this.store

@@ -1,3 +1,4 @@
+import { fieldContext } from "./memory-field-corrections.ts";
 import {
   createMaintenanceSupplements,
   readMaintenanceSupplements,
@@ -200,7 +201,10 @@ export function settingsSource(
       id,
       text: JSON.stringify(summaryMessage(store, message)),
     })),
-    extra: { settings_changes: settingsNotice(changes) },
+    extra: {
+      ...fieldContext(store, cs.session_id, cs.items),
+      settings_changes: settingsNotice(changes),
+    },
   });
   const chunks = plan.chunks;
   return {
@@ -555,12 +559,15 @@ export function rebuiltMessages(
   revision: number,
 ): AgentMessage[] {
   return [
-    workingMemoryMessage({
-      ...source.consciousness,
-      revision,
-      ...selectMemoryProjection(candidate.items, candidate.commitments),
-      commitments: candidate.commitments,
-    }),
+    workingMemoryMessage(
+      {
+        ...source.consciousness,
+        revision,
+        ...selectMemoryProjection(candidate.items, candidate.commitments),
+        commitments: candidate.commitments,
+      },
+      store,
+    ),
     {
       role: "user",
       timestamp: Date.now(),

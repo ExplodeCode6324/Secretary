@@ -6,7 +6,8 @@ import {
   readWorldSource,
   type SourceRead,
 } from "./memory-sources.ts";
-import { worldSnapshotAt, tokens } from "./world-recall.ts";
+import { worldConflicts } from "./world-accept.ts";
+import { worldSnapshot, worldSnapshotAt, tokens } from "./world-recall.ts";
 import { lexicalPlan, normalizedText } from "./memory-lexical.ts";
 import type { MemorySearch, SearchOptions } from "./memory-search.ts";
 import { hash, type Store } from "./store.ts";
@@ -422,10 +423,37 @@ export function validateMainRead(args: Record<string, unknown>) {
 
 // The body's offset/length is authoritative. Do not duplicate an unsliced
 // World value inside its provenance metadata.
-function sourceSlice(row: SourceRead) {
+function sourceSlice(store: Store, row: SourceRead) {
   if (!row.fact || row.body === undefined) return row;
   const { value: _value, ...fact } = row.fact;
-  return { ...row, fact: { ...fact, value_in_body: true } };
+  const owner =
+    row.current?.constraint_authority &&
+    !fact.stale &&
+    row.original_event_ids.length > 0 &&
+    row.original_event_ids.every((id) => {
+      const event = store.eventById(id);
+      return (
+        event?.event_type === "world.owner_requested" &&
+        event.actor === "MASTER_UI"
+      );
+    });
+  const asOf = row.current?.as_of;
+  const confirmed =
+    owner &&
+    asOf &&
+    !worldConflicts(worldSnapshot(store, asOf).facts, asOf).some((g) =>
+      g.fact_ids.includes(fact.id),
+    );
+  return {
+    ...row,
+    fact: { ...fact, value_in_body: true },
+    ...(confirmed
+      ? {
+          owner_evidence:
+            "Committed Master World edit. world.owner_requested is its original, independent of chat. Attribute to Master via World, never as a chat quote or execution permission. Respect scope, newer evidence and settings.",
+        }
+      : {}),
+  };
 }
 export function readMainSource(
   store: Store,
@@ -433,7 +461,7 @@ export function readMainSource(
   offset?: number,
   length?: number,
 ) {
-  return sourceSlice(readSource(store, ref, offset, length));
+  return sourceSlice(store, readSource(store, ref, offset, length));
 }
 export function readMainWorld(
   store: Store,
@@ -441,5 +469,5 @@ export function readMainWorld(
   offset?: number,
   length?: number,
 ) {
-  return sourceSlice(readWorldSource(store, id, { offset, length }));
+  return sourceSlice(store, readWorldSource(store, id, { offset, length }));
 }
