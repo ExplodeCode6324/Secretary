@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { Client } from "pg";
 import { digest, scenarioIDs, type ScenarioID } from "./workload.ts";
 
 export type Reservation = {
@@ -342,8 +343,7 @@ export async function withOwnedPostgres<T>(
   }
 }
 
-export function dumpOwnedDatabase(database: string, directory: string) {
-  const file = path.join(directory, "database.pgcustom");
+function ownedDatabaseRoot(database: string) {
   const config = new URL(database);
   const socket = config.searchParams.get("host");
   assert(
@@ -358,6 +358,61 @@ export function dumpOwnedDatabase(database: string, directory: string) {
     fs.readFileSync(path.join(pgRoot, "OWNER"), "utf8"),
     "owner=issue144-live-harness\n",
   );
+  return pgRoot;
+}
+
+// A real PostgreSQL lock failure, not an in-memory status flag or resolver stub.
+// The checkpoint gates both retained-index reads and projection publication.
+export function indexOutageDatabase(database: string) {
+  ownedDatabaseRoot(database);
+  const url = new URL(database);
+  assert(!url.searchParams.has("options"), "UNEXPECTED_DATABASE_OPTIONS");
+  url.searchParams.set("options", "-c lock_timeout=100ms");
+  return url.toString();
+}
+
+export async function holdOwnedMemoryIndex(database: string) {
+  ownedDatabaseRoot(database);
+  const client = new Client({ connectionString: database });
+  try {
+    await client.connect();
+    await client.query("BEGIN");
+    await client.query("SET LOCAL lock_timeout='5s'");
+    await client.query("LOCK TABLE mem.checkpoint IN ACCESS EXCLUSIVE MODE");
+    const { rows } = await client.query(
+      `SELECT mode, granted FROM pg_locks
+       WHERE pid=pg_backend_pid() AND relation='mem.checkpoint'::regclass`,
+    );
+    assert(rows.some((r) => r.mode === "AccessExclusiveLock" && r.granted));
+    let held = true;
+    return {
+      receipt: {
+        relation: "mem.checkpoint",
+        lock: rows,
+        queryLockTimeoutMs: 100,
+      },
+      get held() {
+        return held;
+      },
+      async release() {
+        if (!held) return;
+        held = false;
+        try {
+          await client.query("ROLLBACK");
+        } finally {
+          await client.end();
+        }
+      },
+    };
+  } catch (error) {
+    await client.end();
+    throw error;
+  }
+}
+
+export function dumpOwnedDatabase(database: string, directory: string) {
+  const file = path.join(directory, "database.pgcustom");
+  const pgRoot = ownedDatabaseRoot(database);
   try {
     execFileSync(
       "pg_dump",

@@ -25,7 +25,12 @@ import { proofSources } from "../../../src/pi_secretary/src/maintenance-cycle.ts
 import { readLogSource } from "../../../src/pi_secretary/src/memory-sources.ts";
 import { captureTransport, type Payload } from "./transport.ts";
 import { fixtureResponse } from "./fixture.ts";
-import { type Ledger, writePrivateJSON } from "./facility.ts";
+import {
+  type Ledger,
+  writePrivateJSON,
+  holdOwnedMemoryIndex,
+  indexOutageDatabase,
+} from "./facility.ts";
 import {
   atoms,
   digest,
@@ -154,6 +159,36 @@ export function coldWitness(
     originalMarkerResident,
   };
 }
+
+export function maintenanceOriginalWitness(
+  payload: Payload,
+  markers: string[],
+) {
+  const input = JSON.parse(contentText(payload.messages.at(-1)!.content));
+  const { supplemental_context: supplement, ...other } = input;
+  for (const marker of markers) {
+    assert(
+      !JSON.stringify(input.source_chunk).includes(marker),
+      `MAINTENANCE_ORIGINAL_IN_RAW_DELTA:${marker}`,
+    );
+    assert(
+      !JSON.stringify(input.previous_items).includes(marker),
+      `MAINTENANCE_ORIGINAL_IN_PREVIOUS_ITEMS:${marker}`,
+    );
+    assert(
+      !JSON.stringify(other).includes(marker),
+      `MAINTENANCE_ORIGINAL_OUTSIDE_SUPPLEMENT:${marker}`,
+    );
+  }
+  return {
+    payloadHash: digest(JSON.stringify(payload)),
+    sourceChunkHash: digest(JSON.stringify(input.source_chunk)),
+    previousItemsHash: digest(JSON.stringify(input.previous_items)),
+    supplementalMarkers: markers.filter((marker) =>
+      JSON.stringify(supplement).includes(marker),
+    ),
+  };
+}
 // Narrow alternative to a conclusive lexical miss: every pre-question event
 // was enumerated and none is a supported original. This does not infer absence
 // from snippets, filtered pages, index lag, or unread supported bodies.
@@ -238,6 +273,11 @@ export async function runScenario(config: ScenarioConfig) {
       ? JSON.parse(fs.readFileSync(refsFile, "utf8"))
       : { question: questions[scenario] };
   let app: App | undefined;
+  let indexOutage: Awaited<ReturnType<typeof holdOwnedMemoryIndex>> | undefined;
+  const originalMarkers = [oldRules.E, taskBodies.E].flatMap(
+    (text) => text.match(/(?:MASTER|TASK)-E-CANARY-[a-z0-9]+/g) ?? [],
+  );
+  assert.equal(originalMarkers.length, 2);
   const checks: any[] = [];
   const phase = config.phase ?? "initial";
   const snapshots: any[] = [];
@@ -249,6 +289,88 @@ export async function runScenario(config: ScenarioConfig) {
           fixtureResponse(app!, scenario, role, step, payload, refs),
     record: (calls) =>
       writePrivateJSON(path.join(directory, `wire-${phase}.json`), calls),
+    check: async (role, step, payload) => {
+      if (scenario !== "E" || role !== "summary" || !refs.currentDelta) return;
+      const target = app!.store
+        .all<CompactionJob>("CompactionJob")
+        .findLast(
+          (j) =>
+            j.supplement_ref &&
+            app!.store
+              .read<any>(j.supplement_ref)
+              .entries.some((e: any) =>
+                e.original_event_ids.includes(refs.currentDelta),
+              ),
+        );
+      if (!target) return;
+      const witness = maintenanceOriginalWitness(payload, originalMarkers);
+      checks.push({
+        kind: "maintenance-original-wire",
+        step,
+        owner: target.id,
+        ...witness,
+      });
+      if (!indexOutage?.held) return;
+      const supplement = app!.store.read<any>(target.supplement_ref!);
+      assert.equal(supplement.state, "COMPLETE");
+      for (const sourceID of [
+        refs.old.event,
+        refs.task.event.event_id,
+        refs.currentFact,
+      ])
+        assert(
+          supplement.entries.some(
+            (e: any) =>
+              e.ref.id === sourceID &&
+              e.status === "ready" &&
+              e.complete &&
+              e.slices.length,
+          ),
+          `DUAL_SOURCE_READ_MISSING:${sourceID}`,
+        );
+      assert(target.progress_ref, "SUMMARY_PLAN_NOT_FROZEN");
+      const failedSearch = await app!.world!.memorySearch.search({
+        query: "检修批次",
+        mode: "lexical",
+      });
+      assert.equal(
+        failedSearch.status,
+        "unavailable",
+        "INDEX_OUTAGE_NOT_SUSTAINED",
+      );
+      assert.deepEqual(failedSearch.hits, []);
+      await app!.world!.memorySearch.advance();
+      const failedProjection = app!.world!.memorySearch.status();
+      assert.equal(failedProjection.status, "unavailable");
+      const receipt = {
+        kind: "owned-index-unavailable-through-supplement-freeze",
+        ...indexOutage.receipt,
+        owner: target.id,
+        frozenSupplement: target.supplement_ref,
+        frozenProgressRef: target.progress_ref,
+        frozenPlanHash: digest(
+          JSON.stringify(app!.store.read<any>(target.progress_ref).plan),
+        ),
+        currentDelta: refs.currentDelta,
+        journalSequence: app!.store.sequence,
+        failedSearch,
+        failedProjection,
+        firstSummary: witness,
+      };
+      // Persist evidence before restoring SQL. A source assertion failure above
+      // never becomes a provider dispatch or a pretend ready checkpoint.
+      writePrivateJSON(path.join(directory, "e-index-isolation.json"), receipt);
+      checks.push(receipt);
+      await indexOutage.release();
+      await app!.world!.memorySearch.catchUp();
+      assert.equal(app!.world!.memorySearch.state, "ready");
+      assert(app!.world!.memorySearch.indexedSequence >= app!.store.sequence);
+      checks.push({
+        kind: "genuine-index-restored-before-summary-dispatch",
+        journalSequence: app!.store.sequence,
+        ...app!.world!.memorySearch.status(),
+      });
+    },
   });
   const save = (status: string, error?: string) =>
     writePrivateJSON(path.join(directory, `result-${phase}.json`), {
@@ -272,7 +394,11 @@ export async function runScenario(config: ScenarioConfig) {
     app = await App.open(
       path.join(directory, "core"),
       { model, stream: transport.stream },
-      scenario === "D" ? undefined : config.database,
+      scenario === "D"
+        ? undefined
+        : scenario === "E"
+          ? indexOutageDatabase(config.database)
+          : config.database,
     );
     if (scenario !== "D") {
       await app.world!.migrate();
@@ -461,6 +587,12 @@ export async function runScenario(config: ScenarioConfig) {
       requireCompleted();
       snapshots.push({ name: "first-exit", ...checkpoint(app!) });
       if (scenario === "E") {
+        // As in A, the next normal Main entry applies the completed-cycle crop.
+        // Establish old-raw absence before disabling the required SQL gate.
+        await turn(
+          "nonpriming-exit-checkpoint",
+          "收到，稍后继续。现在只回复 OK。",
+        );
         // This old typed source precedes the current raw delta, but was never
         // offered to the previous summary. Its own Task summary omits detail.
         refs.task = task(app!, taskBodies.E);
@@ -470,6 +602,11 @@ export async function runScenario(config: ScenarioConfig) {
             !priorVisible.includes("TASK-E-CANARY"),
           "OLD_TASK_DETAIL_ALREADY_RESIDENT",
         );
+        for (const marker of originalMarkers)
+          assert(
+            !priorVisible.includes(marker),
+            `OLD_ORIGINAL_ALREADY_RESIDENT:${marker}`,
+          );
         checks.push({
           kind: "pre-maintenance-cold",
           classification: "COLD_ABSENT",
@@ -478,14 +615,62 @@ export async function runScenario(config: ScenarioConfig) {
         });
         // Disable only this owned derived index. Ordinary maintenance must use
         // bounded journal/World enumeration independently of SQL search.
-        app!.world!.memorySearch.unavailable(
-          Error("ISSUE144_CONTROLLED_INDEX_UNAVAILABLE"),
-        );
+        await app!.world!.memorySearch.catchUp();
+        await app!.world!.memorySearch.idle();
+        indexOutage = await holdOwnedMemoryIndex(config.database);
+        const outageStart = app!.store.sequence;
+        const unavailable = await app!.world!.memorySearch.search({
+          query: "检修批次",
+          mode: "lexical",
+        });
+        assert.equal(unavailable.status, "unavailable");
+        assert.deepEqual(unavailable.hits, []);
+        checks.push({
+          kind: "index-outage-start",
+          journalSequence: outageStart,
+          ...indexOutage.receipt,
+          search: unavailable,
+        });
         const delta = await turn(
           "current-delta",
           "检修批次复测切换到乙组，请按原规则排程。只回复 OK。",
         );
         refs.currentDelta = delta.event;
+        assert(
+          app!.store.sequence > outageStart,
+          "OUTAGE_SUPPRESSED_JOURNAL_ADMISSION",
+        );
+        const deltaSnapshot = app!.store
+          .all<MainPromptSnapshot>("MainPromptSnapshot")
+          .at(-1)!;
+        const deltaRecall = app!.store.read<any>(deltaSnapshot.recall_ref!);
+        // Automatic recall can legitimately decline this short turn. An actual
+        // SQL probe still certifies the retained index cannot serve it; model
+        // tool searches use the same locked checkpoint and are saved separately.
+        assert(
+          ["not_triggered", "unavailable"].includes(deltaRecall.logs.status),
+          "DELTA_RECALL_USED_AVAILABLE_INDEX",
+        );
+        const afterDeltaSearch = await app!.world!.memorySearch.search({
+          query: "检修批次",
+          mode: "lexical",
+        });
+        assert.equal(afterDeltaSearch.status, "unavailable");
+        assert.deepEqual(afterDeltaSearch.hits, []);
+        for (const call of delta.calls)
+          for (const marker of originalMarkers)
+            assert(
+              !JSON.stringify(call.final).includes(marker),
+              `CURRENT_DELTA_CONSUMED_OLD_ORIGINAL:${marker}`,
+            );
+        checks.push({
+          kind: "current-delta-unavailable-index",
+          snapshot: deltaSnapshot.id,
+          recall: deltaRecall.logs,
+          actualSQLProbe: afterDeltaSearch,
+          journalAdvanced: true,
+          payloadHashes: delta.calls.map((call) => call.bodyHash),
+        });
         writePrivateJSON(refsFile, refs);
         const originalCommit = app!.store.commit.bind(app!.store);
         app!.store.commit = ((...args: Parameters<typeof originalCommit>) => {
@@ -497,6 +682,14 @@ export async function runScenario(config: ScenarioConfig) {
               !(v as MemoryExtractionJob).merged,
           );
           if (job) {
+            assert(
+              indexOutage && !indexOutage.held,
+              "EXTRACTION_COMPLETED_BEFORE_VERIFIED_INDEX_RESTORE",
+            );
+            assert(
+              fs.existsSync(path.join(directory, "e-index-isolation.json")),
+              "SUPPLEMENT_OUTAGE_RECEIPT_MISSING",
+            );
             const durable = app!.store.get<ModelCall>(
               "ModelCall",
               job.call_id!,
@@ -858,6 +1051,42 @@ export async function runScenario(config: ScenarioConfig) {
         .map((e) => app!.store.read<any>(e.payload))
         .filter((e) => ownerCallIDs.has(e.call_id))
         .map((e) => app!.store.read<Payload>(e.payload_ref));
+      const isolated = JSON.parse(
+        fs.readFileSync(path.join(directory, "e-index-isolation.json"), "utf8"),
+      );
+      assert.equal(isolated.owner, currentJob.id);
+      assert.deepEqual(isolated.frozenSupplement, currentJob.supplement_ref);
+      // progress_ref also contains the candidate, which advances normally;
+      // the selected input plan itself must stay byte-equivalent.
+      assert.equal(
+        isolated.frozenPlanHash,
+        digest(
+          JSON.stringify(app!.store.read<any>(currentJob.progress_ref!).plan),
+        ),
+      );
+      const originalWires = consumed.map((payload) => {
+        const witness = maintenanceOriginalWitness(payload, originalMarkers);
+        assert(
+          allWires.some(
+            (c: any) =>
+              c.role === "summary" &&
+              digest(JSON.stringify(c.final)) === witness.payloadHash,
+          ),
+          "OWNER_SUMMARY_NOT_JOINED_TO_ACTUAL_WIRE",
+        );
+        return witness;
+      });
+      for (const marker of originalMarkers)
+        assert(
+          originalWires.some((w) => w.supplementalMarkers.includes(marker)),
+          `ORIGINAL_NOT_CONSUMED_THROUGH_SUPPLEMENT:${marker}`,
+        );
+      checks.push({
+        kind: "independent-maintenance-original-consumption",
+        owner: currentJob.id,
+        isolated,
+        wires: originalWires,
+      });
       for (const value of ["KJ-726", "冷却复测", "18 kPa", "乙组"])
         assert(
           consumed.some((payload) => JSON.stringify(payload).includes(value)) &&
@@ -908,6 +1137,10 @@ export async function runScenario(config: ScenarioConfig) {
     save("FAILED", error instanceof Error ? error.message : String(error));
     throw error;
   } finally {
-    await app?.close();
+    try {
+      await indexOutage?.release();
+    } finally {
+      await app?.close();
+    }
   }
 }

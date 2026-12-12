@@ -65,7 +65,11 @@ export function captureTransport(config: {
   ledger?: Ledger;
   offlineFetch?: (role: string, step: string, payload: Payload) => Response;
   record: (calls: CallEvidence[]) => void;
-  check?: (role: string, step: string, payload: Payload) => void;
+  check?: (
+    role: string,
+    step: string,
+    payload: Payload,
+  ) => void | Promise<void>;
 }) {
   assert(Boolean(config.ledger) !== Boolean(config.offlineFetch));
   const calls: CallEvidence[] = [];
@@ -119,7 +123,7 @@ export function captureTransport(config: {
             budget,
             context,
           ).inputTokens;
-          config.check?.(role, currentStep, final);
+          await config.check?.(role, currentStep, final);
           return final;
         },
         fetch: async (url, init) => {

@@ -6,10 +6,14 @@ import path from "node:path";
 import {
   openLedger,
   assertPreparedReceipt,
+  holdOwnedMemoryIndex,
+  indexOutageDatabase,
+  withOwnedPostgres,
 } from "../../online/issue144/facility.ts";
 import {
   coldWitness,
   completeEmptyHistory,
+  maintenanceOriginalWitness,
 } from "../../online/issue144/scenarios.ts";
 import { scenarioIDs } from "../../online/issue144/workload.ts";
 
@@ -236,5 +240,135 @@ test("off mode performs zero automatic Log query work", async () => {
   } finally {
     if (prior === undefined) delete process.env.SECRETARY_WORLD_RECALL;
     else process.env.SECRETARY_WORLD_RECALL = prior;
+  }
+});
+
+test("maintenance witness rejects original copies outside the supplemental carrier", () => {
+  const marker = "TASK-E-CANARY-abc";
+  const payload = (over: object = {}) => ({
+    model: "deepseek-flash",
+    messages: [
+      {
+        role: "user",
+        content: JSON.stringify({
+          source_chunk: "current delta",
+          previous_items: [],
+          supplemental_context: JSON.stringify([{ text: marker }]),
+          ...over,
+        }),
+      },
+    ],
+  });
+  assert.deepEqual(
+    maintenanceOriginalWitness(payload(), [marker]).supplementalMarkers,
+    [marker],
+  );
+  assert.throws(
+    () =>
+      maintenanceOriginalWitness(payload({ source_chunk: marker }), [marker]),
+    /MAINTENANCE_ORIGINAL_IN_RAW_DELTA/,
+  );
+  assert.throws(
+    () =>
+      maintenanceOriginalWitness(
+        payload({ previous_items: [{ summary: marker }] }),
+        [marker],
+      ),
+    /MAINTENANCE_ORIGINAL_IN_PREVIOUS_ITEMS/,
+  );
+  assert.throws(
+    () =>
+      maintenanceOriginalWitness(payload({ settings_changes: marker }), [
+        marker,
+      ]),
+    /MAINTENANCE_ORIGINAL_OUTSIDE_SUPPLEMENT/,
+  );
+  assert.deepEqual(
+    maintenanceOriginalWitness(payload({ supplemental_context: "[]" }), [
+      marker,
+    ]).supplementalMarkers,
+    [],
+  );
+});
+
+test("owned SQL lock sustains unavailable searches and projection across admissions, then restores real readiness", async () => {
+  const { App } = await import("../../../src/pi_secretary/src/app.ts");
+  const { fixtureModel, fixtureStream } =
+    await import("../../../src/pi_secretary/src/model.ts");
+  const { readLogSource, listSources } =
+    await import("../../../src/pi_secretary/src/memory-sources.ts");
+  const { withTestDatabase } = await import("../helpers/postgres.ts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue144-index-lock-"));
+  try {
+    await withOwnedPostgres(dir, (dsn) =>
+      withTestDatabase(dsn, async (database) => {
+        const app = await App.open(
+          path.join(dir, "core"),
+          { model: fixtureModel, stream: fixtureStream },
+          indexOutageDatabase(database),
+        );
+        let outage:
+          Awaited<ReturnType<typeof holdOwnedMemoryIndex>> | undefined;
+        try {
+          await app.world!.migrate();
+          const original = app.host.accept("锁定前原文 INDEX-LOCK-BEFORE");
+          const eventID = [...app.store.inputAcceptedEventIDs(original.id)][0];
+          await app.world!.memorySearch.catchUp();
+          assert(
+            (
+              await app.world!.memorySearch.search({
+                query: "INDEX-LOCK-BEFORE",
+              })
+            ).hits.length,
+          );
+          await app.world!.memorySearch.idle();
+          outage = await holdOwnedMemoryIndex(database);
+          const start = app.store.sequence;
+          for (let i = 0; i < 2; i++) {
+            app.host.accept(`锁定期间正常入库 INDEX-LOCK-DURING-${i}`);
+            await app.world!.memorySearch.advance();
+            assert.equal(app.world!.memorySearch.state, "unavailable");
+            assert.match(
+              app.world!.memorySearch.status().error!,
+              /lock timeout/,
+            );
+            const search = await app.world!.memorySearch.search({
+              query: "INDEX-LOCK",
+            });
+            assert.equal(search.status, "unavailable");
+            assert.deepEqual(search.hits, []);
+            assert.equal(search.complete, false);
+          }
+          assert(app.store.sequence > start);
+          const read = readLogSource(app.store, eventID);
+          assert.equal(read.status, "ready");
+          assert(read.body?.includes("INDEX-LOCK-BEFORE"));
+          const enumeration = listSources(app.store, {
+            source: "log",
+            after_sequence: 0,
+            session_id: app.host.sessionID,
+            event_kinds: ["input.accepted"],
+          });
+          assert(enumeration.rows.some((row) => row.event_id === eventID));
+          await outage.release();
+          await outage.release(); // finally cleanup is deliberately idempotent.
+          await app.world!.memorySearch.catchUp();
+          assert.equal(app.world!.memorySearch.state, "ready");
+          assert(app.world!.memorySearch.indexedSequence >= app.store.sequence);
+          assert(
+            (
+              await app.world!.memorySearch.search({
+                query: "INDEX-LOCK-DURING-1",
+              })
+            ).hits.length,
+          );
+        } finally {
+          await outage?.release();
+          await app.close();
+        }
+      }),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
