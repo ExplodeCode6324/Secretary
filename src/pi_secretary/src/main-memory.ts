@@ -1,6 +1,7 @@
 /** Main-only consumers of the shared host source contract. */
 import {
   listSources,
+  sourceRangeCursor,
   readSource,
   readWorldSource,
   type SourceRead,
@@ -9,6 +10,8 @@ import { worldSnapshotAt, tokens } from "./world-recall.ts";
 import { lexicalPlan, normalizedText } from "./memory-lexical.ts";
 import type { MemorySearch, SearchOptions } from "./memory-search.ts";
 import { hash, type Store } from "./store.ts";
+
+const WORLD_SEARCH_POLICY = "world-search-ranked-v2";
 
 export type MainSearchOptions = Omit<SearchOptions, "kinds"> & {
   kinds?: ("fact" | "input" | "reply" | "task" | "notification")[];
@@ -80,21 +83,47 @@ export async function searchMainMemory(
     throw Error("INVALID_SEARCH_QUERY");
   let facts;
   if (wantsWorld) {
-    // Bind query and mode in addition to the source cursor's filters.
-    let next = world_cursor;
+    const limit = options.limit ?? 10;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+      throw Error("INVALID_SOURCE_LIMIT");
     const queryHash = hash(
       JSON.stringify([options.query, options.mode ?? "exact"]),
     );
-    if (next) {
-      const decoded = JSON.parse(Buffer.from(next, "base64url").toString());
-      if (decoded.query !== queryHash || typeof decoded.cursor !== "string")
-        throw Error("MEMORY_CURSOR_MISMATCH");
-      next = decoded.cursor;
+    let continuation:
+      | {
+          policy: string;
+          query: string;
+          cursor: string;
+          offset: number;
+          ranking: string;
+        }
+      | undefined;
+    if (world_cursor) {
+      try {
+        if (world_cursor.length > 16384) throw Error();
+        const decoded = JSON.parse(
+          Buffer.from(world_cursor, "base64url").toString(),
+        );
+        if (
+          Object.keys(decoded).sort().join(",") !==
+            "cursor,offset,policy,query,ranking" ||
+          decoded.policy !== WORLD_SEARCH_POLICY ||
+          decoded.query !== queryHash ||
+          typeof decoded.cursor !== "string" ||
+          !decoded.cursor ||
+          !Number.isSafeInteger(decoded.offset) ||
+          decoded.offset < 1 ||
+          typeof decoded.ranking !== "string" ||
+          !/^[a-f0-9]{64}$/.test(decoded.ranking)
+        )
+          throw Error();
+        continuation = decoded;
+      } catch {
+        throw Error("MEMORY_CURSOR_MISMATCH: start a new range");
+      }
     }
-    const page = listSources(store, {
-      source: "world",
-      cursor: next,
-      limit: options.limit ?? 10,
+    const sourceOptions = {
+      source: "world" as const,
       from: options.from,
       to: options.to,
       scope_id: options.scope_id,
@@ -104,7 +133,36 @@ export async function searchMainMemory(
       subject,
       predicate,
       topic,
+    };
+    // The cursor freezes the initial range, not the last source page. Each call
+    // ranks all of that membership; live validity never changes ranking offsets.
+    const frozenCursor = sourceRangeCursor(store, {
+      ...sourceOptions,
+      cursor: continuation?.cursor,
     });
+    let page = listSources(store, {
+      ...sourceOptions,
+      cursor: frozenCursor,
+      limit: 100,
+      scan_limit: 1000,
+    });
+    const range = page.range;
+    const rows = [...page.rows];
+    let scanned = page.coverage.scanned,
+      skipped = page.coverage.skipped;
+    const unavailable = [...page.coverage.unavailable_ids];
+    while (page.next_cursor) {
+      page = listSources(store, {
+        ...sourceOptions,
+        cursor: page.next_cursor,
+        limit: 100,
+        scan_limit: 1000,
+      });
+      rows.push(...page.rows);
+      scanned += page.coverage.scanned;
+      skipped += page.coverage.skipped;
+      unavailable.push(...page.coverage.unavailable_ids);
+    }
     const snapshot = worldSnapshotAt(
       store,
       page.range.as_of,
@@ -113,7 +171,7 @@ export async function searchMainMemory(
     // Search selection is independent of the automatic recall renderer's byte
     // budget, so an oversized fact still has an identity that can be read.
     const plan = lexicalPlan(options.query, snapshot);
-    const hits = page.rows
+    const ranked = rows
       .map((row) => {
         const entity = snapshot.entities.find(
           (e) => e.id === row.fact?.subject_id,
@@ -149,24 +207,65 @@ export async function searchMainMemory(
       .sort(
         (a, b) => b.score - a.score || a.fact_id!.localeCompare(b.fact_id!),
       );
+    const ranking = hash(
+      JSON.stringify([ranked.map((row) => [row.ref, row.score]), unavailable]),
+    );
+    if (
+      continuation &&
+      (continuation.ranking !== ranking || continuation.offset >= ranked.length)
+    )
+      throw Error(
+        "MEMORY_CURSOR_MISMATCH: frozen ranking unavailable; start a new range",
+      );
+    const offset = continuation?.offset ?? 0;
+    const hits = ranked.slice(offset, offset + limit);
+    const through = offset + hits.length;
+    const remaining = through < ranked.length;
+    const selectionComplete =
+      page.status !== "not_ready" && !unavailable.length;
     facts = {
       ...page,
       rows: undefined,
       hits,
       status:
-        page.status === "not_ready" || page.status === "partial"
-          ? page.status
-          : hits.length
-            ? "ready"
-            : page.next_cursor
-              ? "partial"
+        page.status === "not_ready"
+          ? "not_ready"
+          : !selectionComplete || remaining
+            ? "partial"
+            : hits.length
+              ? "ready"
               : "no_hit",
-      next_cursor: page.next_cursor
+      complete: selectionComplete && !remaining,
+      next_cursor: remaining
         ? Buffer.from(
-            JSON.stringify({ query: queryHash, cursor: page.next_cursor }),
+            JSON.stringify({
+              policy: WORLD_SEARCH_POLICY,
+              query: queryHash,
+              cursor: frozenCursor,
+              offset: through,
+              ranking,
+            }),
           ).toString("base64url")
         : null,
-      coverage: { ...page.coverage, returned: hits.length },
+      range: {
+        ...range,
+        through_id: page.range.through_id,
+        through_sequence: page.range.through_sequence,
+        search_policy: WORLD_SEARCH_POLICY,
+        ranking_digest: ranking,
+        after_rank: offset,
+        through_rank: through,
+      },
+      coverage: {
+        scanned,
+        returned: hits.length,
+        skipped,
+        unavailable_ids: unavailable,
+        unread: remaining,
+        selection_complete: selectionComplete,
+        matched: ranked.length,
+        remaining: ranked.length - through,
+      },
       mode: options.mode ?? "exact",
       ambiguities: options.mode === "lexical" ? plan.ambiguities : [],
     };

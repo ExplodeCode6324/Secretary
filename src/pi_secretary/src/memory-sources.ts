@@ -686,6 +686,13 @@ function boundary(
     throw Error("INVALID_SOURCE_CURSOR: start a new range");
   }
 }
+/** Freeze (or validate) an enumeration boundary without consuming its first row.
+ * Host searches can replay this exact range to rank its complete membership. */
+export function sourceRangeCursor(store: Store, options: SourceListOptions) {
+  return Buffer.from(
+    JSON.stringify(boundary(store, options, normalized(options))),
+  ).toString("base64url");
+}
 function associations(store: Store, event: OperationLogRecord) {
   let scope_id: string | null = null,
     task_id = event.scope.task_id;
