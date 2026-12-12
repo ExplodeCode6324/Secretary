@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { fieldContext } from "./memory-field-corrections.ts";
 import {
   createMaintenanceSupplements,
@@ -418,7 +419,25 @@ export async function maintain(
     assertSummaryAuthorityPolicy(this.store, plan, job.source_event_ids);
     revalidateConstraintChanges(this.store, candidate.constraint_retractions);
     revalidateConstraintChanges(this.store, candidate.constraint_additions);
-    const items = structuredClone(candidate.items);
+    // Carrying a frozen obligation into later segments is not an update.
+    // Compare the full host copy before stripping metadata. Earlier model
+    // proposals and explicit edits must survive a later omission or restart.
+    const items = structuredClone(
+      candidate.items.filter((item) => {
+        const id = item.item_id;
+        if (
+          !item.obligation_scope ||
+          !plan.item_evidence?.[id] ||
+          candidate.constraint_additions?.some((c) => c.item_id === id) ||
+          candidate.constraint_retractions?.some((c) => c.item_id === id)
+        )
+          return true;
+        return !isDeepStrictEqual(
+          item,
+          frozen.items.find((i) => i.item_id === id),
+        );
+      }),
+    );
     enqueueExtractions({
       store: this.store,
       sessionID: this.sessionID,
