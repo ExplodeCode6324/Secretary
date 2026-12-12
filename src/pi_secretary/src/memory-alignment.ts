@@ -13,6 +13,7 @@ import type { HostContext } from "./host-context.ts";
 import {
   ALIGNMENT_POLICY,
   AlignmentStale,
+  invalidAlignmentResponse,
   type AlignmentContext,
   type AlignmentChanges,
   type AlignmentPatch,
@@ -195,7 +196,7 @@ function fail(host: Host, job: AlignmentJob, error: unknown) {
       job.selection_ref?.sha256,
       job.read_ref?.sha256,
       job.dependencies_ref?.sha256,
-      code,
+      invalidAlignmentResponse(message) ? "ALIGNMENT_JUDGMENT_INVALID" : code,
     ]),
   );
   const count =
@@ -240,7 +241,11 @@ function fail(host: Host, job: AlignmentJob, error: unknown) {
 
 /** Explicit host recovery after a repaired deterministic failure. A transport
  * whose outcome is unknown requires reconciliation and cannot be reset here. */
-export function retryAlignment(store: Store, sessionID: string) {
+export function retryAlignment(
+  store: Store,
+  sessionID: string,
+  reconciledCallID?: string,
+) {
   const schedule = alignmentSchedule(store, sessionID);
   if (!schedule.owner_job_id) return false;
   const job = store.get<AlignmentJob>("AlignmentJob", schedule.owner_job_id);
@@ -251,6 +256,8 @@ export function retryAlignment(store: Store, sessionID: string) {
     !call.retry_at &&
     (call.state === "FAILED" || call.state === "INTERRUPTED")
   ) {
+    if (call.failure_kind !== "PERMANENT" && reconciledCallID !== call.id)
+      return false;
     // A terminal attempt cannot resume the transport key. Keep the failed
     // request and allocate a new key only on explicit, reconciled retry.
     const replacement = fresh(store, schedule, job);
@@ -333,7 +340,7 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
           message.errorMessage ||
           message.content.some((part) => part.type === "toolCall")
         )
-          throw Error("ALIGNMENT_RESPONSE_INCOMPLETE");
+          throw new AlignmentStale("ALIGNMENT_RESPONSE_INCOMPLETE");
         return message;
       }
       if (job.result_ref)
@@ -375,7 +382,14 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
   };
   try {
     const call = alignmentCall(store, start);
-    if (call?.state === "IN_FLIGHT") throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
+    // A process may have died after the terminal transport record, before
+    // fail() could block its job. Never infer a retry from TRANSIENT alone.
+    if (
+      call?.state === "IN_FLIGHT" ||
+      ((call?.state === "INTERRUPTED" || call?.state === "FAILED") &&
+        !call.retry_at)
+    )
+      throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (
       start.policy_id !== ALIGNMENT_POLICY ||
       start.genesis !== alignmentSchedule(store, sessionID).genesis

@@ -327,6 +327,7 @@ for (const mode of [
   "before",
   "due",
   "IN_FLIGHT",
+  "INTERRUPTED",
   "RESPONSE_SAVED",
   "NO_CHANGE",
 ])
@@ -372,7 +373,7 @@ for (const mode of [
         const current = job(app);
         if (old) assert.equal(current.id, old.id);
         if (mode === "NO_CHANGE") assert.deepEqual(current, old);
-        if (mode === "IN_FLIGHT") {
+        if (mode === "IN_FLIGHT" || mode === "INTERRUPTED") {
           assert.equal(current.state, "FAILED");
           assert.match(current.first_error!, /ALIGNMENT_TRANSPORT_UNKNOWN/);
           assert.equal(current.next_attempt_at, null);
@@ -778,7 +779,15 @@ test("timeout does not auto-resend uncertain transport; invalid schedule and fal
         ]),
       /ALIGNMENT_SCHEDULE/,
     );
-    assert.equal(retryAlignment(store, host.sessionID), true);
+    assert.equal(retryAlignment(store, host.sessionID), false);
+    assert.equal(
+      retryAlignment(store, host.sessionID, "different-call"),
+      false,
+    );
+    assert.equal(
+      retryAlignment(store, host.sessionID, job(app).call_id!),
+      true,
+    );
     const before = memory(app);
     host.alignmentRunner = async () => ({
       publish: () => ({ state: "NO_CHANGE", records: [revise(before, {})] }),

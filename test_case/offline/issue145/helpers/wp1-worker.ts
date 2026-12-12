@@ -9,7 +9,15 @@ import { alignmentSchedule } from "../../../../src/pi_secretary/src/memory-align
 import { retryRuntime } from "../../../../src/pi_secretary/src/model-retry.ts";
 
 const [dir, mode] = process.argv.slice(2);
-const app = await App.open(dir, { model: fixtureModel, stream: fixtureStream });
+const app = await App.open(dir, {
+  model: fixtureModel,
+  stream:
+    mode === "INTERRUPTED"
+      ? () => {
+          throw Error("ECONNRESET");
+        }
+      : fixtureStream,
+});
 const { store, host } = app;
 const at = Date.parse(alignmentSchedule(store, host.sessionID).next_due_at!);
 retryRuntime.set(store, { now: () => at });

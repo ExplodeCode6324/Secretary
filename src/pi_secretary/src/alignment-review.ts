@@ -8,6 +8,7 @@ import type {
 import {
   ALIGNMENT_POLICY,
   AlignmentStale,
+  invalidAlignmentResponse,
   type AlignmentChanges,
   type AlignmentContext,
   type AlignmentReads,
@@ -29,6 +30,7 @@ import {
 import {
   classify,
   planSegment,
+  retryOutputBudget,
   verifyBasis,
   type Decision,
 } from "./alignment-judgment.ts";
@@ -203,12 +205,14 @@ function acquire(ctx: AlignmentContext) {
   const { store, job } = ctx;
   let selection_ref = job.selection_ref;
   let staleID: string | undefined;
-  if (!selection_ref && job.replaces_id) {
+  let retry = false;
+  if (job.replaces_id) {
     const old = store.get<AlignmentJob>("AlignmentJob", job.replaces_id);
     if (old.state === "STALE" && old.selection_ref) {
-      if (old.last_error?.includes("ALIGNMENT_JUDGMENT_INVALID"))
-        selection_ref = old.selection_ref; // stable input and repeated-failure fingerprint
-      else if (
+      if (old.result_ref && invalidAlignmentResponse(old.last_error)) {
+        selection_ref ??= old.selection_ref;
+        retry = selection_ref.sha256 === old.selection_ref.sha256;
+      } else if (
         /ALIGNMENT_((DEPENDENCY|SOURCE|FINDING|FORWARD_PROOF)_STALE|TARGET_CHANGED)/.test(
           old.last_error ?? "",
         )
@@ -243,7 +247,7 @@ function acquire(ctx: AlignmentContext) {
     throw Error("ALIGNMENT_SEGMENT_MISMATCH");
   const packet = store.read<Packet>(s.read_plan_ref);
   verifySources(ctx, s.sweep, packet.reads);
-  return { s, packet };
+  return { s, packet, retry };
 }
 
 function advance(
@@ -328,13 +332,20 @@ export const reviewAlignmentSegment: AlignmentReview = async (
   authority,
 ) => {
   const { store } = ctx;
-  const { s, packet } = acquire(ctx);
+  const { s, packet, retry } = acquire(ctx);
   const { reads, messages, maxTokens, requested } = packet;
   let d: Decision;
   if (ctx.job.candidate_ref) d = store.read<Decision>(ctx.job.candidate_ref);
   else {
     if (!ctx.job.result_ref) ctx.checkpoint({ stage: "JUDGE" });
-    const answer = messages ? await ctx.judge(messages, maxTokens) : undefined;
+    const answer = messages
+      ? await ctx.judge(
+          messages,
+          retry && !ctx.job.call_id
+            ? retryOutputBudget(ctx, messages, maxTokens)
+            : maxTokens,
+        )
+      : undefined;
     d = classify(reads, requested, !!s.finding, answer);
     ctx.checkpoint({ stage: "VALIDATE", candidate_ref: store.put(d) });
   }

@@ -40,6 +40,20 @@ export function retryAfter(
     : Date.parse(value) - now;
   return Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
 }
+export function transportStatus(error: unknown, status?: number) {
+  const text = String(error);
+  const sdkStatus =
+    error && typeof error === "object" && "status" in error
+      ? error.status
+      : undefined;
+  return (
+    [status, sdkStatus].find(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value),
+    ) ??
+    Number(text.match(/(?:HTTP\s*|status[=: ]+|^Error:\s*)([45]\d\d)\b/i)?.[1])
+  );
+}
 export function transportFailure(
   error: unknown,
   status?: number,
@@ -49,16 +63,7 @@ export function transportFailure(
   if (cancelled) return "CANCELLED" as const;
   if (/CAPACITY_|BUDGET_|PAYLOAD_|MODEL_CALL_LIMIT/.test(text))
     return "LOCAL" as const;
-  const sdkStatus =
-    error && typeof error === "object" && "status" in error
-      ? error.status
-      : undefined;
-  const code =
-    [status, sdkStatus].find(
-      (value): value is number =>
-        typeof value === "number" && Number.isFinite(value),
-    ) ??
-    Number(text.match(/(?:HTTP\s*|status[=: ]+|^Error:\s*)([45]\d\d)\b/i)?.[1]);
+  const code = transportStatus(error, status);
   if ([408, 409, 429].includes(code) || (code >= 500 && code <= 599))
     return "TRANSIENT" as const;
   if (code >= 400 && code <= 499) return "PERMANENT" as const;

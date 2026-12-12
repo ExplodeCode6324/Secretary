@@ -154,6 +154,9 @@ function compact(r: SourceRead, index: number) {
     uninspected_attachments: attachments?.map((a) => a.attachment_id),
   };
 }
+// The transport measures the final provider body again. Leave room for its
+// model, streaming and sampling fields in both slice selection and retries.
+const adapterReserve = 256;
 const judged = (reads: SourceRead[]) => reads.filter(readable);
 export function planSegment(
   ctx: AlignmentContext,
@@ -221,7 +224,9 @@ export function planSegment(
       role: "alignment",
       maxTokens,
     });
-    return budget.estimated_tokens <= budget.usable_input_tokens;
+    return (
+      budget.estimated_tokens + adapterReserve <= budget.usable_input_tokens
+    );
   }
   // Leave room for an actual source even with a large independent ledger.
   // Every target also gets its own focused claim turn independent of this view.
@@ -294,6 +299,32 @@ export function planSegment(
   if (messages && !fits(sources))
     throw Error("CAPACITY_BLOCKED: alignment context");
   return { selected, sources, messages, maxTokens, snapshot, requested };
+}
+
+// Preserve the frozen selection, slice offsets and dependency hashes. Expand
+// output only into unused space. A resumed transport uses its saved Context.
+export function retryOutputBudget(
+  ctx: AlignmentContext,
+  messages: Request,
+  initial: number,
+) {
+  const limit = summaryOutputBudget(ctx.model, 2, "alignment");
+  if (limit <= initial) return limit;
+  const b = requestBudget(ctx.model, messages, {
+    role: "alignment",
+    maxTokens: initial,
+  });
+  return Math.min(
+    limit,
+    Math.max(
+      initial,
+      b.effective_context_window -
+        b.safety_margin_tokens -
+        b.tool_reserve_tokens -
+        b.estimated_tokens -
+        adapterReserve,
+    ),
+  );
 }
 
 function invalid(): never {

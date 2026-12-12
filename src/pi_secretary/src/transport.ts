@@ -35,6 +35,7 @@ import {
   retryAfter,
   retryRuntime,
   transportFailure,
+  transportStatus,
   modelLifetime,
   PROCESS_INTERRUPTED,
 } from "./model-retry.ts";
@@ -591,8 +592,12 @@ export function durableStream(
           retry_at:
             kind === "TRANSIENT" &&
             attempt < 3 &&
-            // An aborted/uncertain delivery needs explicit reconciliation.
-            !(purpose === "ALIGNMENT" && (networkError || signal.aborted))
+            // An interrupted 2xx stream or unknown network outcome may have
+            // been billed. Only retry a confirmed transient rejection.
+            (purpose !== "ALIGNMENT" ||
+              (!networkError &&
+                !signal.aborted &&
+                transportStatus(error, status) >= 400))
               ? new Date(
                   retryNow(store) +
                     Math.max(

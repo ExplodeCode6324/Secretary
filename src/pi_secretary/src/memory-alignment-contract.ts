@@ -56,6 +56,14 @@ export type AlignmentRunner = (
 ) => Promise<AlignmentOutcome>;
 export class AlignmentStale extends Error {}
 
+// These are different diagnostics for the same lack of progress on a
+// confirmed response. Neither permits reusing that response as a judgment.
+export function invalidAlignmentResponse(message: string | null) {
+  return /^(?:Error: )?ALIGNMENT_(?:JUDGMENT_INVALID|RESPONSE_INCOMPLETE)$/.test(
+    message ?? "",
+  );
+}
+
 /** Submitted claims are untrusted data until the authority module authenticates
  * the selected originals. details_ref retains the full proposal and evidence. */
 export interface AlignmentProposal {

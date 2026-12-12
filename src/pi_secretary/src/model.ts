@@ -248,7 +248,13 @@ export function roleModel(
         if (!managed) assertFinalPayload(actualModel, final, budget, context);
         return final;
       },
-      reasoning: "low",
+      // The alignment JSON shares its output ceiling with optional reasoning.
+      // Let Pi express the off setting for the actual adapter. Main and
+      // alignment may share this stream, so use the managed request role.
+      reasoning:
+        budget.role === "alignment" && m.thinkingLevelMap?.off !== null
+          ? undefined
+          : "low",
       transport: "sse",
       headers: {
         ...options?.headers,
