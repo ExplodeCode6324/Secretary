@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { refused } from "./helpers/http-refusal.ts";
+import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
 import { input } from "./helpers/wp4.ts";
 import { streamBudgets } from "../../../src/pi_secretary/src/budget.ts";
 import { maintenanceControl } from "../../../src/pi_secretary/src/maintenance-control.ts";
@@ -33,11 +35,7 @@ const tick = async (app: App) => {
   await app.pump();
   await app.host.settingsIdle();
 };
-async function fixture(
-  t: TestContext,
-  first: StreamFn,
-  second: StreamFn = fixtureStream,
-) {
+async function fixture(t: TestContext, ...responses: StreamFn[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue145-interrupted-"));
   const previous = process.env[period];
   process.env[period] = "10";
@@ -58,7 +56,7 @@ async function fixture(
       m,
     );
     sent++;
-    return (sent === 1 ? first : sent === 2 ? second : fixtureStream)(m, c, o);
+    return (responses.shift() ?? fixtureStream)(m, c, o);
   };
   const open = async () => {
     await server?.close();
@@ -233,7 +231,7 @@ test("a network failure requires explicit acknowledgement, matching evidence and
   assert.equal(sent(), 2);
 });
 
-test("same-epoch in-flight, rejection, successful response and scheduled retry cannot use interruption recovery", async (t) => {
+test("same-epoch in-flight, contradictory evidence, successful response and scheduled retry cannot use interruption recovery", async (t) => {
   const { app, client } = await fixture(t, async () => {
     throw Error("network error");
   });
@@ -255,8 +253,17 @@ test("same-epoch in-flight, rejection, successful response and scheduled retry c
     { alignment_http_402_ref: store.put("refusal") },
     { alignment_rejection_status: 402 },
     { alignment_rejection_status: 503 },
-    { failure_kind: "PERMANENT" },
-    { error: "Error: HTTP 403" },
+    {
+      alignment_rejection_status: 403,
+      alignment_rejection_source: "fetch",
+      failure_kind: "TRANSIENT",
+    },
+    { alignment_rejection_source: "fetch" },
+    {
+      alignment_rejection_status: 503,
+      alignment_rejection_source: "fetch",
+      alignment_http_402_ref: store.put("refusal"),
+    },
     { retry_at: new Date().toISOString() },
     { state: "RESPONSE_SAVED", response },
     { state: "FAILED", response },
@@ -318,9 +325,7 @@ test("after local validation stalls, only the original saved response can resume
 test("a cut stream after a confirmed transient refusal seals the final attempt and preserves partial output", async (t) => {
   const { app, client, sent, advance } = await fixture(
     t,
-    async () => {
-      throw Error("HTTP 429");
-    },
+    refused(429),
     async (...args) => {
       const stream = await fixtureStream(...args);
       const partial = await stream.result();
@@ -353,11 +358,12 @@ test("a cut stream after a confirmed transient refusal seals the final attempt a
   assert.equal(sent(), 3);
 });
 
-test("timeout while reading an HTTP 402 body preserves refusal status and cannot become a generic interruption", async (t) => {
-  const { app, client } = await fixture(t, async (_m, _c, o) => {
+test("owner recovers after timeout while reading an HTTP 402 body", async (t) => {
+  const f = await fixture(t, async (_m, _c, o) => {
     await o!.fetch!("https://fixture.invalid");
     throw Error("refused");
   });
+  const { app } = f;
   const original = globalThis.fetch;
   const body = new ReadableStream({
     start(c) {
@@ -376,8 +382,176 @@ test("timeout while reading an HTTP 402 body preserves refusal status and cannot
   assert.equal(call.alignment_rejection_status, 402);
   assert.equal(call.alignment_http_402_ref, null);
   assert.equal(call.retry_at, null);
-  await assert.rejects(
-    client.command(route, interrupted(app)),
-    /ALIGNMENT_CALL_CONFLICT/,
+  await reconcile(f, "transport_refused");
+});
+
+async function reconcile(
+  f: Awaited<ReturnType<typeof fixture>>,
+  evidence: string,
+) {
+  const { app, client, sent } = f,
+    { store } = app;
+  const job = owner(app);
+  assert.equal(job.state, "FAILED");
+  assert.equal(job.next_attempt_at, null);
+  const cmd = interrupted(app),
+    call = store.get<ModelCall>("ModelCall", cmd.call_id);
+  const attempts = store.modelCallsFor(call.logical_key!),
+    count = sent(),
+    before = store.sequence;
+  for (const invalid of [
+    { acknowledge_unresolved_debit: false },
+    { payload_sha256: hash("other") },
+    { request_sha256: hash("other") },
+  ])
+    await assert.rejects(
+      client.command(route, { ...cmd, ...invalid }),
+      /INVALID_REQUEST|CONFLICT/,
+    );
+  assert.equal(store.sequence, before);
+  const accepted = await client.command(route, cmd);
+  assert.equal(store.sequence, before + 1);
+  const event = store.events("memory.alignment.reconciled").at(-1)!;
+  const receipt = store.read<{
+    evidence: string;
+    acknowledge_unresolved_debit: boolean;
+  }>(event.payload);
+  assert.equal(receipt.evidence, evidence);
+  assert.equal(receipt.acknowledge_unresolved_debit, true);
+  const next = owner(app);
+  assert.equal(next.replaces_id, job.id);
+  assert.deepEqual(next.due, job.due);
+  assert.equal(sent(), count);
+  const re = await f.open();
+  assert.deepEqual(await re.client.command(route, cmd), accepted);
+  await tick(re.app);
+  const result = re.app.store.get<AlignmentJob>("AlignmentJob", next.id);
+  assert.equal(result.state, "NO_CHANGE", result.last_error ?? "");
+  assert.notEqual(
+    re.app.store.get<ModelCall>("ModelCall", result.call_id!).logical_key,
+    call.logical_key,
   );
+  assert.deepEqual(re.app.store.modelCallsFor(call.logical_key!), attempts);
+  assert.equal(sent(), count + 1);
+}
+
+for (const statuses of [
+  [403],
+  [503, 503, 503],
+  [429, 429, 429],
+  [429, 402],
+  [402],
+  [400],
+  [401],
+  [404],
+]) {
+  test("owner recovers after HTTP " + statuses.join(" / "), async (t) => {
+    const f = await fixture(
+      t,
+      ...statuses.map((status) =>
+        refused(status, status === 402 ? "other payment refusal" : undefined),
+      ),
+    );
+    for (const [i, status] of statuses.entries()) {
+      await tick(f.app);
+      const job = owner(f.app),
+        call = f.app.store.get<ModelCall>("ModelCall", job.call_id!);
+      assert.equal(call.transport_attempt, i + 1);
+      assert.equal(call.alignment_rejection_status, status);
+      if (i < statuses.length - 1) {
+        assert(call.retry_at);
+        await assert.rejects(
+          f.client.command(route, interrupted(f.app)),
+          /ALIGNMENT_JOB_CONFLICT/,
+        );
+        f.advance(10000);
+      }
+    }
+    f.advance(60000);
+    await tick(f.app);
+    assert.equal(f.sent(), statuses.length);
+    await reconcile(f, "transport_refused");
+  });
+}
+
+test("an exception claiming HTTP 503 proves neither refusal nor retry eligibility, including direct transport replay", async (t) => {
+  const f = await fixture(t, async () => {
+    throw Error("HTTP 503");
+  });
+  const { app } = f,
+    { store } = app;
+  await tick(app);
+  const job = owner(app),
+    call = store.get<ModelCall>("ModelCall", job.call_id!);
+  assert.equal(call.alignment_rejection_source, "reported");
+  assert.equal(call.retry_at, null);
+  const replay = durableStream(
+    store,
+    () => assert.fail("resent unknown call"),
+    call.scope,
+    job.id,
+    "ALIGNMENT",
+    {
+      requestKey: job.id,
+      resumeCallID: call.id,
+    },
+  );
+  f.advance(60000);
+  await assert.rejects(
+    async () => replay(fixtureModel, store.read(call.request)),
+    /ALIGNMENT_TRANSPORT_UNKNOWN/,
+  );
+  await tick(app);
+  assert.equal(f.sent(), 1);
+  await reconcile(f, "transport_interrupted");
+});
+
+for (const legacy of ["opaque", "status-only", "expired-retry"]) {
+  test(
+    "prior journal " +
+      legacy +
+      " needs a debit decision and cannot certify a refusal",
+    async (t) => {
+      const f = await fixture(
+        t,
+        refused(legacy === "expired-retry" ? 503 : 403),
+      );
+      const { app } = f,
+        { store } = app;
+      await tick(app);
+      const call = revise(
+        store.get<ModelCall>("ModelCall", owner(app).call_id!),
+        {},
+      );
+      delete call.alignment_rejection_source;
+      if (legacy === "opaque") {
+        delete call.alignment_rejection_status;
+        delete call.alignment_http_402_ref;
+        call.error = "Error: DEBIT_REQUIRES_RECONCILIATION";
+      }
+      store.commit([call]);
+      const re = await f.open();
+      f.advance(60000);
+      await tick(re.app);
+      assert.equal(f.sent(), 1);
+      await reconcile({ ...f, ...re }, "transport_interrupted");
+    },
+  );
+}
+
+test("a status with partial output remains uncertain, with no automatic transient retry", async (t) => {
+  const f = await fixture(t, async (...args) => {
+    await assert.rejects(async () => refused(503)(...args), /HTTP 503/);
+    const stream = await fixtureStream(...args);
+    const message = await stream.result();
+    message.stopReason = "error";
+    message.errorMessage = "cut stream";
+    return stream;
+  });
+  await tick(f.app);
+  const call = f.app.store.get<ModelCall>("ModelCall", owner(f.app).call_id!);
+  assert.equal(call.alignment_rejection_source, "fetch");
+  assert(call.response);
+  assert.equal(call.retry_at, null);
+  await reconcile(f, "transport_interrupted");
 });

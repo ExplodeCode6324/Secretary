@@ -1,4 +1,5 @@
 import test from "node:test";
+import { refused } from "./helpers/http-refusal.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -667,7 +668,7 @@ test("transient failures yield, keep first error through successful resume, and 
       assert.equal(sends, 2);
     },
     async (...args) => {
-      if (++sends === 1) throw Error("HTTP 503 " + secret);
+      if (++sends === 1) return refused(503, secret)(...args);
       return wire(...args);
     },
   );

@@ -696,6 +696,7 @@ export interface ModelCall {
   alignment_http_402_ref?: ObjectRef | null;
   guidance_cutoff?: number;
   alignment_rejection_status?: number | null;
+  alignment_rejection_source?: ("fetch" | "reported") | null;
 }
 /**
  * 日志定位：main 至少 session；task 必须 task 与 execution；跨域见语义校验。

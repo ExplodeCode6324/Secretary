@@ -26,10 +26,12 @@ import {
 } from "@earendil-works/pi-ai";
 import { previewsFor, type PreviewUpdate } from "./preview.ts";
 import type { StreamFn } from "./model.ts";
-import type { Scope, ModelCall, Context } from "./contracts.ts";
+import type { Scope, ModelCall, Context, AlignmentJob } from "./contracts.ts";
 import { Store, base, now, revise, hash } from "./store.ts";
 import { saveContext } from "./context.ts";
 import {
+  alignmentTransportBlocked,
+  emptyRefusal,
   retryNow,
   retryWait,
   retryAfter,
@@ -250,9 +252,8 @@ export function durableStream(
     }
     if (
       purpose === "ALIGNMENT" &&
-      (last?.state === "IN_FLIGHT" ||
-        ((last?.state === "FAILED" || last?.state === "INTERRUPTED") &&
-          !last.retry_at))
+      (alignmentTransportBlocked(last) ||
+        store.find<AlignmentJob>("AlignmentJob", loopID)?.replaced_by)
     )
       throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (last?.state === "IN_FLIGHT") {
@@ -418,6 +419,7 @@ export function durableStream(
       });
       void aborted.catch(() => {});
       let status: number | undefined,
+        fetchStatus: number | undefined,
         after: string | null = null,
         networkError: unknown;
       let refusal: Buffer | null = null;
@@ -444,7 +446,7 @@ export function durableStream(
                   );
                   // Capture a rejection before awaiting its body: cancellation
                   // during the read must not turn it into an unknown outcome.
-                  status = response.status;
+                  fetchStatus = status = response.status;
                   if (purpose === "ALIGNMENT" && response.status === 402)
                     refusal = await rejectionBytes(response);
                   else
@@ -613,12 +615,17 @@ export function durableStream(
         baseline = undefined;
         const current = store.get<ModelCall>("ModelCall", call.id);
         if (current.state === "RESPONSE_SAVED") throw error; // Storage/observer failures must never resend saved success.
+        const observed =
+          purpose === "ALIGNMENT" ? (fetchStatus ?? status) : status;
         const kind = transportFailure(
           timeout.aborted ? timeout.reason : (networkError ?? error),
-          status,
+          observed,
           options?.signal?.aborted,
         );
-        const rejection = transportStatus(error, status);
+        const code = transportStatus(error, observed);
+        const rejection =
+          Number.isInteger(code) && code >= 400 && code <= 599 ? code : null;
+        const witnessed = rejection !== null && rejection === fetchStatus;
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,
@@ -627,15 +634,15 @@ export function durableStream(
           failure_kind: kind,
           ...(purpose === "ALIGNMENT"
             ? {
-                alignment_rejection_status:
-                  Number.isInteger(rejection) &&
-                  rejection >= 400 &&
-                  rejection <= 599
-                    ? rejection
+                alignment_rejection_status: rejection,
+                alignment_rejection_source: witnessed
+                  ? "fetch"
+                  : rejection
+                    ? "reported"
                     : null,
                 alignment_http_402_ref:
                   kind === "PERMANENT" &&
-                  status === 402 &&
+                  fetchStatus === 402 &&
                   refusal &&
                   !signal.aborted &&
                   !networkError
@@ -649,9 +656,10 @@ export function durableStream(
             // An interrupted 2xx stream or unknown network outcome may have
             // been billed. Only retry a confirmed transient rejection.
             (purpose !== "ALIGNMENT" ||
-              (!networkError &&
+              (witnessed &&
+                !networkError &&
                 !signal.aborted &&
-                transportStatus(error, status) >= 400))
+                (!complete || emptyRefusal(complete))))
               ? new Date(
                   retryNow(store) +
                     Math.max(

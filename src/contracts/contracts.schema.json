@@ -1738,6 +1738,19 @@
               "type": "null"
             }
           ]
+        },
+        "alignment_rejection_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "fetch",
+                "reported"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

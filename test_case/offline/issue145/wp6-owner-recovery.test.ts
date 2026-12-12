@@ -110,6 +110,7 @@ async function fixture(
     call = revise(call, {});
     delete call.alignment_http_402_ref;
     delete call.alignment_rejection_status;
+    delete call.alignment_rejection_source;
     store.commit([call]);
   }
   if (mode === "sdk") assert.equal(call.state, "FAILED", call.error ?? "");
@@ -152,14 +153,15 @@ for (const mode of ["legacy", "current", "sdk"] as const)
       assert.equal(before.owner_job_id, job.id);
       const { http_status, rejection_body, rejection_sha256, ...identity } =
         command;
-      await assert.rejects(
-        client.command(route, {
-          ...identity,
-          mode: "reconcile_interruption",
-          acknowledge_unresolved_debit: true,
-        }),
-        /ALIGNMENT_CALL_CONFLICT/,
-      );
+      if (mode !== "legacy")
+        await assert.rejects(
+          client.command(route, {
+            ...identity,
+            mode: "reconcile_interruption",
+            acknowledge_unresolved_debit: true,
+          }),
+          /ALIGNMENT_CALL_CONFLICT/,
+        );
       assert.equal(store.sequence, sequence);
       const accepted = await client.command(route, { ...command });
       assert.equal(accepted.acceptance, "ACCEPTED");

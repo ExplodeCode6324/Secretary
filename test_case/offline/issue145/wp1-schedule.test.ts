@@ -1,4 +1,5 @@
 import test from "node:test";
+import { refused } from "./helpers/http-refusal.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -452,6 +453,60 @@ for (const mode of [
       }),
   );
 
+for (const mode of ["PREPARED", "JUDGING"])
+  test(
+    "prior process stopped at " +
+      mode +
+      " and next validation blocked before dispatch",
+    () =>
+      fixture(async (open, dir) => {
+        const worker = spawnSync(
+          process.execPath,
+          [
+            "--import",
+            "tsx",
+            fileURLToPath(new URL("./helpers/wp1-worker.ts", import.meta.url)),
+            dir,
+            mode,
+          ],
+          { timeout: 30000, encoding: "utf8" },
+        );
+        assert.equal(worker.status, 71, worker.stderr);
+        let sends = 0;
+        const app = await open("10", (...args) => {
+          sends++;
+          return fixtureStream(...args);
+        });
+        const { host, store } = app;
+        const prior = store.all<ModelCall>("ModelCall")[0];
+        assert.equal(prior.state, "PREPARED");
+        assert.equal(job(app).call_id, mode === "JUDGING" ? prior.id : null);
+        host.alignmentRunner = async () => {
+          throw Error("CAPACITY_FIXTURE");
+        };
+        await tick(app);
+        const failed = job(app);
+        assert.equal(failed.state, "FAILED");
+        assert.equal(failed.next_attempt_at, null);
+        unblock(app);
+        assert.equal(sends, 0);
+        assert.equal(job(app).replaces_id, failed.id);
+        if (mode === "JUDGING")
+          assert.equal(
+            store.get<ModelCall>("ModelCall", prior.id).state,
+            "INTERRUPTED",
+          );
+        host.alignmentRunner = async (ctx) => {
+          await ctx.judge(messages);
+          return unchanged;
+        };
+        await tick(app);
+        assert.equal(sends, 1);
+        assert.equal(job(app).state, "NO_CHANGE");
+        assert.notEqual(job(app).call_id, prior.id);
+      }),
+  );
+
 test("queued manual requests overlap a single alignment segment then run a real compaction before resumption", () =>
   fixture(async (open) => {
     let summaries = 0;
@@ -644,7 +699,7 @@ test("transient transport releases ownership between attempts; failed, then stal
   fixture(async (open) => {
     let sends = 0;
     const app = await open("10", (...args) => {
-      if (++sends === 1) throw Error("HTTP 503");
+      if (++sends === 1) return refused(503)(...args);
       return fixtureStream(...args);
     });
     const { store, host } = app;
@@ -712,7 +767,7 @@ test("unchanged errors block across due triggers and restarts, explicit recovery
     );
   }));
 
-test("terminal transport refusal rejects interruption reconciliation and releases the ordinary owner", () =>
+test("terminal reported refusal releases ordinary work and needs an explicit debit decision", () =>
   fixture(async (open) => {
     let sends = 0;
     const app = await open("5", (...args) => {
@@ -734,11 +789,14 @@ test("terminal transport refusal rejects interruption reconciliation and release
     ms += 10000;
     await tick(app);
     assert.equal(sends, 1);
-    assert.throws(() => unblock(app), /ALIGNMENT_CALL_CONFLICT/);
-    await tick(app);
-    assert.equal(sends, 1);
     assert.deepEqual(job(app), failed);
     assert.equal(schedule(app).pending?.coalesced, 1);
+    unblock(app);
+    assert.equal(sends, 1);
+    assert.equal(job(app).replaces_id, failed.id);
+    await tick(app);
+    assert.equal(sends, 2);
+    assert.equal(job(app).state, "NO_CHANGE");
   }));
 
 test("automatic summary wins a ready boundary and a future failed retry does not starve review", () =>

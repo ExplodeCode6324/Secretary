@@ -21,7 +21,11 @@ import {
 } from "./memory-alignment-contract.ts";
 import { alignmentCall } from "./memory-alignment-frame.ts";
 import { alignmentSchedule } from "./memory-alignment-schedule.ts";
-import { maintenanceRetryAt, retryNow } from "./model-retry.ts";
+import {
+  alignmentTransportBlocked,
+  maintenanceRetryAt,
+  retryNow,
+} from "./model-retry.ts";
 import { durableStream } from "./transport.ts";
 import { summaryOutputBudget } from "./budget.ts";
 import { base, hash, revise, type Store } from "./store.ts";
@@ -228,10 +232,7 @@ function fail(host: Host, job: AlignmentJob, error: unknown) {
     return;
   }
   const next =
-    call?.state === "IN_FLIGHT" ||
-    count >= 4 ||
-    ((call?.state === "INTERRUPTED" || call?.state === "FAILED") &&
-      !call.retry_at)
+    alignmentTransportBlocked(call) || count >= 4
       ? null
       : (call?.retry_at ?? maintenanceRetryAt(store, count - 1, error));
   store.commit([
@@ -355,11 +356,7 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
     const call = alignmentCall(store, start);
     // A process may have died after the terminal transport record, before
     // fail() could block its job. Never infer a retry from TRANSIENT alone.
-    if (
-      call?.state === "IN_FLIGHT" ||
-      ((call?.state === "INTERRUPTED" || call?.state === "FAILED") &&
-        !call.retry_at)
-    )
+    if (alignmentTransportBlocked(call))
       throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (
       start.policy_id !== ALIGNMENT_POLICY ||

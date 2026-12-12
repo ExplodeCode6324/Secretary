@@ -123,10 +123,10 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 
 同一 POST 的 `action=retry_alignment` 仅限本机 owner，使用独立的 [AlignmentRetryCommand](schema.json)。所有分支都带新 UUID `request_id`、非空 `note`、当前 `alignment_job_id` 和 `expected_job_revision`。涉及调用时另带 `call_id`、`expected_call_revision` 和 `request_sha256`（ModelCall 的 request）。版本为整数，摘要为原件的小写十六进制 SHA-256。分支字段互斥，不混入普通周期字段。
 
-中断对账用 `mode=reconcile_interruption`。必须显式提交 `acknowledge_unresolved_debit=true`，并用私有台账核对 `payload_event_id`（对应的 model.payload 事件）与 `payload_sha256`（最终请求体）。仅当该调用尚无已提交的 payload 事件时，两者都填 null。操作回执和决定事件保留未决扣费确认。
+中断或终局拒绝对账用 `mode=reconcile_interruption`。必须显式提交 `acknowledge_unresolved_debit=true`，并用私有台账核对 `payload_event_id`（对应的 model.payload 事件）与 `payload_sha256`（最终请求体）。仅当该调用尚无已提交的 payload 事件时，两者都填 null。操作回执和决定事件保留未决扣费确认。请求只指定最后一次尝试。宿主核对整条尝试链及可用的 HTTP 证据。客户端不得在此分支自报状态或提交拒绝正文。
 
 无调用的本地阻塞用 `mode=retry_local`，省略调用和 payload 字段。已有成功响应但本地校验阻塞时用 `mode=resume_saved`，加上 `response_sha256`，省略 payload 字段。只恢复原作业的本地校验。
 
-余额拒绝省略 `mode`，必须提供 `payload_event_id`、`payload_sha256`、`http_status`（402）、`rejection_body`（完整 UTF-8 拒绝正文，最多 4096 字节）及 `rejection_sha256`。正文仅接受 JSON error 对象，code 和 type 均为 `insufficient_balance_error`，message 含 `request_id: <UUID>`，param 省略或为 null。
+首个尝试的余额不足专用核验省略 `mode`，必须提供 `payload_event_id`、`payload_sha256`、`http_status`（402）、`rejection_body`（完整 UTF-8 拒绝正文，最多 4096 字节）及 `rejection_sha256`。正文仅接受 JSON error 对象，code 和 type 均为 `insufficient_balance_error`，message 含 `request_id: <UUID>`，param 省略或为 null。
 
 成功受理返回 202，`resource_ids` 包含作业与 Operation。替代时还包含新作业和调度，封存悬空调用时包含该 ModelCall。用相同参数和原 `request_id` 获取同一回执，或从诊断核对 `replaced_by`。身份、版本或证据冲突须重新核对。受理时不派发，后续工作由正常调度决定。前置条件和旧记录边界见[运维说明](../../operations.md#固定周期对齐的配置与排查)。

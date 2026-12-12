@@ -57,9 +57,13 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 
 恢复时先启用周期，让正常调度核对当前作业和上个进程的请求。只有当前作业为 `FAILED` 且无下次重试时，本机 owner 才能通过[维护控制](api/v1/README.md#owner-维护控制)提交 `retry_alignment`。对照私有日志核对作业、请求、响应和供应商结果。保留未知扣费和原槽，禁止重发原请求。
 
-关停、超时、断网、流中断或旧进程退出后，若结果仍不明且没有已知拒绝或成功响应，使用 `reconcile_interruption`。明确确认原请求可能已扣费且新判断可能另计费。回执区分 `transport_interrupted` 和 `process_interrupted`。当期在途调用不能解封。新版本在 `ModelCall.alignment_rejection_status` 记录已观察到的拒绝状态，正文不完整时也不能将已知拒绝作为中断处理。
+关停、超时、断网、流中断、进程退出或 HTTP 终局拒绝后，先核对供应商结果、修复配置或等待限流结束。没有成功响应时，可按下述规则用 `reconcile_interruption` 对账。即使供应商拒绝请求，也须明确确认原请求可能已扣费且新判断可能另计费。正在执行的请求和仍排队的自动重试不可替代。
 
-确认已处理本地故障后，无调用的阻塞（包括连续四次无进展）可用 `retry_local` 建立替代作业。已保存成功响应后的本地阻塞只能用 `resume_saved` 沿原作业复核该响应。
+宿主实际 fetch 收到 400–599 且无生成或用量迹象的拒绝可记为 `transport_refused`。适用于 400、401、403、404、重试耗尽的 429 或 5xx，以及正文读取超时、格式不同或非首次的 402。首次余额不足且具有完整可核验证据时，仍使用下文专用路径。拒绝回执不证明余额不足或免扣费。
+
+核对 `ModelCall.alignment_rejection_status` 和 `alignment_rejection_source`。仅 `fetch` 表示宿主收到 HTTP 响应。`reported` 为错误或 SDK 提示，null 表示无拒绝状态。历史记录缺来源且无宿主 402 原件时，单凭状态数字、外部标记或旧重试时间不能证明 HTTP 拒绝。此类请求与部分响应均按结果未知处理，记为 `transport_interrupted`。旧进程悬空请求记为 `process_interrupted`。
+
+确认已处理本地故障后，无调用的阻塞（包括连续四次无进展）可用 `retry_local` 建立替代作业。若作业已关联 `PREPARED` 调用但从未派发，按调用身份对账，两项 payload 字段填 null，宿主核实没有启动、请求体事件或响应后才记为 `not_sent`。已保存成功响应后的本地阻塞只能用 `resume_saved` 沿原作业复核该响应。
 
 余额恢复后，先用私有台账核对判断阶段的唯一请求、最终请求体与 HTTP 402 余额不足原件。仅限 `PERMANENT` 调用。新记录须有宿主实际 fetch 保存的 `ModelCall.alignment_http_402_ref`，正文必须逐字节一致。未保存拒绝时该字段为 null。只有旧版缺此字段、`INTERRUPTED` 且无响应并带 `DEBIT_REQUIRES_RECONCILIATION` 标记的调用，才接受 owner 已独立核验的外部拒绝。回执分别记为 `transport` 与 `owner`。宿主无法独立证明外部台账来源或扣费情况。拒绝正文和供应商请求标识仅留在私有域。
 
