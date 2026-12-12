@@ -1,28 +1,22 @@
 import assert from "node:assert/strict";
+import { contentText } from "@earendil-works/pi-ai";
 import { testPostgres } from "../helpers/postgres.ts";
 import { scenario } from "./helpers.ts";
-import { id, now } from "../../../src/pi_secretary/src/store.ts";
-import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts";
+import { id } from "../../../src/pi_secretary/src/store.ts";
 import {
-  proposeWorld,
-  readWorld,
-  resolveEntity,
-} from "../../../src/pi_secretary/src/world-memory.ts";
-import type {
-  AuthorizationRequest,
-  Operation,
-  SettingsApplication,
-  WorldCommand,
-  WorldChange,
-} from "../../../src/pi_secretary/src/contracts.ts";
+  type listSources,
+  readSource,
+} from "../../../src/pi_secretary/src/memory-sources.ts";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import {
+  type AgentMessage,
   fixtureStream,
   replyStream,
 } from "../../../src/pi_secretary/src/model.ts";
 
-async function entity(app: App, name: string, aliases: string[] = []) {
-  const result = app.world!.ownerChange(
+function entity(app: App, name: string, aliases: string[] = []) {
+  const world = app.world!;
+  world.ownerChange(
     {
       version: 1,
       batch_id: id(),
@@ -37,28 +31,48 @@ async function entity(app: App, name: string, aliases: string[] = []) {
     },
     { session_id: app.host.sessionID, task_id: null, execution_id: null },
   );
-  return (app.world!.resolve(name) as any).entity.id;
+  const resolved = world.resolve(name);
+  assert(resolved.status === "resolved");
+  return resolved.entity.id;
 }
 testPostgres(
-  "W1/B2: actual World read tool rejects two selectors and preserves legacy and null reads",
+  "W1/B2: World read rejects conflicting selectors and reports typed hits or complete misses",
   async (dsn) => {
     let subject = "",
       other = "",
       callTools = false;
-    const results = new Map<string, { isError: boolean; content: any[] }>();
+    const value = "Synthetic selector boundary preference";
+    const results = new Map<
+      string,
+      Extract<AgentMessage, { role: "toolResult" }>
+    >();
     await scenario(
       dsn,
       async (app) => {
         await app.world!.migrate();
-        subject = await entity(app, "Selector boundary subject", [
-          "Boundary alias",
-        ]);
-        other = await entity(app, "Other selector subject");
+        subject = entity(app, "Selector boundary subject", ["Boundary alias"]);
+        other = entity(app, "Other selector subject");
+        const batch = app.world!.ownerChange(
+          {
+            version: 1,
+            batch_id: id(),
+            changes: [
+              {
+                intent: "ASSERT",
+                subject,
+                predicate: "preference.statement",
+                value,
+              },
+            ],
+          },
+          { session_id: app.host.sessionID, task_id: null, execution_id: null },
+        );
+        assert.equal(batch.status, "COMMITTED");
         callTools = true;
         app.host.accept("Exercise synthetic World read selectors.");
         await app.host.drain();
         assert.equal(app.host.session.state, "IDLE");
-        assert.equal(results.size, 5);
+        assert.equal(results.size, 6);
         for (const call of ["conflict", "same-entity"]) {
           assert.equal(results.get(call)!.isError, true);
           assert.match(
@@ -68,12 +82,31 @@ testPostgres(
           );
         }
         for (const call of ["legacy", "subject", "null-legacy"]) {
-          assert.equal(results.get(call)!.isError, false);
-          assert.equal(
-            JSON.parse(results.get(call)!.content[0].text).status,
-            "ready",
+          const result = results.get(call)!;
+          assert.equal(result.isError, false, call);
+          const page: ReturnType<typeof listSources> = JSON.parse(
+            contentText(result.content),
           );
+          assert.equal(page.status, "ready", call);
+          assert.equal(page.complete, true, call);
+          assert.equal(page.rows.length, 1, call);
+          const [row] = page.rows;
+          assert.equal(row.fact?.subject_id, subject, call);
+          assert.equal(row.provenance, "MASTER", call);
+          assert(row.ref, call);
+          const original = readSource(app.store, row.ref);
+          assert.equal(original.status, "ready", call);
+          assert.equal(original.body, value, call);
         }
+        const empty = results.get("empty-null-legacy")!;
+        assert.equal(empty.isError, false);
+        const page: ReturnType<typeof listSources> = JSON.parse(
+          contentText(empty.content),
+        );
+        assert.equal(page.status, "no_hit");
+        assert.equal(page.complete, true);
+        assert.equal(page.next_cursor, null);
+        assert.deepEqual(page.rows, []);
       },
       (model, context, options) => {
         if (!callTools) return fixtureStream(model, context, options);
@@ -88,6 +121,10 @@ testPostgres(
               ["legacy", { subject_id: subject }],
               ["subject", { subject: "Boundary alias" }],
               ["null-legacy", { subject: "Boundary alias", subject_id: null }],
+              [
+                "empty-null-legacy",
+                { subject: "Other selector subject", subject_id: null },
+              ],
             ].map(([call, selectors]) => ({
               type: "toolCall" as const,
               id: call as string,
