@@ -239,39 +239,30 @@ function fail(host: Host, job: AlignmentJob, error: unknown) {
   ]);
 }
 
-/** Explicit host recovery after a repaired deterministic failure. A transport
- * whose outcome is unknown requires reconciliation and cannot be reset here. */
-export function retryAlignment(
+/** Prepare one linked successor. The owner command commits its receipt
+ * alongside the transition. The failed call and prior evidence stay sealed. */
+export function replacementFrame(
   store: Store,
-  sessionID: string,
-  reconciledCallID?: string,
+  schedule: AlignmentSchedule,
+  job: AlignmentJob,
 ) {
+  const replacement = fresh(store, schedule, job);
+  return [
+    revise(job, { owner_epoch: store.epoch, replaced_by: replacement.id }),
+    replacement,
+    revise(schedule, { owner_job_id: replacement.id }),
+  ] as const;
+}
+
+/** Local deterministic recovery only. A call ID alone never proves
+ * reconciliation. Terminal transport failures require the owner command. */
+export function retryAlignment(store: Store, sessionID: string) {
   const schedule = alignmentSchedule(store, sessionID);
   if (!schedule.owner_job_id) return false;
   const job = store.get<AlignmentJob>("AlignmentJob", schedule.owner_job_id);
   const call = alignmentCall(store, job);
-  if (job.state !== "FAILED" || call?.state === "IN_FLIGHT") return false;
-  if (
-    call &&
-    !call.retry_at &&
-    (call.state === "FAILED" || call.state === "INTERRUPTED")
-  ) {
-    if (call.failure_kind !== "PERMANENT" && reconciledCallID !== call.id)
-      return false;
-    // A terminal attempt cannot resume the transport key. Keep the failed
-    // request and allocate a new key only on explicit, reconciled retry.
-    const replacement = fresh(store, schedule, job);
-    store.commit([
-      revise(job, {
-        owner_epoch: store.epoch,
-        replaced_by: replacement.id,
-        next_attempt_at: null,
-      }),
-      replacement,
-      revise(schedule, { owner_job_id: replacement.id }),
-    ]);
-    return true;
-  }
+  if (job.state !== "FAILED" || (call && call.state !== "RESPONSE_SAVED"))
+    return false;
   store.commit([
     revise(job, {
       next_attempt_at: new Date(retryNow(store)).toISOString(),

@@ -215,6 +215,12 @@ export type WorldClaimKind =
   | "INFERENCE"
   | "THIRD_PARTY_REPORT"
   | "AUTHORIZED_THIRD_PARTY";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "MaintenanceControlCommand".
+ */
+export type MaintenanceControlCommand =
+  CycleControlCommand | AlignmentRetryCommand;
 
 export interface ApiV1Definitions {}
 /**
@@ -3100,9 +3106,9 @@ export interface DiagnosticsMemoryReceipts {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "MaintenanceControlCommand".
+ * via the `definition` "CycleControlCommand".
  */
-export interface MaintenanceControlCommand {
+export interface CycleControlCommand {
   cycle_id: string;
   proposal_id?: string;
   target_id?: string;
@@ -3136,6 +3142,25 @@ export interface MaintenanceControlCommand {
    */
   authorization_event_ids?: string[];
   request_id: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "AlignmentRetryCommand".
+ */
+export interface AlignmentRetryCommand {
+  request_id: string;
+  action: "retry_alignment";
+  alignment_job_id: string;
+  expected_job_revision: number;
+  call_id: string;
+  expected_call_revision: number;
+  request_sha256: string;
+  payload_event_id: string;
+  payload_sha256: string;
+  http_status: 402;
+  rejection_body: string;
+  rejection_sha256: string;
+  note: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema

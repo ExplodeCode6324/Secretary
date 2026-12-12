@@ -1,3 +1,8 @@
+import { validate } from "./api/protocol.ts";
+import {
+  prepareAlignmentRetry,
+  type AlignmentRetry,
+} from "./alignment-recovery.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type {
   MaintenanceCycle,
@@ -63,13 +68,14 @@ export type MaintenanceCommand = {
   authorization_event_ids?: string[];
   authorization_quote?: string;
 };
+export type OwnerMaintenanceCommand = MaintenanceCommand | AlignmentRetry;
 export type MaintenancePrincipal =
   { kind: "local-owner"; owner_id: string } | { kind: "main"; loop_id: string };
 function authorize(
   store: Store,
   sessionID: string,
   principal: MaintenancePrincipal,
-  command: MaintenanceCommand,
+  command: OwnerMaintenanceCommand,
 ) {
   if (principal.kind === "local-owner") {
     const identity =
@@ -78,7 +84,10 @@ function authorize(
       throw Error("MAINTENANCE_OWNER_REQUIRED");
     return;
   }
-  if (["replan", "retry_merge", "repair_source"].includes(command.action))
+  if (
+    command.action === "retry_alignment" ||
+    ["replan", "retry_merge", "repair_source"].includes(command.action)
+  )
     throw Error("MAINTENANCE_OWNER_REQUIRED");
   const ids = command.authorization_event_ids ?? [];
   if (!ids.length || ids.length > 20 || !command.authorization_quote?.trim())
@@ -131,9 +140,11 @@ export function maintenanceControl(
   sessionID: string,
   principal: MaintenancePrincipal,
   operationKey: string,
-  command: MaintenanceCommand,
+  command: OwnerMaintenanceCommand,
 ) {
-  shapeDefinition("MaintenanceControlArguments", command);
+  if (command.action === "retry_alignment")
+    validate("AlignmentRetryCommand", { ...command, request_id: operationKey });
+  else shapeDefinition("MaintenanceControlArguments", command);
   authorize(store, sessionID, principal, command);
   const operationID = stableID("maintenance-control:" + operationKey),
     digest = hash(JSON.stringify({ sessionID, principal, command }));
@@ -142,6 +153,66 @@ export function maintenanceControl(
     if (prior.action.parameters_hash !== digest || !prior.receipt)
       throw Error("MAINTENANCE_REQUEST_CONFLICT");
     return store.read(prior.receipt);
+  }
+  function operation(
+    resource: string,
+    revision: number,
+    result: unknown,
+  ): Operation {
+    return {
+      schema_version: 1,
+      record_type: "Operation",
+      ...base(operationID),
+      scope: { session_id: sessionID, task_id: null, execution_id: null },
+      state: "SUCCEEDED",
+      action: {
+        action: "memory.maintenance.control",
+        resource,
+        parameters_ref: store.put({ sessionID, principal, command }),
+        parameters_hash: digest,
+        expected_resource_revision: String(revision),
+        intent_id: operationID,
+      },
+      authorization_id: null,
+      rule_id: null,
+      rule_revision: null,
+      owner_epoch: store.epoch,
+      attempt_id: null,
+      retry_of: null,
+      receipt: store.put(result),
+      effect: "APPLIED",
+      error: null,
+    };
+  }
+  if (command.action === "retry_alignment") {
+    const { frame, evidence } = prepareAlignmentRetry(
+      store,
+      sessionID,
+      command,
+    );
+    const result = {
+      operation_id: operationID,
+      action: command.action,
+      job_id: command.alignment_job_id,
+      call_id: command.call_id,
+      replaced_by: frame[1].id,
+      evidence,
+    };
+    const decision = store.event(
+      "memory.alignment.reconciled",
+      { ...result, parameters_hash: digest },
+      { session_id: sessionID, task_id: null, execution_id: null },
+      "MASTER_UI",
+    );
+    const receipt = { ...result, decision_event_id: decision.event_id };
+    store.commit(
+      [
+        ...frame,
+        operation(result.job_id, command.expected_job_revision, receipt),
+      ],
+      [decision],
+    );
+    return receipt;
   }
   const cycle = store.get<MaintenanceCycle>(
     "MaintenanceCycle",
@@ -344,32 +415,12 @@ export function maintenanceControl(
     decision_event_id: decision.event_id,
     retracted_constraint: tombstone,
   };
-  const operation: Operation = {
-    schema_version: 1,
-    record_type: "Operation",
-    ...base(operationID),
-    scope: { session_id: sessionID, task_id: null, execution_id: null },
-    state: "SUCCEEDED",
-    action: {
-      action: "memory.maintenance.control",
-      resource: cycle.id,
-      parameters_ref: store.put({ sessionID, principal, command }),
-      parameters_hash: digest,
-      expected_resource_revision: String(command.expected_cycle_revision),
-      intent_id: operationID,
-    },
-    authorization_id: null,
-    rule_id: null,
-    rule_revision: null,
-    owner_epoch: store.epoch,
-    attempt_id: null,
-    retry_of: null,
-    receipt: store.put(result),
-    effect: "APPLIED",
-    error: null,
-  };
-  store.commit(withCyclePublication(store, [...records, operation]), [
-    decision,
-  ]);
+  store.commit(
+    withCyclePublication(store, [
+      ...records,
+      operation(cycle.id, command.expected_cycle_revision, result),
+    ]),
+    [decision],
+  );
   return result;
 }

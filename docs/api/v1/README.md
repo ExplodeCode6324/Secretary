@@ -115,8 +115,12 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 
 ## owner 维护控制
 
-`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。
+`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。普通周期的通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。
 
 提案动作 `link_current`、`reject`、`defer`、`adopt_into_authority` 需要 `proposal_id` 和冻结来源的原文引文。涉及现有目标时带 `target_id`、`target_revision`。`adopt_into_authority` 通过 `authority_action` 指定创建事项或承诺，或增加、撤回、原子替换约束。原子替换提交 `old_constraint` 与 `value`。owner 显式决定由宿主记录，独立于候选原文的来源核验。
 
 修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。
+
+同一 POST 的 `retry_alignment` 是独立的 [AlignmentRetryCommand](schema.json) 分支，仅限本机 owner。发送新 UUID `request_id`、`action`、非空 `note`、当前 `alignment_job_id` 和 `expected_job_revision`、`call_id` 和 `expected_call_revision`。两个 revision 均为整数。用私有台账核对 `request_sha256`（ModelCall 的 request）、`payload_event_id`（对应的 model.payload 事件）、`payload_sha256`（最终 payload）、`http_status`（402）、`rejection_body`（完整 UTF-8 拒绝正文，最多 4096 字节）及 `rejection_sha256`。三个摘要均为原件的小写十六进制 SHA-256。正文仅接受 JSON error 对象，code 和 type 均为 `insufficient_balance_error`，message 含 `request_id: <UUID>`，param 省略或为 null。不得混入普通周期字段。
+
+成功受理返回 202，`resource_ids` 包含新旧作业、调度和 Operation。用原 `request_id` 及相同参数查询同一回执，或从诊断核对 `replaced_by`。身份、版本或证据不符时返回冲突，须重新核对。受理只登记替代，后续派发由正常调度决定。前置条件和旧记录边界见[运维说明](../../operations.md#固定周期对齐的配置与排查)。

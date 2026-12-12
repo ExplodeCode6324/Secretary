@@ -1,6 +1,6 @@
 import {
   maintenanceControl,
-  type MaintenanceCommand,
+  type OwnerMaintenanceCommand,
 } from "./maintenance-control.ts";
 import { diagnosticsVersion } from "./api/diagnostics-version.ts";
 import { diagnosticsQuery } from "./diagnostics.ts";
@@ -646,7 +646,7 @@ export class ApplicationService {
           host.sessionID,
           this.principal,
           requestID,
-          command as MaintenanceCommand,
+          command as OwnerMaintenanceCommand,
         );
       }
       case "memory/extraction/retry":

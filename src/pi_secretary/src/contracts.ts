@@ -693,6 +693,7 @@ export interface ModelCall {
   logical_key?: Digest;
   failure_kind?: "TRANSIENT" | "PERMANENT" | "CANCELLED" | "LOCAL";
   retry_at?: Time | null;
+  alignment_http_402_ref?: ObjectRef | null;
   guidance_cutoff?: number;
 }
 /**

@@ -1712,6 +1712,16 @@
             }
           ]
         },
+        "alignment_http_402_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "guidance_cutoff": {
           "type": "integer",
           "minimum": 0,

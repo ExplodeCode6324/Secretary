@@ -645,7 +645,7 @@ test("unchanged errors block across due triggers and restarts, explicit recovery
     assert.equal(job(re).first_error, blocked.first_error);
   }));
 
-test("terminal transport failure is held until explicit replacement and releases the ordinary owner", () =>
+test("terminal transport failure rejects bare host retry and releases the ordinary owner", () =>
   fixture(async (open) => {
     let sends = 0;
     const app = await open("5", (...args) => {
@@ -667,16 +667,10 @@ test("terminal transport failure is held until explicit replacement and releases
     ms += 10000;
     await tick(app);
     assert.equal(sends, 1);
-    assert.equal(retryAlignment(store, host.sessionID), true);
-    const replacement = job(app);
-    assert.equal(replacement.replaces_id, failed.id);
-    assert.equal(
-      store.get<AlignmentJob>("AlignmentJob", failed.id).replaced_by,
-      replacement.id,
-    );
+    assert.equal(retryAlignment(store, host.sessionID), false);
     await tick(app);
-    assert.equal(sends, 2);
-    assert.equal(job(app).state, "NO_CHANGE");
+    assert.equal(sends, 1);
+    assert.deepEqual(job(app), failed);
     assert.equal(schedule(app).pending?.coalesced, 1);
   }));
 
@@ -756,7 +750,7 @@ test("incomplete assistant tool response cannot invoke a tool or publish", () =>
     assert.equal(app.store.all("Operation").length, 0);
   }));
 
-test("timeout does not auto-resend uncertain transport; invalid schedule and false NO_CHANGE mutations are rejected", () =>
+test("timeout blocks uncertain transport and rejects invalid schedule mutations", () =>
   fixture(async (open) => {
     let sends = 0;
     const app = await open("10", async () => {
@@ -790,14 +784,17 @@ test("timeout does not auto-resend uncertain transport; invalid schedule and fal
       /ALIGNMENT_SCHEDULE/,
     );
     assert.equal(retryAlignment(store, host.sessionID), false);
-    assert.equal(
-      retryAlignment(store, host.sessionID, "different-call"),
-      false,
-    );
-    assert.equal(
-      retryAlignment(store, host.sessionID, job(app).call_id!),
-      true,
-    );
+    assert.equal(sends, 1);
+    assert.equal(job(app).replaced_by, null);
+  }));
+
+test("alignment publication cannot change memory under NO_CHANGE", () =>
+  fixture(async (open) => {
+    const app = await open("10");
+    const { store, host } = app;
+    retryRuntime.set(store, {
+      now: () => Date.parse(schedule(app).anchor_at!) + 10000,
+    });
     const before = memory(app);
     host.alignmentRunner = async () => ({
       publish: () => ({ state: "NO_CHANGE", records: [revise(before, {})] }),

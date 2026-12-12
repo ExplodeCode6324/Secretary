@@ -55,6 +55,8 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 
 用 owner `GET /api/v1/diagnostics/alignment` 核对配置版本、时间锚点、`next_due_ms`、待处理触发和当前作业，再按 `view=sweeps` 或 `view=findings` 查看审阅进度、空洞和待处置证据。查询仅观察已提交状态。返回 `409 STALE_OR_INVALID_CURSOR` 时从首屏重新查询。`STALE` 的替代关系和首错帮助区分正常重新核验与持续缺证。来源损坏时先保留证据并核对原始引用；一般维护的 owner `repair_source` 只处理符合前置条件的普通周期。 对齐路由没有重试写操作。结果不明的请求先对账，不能盲目重发。
 
+余额恢复后，先用私有台账逐一核对到期作业、唯一请求、最终请求体与 HTTP 402 余额不足原件。仅当周期已启用，当前作业在判断阶段失败且无下次重试，调用以 `PERMANENT` 结束时，才可由本机 owner 通过[维护控制](api/v1/README.md#owner-维护控制)显式提交 `retry_alignment`。新记录须有宿主实际 fetch 保存的 `ModelCall.alignment_http_402_ref`，正文必须逐字节一致。未保存拒绝时该字段为 null。只有旧版缺此字段、`INTERRUPTED` 且无响应并带 `DEBIT_REQUIRES_RECONCILIATION` 标记的调用，才接受 owner 已独立核验的外部拒绝。回执分别记为 `transport` 与 `owner`。宿主无法独立证明外部台账来源或扣费情况。拒绝正文和供应商请求标识仅留在私有域。超时、请求在途、成功响应或缺证时保持原件，禁止重发。
+
 原文退出、失败提取和 Settings 状态分别查询对应的普通维护、索引和应用记录。对齐覆盖不会推进普通处理证明，也不会代替 Settings 发布或解除原文保留。字段见[对齐诊断](api/v1/diagnostics-contract.md#固定周期对齐观察)。
 
 ## 常用管理

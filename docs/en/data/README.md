@@ -52,7 +52,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [Session](Session.md) | 16 | Logical main session; only the host writes state changes, which survive process shutdown. |
 | [Input](Input.md) | 18 | External input; tool returns do not create this object. |
 | [Context](Context.md) | 34 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
-| [ModelCall](ModelCall.md) | 18 | Model transport lifecycle; parse tool requests only after storing the full response. |
+| [ModelCall](ModelCall.md) | 19 | Model transport lifecycle; parse tool requests only after storing the full response. |
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
 | [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
 | [CompactionJob](CompactionJob.md) | 26 | Fixed-scope summary job; new inputs do not join its coverage set. |

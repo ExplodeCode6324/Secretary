@@ -40,6 +40,28 @@ import {
   PROCESS_INTERRUPTED,
 } from "./model-retry.ts";
 
+// Only the actual fetch response can witness a payment refusal. Do not
+// infer it from a thrown status, a provider message, or an interrupted 2xx.
+async function rejectionBytes(response: Response) {
+  const reader = response.clone().body?.getReader();
+  if (!reader) return null;
+  try {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return size ? Buffer.concat(chunks) : null;
+      size += value.byteLength;
+      if (size > 4096) return null;
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
 function savedResponse(message: AssistantMessage) {
   const replay = createAssistantMessageEventStream();
   replay.push({
@@ -393,6 +415,7 @@ export function durableStream(
       let status: number | undefined,
         after: string | null = null,
         networkError: unknown;
+      let refusal: Buffer | null = null;
       let rawPrompt: number | undefined;
       let complete: AssistantMessage | undefined;
       let finalFingerprint: RequestFingerprint | undefined;
@@ -413,9 +436,12 @@ export function durableStream(
                     url,
                     init,
                   );
-                  void providerPromptTokens(response.clone(), (value) => {
-                    rawPrompt = value;
-                  });
+                  if (purpose === "ALIGNMENT" && response.status === 402)
+                    refusal = await rejectionBytes(response);
+                  else
+                    void providerPromptTokens(response.clone(), (value) => {
+                      rawPrompt = value;
+                    });
                   status = response.status;
                   after = response.headers.get("retry-after");
                   return response;
@@ -589,6 +615,18 @@ export function durableStream(
           error: String(error),
           completed_at: now(),
           failure_kind: kind,
+          ...(purpose === "ALIGNMENT"
+            ? {
+                alignment_http_402_ref:
+                  kind === "PERMANENT" &&
+                  status === 402 &&
+                  refusal &&
+                  !signal.aborted &&
+                  !networkError
+                    ? store.put(refusal, "text/plain")
+                    : null,
+              }
+            : {}),
           retry_at:
             kind === "TRANSIENT" &&
             attempt < 3 &&
