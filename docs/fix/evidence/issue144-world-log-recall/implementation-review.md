@@ -291,3 +291,81 @@ I found no defects in the adapter/test change. CI on this exact HEAD is still re
 2. Then your standing authorization applies: merge, backup/cleanup, issue closure.
 
 I made no edits, commits or model calls.
+
+## R4：补充真实摘要语义通过 / Live-summary semantic PASS_PENDING_CI
+
+独立 reviewer 在 `25193004e6eabecf80809f9f935e61074ca68d10` 核对两条真实响应、精确产品提示、认证原件、完整 journal 与提交证明，接受同答案金额/初始化事件判据修正。原自动失败保持原样，未重发；这是小型混合设施样本，不是普遍能力结论。随后 Linux CI 暴露的运行时/调用方/旧冻结恢复增量另行复核。
+
+Master, verdict: **PASS_PENDING_CI**
+
+The docs delta and the targeted live check both hold up. I accept both scoring corrections, and I'm treating R2-1 as covered by a small sample. CI must still pass on the final docs-only commit.
+
+- **Reviewed HEAD:** `25193004e6eabecf80809f9f935e61074ca68d10`. It is one docs commit on top of the R3-accepted `6f69613`, and the branch is 1 ahead of origin (not pushed yet).
+
+## Repository checks (read-only git)
+
+- **Tree:** `git status` is clean.
+- **Code and protected files:** `git diff --stat 6f69613 HEAD` is empty for `src`, `test_case`, `workflows/`, `AGENTS.md`, the approved plan and the issue snapshot.
+- **What changed:** only `authority-live.md` (new) and `implementation-review.md` (my R3 verdict appended).
+- **Whitespace:** `git diff --check` passes.
+- **Private data:** I found no machine paths, credentials or private data in the added lines.
+
+## What I checked in the live run myself (not just the receipts)
+
+- **Freeze identities:** the frozen `src` tree `4bc88b74…` and `test_case` tree `41dc0a22…` match `git rev-parse` at `6f69613`. Runner, inputs, adjudication packet, manifest and both proof hashes all match their recorded values.
+- **Requests:**
+  - both requests used `deepseek-flash`, with only a system message and a user message;
+  - the system prompt is byte-identical to `SUMMARY_SYSTEM` at `6f69613`;
+  - the user payload contains only the product's normal keys;
+  - so nothing told the model to output `constraint_sources`.
+- **Ledger:** 2 reservations, 2 results, both HTTP 200 / `RESPONSE_COMPLETE` / `stop`, and no resends.
+- **Response 1 (new topic):** I rebuilt the text from the saved stream; its hash matches.
+  - The model wrote two paraphrased constraints that are not verbatim text from the input.
+  - It added, unprompted, two `constraint_sources` entries. Each quote is an exact phrase from input 1, pointing at `de9fc0ef`, which the request listed as a current-message Master authority.
+- **Response 2 (natural correction):**
+  - the model kept the same item ID;
+  - it retracted the 300 constraint, citing the full second input;
+  - it put the replacement into `constraints` with no explicit addition.
+  - The saved final candidate shows the product added that addition itself, authorized by the same current Master message (`e314f27d`).
+- **Journal replay:**
+  - all 104 frames have valid hashes and contiguous sequence numbers, and every snapshot object hash checks;
+  - both jobs are COMMITTED with no validation errors;
+  - the two cycles are COMPLETE, with proofs `378ede…` at sequence 56 and `0244ad…` at 104.
+  - Final working memory has exactly two constraints: no borrowing, and at or below 450. The 300 constraint is gone and `constraint_sources` was not stored.
+  - The only World activity is three startup events and two entity records at sequence ≤5, before any input. Maintenance made no World writes.
+
+## Scoring corrections
+
+- **Amount wording: accepted.**
+  - The frozen check (`run.ts:100`) accepted `450` or `four hundred and fifty`, and the model wrote "four hundred fifty dollars". That is the same value, so the meaning is preserved.
+  - The new-topic stage had already passed its checks, and the failure occurred only on the amount check in the correction stage.
+  - The adjudication widens only that pattern, to `four hundred (?:and )?fifty`.
+  - The original FAIL result, the frozen script and the first-error checkpoint are all preserved.
+- **World events: accepted.** The original "zero World events" check was wrong for a brand-new domain. The corrected check allows exactly the three startup events, which I confirmed occur before any input. Its first failure is preserved too.
+
+## Semantic judgement
+
+The two answers are correct, and the authority chain holds end to end:
+
+- **Paraphrases:** they are faithful.
+- **Correction:** it correctly reads "make that four hundred and fifty" as replacing the spending ceiling, and "the other rule still stands" as keeping the borrowing rule.
+- **Authority:** every published constraint traces to a current Master message.
+
+This is direct live evidence for the new-topic field and the restored natural-correction path.
+
+## Limits
+
+- **Sample size:** one model, two paid summary calls, and a mixed setup (live summary only). It shows the new field works; it says nothing about how reliably models follow it in general.
+- **Not covered here:** real Main or extraction behaviour, pressure-driven exit, crash/restart, Task resistance, and the Settings path. Earlier offline and live evidence covers those separately.
+- **Unchanged:**
+  - R2-1 is now covered by this small sample;
+  - R2-2 to R2-4 and F4/F5 stay recorded as non-blocking;
+  - the 7 cases / 142 calls stay tied to their original frozen product, with the C2/D/E semantic limits as before;
+  - the full benchmark is not a gate.
+
+## Remaining
+
+1. You append this verdict and the closeout status as the final docs-only commit, and CI runs on that exact commit (macOS and Linux).
+2. I do a read-only check of that final docs delta and the CI result. Then merge, backup/cleanup and issue closure proceed under your standing authorization.
+
+I made no edits, commits, model calls or merge.
