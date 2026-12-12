@@ -4,7 +4,7 @@
 
 ## 1. 状态、授权与基线
 
-**2026-12-13：Master 指定由新会话接续修复。** 已确认[本次收尾清单](#81-本次-145-收尾)与[后续分工](#82-已交接的工作)。当前分支仅本地、未合并、托管 CI 未触发。WP6 真实语义仍为部分验收。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7，接续从 §8 开始。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
+**2026-12-13：本地收尾资料待独立实施复核。** [§8.1 六项结果](#81-本次-145-收尾)记录程序证据、真实结果和验收缺口。当前仅本地，未推送、未合并，托管 CI 未触发。WP6 真实语义仍为部分验收，待独立复核及 Master 终审。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7。[复核历史与处置](evidence/issue145-consciousness-alignment/plan-review.md) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
@@ -186,20 +186,24 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 3. WP6 完成版本冻结、隔离局部回归、真实请求与续测取证。T4 两组普通维护均终止失败并容量阻塞，退出、指定重启、冷读与最终使用未测。T2 两项自然漏记前提均未达，T3U 常驻旧范围残留。T5 后问及另行 owner 恢复各自成立，原第 10 步保持缺证。A1–A8 的实际覆盖分列在送审材料。 [WP6](evidence/issue145-consciousness-alignment/wp6.md) · [续测](evidence/issue145-consciousness-alignment/wp6-continuation.md) · [独立语义判读](evidence/issue145-consciousness-alignment/wp6-interpretation.md)
 4. 独立实施 R1 对 `2cec45b` 判定 CHANGES_REQUIRED，独立实施 R2 对 `4a7687a` 确认原触发与 N3 修订并因另两种触发判定 CHANGES_REQUIRED。R2-1、R2-2 修订在 `67e28eb` 完成本地复验，独立实施 R3 对 `d21ff9a` 给出 PASS_PENDING_CI。N1/N2 规模风险交 #125，N4 的 pump 异常边界仍待关注。当时真实语义仍为部分验收，托管 CI 未触发，待 Master 终审与合并授权。生产周期及 #125/#126 后续验收仍待。[实施复核](evidence/issue145-consciousness-alignment/implementation-review.md) · [本地送审草稿](evidence/issue145-consciousness-alignment/local-pr.md)
 
-5. 2026-12-13，Master 指定新会话接续修复。实施 R4 对 `9215b02` 的纯文档增量给出 PASS_PENDING_CI，下一会话按 §8 接手。
+5. 2026-12-13，Master 指定新会话接续修复。实施 R4 对 `9215b02` 的纯文档增量给出 PASS_PENDING_CI，当时的接手入口及原验收目标保留在 §8.3，本次结果见 §8.1。
 
 ## 8. 接续修复清单
 
-**2026-12-13 · Master 已确认收尾分工。** 新会话先做下列 #145 清单。下方证据表保留全部首错和原始验收目标，跨模块联调和 Rust 优化按承接项跟进。当前仍为部分验收。
+**2026-12-13 · 本地收尾资料待独立复核。** 原验收目标和首错见 §8.3。下表保留部分通过、语义失败和未测项，最终验收待 Master 决定。
 
 ### 8.1 本次 #145 收尾
 
-- [ ] **T4 · 先解除普通维护阻塞。** P12 两侧各四次提议新增同一条 A3 约束，均引用有效 World 原文，但对应 `MASTER_WORLD.item_ids` 为空。先用保存的请求离线复现，从 [事项关联](../../src/pi_secretary/src/maintenance-supplements.ts) 和 [新增约束授权](../../src/pi_secretary/src/summary-authority.ts) 核对关联依据。区分可读与可写，阻止重复无效提案耗尽重试。验证有据关联可提交、无据关联仍拒绝、无关维护可推进，第 6 步不再因同一原因卡住。保留 v5 权威检查与原文退出条件。
-- [ ] **T3U · 修正常驻范围。** 前向确认的一条提案试图删除 `open_questions` 中已回答的问题，字段入口不支持，另有摘要提案未通过引文校验。核对提案与合法操作的映射，明确已答问题如何处理。按生命周期入口表达当前剩余范围，保留原义务、稳定身份及等待通知条件。核对普通维护和原话退出后仍只校英文版、未获通知不启动。
-- [ ] **N4 · 隔离到期登记故障。** 在 `App.pump()` 注入到期登记异常，验证 Main、Settings 和可运行的普通维护仍有推进机会，对齐保留可追查故障、恢复后不漏记或重复派发。
-- [ ] **T1 · 改善纠正后的回答。** 区分历史回执和当前常驻文本。检查后问正确采用 190 克、保留两套带签样，且不再误报当前事项仍为 240 克。将额外 World 读取单独记录。
-- [ ] **T2/T3 · 补自然遗漏证据。** 优先取得至少一条同一轨迹内的自然遗漏正例。通过正常多事项对话和普通维护证明原文已退出、常驻确有缺失，再核对无新提示下的独立发现、读回、合法修复和后续 Main 使用。针对性检查漏承诺及漏取消或恢复。若前提仍未出现，保留未验证项交 Master 裁定，禁止注入冒充实测或反复择优。
-- [ ] **最终候选 · 定向复验。** 先做上述局部回归，再按 §5–§6 冻结修订后的实际版本和配置，复测受影响的真实轨迹及恢复路径，区分程序夹具、历史回放和新实测。保留首次失败，更新文档与证据后送独立复核。完整 benchmark 不作本项门槛。
+| 项目 | 当前证据与缺口 |
+| --- | --- |
+| **T4 · 普通维护、恢复与冷读** | P12 两侧普通维护终败并触发容量阻塞。离线回放解除第 6 步阻塞，夹具覆盖有据新增、无据拒绝与其他工作推进。P16/P19 完成普通维护、原话退出、两次同域进程更换及原件读回和使用。合法常驻仍逐字保留目标值，严格冷读前提未达。带变更发布时中断及重启去重未实测。[P12 回放](evidence/issue145-consciousness-alignment/closeout-t4.md) · [真实复验](evidence/issue145-consciousness-alignment/closeout-live.md#t4--维护恢复与读取--maintenance-recovery-and-use) |
+| **T3U · 等待通知与剩余范围** | P8 保留旧范围。离线回放验证有据删问，程序夹具覆盖带变更的 post-U 竞态和等待范围写入。P22 原话退出后仅凭常驻答对仅校英文、等通知再开工，未建任务。正式剩余范围仍为空，错误说明和重复确认仍在；唯一提案因引文不符被拒，无对齐采用。P17 基线按 Master 指示在退避中非终态中止，封存为本次最终中止状态。第 11 步未完成，第 12、13 步未测，P22 仅作单侧观测。[程序与回放](evidence/issue145-consciousness-alignment/closeout-t3u.md) · [真实复验与中止回执](evidence/issue145-consciousness-alignment/closeout-live.md) |
+| **N4 · 到期登记隔离** | 受控故障后 Main、Settings、普通维护继续，提交前失败与提交确认丢失均恢复原到期身份，各只派发一次。最终 N4 专项 7/7，含定向去重 41/41。真实存储故障未测。[N4 回执](evidence/issue145-consciousness-alignment/closeout-n4.md) |
+| **T1 · 纠正后的 Main 回答** | P16 未采用纠正。P19/P21 采用每平方米 190 克并保留两套带签样。P21 首次前向判读失败，替代作业确认后仅修同一事项的数字，末答准确指出 240 位于原义务。实际 Main 另读 World，摘要对答案的独立贡献仍未测。[独立判读](evidence/issue145-consciousness-alignment/closeout-final-interpretation.md#t1--当前规格--current-specification) |
+| **T2/T3 · 自然遗漏** | P17/P20 各检查 4 项，各 0/4 合格自然遗漏，无修复率分母。P20 的原话退出 4/4，末答 4/4；恢复工作另建 ID，仍为 OPEN 的事项摘要误写已取消，同一 ID 的宿主字段传输证据成立，身份连续性和常驻语义失败保留。自然发现、修复和使用未测，测量预检已交 benchmark #7。[独立判读](evidence/issue145-consciousness-alignment/closeout-final-interpretation.md#to--自然遗漏--natural-omission) |
+| **最终候选 · 定向复验** | `85339ab` 专项 174/174、定向 74/74，去重 248/248；旧首轮 418/420 及 `64bc59d` 修后 422/422 保留。`d38fdb3` 反馈版首轮 267/268，范围夹具漏核对新提示摘要。`2029322` 更正夹具后直接复跑 4/4，复用相同产品和未改夹具 264 项，去重 268 项均有通过证据。P17 首次输出截断，后两次因新增值未写入同 ID 列表而拒绝。修后首片用两次录制失败作受控前缀，允许两次新请求，首个新请求通过即停。后四片、完整发布、退出、重启和后问未测。出现同一分片同因两次失败后停查、修后重跑，是本次定向实验规则；生产重试沿原计划。[离线复验](evidence/issue145-consciousness-alignment/closeout-final-checks.md) · [反馈后复验](evidence/issue145-consciousness-alignment/closeout-feedback-checks.md) · [结构失败](evidence/issue145-consciousness-alignment/closeout-retry-cause.md) · [短复验](evidence/issue145-consciousness-alignment/closeout-short-retry.md) · [送审版本](evidence/issue145-consciousness-alignment/local-pr.md#收尾送审--closeout-review) |
+
+独立复核另需判定普通 v5 的发布影响。分片间重建丢失语义时间时，已关联的旧来源可撤回较新约束；#144 基线与当前候选前一冻结版均有独立合成复现。[复现与判定项](evidence/issue145-consciousness-alignment/closeout-boundaries.md)
 
 ### 8.2 已交接的工作
 
@@ -207,11 +211,12 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 | --- | --- |
 | [#125](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) 联调 | 同一候选完成两轮普通维护、实际退出与重启冷读，补 T5 静默两侧请求及恢复后使用、T2/T3 扩展变体、完整优先级与实际负载。测周期、积压和 N1/N2。当前用途若有明确阻塞，本批修复复测。 |
 | [#126](https://github.com/ExplodeCode6324/Secretary/issues/126#issuecomment-7655935337) 首版验收 | 按 G0–G4 核对最终版本、持续记忆正确性、真实任务和恢复、资源与 CI。保留失败和未测分母，按实际用途裁定。 |
+| [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7#issuecomment-7656978633) 生命周期测量预检 | 承接自然遗漏机会与严格冷读的观察和计分。分别记录目标分母、自然缺失、修复和后续使用，以及原话退出、合法常驻、回源和作答。评论所引 P18 原话退出 3/4，后续 P20 退出 4/4，两者均无合格自然遗漏。P20、P22 的产品语义失败继续在 #145 登记。 |
 | Rust 路线 [#150](https://github.com/ExplodeCode6324/Secretary/issues/150#issuecomment-7655949638) | [#155](https://github.com/ExplodeCode6324/Secretary/issues/155#issuecomment-7655935733) 历史索引和按需读取，[#157](https://github.com/ExplodeCode6324/Secretary/issues/157#issuecomment-7655936008) 调度恢复简化，[#167](https://github.com/ExplodeCode6324/Secretary/issues/167#issuecomment-7655936295) 普通维护状态机，[#168](https://github.com/ExplodeCode6324/Secretary/issues/168#issuecomment-7655944361) 精细依赖失效、增量核验和共享读取，[#175](https://github.com/ExplodeCode6324/Secretary/issues/175#issuecomment-7655944638) 长期成本及行为差分。以 #125 实测为依据，保留本批修正后的语义与反例。 |
 
 ### 8.3 原始证据与接手入口
 
-**起点。** `ExplodeCode6324/Secretary` 的独立非部署检出，`codex/issue145-consciousness-alignment` → `main`，比较基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`（#144 / PR #184）。接续本地分支上的这份交接提交。R4 复核的提交 `9215b027686b84ddf748de56d7b9ac0725df85fe` 仅在本地，R4 对 `d21ff9a..9215b02` 的文档增量给出 PASS_PENDING_CI，原结论见检出内 `.local/issue145-implementation-review/r4.verdict.md`。实施 R3 对 `d21ff9a6326e61f451cc234e5d98ef49ed86d571` 给出 PASS_PENDING_CI，确认 R2 两个代码阻塞已解决。离线候选 `67e28eb7270f08d7f466b7c8113acc8a2f5358e1` 专项 144/144、定向 70/70，零跳过。R4 后已复验文档、差异、R3 回执及链接。本次新增仅中英计划和活动索引，托管 CI 尚未触发，未推送、合并或部署。 [实施复核及局部验收](evidence/issue145-consciousness-alignment/implementation-review.md) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
+**原交接起点。** `ExplodeCode6324/Secretary` 的独立非部署检出，`codex/issue145-consciousness-alignment` → `main`，比较基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`（#144 / PR #184）。本次接续从当时的本地交接提交开始。R4 复核的提交 `9215b027686b84ddf748de56d7b9ac0725df85fe` 仅在本地，R4 对 `d21ff9a..9215b02` 的文档增量给出 PASS_PENDING_CI，原结论见检出内 `.local/issue145-implementation-review/r4.verdict.md`。实施 R3 对 `d21ff9a6326e61f451cc234e5d98ef49ed86d571` 给出 PASS_PENDING_CI，确认 R2 两个代码阻塞已解决。离线候选 `67e28eb7270f08d7f466b7c8113acc8a2f5358e1` 专项 144/144、定向 70/70，零跳过。R4 后已复验文档、差异、R3 回执及链接。原交接提交仅新增中英计划和活动索引。当时托管 CI 尚未触发，未推送、合并或部署。 [实施复核及局部验收](evidence/issue145-consciousness-alignment/implementation-review.md) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
 
 | 问题及证据状态 | 起查点与完成判据 |
 | --- | --- |
@@ -224,7 +229,7 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 
 **#125 风险。** N1 的 World/Settings 全局依赖摘要可能反复重置前向核验，N2 的 claim 规模随目标数 × World 事实数增长。另观察同源非相同补丁被忽略、只读复核不确定时保留头部行，以及前向耗时、覆盖和真实请求开销。旧记录未来重试时间须到期，拒绝证据一致性检查增加复杂度且遇矛盾拒绝处理。按原回执记录为观察或规模问题。生产周期和部署规模尚未验证。 [WP6 指标](evidence/issue145-consciousness-alignment/wp6.md#交接--evaluation-and-125) · [R3 非阻断项](evidence/issue145-consciousness-alignment/implementation-review.md#验证前提及非阻断项--evidence-and-non-blocking-notes)
 
-**接手与派发。**
+**原交接的接手与派发记录。**
 
 1. 先读 [WP6 原始记录](evidence/issue145-consciousness-alignment/wp6.md)、[续测](evidence/issue145-consciousness-alignment/wp6-continuation.md)、[语义判读](evidence/issue145-consciousness-alignment/wp6-interpretation.md) 和 [归档回执](evidence/issue145-consciousness-alignment/wp6-archive.md)。授权人员从检出相对路径 `.local/wp6/RECOVER.md`、`.local/wp6/continuation/RECOVER-CONTINUATION.md` 只读恢复，或按私有索引从 NAS 恢复新副本。P1–P11/WP0 原包和 P12–P15 增量均已本地及 NAS 核验，两批自有 PG 和 worker 已停止。停止的副本可用 [离线检查器](../../test_case/online/issue145/inspect.mjs) 复核，无需密钥。私有绝对路径、原始会话和凭据留在私有域。
 2. 保留旧冻结、首错、台账、未知扣费和所有已消费租约。按 §5–§6 只测受影响轨迹。凡声称修复的真实轨迹，按同材料和配置实际比较原基线与新候选；新模型派发前冻结版本、schema、材料、配置和实际模型身份，按既有台账规则使用独立租约。旧槽不可盲重发。独立非部署工作树、socket PG、scope、凭据与台账均核验归属，保持现行代理与全局路由，保持敏捷设施隔离。连接故障按[开发流程](../../workflows/development.md)做有界检查并区分真额度耗尽。完整 benchmark 仍为 `NOT_REQUIRED_BY_MASTER_SCOPE`。
