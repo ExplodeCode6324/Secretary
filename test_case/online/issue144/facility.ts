@@ -25,9 +25,21 @@ export type Outcome = {
   adapterModel: string;
   stopReason: string;
 };
+export type ContinuationLineage = {
+  originRun: string;
+  savedReservation: number;
+  prefixHash: string;
+  receiptHash: string;
+};
 type LedgerEvent =
   | { type: "CAMPAIGN"; version: 1 }
-  | { type: "RUN"; run: string; sourceHash: string; scenarios: ScenarioID[] }
+  | {
+      type: "RUN";
+      run: string;
+      sourceHash: string;
+      scenarios: ScenarioID[];
+      continuation?: ContinuationLineage;
+    }
   | { type: "RESERVE"; call: Reservation }
   | { type: "RESULT"; outcome: Outcome };
 
@@ -104,6 +116,28 @@ export function openLedger(ledger: string) {
     const reservations: Reservation[] = [];
     const results = new Set<number>();
     const runs = new Map<string, ScenarioID[]>();
+    const continuations = new Set<string>();
+    const bindContinuation = (value?: ContinuationLineage) => {
+      if (!value) return;
+      assert(runs.has(value.originRun), "CONTINUATION_ORIGIN_RUN_MISSING");
+      assert.equal(
+        reservations.length,
+        value.savedReservation,
+        "CONTINUATION_LATER_DISPATCH_EXISTS",
+      );
+      assert.equal(
+        reservations[value.savedReservation - 1]?.run,
+        value.originRun,
+        "CONTINUATION_RESERVATION_ORIGIN_MISMATCH",
+      );
+      assert(
+        results.has(value.savedReservation),
+        "CONTINUATION_SAVED_RESULT_MISSING",
+      );
+      const key = `${value.originRun}:${value.savedReservation}`;
+      assert(!continuations.has(key), "CONTINUATION_ALREADY_STARTED");
+      continuations.add(key);
+    };
     for (const event of events) {
       switch (event.type) {
         case "RUN":
@@ -112,6 +146,7 @@ export function openLedger(ledger: string) {
             event.scenarios.length &&
               event.scenarios.every((id) => scenarioIDs.includes(id)),
           );
+          bindContinuation(event.continuation);
           runs.set(event.run, event.scenarios);
           break;
         case "RESERVE":
@@ -143,13 +178,25 @@ export function openLedger(ledger: string) {
     const count = (id: ScenarioID) =>
       reservations.filter((r) => r.scenario === id).length;
     return {
-      begin(run: string, sourceHash: string, scenarios: ScenarioID[]) {
+      begin(
+        run: string,
+        sourceHash: string,
+        scenarios: ScenarioID[],
+        continuation?: ContinuationLineage,
+      ) {
         assert(!runs.has(run), "RUN_ALREADY_STARTED");
         assert(
           scenarios.length && new Set(scenarios).size === scenarios.length,
         );
         assert(scenarios.every((id) => scenarioIDs.includes(id)));
-        append({ type: "RUN", run, sourceHash, scenarios });
+        bindContinuation(continuation);
+        append({
+          type: "RUN",
+          run,
+          sourceHash,
+          scenarios,
+          ...(continuation ? { continuation } : {}),
+        });
         runs.set(run, scenarios);
       },
       reserve(input: Omit<Reservation, "id" | "at">) {

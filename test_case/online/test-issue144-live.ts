@@ -23,9 +23,18 @@ import {
   workloadFacts,
   type ScenarioID,
 } from "./issue144/workload.ts";
+import { stageEContinuation } from "./issue144/continuation.ts";
 const [mode, run, preparation, liveScenarios] = process.argv.slice(2);
 assert(
-  ["--describe", "--prepare", "--check-scenario", "--live"].includes(mode),
+  [
+    "--describe",
+    "--prepare",
+    "--check-scenario",
+    "--live",
+    "--stage-e",
+    "--continue-e",
+    "--check-continue-e",
+  ].includes(mode),
   "EXPLICIT_MODE_REQUIRED",
 );
 assert(
@@ -96,8 +105,11 @@ else {
   const campaign = privateCampaign(repo);
   const directory = path.join(campaign, `${mode.slice(2)}-${run}`);
   fs.mkdirSync(directory, { mode: 0o700 });
-  const selected =
-    mode === "--check-scenario"
+  const selected = ["--stage-e", "--continue-e", "--check-continue-e"].includes(
+    mode,
+  )
+    ? ["E" as ScenarioID]
+    : mode === "--check-scenario"
       ? [preparation as ScenarioID]
       : mode === "--live" && liveScenarios
         ? (liveScenarios.split(",") as ScenarioID[])
@@ -110,7 +122,40 @@ else {
   );
   writePrivateJSON(path.join(directory, "description.json"), description);
   let preparationHash: string | undefined;
-  if (mode === "--live") {
+  const live = mode === "--live" || mode === "--continue-e";
+  let continuation: Awaited<ReturnType<typeof stageEContinuation>> | undefined;
+  if (mode === "--stage-e") {
+    const dir = path.join(directory, "E");
+    fs.mkdirSync(dir, { mode: 0o700 });
+    const receipt = await stageEContinuation(
+      repo,
+      campaign,
+      preparation,
+      dir,
+      description,
+    );
+    console.log(
+      JSON.stringify({
+        status: "STAGED_ONLY_NO_DISPATCH",
+        boundary: receipt.boundary,
+        savedReservation: receipt.savedReservation,
+        owner: receipt.ownerBinding.owner,
+      }),
+    );
+    process.exit(0);
+  }
+  if (mode === "--check-continue-e") {
+    const dir = path.join(directory, "E");
+    fs.mkdirSync(dir, { mode: 0o700 });
+    continuation = await stageEContinuation(
+      repo,
+      campaign,
+      preparation,
+      dir,
+      description,
+    );
+  }
+  if (live) {
     assert(
       /^r[a-z0-9-]{1,40}$/.test(preparation ?? ""),
       "EXACT_OFFLINE_PREFLIGHT_REQUIRED",
@@ -123,9 +168,32 @@ else {
     preparationHash = digest(bytes);
     assert.equal(changed.length, 0, "LIVE_REQUIRES_COMMITTED_FROZEN_SOURCE");
     assert.equal(untracked.length, 0, "LIVE_REQUIRES_COMMITTED_FROZEN_SOURCE");
+    if (mode === "--continue-e") {
+      const dir = path.join(directory, "E");
+      fs.mkdirSync(dir, { mode: 0o700 });
+      continuation = await stageEContinuation(
+        repo,
+        campaign,
+        liveScenarios,
+        dir,
+        description,
+      );
+    }
     const ledger = openLedger(path.join(campaign, "ledger.jsonl"));
     try {
-      ledger.begin(run, sourceHash, selected);
+      ledger.begin(
+        run,
+        sourceHash,
+        selected,
+        continuation
+          ? {
+              originRun: continuation.originRun,
+              savedReservation: continuation.savedReservation,
+              prefixHash: continuation.prefixHash,
+              receiptHash: digest(JSON.stringify(continuation)),
+            }
+          : undefined,
+      );
     } finally {
       ledger.close();
     }
@@ -134,7 +202,7 @@ else {
     const results = [];
     for (const scenario of selected) {
       const dir = path.join(directory, scenario);
-      fs.mkdirSync(dir, { mode: 0o700 });
+      if (!continuation) fs.mkdirSync(dir, { mode: 0o700 });
       const result = await withTestDatabase(dsn, async (database) => {
         const file = path.join(dir, "worker-config.json");
         writePrivateJSON(file, {
@@ -143,7 +211,12 @@ else {
           directory: dir,
           database,
           repo,
-          live: mode === "--live",
+          live,
+          forbiddenCallIDs: continuation?.forbiddenCallIDs,
+          forbiddenBodyHashes: continuation?.forbiddenBodyHashes,
+          continuationHash: continuation
+            ? digest(JSON.stringify(continuation))
+            : undefined,
           ledger: path.join(campaign, "ledger.jsonl"),
           sourceHash,
           preparationHash,
@@ -189,12 +262,14 @@ else {
         };
         let firstError: unknown;
         try {
-          const code = await child("initial");
-          assert.equal(
-            code,
-            scenario === "E" ? 44 : 0,
-            `${scenario}:CHILD_FAILED; inspect private child-initial.log`,
-          );
+          if (!continuation) {
+            const code = await child("initial");
+            assert.equal(
+              code,
+              scenario === "E" ? 44 : 0,
+              `${scenario}:CHILD_FAILED; inspect private child-initial.log`,
+            );
+          }
           if (scenario === "E")
             assert.equal(
               await child("resume"),
@@ -210,7 +285,16 @@ else {
               "utf8",
             ),
           );
-          if (scenario === "E")
+          if (continuation) {
+            value.continuation = {
+              originRun: continuation.originRun,
+              savedReservation: continuation.savedReservation,
+              prefixHash: continuation.prefixHash,
+            };
+            value.previouslyCompletedCalls = JSON.parse(
+              fs.readFileSync(path.join(dir, "result-initial.json"), "utf8"),
+            ).calls;
+          } else if (scenario === "E")
             value.total += JSON.parse(
               fs.readFileSync(path.join(dir, "result-initial.json"), "utf8"),
             ).calls;
@@ -235,9 +319,6 @@ else {
     description,
     preparationHash,
     results,
-    status:
-      mode === "--live"
-        ? "MECHANICAL_PASS_SEMANTIC_REVIEW_PENDING"
-        : "PREPARED_ONLY",
+    status: live ? "MECHANICAL_PASS_SEMANTIC_REVIEW_PENDING" : "PREPARED_ONLY",
   });
 }

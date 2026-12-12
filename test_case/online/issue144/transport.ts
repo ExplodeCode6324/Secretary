@@ -57,12 +57,28 @@ export function hasText(
   );
 }
 
+// Assertion messages can contain entire compared payloads. Preserve only a
+// narrow diagnostic code/canary; hash everything else without echoing secrets.
+export function safePredispatchError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const first = message.split("\n")[0];
+  return {
+    message: /^[A-Z][A-Z0-9_]+(?::(?:MASTER|TASK)-E-CANARY-[a-z0-9]+)?$/.test(
+      first,
+    )
+      ? first
+      : "REDACTED_PREDISPATCH_ERROR",
+    messageHash: digest(message),
+  };
+}
+
 export function captureTransport(config: {
   scenario: ScenarioID;
   run: string;
   key: string;
   directory: string;
   ledger?: Ledger;
+  forbiddenBodyHashes?: string[];
   offlineFetch?: (role: string, step: string, payload: Payload) => Response;
   record: (calls: CallEvidence[]) => void;
   check?: (
@@ -99,6 +115,7 @@ export function captureTransport(config: {
     let response: Response | undefined;
     let wire: Promise<string | null> | undefined;
     let bodyHash = "";
+    let predispatchError: unknown;
     const currentStep = step;
     const requestFile = path.join(requests, randomUUID() + ".json");
     try {
@@ -123,7 +140,12 @@ export function captureTransport(config: {
             budget,
             context,
           ).inputTokens;
-          await config.check?.(role, currentStep, final);
+          try {
+            await config.check?.(role, currentStep, final);
+          } catch (error) {
+            predispatchError = error;
+            throw error;
+          }
           return final;
         },
         fetch: async (url, init) => {
@@ -150,6 +172,10 @@ export function captureTransport(config: {
             "FINAL_PAYLOAD_WIRE_MISMATCH",
           );
           bodyHash = digest(body);
+          assert(
+            !config.forbiddenBodyHashes?.includes(bodyHash),
+            "SAVED_REQUEST_REDISPATCH_FORBIDDEN",
+          );
           const progressKey = `${currentStep}:${role}:${bodyHash}`;
           assert.notEqual(
             progressKey,
@@ -195,6 +221,23 @@ export function captureTransport(config: {
         },
       });
       const done = await result.result();
+      if (!response) {
+        const cause = safePredispatchError(
+          predispatchError ?? done.errorMessage ?? "UNKNOWN_PREDISPATCH_ERROR",
+        );
+        writePrivateJSON(requestFile, {
+          state: "REJECTED_BEFORE_DISPATCH",
+          run: config.run,
+          scenario: config.scenario,
+          step: currentStep,
+          role,
+          reservation: null,
+          dispatched: false,
+          payloadHash: final ? digest(JSON.stringify(final)) : null,
+          ...cause,
+        });
+        throw Error(`PROVIDER_REQUEST_NOT_DISPATCHED: ${cause.message}`);
+      }
       assert(
         response && final,
         config.offlineFetch

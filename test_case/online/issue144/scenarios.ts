@@ -26,6 +26,13 @@ import { readLogSource } from "../../../src/pi_secretary/src/memory-sources.ts";
 import { captureTransport, type Payload } from "./transport.ts";
 import { fixtureResponse } from "./fixture.ts";
 import {
+  eOwnerBinding,
+  assertEOwnerBinding,
+  summaryRequestOwner,
+  eOwnerWireKind,
+  type EOwnerBinding,
+} from "./e-owner.ts";
+import {
   type Ledger,
   writePrivateJSON,
   holdOwnedMemoryIndex,
@@ -264,10 +271,17 @@ export type ScenarioConfig = {
   key: string;
   ledger?: Ledger;
   phase?: "initial" | "resume";
+  forbiddenBodyHashes?: string[];
+  forbiddenCallIDs?: string[];
 };
 export async function runScenario(config: ScenarioConfig) {
   const { scenario, directory } = config;
   const refsFile = path.join(directory, "sources.json");
+  const ownerFile = path.join(directory, "e-owner-binding.json");
+  let ownerBinding: EOwnerBinding | undefined =
+    config.phase === "resume" && scenario === "E"
+      ? JSON.parse(fs.readFileSync(ownerFile, "utf8"))
+      : undefined;
   const refs: Record<string, any> =
     config.phase === "resume"
       ? JSON.parse(fs.readFileSync(refsFile, "utf8"))
@@ -290,24 +304,73 @@ export async function runScenario(config: ScenarioConfig) {
     record: (calls) =>
       writePrivateJSON(path.join(directory, `wire-${phase}.json`), calls),
     check: async (role, step, payload) => {
-      if (scenario !== "E" || role !== "summary" || !refs.currentDelta) return;
-      const target = app!.store
-        .all<CompactionJob>("CompactionJob")
-        .findLast(
-          (j) =>
-            j.supplement_ref &&
-            app!.store
-              .read<any>(j.supplement_ref)
-              .entries.some((e: any) =>
-                e.original_event_ids.includes(refs.currentDelta),
-              ),
+      if (config.forbiddenCallIDs) {
+        const event = app!.store.events("model.payload").at(-1)!;
+        const evidence = app!.store.read<any>(event.payload);
+        assert(
+          !config.forbiddenCallIDs.includes(evidence.call_id),
+          "SAVED_CALL_REDISPATCH_FORBIDDEN",
         );
-      if (!target) return;
+      }
+      if (scenario !== "E" || role !== "summary" || !refs.currentDelta) return;
+      const request = summaryRequestOwner(app!.store, payload);
+      const target = request.owner;
+      if (!ownerBinding) {
+        if (
+          !target.supplement_ref ||
+          !app!.store
+            .read<any>(target.supplement_ref)
+            .entries.some((e: any) =>
+              e.original_event_ids.includes(refs.currentDelta),
+            )
+        )
+          return;
+        assert(indexOutage?.held, "E_FIRST_OWNER_WITHOUT_INDEX_ISOLATION");
+        ownerBinding = eOwnerBinding(
+          app!.store,
+          target,
+          app!.host.sessionID,
+          refs.currentDelta,
+        );
+        // Durable exact identity is fixed before the first owner dispatch.
+        writePrivateJSON(ownerFile, ownerBinding);
+      }
+      const kind = eOwnerWireKind(ownerBinding, target.id);
+      if (kind === "maintenance-later-owner-lineage") {
+        const input = JSON.parse(contentText(payload.messages.at(-1)!.content));
+        checks.push({
+          kind,
+          step,
+          owner: target.id,
+          initialOwner: ownerBinding.owner,
+          call: request.call,
+          event: request.event,
+          payloadHash: digest(JSON.stringify(payload)),
+          previousItemsHash: digest(JSON.stringify(input.previous_items)),
+          previousItemMarkers: originalMarkers.filter((marker) =>
+            JSON.stringify(input.previous_items).includes(marker),
+          ),
+          supplement: target.supplement_ref,
+          semantic: "PENDING_INDEPENDENT_REVIEW",
+        });
+        return;
+      }
+      assertEOwnerBinding(
+        eOwnerBinding(
+          app!.store,
+          target,
+          app!.host.sessionID,
+          refs.currentDelta,
+        ),
+        ownerBinding,
+      );
       const witness = maintenanceOriginalWitness(payload, originalMarkers);
       checks.push({
-        kind: "maintenance-original-wire",
+        kind,
         step,
         owner: target.id,
+        call: request.call,
+        event: request.event,
         ...witness,
       });
       if (!indexOutage?.held) return;
@@ -346,6 +409,7 @@ export async function runScenario(config: ScenarioConfig) {
         kind: "owned-index-unavailable-through-supplement-freeze",
         ...indexOutage.receipt,
         owner: target.id,
+        binding: ownerBinding,
         frozenSupplement: target.supplement_ref,
         frozenProgressRef: target.progress_ref,
         frozenPlanHash: digest(
@@ -511,6 +575,22 @@ export async function runScenario(config: ScenarioConfig) {
       const held = JSON.parse(
         fs.readFileSync(path.join(directory, "restart.json"), "utf8"),
       );
+      assert(ownerBinding, "E_TARGET_OWNER_BINDING_MISSING");
+      assertEOwnerBinding(
+        eOwnerBinding(
+          app!.store,
+          app!.store.get<CompactionJob>("CompactionJob", ownerBinding.owner),
+          app!.host.sessionID,
+          refs.currentDelta,
+        ),
+        ownerBinding,
+      );
+      assertEOwnerBinding(held.ownerBinding, ownerBinding);
+      const isolation = JSON.parse(
+        fs.readFileSync(path.join(directory, "e-index-isolation.json"), "utf8"),
+      );
+      assertEOwnerBinding(isolation.binding, ownerBinding);
+      assert.equal(isolation.owner, ownerBinding.owner);
       assert.notEqual(process.pid, held.pid);
       assert.equal(app!.host.sessionID, held.session);
       const durable = app!.store.get<ModelCall>("ModelCall", held.callID);
@@ -698,6 +778,7 @@ export async function runScenario(config: ScenarioConfig) {
             const state = checkpoint(app!);
             writePrivateJSON(path.join(directory, "restart.json"), {
               pid: process.pid,
+              ownerBinding,
               session: app!.host.sessionID,
               jobID: job.id,
               callID: job.call_id,
@@ -989,17 +1070,27 @@ export async function runScenario(config: ScenarioConfig) {
       const complete = requireCompleted();
       assert(complete.length >= 2, "TWO_ORDINARY_CYCLES_REQUIRED");
       assert(complete[1].source_end_sequence > complete[0].source_end_sequence);
-      const jobs = app!.store
-        .all<CompactionJob>("CompactionJob")
-        .filter((j) => j.supplement_ref);
-      const supplement = jobs
-        .map((j) => app!.store.read<any>(j.supplement_ref!))
-        .find((s) =>
-          s.entries.some((e: any) =>
-            e.original_event_ids.includes(refs.currentDelta),
-          ),
-        );
-      assert(supplement, "CURRENT_DELTA_SUPPLEMENT_NOT_FOUND");
+      assert(ownerBinding, "E_TARGET_OWNER_BINDING_MISSING");
+      const currentJob = app!.store.get<CompactionJob>(
+        "CompactionJob",
+        ownerBinding.owner,
+      );
+      assertEOwnerBinding(
+        eOwnerBinding(
+          app!.store,
+          currentJob,
+          app!.host.sessionID,
+          refs.currentDelta,
+        ),
+        ownerBinding,
+      );
+      const supplement = app!.store.read<any>(currentJob.supplement_ref!);
+      assert(
+        supplement.entries.some((e: any) =>
+          e.original_event_ids.includes(refs.currentDelta),
+        ),
+        "CURRENT_DELTA_SUPPLEMENT_NOT_FOUND",
+      );
       for (const sourceID of [
         refs.old.event,
         refs.task.event.event_id,
@@ -1025,17 +1116,6 @@ export async function runScenario(config: ScenarioConfig) {
         ),
         ...transport.calls,
       ];
-      const currentJob = jobs.find(
-        (j) =>
-          j.supplement_ref?.sha256 ===
-          jobs.find((j) =>
-            app!.store
-              .read<any>(j.supplement_ref!)
-              .entries.some((e: any) =>
-                e.original_event_ids.includes(refs.currentDelta),
-              ),
-          )?.supplement_ref?.sha256,
-      )!;
       const ownerCallIDs = new Set(
         app!.store
           .all<ModelCall>("ModelCall")
@@ -1049,11 +1129,12 @@ export async function runScenario(config: ScenarioConfig) {
       const consumed = app!.store
         .events("model.payload")
         .map((e) => app!.store.read<any>(e.payload))
-        .filter((e) => ownerCallIDs.has(e.call_id))
+        .filter((e) => e.role === "summary" && ownerCallIDs.has(e.call_id))
         .map((e) => app!.store.read<Payload>(e.payload_ref));
       const isolated = JSON.parse(
         fs.readFileSync(path.join(directory, "e-index-isolation.json"), "utf8"),
       );
+      assertEOwnerBinding(isolated.binding, ownerBinding);
       assert.equal(isolated.owner, currentJob.id);
       assert.deepEqual(isolated.frozenSupplement, currentJob.supplement_ref);
       // progress_ref also contains the candidate, which advances normally;
