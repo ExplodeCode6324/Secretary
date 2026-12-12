@@ -4,6 +4,10 @@
 
 [计划 §5](../../fix_20261212_issue145_consciousness_alignment.md) · [Frozen interpretation](wp0-freeze.md) · [Synthetic cases](wp0-cases.json) · [Run inventory and #125 metrics](wp6-runs.json) · [First transport finding](wp6-response.md) · [Correction evidence](wp6-correction.md)
 
+**续测后仍为部分完成 / PARTIAL**。见[续测回执](wp6-continuation.md)与[增量清单](wp6-continuation.json)。实际 984 次工作请求中有 983 条完整 SSE，原 402 未重派。T4 两组普通维护均终止失败，第 6 步容量阻塞，后问和冷读未达。T5 恢复了真实后问，随后以独立 owner 命令恢复对齐。原第 10 步仍缺证。 / The follow-up receipt supersedes the suspended statuses below. It records the complete terminal failure evidence for T4 and separates the T5 Main answer from explicit later recovery.
+
+## 续测前封存记录 / Original P1–P11 snapshot
+
 **BLOCKED / PARTIAL**。官方 Flash 共 969 次工作请求，968 条完整 SSE。另 1 条 HTTP 402，usage 未返回，扣费未知，原槽封存。六条对照和对应 P8 到达真实后问；两条 T4 停于普通摘要退避，P10 T5 在最后一次静默检查中断。真实结果不可计为全通过。 / The latest source-tree build was only rerun where it changed the actual projection. T4 and the P10 T5 follow-up remain incomplete. No replay of the rejected call.
 
 | Workload | Real requests | Result |

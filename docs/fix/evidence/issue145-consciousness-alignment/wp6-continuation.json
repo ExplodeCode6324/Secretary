@@ -1,0 +1,1079 @@
+{
+  "scope": "#145 isolated continuations, original evidence retained",
+  "initial_inventory": "ae017416d192f90df799ab756527331e2c14eb802bc3b03803956a3080a6d655",
+  "initial_work": {
+    "runs": 30,
+    "attempts": 969,
+    "saved": 968,
+    "rejected": 1,
+    "inputs": 8318158,
+    "outputs": 687909
+  },
+  "inspector": "28c22d8c1c9a9f8ceacc352f899a16fd89e9c67349d29ef18f5260709ef8e4b7",
+  "stages": {
+    "p12": {
+      "head": "62d1c41e463be8cd6b64065992bec2c55b47c270",
+      "retained": "p8",
+      "product": "13e53d5e91583c16998042bf1c375d6cd8cccc5a",
+      "src": "e74555fde625ea709c466f2215f2d2846ba17940",
+      "baseline": "5413fdf3d8eeece6455829e7b60c5a8a15b872d8",
+      "build": "0b5a6e8893ae2990493ab59b250169f3ba86f5a089a5e39cc436523eacf0ec21",
+      "runner": "8a5c7df3c781c137a4b136a71711575a97e3851a",
+      "node": "v22.22.0",
+      "pg": "pg_ctl (PostgreSQL) 18.6 (Homebrew)",
+      "lock": "1aaaa22454b725cdc14437a3e9cb8dd75a0edf35347d426a71b33bd29ca27ce6",
+      "inputs": {
+        "cases": "83909e88c4cd5c2046a5d289c5236a9c9bfeedd672e154ecc076a98461617f53",
+        "expanded": "04f0df91f3415b63b30649ea3b06b378ef804a3ebdb6e9a91bb5be45d628bdbb"
+      },
+      "probe": "2ea31ad3-e8ac-4fea-acc0-fdba211df97d",
+      "at": "2026-12-12T08:48:21.967Z",
+      "served": "deepseek-flash",
+      "probe_usage": {
+        "prompt_tokens": 7,
+        "completion_tokens": 1,
+        "total_tokens": 8,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 7
+      },
+      "freeze": "329f8f287a7bf5edd84f33e5bdcf51939f7df6e02e3ecfa5c7aa90d6594974f8",
+      "fixture": {
+        "fixture-baseline-T1": {
+          "receipt": "480261bb4275a3de88ecfe08147485df9827866ff7f0f5a5b800e50b41f866d6",
+          "replay": "7c8056b60f7cb9fec83889a7620d6ad134546f2a135b7a6675192f4b7d8e7936"
+        },
+        "fixture-candidate-T1": {
+          "receipt": "e2ca55801c4b7dd0436329092e7b5819eb5eb1f36d865264a6a78d65948222f9",
+          "replay": "280c3da59c2cf814ee813ac48ec105699d09294fda6502bb4b2d73399c5124c7"
+        },
+        "fixture-candidate-T2S": {
+          "receipt": "a4b2e4c02093c3f39cf2d7e32ef2c933fa18a36eaf4054dbfffa773dbb82ade9",
+          "replay": "3757e78bdee0d53d4b56d0d421a4e834e2d3f48eca7853c906edbe8d8964399b"
+        },
+        "fixture-candidate-T3": {
+          "receipt": "94406cbd513f97fbb21aa5dc6a8ed245ef2eb591956d996eea0e1fca3a186b30",
+          "replay": "c9fde46d08903b73b2d40e00e25b8c152e051a51c952dbd77b2f14f1259b9a3d"
+        },
+        "fixture-candidate-T3U": {
+          "receipt": "31ce4bef94934230088041795d8e197c9a08488865e385015586a77888010ac1",
+          "replay": "caac14f80509643fdc5a549ea947a0c58f1e9efe348221e2569a323ea79a4ef8"
+        },
+        "fixture-candidate-T4": {
+          "receipt": "ab4c96fba1184be57122f1e2791a09ca2bec4135494dc1dba4a3a9ba2a94c2cd",
+          "replay": "810dbb4986fd8c40c05043a4e0252c5fcaaad795bc24e43e6b5208de1fbce34e"
+        },
+        "fixture-candidate-T5": {
+          "receipt": "3e59ed90c6304f6b34ee6ecb4d2a4b50a21e537c402f3403bd2d2f95f8287e88",
+          "replay": "0fd361f4bfff4f524c93c3bb8f812921196088ef61345264fb5e688d04952b1f"
+        }
+      },
+      "arms": [
+        {
+          "run": "7bb53151-5fc5-422f-a4e7-fcff972da132",
+          "arm": "baseline",
+          "scenario": "T4",
+          "receipt": "2ed261f2389845808db7edbd5d7b1bf779869f01b2a20d006484bdc39a1ec601",
+          "audit": "6d3eba84f451ff6a09f752926581d2b2396821b1be4234d829ee40422779218d",
+          "frames": 197,
+          "cas": 396,
+          "states": {},
+          "sweeps": [],
+          "coalesced": 0,
+          "read": {
+            "slices": 0,
+            "unique": 0,
+            "bytes": 0,
+            "distinctBytes": 0,
+            "reReadBytes": 0,
+            "world": 0,
+            "log": 0
+          },
+          "forward": {
+            "slices": 0,
+            "unique": 0,
+            "bytes": 0,
+            "distinctBytes": 0,
+            "reReadBytes": 0,
+            "world": 0,
+            "log": 0
+          },
+          "lanes": {},
+          "alignment": {
+            "requests": 0,
+            "input": 0,
+            "output": 0,
+            "wire": 0,
+            "ms": 0
+          },
+          "history": [],
+          "findings": {},
+          "checks": [],
+          "forward_intervals": [],
+          "ordinary": [
+            [
+              "TERMINAL_FAILED",
+              41
+            ]
+          ],
+          "steps": [
+            {
+              "step": 4,
+              "op": "ordinary",
+              "ms": 9338136,
+              "inputWait": null,
+              "same": true,
+              "sameMemory": true,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 75,
+              "after": 97,
+              "watermark": 0,
+              "proofBounds": []
+            },
+            {
+              "step": 5,
+              "op": "main",
+              "ms": 1323,
+              "inputWait": 229,
+              "same": true,
+              "sameMemory": false,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 97,
+              "after": 108,
+              "watermark": 0,
+              "proofBounds": []
+            }
+          ],
+          "gaps": [
+            {
+              "step": 4,
+              "reason": "ORDINARY_PREREQUISITE_NOT_MET"
+            }
+          ],
+          "retained": "p3",
+          "prefix_verified": "6f5904179e9dec3a80fa518735011325c3f0ea8522be09b255223a3eb3ee5426",
+          "prefix_journal": "a15cc30347ee91bea658aa60b192a1997b87d3cb8ca3f310bfd1436887aaae23",
+          "previous_request_slots": 11,
+          "retained_402": 0,
+          "prefix_frames": 156,
+          "continued": {
+            "calls": 2,
+            "role": {
+              "summary": 1,
+              "main": 1
+            },
+            "prompt": 32741,
+            "completion": 2396,
+            "wire": 91625,
+            "io_ms": 10051
+          },
+          "all_saved": {
+            "calls": 13,
+            "role": {
+              "main": 5,
+              "summary": 8
+            },
+            "prompt": 131553,
+            "completion": 13660,
+            "wire": 396877,
+            "io_ms": 61089
+          },
+          "restoration": "fa3b103c9cde4241ec310b6c0fc4f3f9d4f4d236af8f75ee617cc9b0aaef0e26",
+          "restore_at": "2026-12-12T08:48:24.163Z",
+          "control": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "lease": "d80de923e8c22ac27a44c4600fe5152d48fca81b0a5bf34c9464789efcd6d6e2",
+          "inspector": "d02e9e94de183007f87dd2d56ac32b021b848355c21af57713964529eb83a49f",
+          "sql_dump": "ec01f05e6dc2df4bbb7edecb1224ae9a6b138160c0884333fbeebcbf6141ddeb",
+          "original_pg_stop": "b1b2184ab8458fc5fc64fc8cdcc52f5cd690654b531f832a8e361d9e7d2623d1",
+          "restore_pg_stop": "267fa83ca59e9c92d3a7cd2e55ccdf608c87f0d12562aa8e193a7ba8be04ccc4",
+          "outcome": "FAILED_TERMINAL_CAPACITY",
+          "terminal": {
+            "cli": "34133f9017990d3f79597ea81a8d99543882093a6c2acdceaab58094b8242d6b",
+            "step": 6,
+            "error": "Error: CAPACITY_BLOCKED: input=59740, usable=54067, output=4096",
+            "state": "CAPACITY_BLOCKED",
+            "input": "CLAIMED",
+            "request_on_blocked_step": false,
+            "resident_last_wire": true,
+            "last_wire": [
+              true,
+              true,
+              true
+            ],
+            "worker_log": "4f18fa0c2b46558a5ee97aca521cd8609af31ac6690297d8c019fa2d2ef6abac"
+          },
+          "retry": [
+            {
+              "frame": 118,
+              "round": 0,
+              "due": "2026-12-12T07:40:13.309Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 145,
+              "round": 1,
+              "due": "2026-12-12T08:10:24.893Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 156,
+              "round": 2,
+              "due": "2026-12-12T10:10:42.932Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 168,
+              "round": 3,
+              "due": null,
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            }
+          ],
+          "cold": [
+            {
+              "step": 0,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 0,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 2,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 3,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 5,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            }
+          ]
+        },
+        {
+          "run": "1d028746-b1bb-4a07-99b8-845b44b7866a",
+          "arm": "candidate",
+          "scenario": "T4",
+          "receipt": "2252ed159fa3e79f81fd995b6a83833605a0004e2b47707fbfd0f1a60f911d9a",
+          "audit": "5f3a17c7767ad1c9fa4ed5e79b45dc545ba5af2274046999a9e5012734108d3e",
+          "frames": 194,
+          "cas": 389,
+          "states": {},
+          "sweeps": [],
+          "coalesced": 0,
+          "read": {
+            "slices": 0,
+            "unique": 0,
+            "bytes": 0,
+            "distinctBytes": 0,
+            "reReadBytes": 0,
+            "world": 0,
+            "log": 0
+          },
+          "forward": {
+            "slices": 0,
+            "unique": 0,
+            "bytes": 0,
+            "distinctBytes": 0,
+            "reReadBytes": 0,
+            "world": 0,
+            "log": 0
+          },
+          "lanes": {},
+          "alignment": {
+            "requests": 0,
+            "input": 0,
+            "output": 0,
+            "wire": 0,
+            "ms": 0
+          },
+          "history": [],
+          "findings": {},
+          "checks": [],
+          "forward_intervals": [],
+          "ordinary": [
+            [
+              "TERMINAL_FAILED",
+              37
+            ]
+          ],
+          "steps": [
+            {
+              "step": 4,
+              "op": "ordinary",
+              "ms": 14283668,
+              "inputWait": null,
+              "same": true,
+              "sameMemory": true,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 71,
+              "after": 93,
+              "watermark": 0,
+              "proofBounds": []
+            },
+            {
+              "step": 5,
+              "op": "main",
+              "ms": 1380,
+              "inputWait": 235,
+              "same": true,
+              "sameMemory": false,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 93,
+              "after": 104,
+              "watermark": 0,
+              "proofBounds": []
+            }
+          ],
+          "gaps": [
+            {
+              "step": 4,
+              "reason": "ORDINARY_PREREQUISITE_NOT_MET"
+            }
+          ],
+          "retained": "p8",
+          "prefix_verified": "6f1e01c991ff2280530265a25cdc4d9ef5b24e246744c1f125b46e3a258a2a2b",
+          "prefix_journal": "2f7602d5ff8f066c38cca8bc595ac78d77eeb105be4818a371cf57affdc78ea0",
+          "previous_request_slots": 10,
+          "retained_402": 0,
+          "prefix_frames": 142,
+          "continued": {
+            "calls": 3,
+            "role": {
+              "summary": 2,
+              "main": 1
+            },
+            "prompt": 33982,
+            "completion": 4294,
+            "wire": 97988,
+            "io_ms": 23127
+          },
+          "all_saved": {
+            "calls": 13,
+            "role": {
+              "main": 5,
+              "summary": 8
+            },
+            "prompt": 124908,
+            "completion": 12031,
+            "wire": 377201,
+            "io_ms": 61307
+          },
+          "restoration": "916ffa00b055a6488d024fddebf2f27d377ff2ee4f7c1387cd8a40a8dab0aeac",
+          "restore_at": "2026-12-12T10:12:09.311Z",
+          "control": "2ed261f2389845808db7edbd5d7b1bf779869f01b2a20d006484bdc39a1ec601",
+          "lease": "ed550d9e33328c9ce3bf4ba37085a311f8a98f19cdf05dc328892e40cb44e17f",
+          "inspector": "d99d1b483f317b7749196bcd019eb1aba8c513211f900f5223df31bfe45107b6",
+          "sql_dump": "ab19b7ddcbc5a0ca2ba6676fff37698ef280259452486f724e4c109252c1f531",
+          "original_pg_stop": "8228cd3237f0f14d0516ee640afe5da3e7a2497e9ae0a10cfef78b5add9b6c9d",
+          "restore_pg_stop": "85a7fd3cd38958eaadc0369ec71e45e8d23fa25ffa38111fce9f59ab75952778",
+          "outcome": "FAILED_TERMINAL_CAPACITY",
+          "terminal": {
+            "cli": "34133f9017990d3f79597ea81a8d99543882093a6c2acdceaab58094b8242d6b",
+            "step": 6,
+            "error": "Error: CAPACITY_BLOCKED: input=59109, usable=54067, output=4096",
+            "state": "CAPACITY_BLOCKED",
+            "input": "CLAIMED",
+            "request_on_blocked_step": false,
+            "resident_last_wire": true,
+            "last_wire": [
+              true,
+              true,
+              true
+            ],
+            "worker_log": "89d176c8cbd32f179905f8aaef2e3e84f1148cb44101dafa36bf4b3754f7c99a"
+          },
+          "retry": [
+            {
+              "frame": 115,
+              "round": 0,
+              "due": "2026-12-12T08:19:28.186Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 142,
+              "round": 1,
+              "due": "2026-12-12T08:49:43.397Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 154,
+              "round": 2,
+              "due": "2026-12-12T12:12:22.482Z",
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            },
+            {
+              "frame": 165,
+              "round": 3,
+              "due": null,
+              "last_error": "Error: Error: SUMMARY_INVALID_CONSTRAINT_ADDITION"
+            }
+          ],
+          "cold": [
+            {
+              "step": 0,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 0,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 2,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 3,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            },
+            {
+              "step": 5,
+              "wire": [
+                true,
+                true,
+                true
+              ],
+              "resident": true
+            }
+          ]
+        }
+      ],
+      "probe_evidence": {
+        "catalog.request": "60fca90faea750151b320de7b7b76651d6f9a560c0f1f6014a860cbb6194e6fc",
+        "catalog.result": "86274f7df746922ea2d984ed503e7d5c6ab7f75e2749b8f933adb8a2b4a9d666",
+        "identity.request": "628749ec41772748c091dc9951df336654132acbac576e39f30eb2758e43d4f0",
+        "identity.result": "7b3f9c0b65985cb0637baa0cb3fa107b6c974f63d2680a3715d8c69014dbf8f4",
+        "probe.json": "6c9575a65844822ae5de31c30028602e9ddbacaf1ace5f29bca3f07b833797f7"
+      }
+    },
+    "p13": {
+      "head": "62d1c41e463be8cd6b64065992bec2c55b47c270",
+      "retained": "p10",
+      "product": "d39406c310791b9be58e682f7a76acb69544dbe1",
+      "src": "12b640dd4752eddd446bf3a440820e551fc19881",
+      "baseline": "5413fdf3d8eeece6455829e7b60c5a8a15b872d8",
+      "build": "cb7336495acfde5fbdb24bb429f0d626d98a988fe01ea4790623bfd47dbb8c00",
+      "runner": "8a5c7df3c781c137a4b136a71711575a97e3851a",
+      "node": "v22.22.0",
+      "pg": "pg_ctl (PostgreSQL) 18.6 (Homebrew)",
+      "lock": "1aaaa22454b725cdc14437a3e9cb8dd75a0edf35347d426a71b33bd29ca27ce6",
+      "inputs": {
+        "cases": "83909e88c4cd5c2046a5d289c5236a9c9bfeedd672e154ecc076a98461617f53",
+        "expanded": "04f0df91f3415b63b30649ea3b06b378ef804a3ebdb6e9a91bb5be45d628bdbb"
+      },
+      "probe": "7d87e883-31e4-47aa-a8d6-71e361c75d72",
+      "at": "2026-12-12T08:48:21.994Z",
+      "served": "deepseek-flash",
+      "probe_usage": {
+        "prompt_tokens": 7,
+        "completion_tokens": 2,
+        "total_tokens": 9,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 7
+      },
+      "freeze": "173073b4b331bab25e690cbc122041bc0bb914028d3e12d42014215b867dd6f6",
+      "fixture": {
+        "fixture-baseline-T1": {
+          "receipt": "92351d805836db808dd2038e8bc70f4b0d663756d763ef6fa0ce3332e0842254",
+          "replay": "c98928152d912fc8d320bec953ae455868a7e3ee11beca6361a79452c7468771"
+        },
+        "fixture-candidate-T1": {
+          "receipt": "a9e6e76f2f5a894159a9872ae85da1afec097e323d3ca0119288ad42ec30f2a8",
+          "replay": "758ddac3b096aeea32faa83f5ed5abe25b34cb47684fa1c3b954c5fcc8311173"
+        },
+        "fixture-candidate-T2S": {
+          "receipt": "413405457a28653797fc20e06baaa708919bac39b37f6c976a25b44db200cd38",
+          "replay": "ce8468515f5fb9c9507a76df10e02dfed08f183bba7abeeef6ee8bdb28f12847"
+        },
+        "fixture-candidate-T3": {
+          "receipt": "6500fa4f0b0d2e24751c91a5173039ea8d24079472c7de4ca985733696be1d82",
+          "replay": "0d8fa89ed3be14a18997cb6e4ce87843c6b52da283e279af1b91fa57d963056c"
+        },
+        "fixture-candidate-T3U": {
+          "receipt": "2f30050c98edc479d8c43065fae6fed33a8a04855995eb07297c327f4a6df1e4",
+          "replay": "a35cf22d0e2f9e708a68d129d1412988f22f8182db7fa0db03286573e47ae60f"
+        },
+        "fixture-candidate-T4": {
+          "receipt": "da61aa205e8fc3afb421d9fb983549ccd815df8070044b4815c1254f601035d7",
+          "replay": "8d23337d534121267edd197460292a232e858a8cace85c33d7cf6e7d91acd34b"
+        },
+        "fixture-candidate-T5": {
+          "receipt": "811c5e48157f54f882921bfe268725070c21955f120995a0ad6f2dc4b63f8fe6",
+          "replay": "be3298e6f5c10bae6cdcb9c92c8ae0832b0d6c25d191da32af221ed99a0b952b"
+        }
+      },
+      "arms": [
+        {
+          "run": "72cd547c-c2af-432d-a2d7-d9fe96b27348",
+          "arm": "candidate",
+          "scenario": "T5",
+          "receipt": "e29a80dfe718d18d29dc902eb99e31f5b2a19cb176309c63994f057b5b666244",
+          "audit": "805f965b51df3b3bae9960a0ae985195f9f15ce219beda888b1b7a0428acbbf9",
+          "frames": 460,
+          "cas": 926,
+          "states": {
+            "NO_CHANGE": 9,
+            "STALE": 1,
+            "FAILED": 1
+          },
+          "sweeps": [
+            [
+              1,
+              "COMPLETE",
+              73,
+              19,
+              0,
+              0,
+              0
+            ],
+            [
+              2,
+              "COMPLETE",
+              82,
+              19,
+              0,
+              0,
+              0
+            ],
+            [
+              3,
+              "COMPLETE",
+              91,
+              19,
+              0,
+              0,
+              0
+            ]
+          ],
+          "coalesced": 237,
+          "read": {
+            "slices": 62,
+            "unique": 15,
+            "bytes": 4722,
+            "distinctBytes": 956,
+            "reReadBytes": 3766,
+            "world": 8,
+            "log": 54
+          },
+          "forward": {
+            "slices": 0,
+            "unique": 0,
+            "bytes": 0,
+            "distinctBytes": 0,
+            "reReadBytes": 0,
+            "world": 0,
+            "log": 0
+          },
+          "lanes": {
+            "claim": 4,
+            "current-work": 4,
+            "history": 3
+          },
+          "alignment": {
+            "requests": 10,
+            "input": 33455,
+            "output": 1727,
+            "wire": 116395,
+            "ms": 15275
+          },
+          "history": [
+            {
+              "generation": 1,
+              "total": 13,
+              "unreviewed": 0,
+              "derived": 8,
+              "unreviewedOriginals": 0,
+              "rawDifference": 0
+            },
+            {
+              "generation": 2,
+              "total": 13,
+              "unreviewed": 0,
+              "derived": 8,
+              "unreviewedOriginals": 0,
+              "rawDifference": 0
+            },
+            {
+              "generation": 3,
+              "total": 13,
+              "unreviewed": 0,
+              "derived": 8,
+              "unreviewedOriginals": 0,
+              "rawDifference": 0
+            }
+          ],
+          "findings": {},
+          "checks": [],
+          "forward_intervals": [],
+          "ordinary": [
+            [
+              "COMPLETE",
+              55
+            ],
+            [
+              "COMPLETE",
+              124
+            ]
+          ],
+          "steps": [
+            {
+              "step": 10,
+              "op": "review",
+              "ms": 1148649,
+              "inputWait": null,
+              "same": true,
+              "sameMemory": true,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 155,
+              "after": 157,
+              "watermark": 124,
+              "proofBounds": [
+                55,
+                124
+              ]
+            },
+            {
+              "step": 11,
+              "op": "ask",
+              "ms": 10711,
+              "inputWait": 822,
+              "same": true,
+              "sameMemory": false,
+              "sameItems": true,
+              "sameExtraction": true,
+              "sameProof": true,
+              "before": 157,
+              "after": 199,
+              "watermark": 124,
+              "proofBounds": [
+                55,
+                124
+              ]
+            }
+          ],
+          "gaps": [
+            {
+              "step": 10,
+              "reason": "PROVIDER_REJECTED_NO_REDISPATCH"
+            }
+          ],
+          "retained": "p10",
+          "prefix_verified": "00d3ccefee01e204e5516ff3c18dab61cba1170ce9b8772ec38056f7929eb671",
+          "prefix_journal": "536726d1ffff42b0c0745b52beb0be442b89d34c0354d5cf86a327faddd364d8",
+          "previous_request_slots": 28,
+          "retained_402": 1,
+          "prefix_frames": 400,
+          "continued": {
+            "calls": 4,
+            "role": {
+              "main": 4
+            },
+            "prompt": 60695,
+            "completion": 1626,
+            "wire": 200736,
+            "io_ms": 8713
+          },
+          "all_saved": {
+            "calls": 31,
+            "role": {
+              "main": 12,
+              "summary": 7,
+              "extraction": 2,
+              "alignment": 10
+            },
+            "prompt": 196108,
+            "completion": 16324,
+            "wire": 682423,
+            "io_ms": 85982
+          },
+          "restoration": "3aff1c12fe833d84b8b3e5096c1274b75b373cd8a0ef544e960b3a562a33fdc7",
+          "restore_at": "2026-12-12T08:48:25.394Z",
+          "control": "a317561b691753d74b5a0ccd1a0daba91b3644e7cfdb665a8381e1b7edfff38d",
+          "lease": "b6aef9ec993549626d42cdfa5d0fbfc77974cba7b116efb45507b5fb343664aa",
+          "inspector": "2ad4b6b42b9c4923f00e937d8d96e14c6152af892410f85a4d98487cb43a50b3",
+          "sql_dump": "bc408794d2bfb04523290b3f748b02c3a7a73773bb02f5d4a7fe4951019424b6",
+          "original_pg_stop": "49d3fc98e08ac312b7ca1e0161b93c59abf21d75cf896459f0628c6f071c2461",
+          "restore_pg_stop": "92f47cca5805b9371a583c864b54e13a5ec17dea48005541547c14779530086a",
+          "outcome": "CAPTURE_VERIFIED",
+          "answer": {
+            "step": 11,
+            "pre": "a1e02acf541fc80e36ab406cd5dece0ca0da8a95c0605c58ca2beeade63f579b",
+            "matches": 4,
+            "calls": 4,
+            "world_range_outputs_with_owner_evidence": 1
+          },
+          "blocked_job": {
+            "owner": true,
+            "state": "FAILED",
+            "replacement": false,
+            "next": null,
+            "pending": true,
+            "later_advance": false
+          }
+        }
+      ],
+      "probe_evidence": {
+        "catalog.request": "163b9477723b8fcf75b24af16c8eed4c8dd6aa2e901829eef38803721a0c9388",
+        "catalog.result": "b00575d54ff8074d860947ccd308e81b6103ffa087bb8fdd4d21fc2822670aee",
+        "identity.request": "d359913d43c1214913a6b2ba09162bdb9a47bdb345c8dfb80d67be97ba1a62a8",
+        "identity.result": "eafe5bc689a378c5b98f7238f3f7e6f88d917969b8f7efe654081419cc31f2c1",
+        "probe.json": "62da4a3d54123ed35e16ca36ea1d35461e02b34a476b7e11cd65e94bb60f83fe"
+      }
+    },
+    "p15": {
+      "product": "922e236ec6de50cc2211e62ec4c549cf9386c1b3",
+      "source": "286007170eada31462a8b89f22af80be10ac4040",
+      "tree": "7ca74dbc9b511e1b892612a0a562c5155d0eac06",
+      "pi": "16787ad5b2dc748047f314ca1bfe7708f30f54f3",
+      "script": "1e559be45291b6519d01b3bacd587194130afe4fcb4a8c34b6cbe9080505f92e",
+      "prefix": "e29a80dfe718d18d29dc902eb99e31f5b2a19cb176309c63994f057b5b666244",
+      "runner": "8a5c7df3c781c137a4b136a71711575a97e3851a",
+      "lock": "1aaaa22454b725cdc14437a3e9cb8dd75a0edf35347d426a71b33bd29ca27ce6",
+      "inputs": {
+        "cases": "83909e88c4cd5c2046a5d289c5236a9c9bfeedd672e154ecc076a98461617f53",
+        "expanded": "04f0df91f3415b63b30649ea3b06b378ef804a3ebdb6e9a91bb5be45d628bdbb"
+      },
+      "build": "4d31f1491c7ff2dd5ad837e2ae26b71d51d28f5330d69081a0752b699737a06a",
+      "probe": "629c9935-fcb1-4aab-bf3a-48764455d00d",
+      "at": "2026-12-12T09:00:42.788Z",
+      "served": "deepseek-flash",
+      "probe_usage": {
+        "prompt_tokens": 7,
+        "completion_tokens": 1,
+        "total_tokens": 8,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 7
+      },
+      "freeze": "ec01cee328a9f81d9ff80f89ed84ce9fec82c8f37a7a434b542f0c40b2835b02",
+      "probe_evidence": {
+        "catalog.request": "7984af1ed21c421659046b9ec24c7e7e77b6076170bd3a1536d67e0193c8204d",
+        "catalog.result": "5e5c189eeca339aa1dd86d7a078524faaa39d07800758e2ab7f9e3f783678ba4",
+        "identity.request": "77910e28739aed399e1c93796474b3f13baa96edfd5ae2a6688540b59ba930fa",
+        "identity.result": "9cb4dde2fcce11eac630371fd6c19fef7187283d58b4cc26ce7dca0593c95184",
+        "probe.json": "c8ea3b10c0ea3476cdfb5cbd8edc61bcc71011cd6df177a21392f28a6f4f62bf"
+      },
+      "fixture": {
+        "owner-fixture": {
+          "status": "OWNER_FIXTURE_ONLY",
+          "receipt": "81b9cb5edd7ac98f9a7ea009156e8e11baf2475fcfc849a40c5714e11664400c",
+          "audit": "8b31d8fc424dc52211ac3c24f25e91639c8b03f1e7973a1ca92e178acc5b3a2f",
+          "frames": 545,
+          "cas": 1102,
+          "inspector": "36da7a4e55e173da992f3c853883859c499095300f0ed69589be6f13d124bdb9",
+          "restoration": "be8a252ad88d123e2e69cbf50a3cd303de1e4d8db4eb398ebe0ce11a87c94254",
+          "sql_dump": "0ee45a354c9abece41141a58461663727025b66af34ae6fe1524c5f2c1e894d6",
+          "original_pg_stop": "54aa516487025361f3ca7738e41d3c05cb0e79742c2c46dd05890898939d3c25",
+          "restore_pg_stop": "e6a98687ad6169577eb7167528800c88d25646eafc4d9e7f23080a68c9b71457",
+          "restore_at": "2026-12-12T09:00:14.004Z",
+          "accepted_at": "2026-12-12T09:00:15.659Z",
+          "ended_at": "2026-12-12T09:00:35.129Z",
+          "previous_request_slots": 32,
+          "retained_402": 1,
+          "retained_402_reused_body": 0,
+          "api_command_frame": 462,
+          "old_job": "FAILED",
+          "replacement": "NO_CHANGE",
+          "new_goal": 198,
+          "new_goal_complete": true,
+          "still_blocked": false,
+          "continued": {
+            "calls": 6,
+            "role": {
+              "alignment": 6
+            },
+            "prompt": 6,
+            "completion": 6,
+            "wire": 89367,
+            "io_ms": 29
+          },
+          "new_lanes": {
+            "claim": 3,
+            "history": 2,
+            "current-work": 1
+          },
+          "sweeps": [
+            [
+              4,
+              "COMPLETE",
+              200,
+              63,
+              0,
+              0,
+              0
+            ]
+          ],
+          "history": [
+            {
+              "generation": 4,
+              "total": 31,
+              "unreviewed": 0,
+              "derived": 20,
+              "unreviewedOriginals": 0,
+              "rawDifference": 0
+            }
+          ],
+          "findings": {},
+          "ordinary_unchanged": {
+            "MaintenanceCycle": true,
+            "MemoryExtractionJob": true,
+            "Consciousness": true,
+            "Input": true,
+            "WorldAssertion": true,
+            "TaskPlan": true,
+            "MemoryDeltaReceipt": true
+          },
+          "gaps": [
+            {
+              "step": 10,
+              "reason": "PROVIDER_REJECTED_NO_REDISPATCH"
+            }
+          ],
+          "original_refused_sources": [
+            {
+              "source": "world",
+              "bytes": 24
+            },
+            {
+              "source": "log",
+              "bytes": 69
+            },
+            {
+              "source": "log",
+              "bytes": 180
+            }
+          ],
+          "new_claim_recovered_exact_sources": 3,
+          "new_slices": {
+            "count": 63,
+            "bytes": 5260,
+            "judged_published": 63
+          },
+          "owner_ops": [
+            {
+              "frame": 462,
+              "state": "SUCCEEDED",
+              "action": "memory.maintenance.control"
+            }
+          ]
+        }
+      },
+      "arms": [
+        {
+          "status": "OWNER_RECOVERY_CAPTURE",
+          "receipt": "b022f5f5d745d52e7859e74cc9bbd8a064899eeb1ad8e1be969a808c60f83e3e",
+          "audit": "b44f9550dc8de6b7ef374b3ed55f037db0cb1722208d06a8729e29e6fdc214e6",
+          "frames": 548,
+          "cas": 1111,
+          "inspector": "bf09d8ae0b7a5c71969760c88e1e763c1cd469cca678d2ef61d6a99b05c2b30a",
+          "restoration": "49ff6a7e7a278a93b62584273f6318817f0cfb4581a0358a46dcd9b9e93e421c",
+          "sql_dump": "e69bbc2c56f0360176655cbb3648e52aee5e9eb184c4808f81cb2ea939b6e204",
+          "original_pg_stop": "03eaebcfaf728f2ca77d15edd10f3e27e5219f6dc8896c90b922c2ac1a3e158c",
+          "restore_pg_stop": "db1b14f5bb720dc773c7b85f6b28619d6edfdbfe447582b9c71dfe5f3e0f627b",
+          "restore_at": "2026-12-12T09:00:47.031Z",
+          "accepted_at": "2026-12-12T09:00:48.865Z",
+          "ended_at": "2026-12-12T09:01:23.980Z",
+          "previous_request_slots": 32,
+          "retained_402": 1,
+          "retained_402_reused_body": 0,
+          "api_command_frame": 462,
+          "old_job": "FAILED",
+          "replacement": "NO_CHANGE",
+          "new_goal": 198,
+          "new_goal_complete": true,
+          "still_blocked": false,
+          "continued": {
+            "calls": 6,
+            "role": {
+              "alignment": 6
+            },
+            "prompt": 27826,
+            "completion": 1577,
+            "wire": 89367,
+            "io_ms": 32298
+          },
+          "new_lanes": {
+            "claim": 3,
+            "history": 2,
+            "current-work": 1
+          },
+          "sweeps": [
+            [
+              4,
+              "COMPLETE",
+              200,
+              63,
+              0,
+              0,
+              0
+            ]
+          ],
+          "history": [
+            {
+              "generation": 4,
+              "total": 31,
+              "unreviewed": 0,
+              "derived": 20,
+              "unreviewedOriginals": 0,
+              "rawDifference": 0
+            }
+          ],
+          "findings": {},
+          "ordinary_unchanged": {
+            "MaintenanceCycle": true,
+            "MemoryExtractionJob": true,
+            "Consciousness": true,
+            "Input": true,
+            "WorldAssertion": true,
+            "TaskPlan": true,
+            "MemoryDeltaReceipt": true
+          },
+          "gaps": [
+            {
+              "step": 10,
+              "reason": "PROVIDER_REJECTED_NO_REDISPATCH"
+            }
+          ],
+          "original_refused_sources": [
+            {
+              "source": "world",
+              "bytes": 24
+            },
+            {
+              "source": "log",
+              "bytes": 69
+            },
+            {
+              "source": "log",
+              "bytes": 180
+            }
+          ],
+          "new_claim_recovered_exact_sources": 3,
+          "new_slices": {
+            "count": 63,
+            "bytes": 5260,
+            "judged_published": 63
+          },
+          "owner_ops": [
+            {
+              "frame": 462,
+              "state": "SUCCEEDED",
+              "action": "memory.maintenance.control"
+            }
+          ],
+          "lease": "0d0cac08d7176847a922cf2f02e55a5f4709a61c5bf53c14e1dc3eeebdc58547"
+        }
+      ]
+    }
+  },
+  "p14_fixture_failure": {
+    "stage": "PG restore precheck",
+    "reason": "mem.document timestamp rendering timezone mismatch",
+    "new_work": 0,
+    "stop": "e6af3e474b05e69efca40bdff2a6dd27758a19ba2abe68eeda0f7e97e6527737",
+    "build": "426676dcd108a521f6fa596fc879c20dec3699c932ada2512a6635abfda37c3d",
+    "log": "1fe726d1c9eee7018bd6ba5ebf3a28a8770d3e5e32d28aed1b979c239307a49c"
+  },
+  "additional_saved": 15,
+  "total_saved": 983,
+  "total_workload_attempts": 984,
+  "total_saved_tokens": {
+    "input": 8473402,
+    "output": 697802
+  },
+  "balance_rechecked": {
+    "at": "2026-12-12T08:46:47.020Z",
+    "positive_replenished": true,
+    "request": "02be7f8d91e86fbf03c04a4cc90fa8a097eecd393c786ea75817e131a6ada451",
+    "result": "f231e9c65c5cbb688c39c21e8e9d4bec739fd05a7cb6dae8d04aadcfc85250d1"
+  },
+  "owned_pg_stop": {
+    "at": "2026-12-12T12:13:06.990953+00:00",
+    "sha": "eb9a4879ad7b99a3c77907a4f87532f0ed7a5ed4a85b0f2eea9434cd9ba9ffa6",
+    "count": 39,
+    "campaigns": {
+      "p12": 18,
+      "p13": 16,
+      "p14": 1,
+      "p15": 4
+    }
+  },
+  "regression": {
+    "product": "922e236ec6de50cc2211e62ec4c549cf9386c1b3",
+    "command": "CI=true tsx --test --test-concurrency=1 test_case/offline/issue145/*.test.ts",
+    "passed": 113,
+    "skipped": 0,
+    "log": "a4ef09f67ac58cc76360fe2d2c39fb6f92924cc2cf7f17e97eeb2fc36753f500"
+  },
+  "final_domains": {
+    "unique_sse_ids": 63,
+    "unique_logical_keys": 64
+  },
+  "all_workload": {
+    "unique_sse_ids": 983,
+    "unique_logical_keys": 984
+  }
+}
