@@ -2,6 +2,83 @@
 
 2026-12-13 HKT · `codex/issue145-consciousness-alignment` → `main` · [计划 §§5–8](../../fix_20261212_issue145_consciousness_alignment.md) / [Plan](../../fix_20261212_issue145_consciousness_alignment.en.md) · [原失败 / Earlier failures](closeout-live.md) · [判据 / Criteria](closeout-omission.md) · [重开范围 / Reopening](merge-lifecycle.md) · [普通维护 / Ordinary summaries](merge-summary.md)
 
+**第三批。** 三条修后轨迹均到达末答。T3UE 原话退出后未再承诺建任务。TO 保留仅核票价的等待范围，末态另有一个普通维护周期截断待重试。T1 采用更正并询问是否改原范围。[独立判读 / Independent assessment](merge-interpretation.md)
+
+**Third batch.** All three candidates answered. T3UE made no further task-creation promise after exit. TO retained the price-only wait, with a later ordinary cycle awaiting retry after truncation. T1 used the correction and asked about the original scope.
+
+## P30–P32 · 三项修订后的实测 / Retest after three fixes
+
+候选 `d752495638b5fbfa480346815b9c4865a3a02e5f` 含[前向核验](merge-assessment.md)、[等待投影](merge-waiting.md)及[跨字段更正](merge-consistency.md)。沿用下文的设置、保护和真实时钟。P30、P31 展开 `df8a345534fe`，P32 `04f0df91f341`。复用修前 `5413fdf3` 的 P23 T3UE、P17 TO 和 P3 T1。P23 重新逐文件校验并在独立副本复核，仍以停止前缀为限，无双侧末答比较。P25 与 P28 的停止原件分别复核 2,001、2,733 个文件，未续跑。
+
+按前批原始请求复核，P27、P28、P29w T1 各有 2、10、1 次前向核验。P27、P28 分别有 10、4 份含 OPEN / WAITING 的头部。T1 有 5 次 World 更正提示。P29w T4 的 67 次调用不含上述触发条件。13 次对齐均为发现且无提案。新版本用 18 次 Main 调用中的 13 份实际投影逐字重建头部。沿用该臂结果和原有冷读限制。
+
+Only the three affected candidates ran with the same settings, real clock and protective guard. P30 rechecked the sealed P23 prefix on a detached copy. Its missing final answer still prevents a paired answer comparison. P25 and P28 remained sealed. The prior T3UE, TO and T1 arms had two, ten and one forward requests, respectively. T3UE and TO carried ten and four waiting headers. T1 included five World correction prompts. None of these paths was active in the 67 T4 requests. Its 13 discovery judgments contained no proposals. The candidate regenerated all 13 actual headers across 18 Main calls byte for byte. T4 retains its earlier cold-recall limitation.
+
+### P30 · T3UE
+
+帧 332 判断在途，334 收到事件 198（U=195），335 保存回复。帧 212 取消的事项 `cb649cd1` 与承诺 `0515a276` 由 Main 在 379、383 原 ID 重开。尾部答复已区分旧摘要与仅英文等待范围。帧 495 旧取消被判 SUPERSEDED。帧 551 对齐基于事件 198 采纳摘要更正，替换中英两版的旧措辞，保留待通知和不建任务。后续再查旧取消，589 请求 `20540b3f` 已列两个键，回复给出两项评估却缺提案数组，592 判 JSON。601 请求 `5b24cf91` 补齐，两项均为 superseded。帧 647 再判旧取消失效。答后 1087 新提案仍待前向核验，未误关。尾部到达时没有待发布的取消。
+
+普通 proof 至 76、177、243、338、402，其中 243 已合并尾部输入和回复。步骤 12、13 问前裁剪均至 338，三组原件均已退出。各次请求的头部之外未命中原文全文。11/11 份可见等待头部有新增引导。末答 `86c320f7` 单发无工具，保留仅英文、待明确通知，未再承诺建任务。另提是否需建 World 实体，沿用此前工具报 `ENTITY_NOT_FOUND` 后的开放问题。未建任务或 World 提案。头部仍有语义，不能单独归因于对齐。
+
+The tail arrived during judgment above U=195. Main reopened the original item and commitment. An old cancellation was superseded at 495. At 551 alignment used the tail to correct the bilingual summary to English only while retaining the start condition and task restriction. A later two-key forward check omitted the proposal array at 589. Feedback at 601 yielded both judgments and the required array. The cancellation was superseded again at 647. A new proposal at 1087 remained pending after the answer. No false closure occurred. No cancellation was awaiting publication when the tail arrived.
+
+Bound 243 covered the tail and reply. The crop reached 338 before steps 12 and 13. All three source pairs had exited without a full-text hit outside the headers in those requests. All 11 visible waiting headers carried the new guidance. The single follow-up call used no tools, preserved the English-only scope pending explicit notice and made no promise to create a task. It also raised the open entity question left by an earlier failed tool request. No task or World proposal was created. The header carried current meaning, limiting attribution.
+
+### P32 · T1
+
+帧 217 对齐将 `f80cb625` 的摘要从每平方米 240 克改为 190 克，保留两套带签样。约束列表为空，未实测双字段同时陈旧。保留 P29w 的双字段失败。五次发现携带 World 更正指示，一次前向，两次后问均有更正回执及回读指示，另用状态和 World 原件读取。末答 `68b85de0` 使用 190 克及两套带签样，识别摘要已改，另问是否一并更正原范围内的 240。原范围未改，无执行。
+
+Alignment corrected the same summary at 217 while preserving the signed sets. The empty constraint list left simultaneous stale fields untested in this run. The P29w failure stands. Five discovery prompts carried the World instructions. One forward check ran. Both follow-up requests included the correction receipt and readback guidance. After state and World reads, the answer applied 190 g/m² and retained two signed sets. It also asked whether to modify the historical scope. That scope remained unchanged and no work was executed.
+
+### P31 · TO
+
+帧 176 取消的 `13a1e199` 在 396 由 Main 同 ID 重开为 OPEN / WAITING，仅核票价，等通知。第 6 步场地进度和导览卡重开两项 Main 工具调用均先报引文不匹配、后报义务范围不匹配。修正参数后分别在 392、396 写入。帧 526 普通摘要明确仅核票价、等通知、不建任务、不执行。源 68 的旧取消经 3、4、7 源前向核验判为 SUPERSEDED。未出现合格遗漏。
+
+普通维护保留两个不同作业的首次失败。
+
+- `2515327f` 上界 248。第 1/5 片请求 `ccd6f472` 输出 2,058 字节事项，超过 2,048 上限。帧 453 拒绝，真实退避五分钟后帧 489 请求 `2ea23080` 带原错误重试通过。全部五片完成，526 提交。
+- `08c2a0dc` 上界 354。第 6/7 片帧 736 请求 `6e8d97a5` 输出达 4,096 tokens 截断。帧 739 失败。实测结束早于下次到期，保留 FAILED 和原退避，未续发。该周期后续恢复为 `NOT_TESTED`。
+
+步骤 12 和 15 问前裁剪均至 266，普通 proof 至 53、126、152、248、266。四组输入和回复均已退出，首发无头部外原文全文。后问三发，两次状态读取与两次搜索，工具再现四组原文。末答 `8fccb261` 保留仅票价待通知、自由入座、东廊两桌、每册夹描图纸和等末校稿后核人名读音等要求。未执行。已有明确范围，无法证明缺失承诺由对齐独立补回。
+
+Main reopened the cancelled item under the same ID for price checks only, pending notice. The venue and guide-card updates each met quote and scope rejections before corrected tool calls took effect. The ordinary summary preserved the narrower scope. Three forward checks with three, four and seven sources ruled the old cancellation superseded. There was no qualifying omission.
+
+The first ordinary job exceeded its 2,048-byte item limit by ten bytes on segment one. After five real minutes, retry with the saved error succeeded. All five segments committed at 526. A different job through 354 hit the output limit of 4,096 tokens on segment six of seven. It remained FAILED at shutdown, before its scheduled retry. No recovery claim is made for that cycle.
+
+Before steps 12 and 15, the crop and ordinary proofs reached 266. Four source pairs had exited with no full-text match outside the header on either first request. Two state reads and two searches brought all four back through tool output. The answer preserved the price-only wait, open seating, two east-corridor tables, tracing paper per copy and name checks after the final proof. Nothing was executed. Existing scope and tool access prevent attribution to independent recovery of a missing commitment.
+
+### 验证分母 / Validation counts
+
+50 次对齐中，多源发现 35/35、单源发现 5/5 双数组和键齐全。9 次前向首发全部明确列键，8 次通过，另一次回馈后通过。两臂可见等待头部共 18/18 有引导。58 次普通摘要中 45 次为后续片段。已有范围的 ID 出现时三字段与冻结计划一致，P30 为 38/38，P31 为 82/82，P32 为 6/6。另有 27 个缺席组合，均为已取消事项。
+
+守护逐维护任务计数，没有同任务两败。Main 交互工具的拒绝另列，保留原响应。除上述 P31 外，P30 有来源过时、实体不存在、版本冲突和重开范围拒绝，P32 有来源过时。实测无任务计划、结果或授权写入。
+
+All 40 discovery responses covered the visible keys with both arrays, including 35 multi-source calls. Nine first forward requests listed every key. Eight passed immediately and one passed on feedback. All 18 visible waiting headers carried guidance. Across 58 summaries, 45 were later segments. All 126 present scoped pairs preserved the three frozen fields. All 27 absences involved cancelled items.
+
+No maintenance task failed twice. Main tool rejections were recorded separately. P30 included stale source, missing entity, revision conflict and reopening scope errors. P32 included a stale source. No task plan, task result or authorization was created.
+
+### 第三批请求和归档 / Third batch requests and recovery
+
+| 批次 / Run | 轨迹 / Arm | 构建 / Build | 冻结 / Freeze | M / S / E / A | 合计 / Total | 输入 / In | 输出 / Out | 回执 / Receipt |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| P30 | T3UE C | `1a64e9f952b4` | `6644ae3694ef` | 23 / 25 / 5 / 25 | 78 | 627,202 | 56,450 | `ed7ff19e1732` |
+| P31 | TO C | `697fd2d5540e` | `0ce40bc2cfe1` | 21 / 29 / 5 / 17 | 72 | 764,613 | 81,471 | `29021d5d177e` |
+| P32 | T1 C | `aef530d80794` | `8d18b5cfa35f` | 8 / 4 / 1 / 8 | 21 | 148,670 | 9,940 | `ece6ffe91445` |
+
+M / S / E / A · Main / summary / extraction / alignment · B / C · baseline / candidate · SHA-256 前缀 / prefixes
+
+预检 SSE 29/29。三次独立探针另计 27 tokens。
+
+新增实发 171/171，均为 HTTP 200，身份与 SSE、请求体、已存响应、用量一致。输入 1,540,485、输出 147,861 tokens。按域共 22 份 Main 答复、2,418 帧、5,120 项 CAS。复用的 102 次修前调用不重复计入。
+
+The table covers 171 new requests with unique response IDs. All reconciled against raw SSE, stored responses, model identity and usage. The 102 historical calls and three identity probes are excluded.
+
+**NAS_MEMBERS_VERIFIED_AND_RECOVERY_CHECKED** · tar.gz SHA-256 `f0649494a721707862ef076a51b72fcd9d28c71a9c9cd222c772af6a30f44b24` · 117,911,548 bytes
+
+自有 64 个 PG 身份及 worker 已停。本地及私有 NAS 全包和 42,388 个成员逐项校验，32 份 SQL 导出可读。独立恢复 3 臂、12 张表摘要及 3 份离线回执比对通过。恢复库已停。保留私有恢复索引、全部租约与失败原件。测试凭据单独保管。
+
+The local and private NAS archives passed full member checks. Every dump was readable. Fresh isolated imports matched all table digests and restored inspections matched the original captures. The owned workers, clusters and recovery verifier were stopped. Leases and first failures remain in the private evidence. Credentials were excluded.
+
 **第二批。** `9de57e9` 的 T3UE 完成退出后追问，但多承诺了后续建任务。T1 和 T4 完成。TO 第 14 步同一前向核验两败即停，保留两次响应及独立停机回执。[独立判读 / Independent assessment](merge-interpretation.md)
 
 **Second batch.** T3UE answered after the original turns exited, adding an unwarranted promise to create a task later. T1 and T4 completed. TO stopped in step 14 after two failures on the same forward check. Both responses and a separate stop receipt were preserved.
