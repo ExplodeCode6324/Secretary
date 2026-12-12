@@ -73,6 +73,7 @@ if (cmd === "prepare") {
     extract(root, build, [
       commit,
       "src",
+      "docs/api/v1",
       "package.json",
       "package-lock.json",
       "tsconfig.json",
