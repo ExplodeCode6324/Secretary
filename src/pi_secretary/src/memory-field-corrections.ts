@@ -11,9 +11,57 @@ import { summaryEdit } from "./alignment-summary.ts";
 import { logSourceDocument } from "./memory-sources.ts";
 import { now, type Store } from "./store.ts";
 import { worldConflicts } from "./world-accept.ts";
-import { isCurrentFact, worldSnapshot } from "./world-recall.ts";
+import { currentFactPredicate, worldSnapshot } from "./world-recall.ts";
 
-function* corrections(store: Store, sessionID: string, item: WorkItem) {
+/** Compare the adopted field only. A list entry can move, and a removal
+ * remains in effect while its old value is absent. */
+export function fieldPresent(
+  item: WorkItem,
+  patch: NonNullable<AlignmentProposal["patch"]>,
+) {
+  const { field, value, preimage } = patch;
+  if (field === "source_refs") return false;
+  if (field === "summary") return item.summary === value;
+  return value === null
+    ? typeof preimage === "string" &&
+        !!preimage &&
+        !item[field].includes(preimage)
+    : typeof value === "string" && item[field].includes(value);
+}
+
+// One lazy snapshot per synchronous read. Never carry freshness or evidence
+// status across requests, and do no World work for Log-only corrections.
+function worldEvidence(store: Store) {
+  let active: Map<string, number> | undefined;
+  return (id: string, revision: number) => {
+    if (!active) {
+      const at = now();
+      const view = worldSnapshot(store, at);
+      const current = currentFactPredicate(view, at);
+      const conflicts = new Set(
+        worldConflicts(view.facts, at).flatMap((g) => g.fact_ids),
+      );
+      active = new Map();
+      for (const fact of view.facts)
+        if (
+          fact.source_kind === "MASTER" &&
+          !fact.stale &&
+          fact.evidence_status === "ACTIVE" &&
+          current(fact) &&
+          !conflicts.has(fact.id)
+        )
+          active.set(fact.id, fact.revision);
+    }
+    return active.get(id) === revision;
+  };
+}
+
+function* corrections(
+  store: Store,
+  sessionID: string,
+  item: WorkItem,
+  activeWorld = worldEvidence(store),
+) {
   const findings = store.indexed<AlignmentFinding>(
     "AlignmentFinding",
     "target_id",
@@ -57,31 +105,12 @@ function* corrections(store: Store, sessionID: string, item: WorkItem) {
     const key = JSON.stringify([field, value ?? preimage]);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (
-      field === "summary"
-        ? item.summary !== value
-        : value === null
-          ? !preimage || item[field].includes(preimage)
-          : !item[field].includes(value)
-    )
-      continue;
+    if (!fieldPresent(item, patch)) continue;
     const ref = f.source_refs[0];
     if (!ref) continue;
     let active = false;
     if (ref.source === "world") {
-      const at = now(),
-        view = worldSnapshot(store, at);
-      const fact = view.facts.find((v) => v.id === ref.id);
-      active =
-        !!fact &&
-        fact.revision === ref.revision &&
-        fact.source_kind === "MASTER" &&
-        !fact.stale &&
-        fact.evidence_status === "ACTIVE" &&
-        isCurrentFact(fact, view, at) &&
-        !worldConflicts(view.facts, at).some((g) =>
-          g.fact_ids.includes(ref.id),
-        );
+      active = activeWorld(ref.id, ref.revision);
     } else {
       const row = logSourceDocument(store, ref.id);
       active =
@@ -151,8 +180,9 @@ export function fieldContext(
       truncated: false,
     },
   };
+  const activeWorld = worldEvidence(store);
   for (const item of items)
-    for (const c of corrections(store, sessionID, item)) {
+    for (const c of corrections(store, sessionID, item, activeWorld)) {
       rows.push({
         item_id: item.item_id,
         field: c.field,

@@ -621,6 +621,16 @@ test("MODEL final promise missed by an already merged extraction creates once wi
     });
     assert.equal(newer.state, "CANCELLED");
     assert.equal(await h.discover(p), undefined);
+    assert.equal(
+      await h.discover({
+        ...p,
+        change: "conflict",
+        target_id: c.id,
+        target_revision: 2,
+      }),
+      undefined,
+    );
+    assert.deepEqual(h.findings(), [f]);
     const duplicate = await h.discover({ ...p, scope: "different request" });
     assert.equal(duplicate?.state, "UNRESOLVED");
     assert.equal(h.memory().commitments?.length, 1);
@@ -991,6 +1001,28 @@ test("effective World source authenticates an item patch, retracted World cannot
       await h.discover(p, readWorldSource(h.store, fact.id)),
       undefined,
     );
+    const second = h.main("Other value", { obligation_scope: "other" });
+    await h.adopt(
+      patch(h.item(second.target_id), fact.id, value, {
+        field: "summary",
+        preimage: "Other value",
+        value,
+      }),
+      readWorldSource(h.store, fact.id),
+    );
+    const all = h.store.all.bind(h.store);
+    let scans = 0;
+    h.store.all = ((type) => {
+      if (type === "WorldAssertion") scans++;
+      return all(type);
+    }) as typeof h.store.all;
+    try {
+      const header = canonicalHeader(h.memory(), h.store);
+      assert.equal(header.match(/"replacement":"New work value"/g)?.length, 2);
+      assert.equal(scans, 1);
+    } finally {
+      h.store.all = all;
+    }
     h.app.world!.ownerChange(
       {
         version: 1,
@@ -1008,7 +1040,10 @@ test("effective World source authenticates an item patch, retracted World cannot
     );
     const retired = await h.discover({ ...p, scope: "different" }, read);
     assert.equal(retired?.state, "UNRESOLVED");
-    assert.equal(h.receipts().length, 2);
+    const rechecked = canonicalHeader(h.memory(), h.store);
+    assert.equal(rechecked.match(/RECHECK_SOURCE/g)?.length, 2);
+    assert.doesNotMatch(rechecked, /"replacement"/);
+    assert.equal(h.receipts().length, 4);
   }));
 
 test("a target edit or Settings change during checking invalidates only the affected proposal", async () => {
@@ -1044,6 +1079,159 @@ test("a target edit or Settings change during checking invalidates only the affe
     });
 });
 
+for (const change of ["conflict", "field_patch"] as const)
+  test("adopted summary survives Main progress and repeated " + change, () =>
+    fixture(async (h) => {
+      const { target_id } = h.main("Route via East");
+      const quote = "Route via West";
+      const p = patch(h.item(target_id), h.master(quote), quote, {
+        field: "summary",
+        preimage: "Route via East",
+        value: quote,
+      });
+      const f = await h.adopt(p);
+      h.main("Waiting on dispatch", {
+        target_id,
+        target_revision: 2,
+        change: "waiting",
+        residual_scope: "dispatch",
+      });
+      const header = () => canonicalHeader(h.memory(), h.store);
+      const before = header();
+      assert.match(before, /"replacement":"Route via West"/);
+      const next = await h.discover({
+        ...p,
+        target_revision: 3,
+        change,
+        patch: change === "field_patch" ? p.patch : undefined,
+        reason: "Repeated observation",
+      });
+      if (next?.state === "PENDING_FORWARD_CHECK") await h.check(next);
+      assert.equal(h.findings()[0].state, "ADOPTED");
+      assert.deepEqual(h.findings(), [f]);
+      assert.equal(header(), before);
+      assert.equal(h.receipts().length, 3);
+      // Neither omitted nor newly suggested target IDs can redirect the claim.
+      for (const other of [undefined, id()])
+        assert.equal(
+          await h.discover({
+            ...p,
+            change: "conflict",
+            patch: undefined,
+            target_id: other,
+          }),
+          undefined,
+        );
+      assert.deepEqual(h.findings(), [f]);
+      assert.equal(header(), before);
+    }),
+  );
+
+test("adopted removal, moved list entry, source pointer and lifecycle survive independent updates", () =>
+  fixture(async (h) => {
+    const source = "Report. Remove me. Keep me.";
+    const created = await h.adopt(
+      create(h.master(source), source, {
+        text: "Report.",
+        item: { constraints: ["Remove me.", "Keep me."] },
+      }),
+    );
+    const current = () => h.item(created.target_id!);
+    const add = "Keep encrypted.";
+    const append = patch(current(), h.master(add), add, {
+      field: "constraints",
+      preimage: null,
+      value: add,
+    });
+    await h.adopt(append);
+    const remove = "Withdraw the first restriction.";
+    const deletion = patch(current(), h.master(remove), remove, {
+      field: "constraints",
+      index: 0,
+      preimage: "Remove me.",
+      value: null,
+    });
+    await h.adopt(deletion);
+    const waiting = "Await the signature.";
+    const lifecycle: Proposal = {
+      ...append,
+      patch: undefined,
+      target_revision: current().revision,
+      source_id: h.master(waiting),
+      quote: waiting,
+      change: "waiting",
+      residual_scope: "signature",
+    };
+    await h.adopt(lifecycle);
+    const link = "Archive reference";
+    const pointer = patch(current(), h.master(link), link, {
+      field: "source_refs",
+      preimage: current().source_refs,
+      value: null,
+    });
+    await h.adopt(pointer);
+    const decision = "Print once.";
+    await h.adopt(
+      patch(current(), h.master(decision), decision, {
+        field: "decisions",
+        preimage: null,
+        value: decision,
+      }),
+    );
+    const original = h.findings();
+    const header = canonicalHeader(h.memory(), h.store);
+    for (const p of [append, deletion, lifecycle, pointer])
+      assert.equal(
+        await h.discover({ ...p, target_revision: current().revision }),
+        undefined,
+      );
+    assert.deepEqual(h.findings(), original);
+    assert.equal(canonicalHeader(h.memory(), h.store), header);
+    assert.deepEqual(current().constraints, ["Keep me.", add]);
+    // The created target still exists, but the original restriction is gone.
+    // A proposed restoration must face a new forward review.
+    const recheck = await h.discover(
+      patch(current(), created.source_refs[0].id, source, {
+        field: "constraints",
+        preimage: null,
+        value: "Remove me.",
+      }),
+    );
+    assert.equal(recheck?.id, created.id);
+    assert.equal(recheck?.mutation_receipt_id, created.mutation_receipt_id);
+    assert.equal((await h.check(recheck!, "SUPERSEDED")).state, "SUPERSEDED");
+    assert.equal(h.receipts().length, 6);
+    assert.deepEqual(current().constraints, ["Keep me.", add]);
+  }));
+
+test("a changed Settings dependency can supersede an adopted finding without losing its historical receipt", () =>
+  fixture(async (h) => {
+    const { target_id } = h.main("Report");
+    const quote = "Use plain paper.";
+    const p = patch(h.item(target_id), h.master(quote), quote, {
+      field: "constraints",
+      preimage: null,
+      value: quote,
+    });
+    const adopted = await h.adopt(p);
+    h.store.commit([
+      revise(h.host.session, { runtime_settings_hash: hash("new policy") }),
+    ]);
+    const renewed = (await h.discover({ ...p, target_revision: 2 }))!;
+    assert.equal(renewed.state, "PENDING_FORWARD_CHECK");
+    assert.equal(renewed.id, adopted.id);
+    assert.equal(renewed.forward_ref, null);
+    assert.equal(renewed.mutation_receipt_id, adopted.mutation_receipt_id);
+    const superseded = await h.check(renewed, "SUPERSEDED");
+    assert.equal(superseded.state, "SUPERSEDED");
+    assert.equal(superseded.mutation_receipt_id, adopted.mutation_receipt_id);
+    assert.doesNotMatch(
+      canonicalHeader(h.memory(), h.store),
+      /field_corrections/,
+    );
+    assert.equal(h.receipts().length, 2);
+  }));
+
 test("an adopted qualifier later lost to ordinary presentation reopens the same finding without copying the obligation", () =>
   fixture(async (h) => {
     const a = h.main("Keep the report");
@@ -1071,7 +1259,11 @@ test("an adopted qualifier later lost to ordinary presentation reopens the same 
     const renewed = await h.discover(proposal());
     assert.equal(renewed?.id, f.id);
     assert.equal(renewed?.forward_ref, null);
-    assert.equal((await h.check(renewed!)).state, "ADOPTED");
+    assert.equal(renewed?.mutation_receipt_id, f.mutation_receipt_id);
+    const restored = await h.check(renewed!);
+    assert.equal(restored.state, "ADOPTED");
+    assert.notEqual(restored.mutation_receipt_id, f.mutation_receipt_id);
+    assert.notEqual(restored.forward_ref!.sha256, f.forward_ref!.sha256);
     assert.deepEqual(h.item(a.target_id).constraints, [quote]);
     assert.equal(h.memory().items.length, 1);
     assert.equal(h.findings().length, 1);
@@ -1268,9 +1460,14 @@ test("after the World operation commits, losing its alignment receipt frame neve
     assert.equal(h.store.all("Operation").length, 1);
     assert.equal(h.store.all("WorldAssertion").length, 1);
     assert.equal(h.findings()[0].state, "PENDING_FORWARD_CHECK");
-    const { retryAlignment } =
-      await import("../../../src/pi_secretary/src/memory-alignment.ts");
-    assert.equal(retryAlignment(h.store, h.sessionID), true);
+    const job = h.store.get<AlignmentJob>(
+      "AlignmentJob",
+      alignmentSchedule(h.store, h.sessionID).owner_job_id!,
+    );
+    assert.equal(job.state, "FAILED");
+    assert(job.next_attempt_at);
+    const due = Date.parse(job.next_attempt_at);
+    retryRuntime.set(h.store, { now: () => due });
     const recovered = await h.check(f);
     assert.equal(recovered.state, "ADOPTED");
     assert(recovered.world_receipt_ref);

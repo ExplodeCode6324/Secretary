@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AlignmentProposal } from "../../../src/pi_secretary/src/memory-alignment-contract.ts";
-import type { WorldAssertion } from "../../../src/pi_secretary/src/contracts.ts";
+import type {
+  MemoryItemState,
+  WorldAssertion,
+} from "../../../src/pi_secretary/src/contracts.ts";
 import {
   summaryEdit,
   worldSummaryEdit,
@@ -243,5 +246,44 @@ for (const mode of ["world", "log"] as const)
               p.sources.some((v) => v.ref.id === recent),
           ),
         );
+        // Simulate a republish that changes only a sibling field. The real
+        // pump must keep the receipt and full header across a new observation,
+        // including a World summary with its linked predecessor.
+        const record = store.get<MemoryItemState>(
+          "MemoryItemState",
+          item.item_id,
+        );
+        const republished = {
+          ...updated,
+          revision: 3,
+          goals: ["Confirm delivery"],
+        };
+        store.commit([
+          revise(record, { item: republished }),
+          revise(memory(app), { items: [republished] }),
+        ]);
+        const adopted = findings(app)[0];
+        const header = canonicalHeader(memory(app), store);
+        let seen = false;
+        s.propose = (p) =>
+          p.sources
+            .filter((a) => a.ref.id === source)
+            .map((a) => {
+              seen = true;
+              return {
+                target_kind: "item",
+                change: "conflict",
+                source_id: a.key,
+                quote: replacement,
+                scope: before,
+                reason: "Repeated observation",
+                target_id: item.item_id,
+                target_revision: 3,
+              };
+            });
+        await until(app, () => seen);
+        assert.deepEqual(findings(app), [adopted]);
+        assert.equal(canonicalHeader(memory(app), store), header);
+        assert.equal(deltas(app).length, 1);
       }),
   );
