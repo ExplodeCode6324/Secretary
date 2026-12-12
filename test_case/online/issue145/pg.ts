@@ -40,6 +40,13 @@ export async function inspect(pg: Cluster) {
     } = await c.query(
       "select current_setting('data_directory') as dir,current_setting('unix_socket_directories') as socket,current_setting('listen_addresses') as listen,current_user as owner,current_database() as db,current_setting('port')::integer as port,inet_server_addr() as addr,pg_backend_pid() as backend,floor(extract(epoch from pg_postmaster_start_time()))::int as started",
     );
+    // The postmaster lock is written before PostgreSQL samples SQL startup
+    // time. They can straddle a second boundary. Pin BOTH original readings
+    // for subsequent identity checks, plus the backend parent PID.
+    assert(
+      r.started >= +pid[2] && r.started <= +pid[2] + 1,
+      "POSTMASTER_CLOCK_DRIFT",
+    );
     assert.deepEqual(r, {
       dir: root + "/data",
       socket,
@@ -49,10 +56,10 @@ export async function inspect(pg: Cluster) {
       port,
       addr: null,
       backend: r.backend,
-      started: +pid[2],
+      started: r.started,
     });
     assert.equal(+run("ps", ["-o", "ppid=", "-p", String(r.backend)]), +pid[0]);
-    return { ...r, pid: +pid[0] };
+    return { ...r, pid: +pid[0], lockStarted: +pid[2] };
   } finally {
     await c.end();
   }
