@@ -2894,7 +2894,7 @@
   "新普通计划仅在授权表含 `MASTER_WORLD` 时加入 World 专用提示，目标列表为空也计入。各分片共用冻结提示。宿主按事项计入转义后范围字段与来源元数据超出该事项预留的部分，发出前复核实际请求。模型候选仍使用原有上限。已存计划按各自已冻结的提示和请求格式续跑。Settings 沿用自己的摘要入口。": [
     "A new ordinary plan includes World-specific guidance only if its authority table contains `MASTER_WORLD`, including entries with an empty target list. All segments share the frozen prompt. For each item the host budgets any escaped scope and source metadata above its existing allowance and rechecks the actual request before sending. The model candidate remains subject to its existing limit. Saved plans resume with their frozen prompt and request format. Settings uses its own summary path."
   ],
-  "有事项的发现段完整读到具约束权威且直接替代旧事实的当前 World 事实时，对齐提示在修正摘要时逐字引述完整事实。单个数字或词有变时，仅将新旧数字或词作为字符串分别填入 `replace.from` 和 `replace.to`，单位、其余文字和原义务范围照录。": [
+  "有事项的发现段完整读到具约束权威且直接替代旧事实的当前 World 事实时，对齐提示在修正摘要时逐字引述完整事实。单个数字或词有变时，将旧值作为字符串填入 `replace.from`，将新值作为字符串填入 `replace.to`，单位、其余文字和原义务范围照录。": [
     "When a discovery segment includes a work item and reads the complete current World fact that directly supersedes an older fact and carries constraint authority, the summary repair guidance asks for the full verbatim quote. For a one-number or one-word correction, `replace.from` and `replace.to` contain only the old and new numbers or words as strings. Copy the units, remaining text and original obligation scope exactly."
   ]
 }
