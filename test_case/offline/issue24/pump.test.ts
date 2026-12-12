@@ -22,10 +22,13 @@ import type {
 function guardIdleHistory(
   store: import("../../../src/pi_secretary/src/store.ts").Store,
 ) {
+  const scans: string[] = [];
   const all = store.all.bind(store);
   store.all = ((type: any) => {
-    if (!["PushTarget", "Session"].includes(type))
+    if (!["PushTarget", "Session"].includes(type)) {
+      scans.push(type);
       throw Error("historical scan " + type);
+    }
     return all(type);
   }) as typeof all;
   // Any iteration over the complete log array is forbidden in a warmed idle pump.
@@ -72,6 +75,7 @@ function guardIdleHistory(
       throw Error("unscoped extraction lookup " + field);
     return indexed(type, field, values, exclude);
   }) as typeof store.indexed;
+  return scans;
 }
 test("idle pump avoids historical record and log scans; state indexes survive revisions and reopen", () =>
   fixture(async (f) => {
@@ -119,7 +123,7 @@ test("idle pump avoids historical record and log scans; state indexes survive re
         .length,
       0,
     );
-    guardIdleHistory(f.app.store);
+    const scans = guardIdleHistory(f.app.store);
     await World.prototype.drain.call({
       store: f.app.store,
       export: async () => {},
@@ -129,6 +133,11 @@ test("idle pump avoids historical record and log scans; state indexes survive re
       await f.app.host.drain();
       f.app.host.maintainIfNeeded();
     }
+    assert.deepEqual(
+      scans,
+      [],
+      "idle pump must not swallow historical scan failures",
+    );
   }));
 
 test("idle pump rechecks only open maintenance sources after replay", async () => {
@@ -217,12 +226,17 @@ test("idle pump rechecks only open maintenance sources after replay", async () =
     const before = [complete, extractionHole, summaryHole].map(
       (c) => store.get<MaintenanceCycle>("MaintenanceCycle", c.id).revision,
     );
-    guardIdleHistory(store);
+    const scans = guardIdleHistory(store);
     for (let step = 0; step < 3; step++) {
       await f.app.pump();
       await host.drain();
       host.maintainIfNeeded();
     }
+    assert.deepEqual(
+      scans,
+      [],
+      "idle pump must not swallow historical scan failures",
+    );
     assert.deepEqual(
       script.counts,
       counts,
@@ -356,3 +370,72 @@ test("missed trigger and input share a transaction; old events recover once by r
     f.app.host.deliverFeedback();
     assert.equal(f.app.store.all<Input>("Input").length, before + 1);
   }));
+
+test("latest working-memory owner index ignores historical jobs and survives older revisions and replay", async () => {
+  await fixture(async (f) => {
+    f.app.host.accept("Build one genuine working-memory owner.");
+    await f.app.host.drain();
+    await f.app.host.compact();
+    const { store, host } = f.app;
+    const original = store.latestWorkingMemoryJob(host.sessionID)!;
+    assert.equal(original.state, "COMMITTED");
+    // A large closed history must not be visited on each cooldown check.
+    const history = Array.from({ length: 256 }, () => ({
+      ...original,
+      ...base(),
+    }));
+    store.commit(history);
+    const latest = history.at(-1)!;
+    const crop = { ...latest, ...base(), mode: "CONTEXT_COMPACTION" as const };
+    store.commit([
+      crop,
+      revise(original, { validation_errors: ["old revision"] }),
+    ]);
+    assert.equal(store.latestWorkingMemoryJob(host.sessionID)!.id, latest.id);
+    await fixture(async (other) => {
+      assert.equal(
+        other.app.store.latestWorkingMemoryJob(host.sessionID),
+        undefined,
+      );
+      other.app.host.accept("An independent Store owns its own job.");
+      await other.app.host.drain();
+      await other.app.host.compact();
+      const otherJob = other.app.store.latestWorkingMemoryJob(
+        other.app.host.sessionID,
+      )!;
+      assert.equal(
+        other.app.store.latestWorkingMemoryJob(other.app.host.sessionID)!.id,
+        otherJob.id,
+      );
+      assert.equal(
+        store.latestWorkingMemoryJob(other.app.host.sessionID),
+        undefined,
+      );
+    });
+    assert.equal(store.latestWorkingMemoryJob(id()), undefined);
+    await f.restart();
+    // Let one-time attachment-import recovery finish before guarding warmed idle reads.
+    await f.server.service.attachmentImports.settle();
+    const reopened = f.app.store;
+    guardIdleHistory(reopened);
+    const indexed = reopened.indexed.bind(reopened);
+    reopened.indexed = ((type: any, ...args: any[]) => {
+      if (type === "CompactionJob") throw Error("historical job index scan");
+      return indexed(type, ...(args as [string, unknown[], boolean?]));
+    }) as typeof indexed;
+    const restored = reopened.latestWorkingMemoryJob(host.sessionID)!;
+    assert.equal(restored.id, latest.id);
+    restored.validation_errors.push("caller mutation");
+    assert.deepEqual(
+      reopened.latestWorkingMemoryJob(host.sessionID)!.validation_errors,
+      [],
+    );
+    const { summaryCoolingDown } =
+      await import("../../../src/pi_secretary/src/memory-summary.ts");
+    for (let n = 0; n < 3; n++)
+      assert.equal(
+        summaryCoolingDown({ store: reopened, sessionID: host.sessionID }),
+        false,
+      );
+  });
+});

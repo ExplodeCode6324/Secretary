@@ -573,10 +573,7 @@ export function summaryCoolingDown(
   context: Pick<MemorySummaryContext, "store" | "sessionID">,
 ) {
   const { store, sessionID } = context;
-  const last = store
-    .all<CompactionJob>("CompactionJob")
-    .filter((j) => j.session_id === sessionID && j.mode === "WORKING_MEMORY")
-    .at(-1);
+  const last = store.latestWorkingMemoryJob(sessionID);
   const staleUntil =
     last?.state === "STALE"
       ? Date.parse(last.updated_at) +

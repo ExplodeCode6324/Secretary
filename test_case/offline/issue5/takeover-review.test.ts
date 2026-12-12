@@ -19,6 +19,7 @@ import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import type {
   CompactionJob,
   Consciousness,
+  Input,
   SettingsApplication,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import type { SettingsSource } from "../../../src/pi_secretary/src/settings-memory.ts";
@@ -182,7 +183,8 @@ test("damaged authenticated historical evidence blocks an actual send across a p
     await app.close();
     const before = calls;
     app = await App.open(dir, { model: fixtureModel, stream });
-    app.host.accept("Try a synthetic next turn.");
+    const next = app.host.accept("Try a synthetic next turn.");
+    const snapshotsBefore = app.store.all("MainPromptSnapshot").length;
     await app.host.drain();
     assert.equal(
       calls,
@@ -194,6 +196,36 @@ test("damaged authenticated historical evidence blocks an actual send across a p
       app.host.session.recovery_error ?? "",
       /INVALID_HISTORICAL_MASTER_EVIDENCE/,
     );
+    assert.equal(app.store.all("MainPromptSnapshot").length, snapshotsBefore);
+    assert.equal(app.store.get<Input>("Input", next.id).state, "ACCEPTED");
+    const blocked = app.store.events("host.blocked").at(-1)!;
+    assert.match(
+      app.store.read<{ error: string }>(blocked.payload).error,
+      /INVALID_HISTORICAL_MASTER_EVIDENCE/,
+    );
+    // Restore the exact frozen evidence, then exercise the ordinary resume path.
+    app.store.commit([
+      revise(
+        app.store.get<SettingsApplication>("SettingsApplication", applied.id),
+        {
+          source_ref: applied.source_ref,
+        },
+      ),
+    ]);
+    await app.host.resume();
+    assert.equal(
+      app.host.session.state,
+      "IDLE",
+      app.host.session.recovery_error ?? "",
+    );
+    assert.equal(app.store.get<Input>("Input", next.id).state, "HANDLED");
+    assert.equal(
+      calls,
+      before + 1,
+      "restored accepted input dispatches exactly once",
+    );
+    await app.host.drain();
+    assert.equal(calls, before + 1);
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

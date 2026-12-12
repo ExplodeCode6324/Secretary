@@ -18,6 +18,7 @@ import type {
   OperationLogRecord,
   JournalTransaction,
   ModelCall,
+  CompactionJob,
   Input,
   MaintenanceCycle,
 } from "./contracts.ts";
@@ -89,6 +90,7 @@ const indexFields: Record<string, string[]> = {
   Context: ["loop_id"],
   DecisionRequest: ["execution_id"],
   WorldCommand: ["state"],
+  WorldGenesis: ["record_type"],
   Input: ["state", "session_id", "loop_id", "payload.sha256"],
   Feedback: ["state", "execution_id"],
   Execution: [
@@ -136,6 +138,12 @@ export class Store {
   private recordsByType = new Map<string, Map<string, Stored>>();
   private modelCallsByLogicalKey = new Map<string, Map<string, ModelCall>>();
   private recordOrder = new Map<string, number>();
+  private latestWorkingMemoryJobs = new Map<string, string>();
+  /** Current owner lookup, rebuilt during replay without scanning job history. */
+  latestWorkingMemoryJob(sessionID: string): CompactionJob | undefined {
+    const jobID = this.latestWorkingMemoryJobs.get(sessionID);
+    return jobID ? this.find<CompactionJob>("CompactionJob", jobID) : undefined;
+  }
   private indexes = new Map<string, Map<unknown, Map<string, Stored>>>();
   private eventByID = new Map<string, OperationLogRecord>();
   private eventsByType = new Map<string, OperationLogRecord[]>();
@@ -1033,6 +1041,15 @@ export class Store {
       const previousRecord = this.records.get(r.record_type + ":" + r.id);
       if (!previousRecord)
         this.recordOrder.set(r.record_type + ":" + r.id, this.recordOrder.size);
+      if (r.record_type === "CompactionJob" && r.mode === "WORKING_MEMORY") {
+        const latest = this.latestWorkingMemoryJobs.get(r.session_id);
+        if (
+          !latest ||
+          this.recordOrder.get("CompactionJob:" + latest)! <=
+            this.recordOrder.get("CompactionJob:" + r.id)!
+        )
+          this.latestWorkingMemoryJobs.set(r.session_id, r.id);
+      }
       for (const field of indexFields[r.record_type] ?? []) {
         const key = r.record_type + ":" + field;
         let index = this.indexes.get(key);

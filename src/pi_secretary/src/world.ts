@@ -60,7 +60,11 @@ export class World {
     this.pool.on("error", (e) => this.memorySearch.unavailable(e));
   }
   get ready() {
-    return this.store.all("WorldGenesis").length === 1;
+    return (
+      this.store.indexed<WorldGenesis>("WorldGenesis", "record_type", [
+        "WorldGenesis",
+      ]).length === 1
+    );
   }
   requireReady() {
     if (!this.ready)

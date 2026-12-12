@@ -578,117 +578,119 @@ export async function run(this: MainLoopContext) {
             ? accepted.slice(0, boundary)
             : accepted;
     }
-    const savedContext = s.last_context_id
-      ? this.store.get<Context>("Context", s.last_context_id)
-      : null;
-    let snapshot = this.store.find<MainPromptSnapshot>(
-      "MainPromptSnapshot",
-      loopID,
-    );
-    const newSnapshots: MainPromptSnapshot[] = [];
-    if (!snapshot) {
-      const legacyMessages =
-        recovering && savedContext?.loop_id === loopID
-          ? this.store.read<AgentMessage[]>(savedContext.raw_context)
-          : [];
-      const legacySystem = legacyMessages.find((m) => m.role === "system");
-      const settings = getInstructions(this.store);
-      let assembled = await assembleMainRequest(
-        this.store,
-        settings.content,
-        this.scheduler.scopes.promptContext(),
-        legacySystem
-          ? ""
-          : batch.map((i) => this.store.bytes(i.payload).toString()).join("\n"),
-        batch.some((i) => !!i.failure_action),
-        legacySystem ? undefined : this.world?.memorySearch,
-        JSON.stringify(this.history()),
-        batch.flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
-      );
-      const systemMessage =
-        legacySystem ??
-        new Agent({
-          streamFn: this.stream,
-          initialState: {
-            model: this.model,
-            systemPrompt: assembled.system,
-            tools: this.tools(loopID, batch),
-          },
-        }).state.messages[0];
-      if (systemMessage.role !== "system")
-        throw Error("SYSTEM_MESSAGE_MISSING");
-      if (!legacySystem)
-        assembled = boundMainRecall(assembled, (turn) => {
-          const budget = requestBudget(this.model, [
-            systemMessage,
-            ...this.history().filter((m) => m.role !== "system"),
-            ...batch.map((i) => inputMessage(this.store, i)),
-            turnContextMessage(this.sessionID, loopID, turn),
-          ]);
-          return budget.estimated_tokens + 512 <= budget.usable_input_tokens;
-        });
-      const turnMessage = legacySystem
-        ? undefined
-        : turnContextMessage(
-            this.sessionID,
-            loopID,
-            assembled.turnContext +
-              "\nCurrent Master source event IDs: " +
-              JSON.stringify(
-                batch
-                  .filter(
-                    (i) =>
-                      i.producer === "MASTER" &&
-                      !i.attachments?.length &&
-                      !i.failure_action &&
-                      i.state !== "WITHDRAWN",
-                  )
-                  .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
-              ) +
-              "\nCurrent Task feedback source event IDs: " +
-              JSON.stringify(
-                batch
-                  .filter((i) => i.feedback_id)
-                  .map((i) => ({
-                    event_ids: this.store.inputAcceptedEventIDs(i.id),
-                    feedback_id: i.feedback_id,
-                  })),
-              ),
-          );
-      snapshot = {
-        schema_version: 1,
-        record_type: "MainPromptSnapshot",
-        ...base(loopID),
-        session_id: this.sessionID,
-        settings_application_id:
-          this.store.get<Consciousness>("Consciousness", s.consciousness_id)
-            .settings_application_id ?? null,
-        base_prompt_version: legacySystem ? "legacy" : hash(BASE_SYSTEM),
-        instructions_revision: legacySystem ? 0 : settings.revision,
-        system_prompt_hash: hash(contentText(systemMessage.content)),
-        system_message: this.store.put(systemMessage),
-        ...(turnMessage
-          ? {
-              turn_context_message: this.store.put(turnMessage),
-              turn_context_hash: hash(contentText(turnMessage.content)),
-            }
-          : {}),
-        ...(!legacySystem
-          ? { recall_ref: this.store.put(assembled.recall) }
-          : {}),
-      };
-      newSnapshots.push(snapshot);
-    }
-    this.store.commit([
-      ...newSnapshots,
-      ...batch.map((i) => revise(i, { state: "CLAIMED", loop_id: loopID })),
-      revise(s, {
-        state: "RUNNING",
-        active_loop_id: loopID,
-        claimed_input_ids: batch.map((i) => i.id),
-      }),
-    ]);
     try {
+      const savedContext = s.last_context_id
+        ? this.store.get<Context>("Context", s.last_context_id)
+        : null;
+      let snapshot = this.store.find<MainPromptSnapshot>(
+        "MainPromptSnapshot",
+        loopID,
+      );
+      const newSnapshots: MainPromptSnapshot[] = [];
+      if (!snapshot) {
+        const legacyMessages =
+          recovering && savedContext?.loop_id === loopID
+            ? this.store.read<AgentMessage[]>(savedContext.raw_context)
+            : [];
+        const legacySystem = legacyMessages.find((m) => m.role === "system");
+        const settings = getInstructions(this.store);
+        let assembled = await assembleMainRequest(
+          this.store,
+          settings.content,
+          this.scheduler.scopes.promptContext(),
+          legacySystem
+            ? ""
+            : batch
+                .map((i) => this.store.bytes(i.payload).toString())
+                .join("\n"),
+          batch.some((i) => !!i.failure_action),
+          legacySystem ? undefined : this.world?.memorySearch,
+          JSON.stringify(this.history()),
+          batch.flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
+        );
+        const systemMessage =
+          legacySystem ??
+          new Agent({
+            streamFn: this.stream,
+            initialState: {
+              model: this.model,
+              systemPrompt: assembled.system,
+              tools: this.tools(loopID, batch),
+            },
+          }).state.messages[0];
+        if (systemMessage.role !== "system")
+          throw Error("SYSTEM_MESSAGE_MISSING");
+        if (!legacySystem)
+          assembled = boundMainRecall(assembled, (turn) => {
+            const budget = requestBudget(this.model, [
+              systemMessage,
+              ...this.history().filter((m) => m.role !== "system"),
+              ...batch.map((i) => inputMessage(this.store, i)),
+              turnContextMessage(this.sessionID, loopID, turn),
+            ]);
+            return budget.estimated_tokens + 512 <= budget.usable_input_tokens;
+          });
+        const turnMessage = legacySystem
+          ? undefined
+          : turnContextMessage(
+              this.sessionID,
+              loopID,
+              assembled.turnContext +
+                "\nCurrent Master source event IDs: " +
+                JSON.stringify(
+                  batch
+                    .filter(
+                      (i) =>
+                        i.producer === "MASTER" &&
+                        !i.attachments?.length &&
+                        !i.failure_action &&
+                        i.state !== "WITHDRAWN",
+                    )
+                    .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
+                ) +
+                "\nCurrent Task feedback source event IDs: " +
+                JSON.stringify(
+                  batch
+                    .filter((i) => i.feedback_id)
+                    .map((i) => ({
+                      event_ids: this.store.inputAcceptedEventIDs(i.id),
+                      feedback_id: i.feedback_id,
+                    })),
+                ),
+            );
+        snapshot = {
+          schema_version: 1,
+          record_type: "MainPromptSnapshot",
+          ...base(loopID),
+          session_id: this.sessionID,
+          settings_application_id:
+            this.store.get<Consciousness>("Consciousness", s.consciousness_id)
+              .settings_application_id ?? null,
+          base_prompt_version: legacySystem ? "legacy" : hash(BASE_SYSTEM),
+          instructions_revision: legacySystem ? 0 : settings.revision,
+          system_prompt_hash: hash(contentText(systemMessage.content)),
+          system_message: this.store.put(systemMessage),
+          ...(turnMessage
+            ? {
+                turn_context_message: this.store.put(turnMessage),
+                turn_context_hash: hash(contentText(turnMessage.content)),
+              }
+            : {}),
+          ...(!legacySystem
+            ? { recall_ref: this.store.put(assembled.recall) }
+            : {}),
+        };
+        newSnapshots.push(snapshot);
+      }
+      this.store.commit([
+        ...newSnapshots,
+        ...batch.map((i) => revise(i, { state: "CLAIMED", loop_id: loopID })),
+        revise(s, {
+          state: "RUNNING",
+          active_loop_id: loopID,
+          claimed_input_ids: batch.map((i) => i.id),
+        }),
+      ]);
       const savedForLoop = this.session.last_context_id
         ? this.store.get<Context>("Context", this.session.last_context_id)
             .loop_id === loopID
