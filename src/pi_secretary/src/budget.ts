@@ -41,11 +41,18 @@ function ratio(name: string, fallback: number): number {
 }
 export function budgetConfig(role: BudgetRole = "main") {
   const prefix = `SECRETARY_${role.toUpperCase()}`;
-  const inherited = ["summary", "extraction", "alignment"].includes(role);
+  const inherited = ["summary", "extraction"].includes(role);
   const limit = (suffix: string) =>
     integer(
       `${prefix}_${suffix}`,
-      inherited ? integer(`SECRETARY_MAIN_${suffix}`, null) : null,
+      role === "alignment"
+        ? integer(
+            `SECRETARY_SUMMARY_${suffix}`,
+            integer(`SECRETARY_MAIN_${suffix}`, null),
+          )
+        : inherited
+          ? integer(`SECRETARY_MAIN_${suffix}`, null)
+          : null,
     );
   const config = {
     policy: BUDGET_POLICY,

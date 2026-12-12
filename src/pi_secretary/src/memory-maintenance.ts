@@ -1,3 +1,4 @@
+import { alignmentReady, runAlignment } from "./memory-alignment.ts";
 import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
 import { finalizeCycles } from "./maintenance-cycle.ts";
 import { resolveCommitmentUI } from "./memory-state.ts";
@@ -35,6 +36,10 @@ type MemoryMaintenanceContext = Pick<
   | "history"
   | "maintain"
   | "maintenance"
+  | "maintenanceOwner"
+  | "queuedCompact"
+  | "alignmentRunner"
+  | "closing"
   | "memory"
   | "memoryDue"
   | "model"
@@ -125,8 +130,11 @@ export function pressureKey(this: MemoryMaintenanceContext) {
 
 export function maintainIfNeeded(this: MemoryMaintenanceContext) {
   if (
+    this.closing ||
     this.active ||
     this.maintenance ||
+    this.extraction ||
+    this.queuedCompact ||
     this.settingsBlocked() ||
     !["IDLE", "CAPACITY_BLOCKED"].includes(this.session.state)
   )
@@ -160,15 +168,59 @@ export function maintainIfNeeded(this: MemoryMaintenanceContext) {
           (!!j.next_attempt_at &&
             Date.parse(j.next_attempt_at) <= retryNow(this.store))),
     );
-  if (!this.memoryDue() && !pressure && !extractionDue) return;
-  if (this.pendingSummary() && !this.summaryDue() && !extractionDue) return;
-  void this.compact(false);
+  if (this.memoryDue() || pressure || extractionDue) {
+    void this.compact(false).catch((error) => console.error(String(error)));
+    return;
+  }
+  const runner = this.alignmentRunner;
+  if (
+    !runner ||
+    this.session.state !== "IDLE" ||
+    this.session.active_loop_id ||
+    !alignmentReady(this.store, this.sessionID) ||
+    this.store
+      .indexed<Input>("Input", "state", ["ACCEPTED", "CLAIMED"])
+      .some((i) => i.session_id === this.sessionID)
+  )
+    return;
+  this.maintenanceOwner = "alignment";
+  this.maintenance = Promise.resolve()
+    .then(() => runAlignment(this, runner))
+    .finally(() => {
+      this.maintenanceOwner = undefined;
+      this.maintenance = undefined;
+    });
+  void this.maintenance.catch((error) => console.error(String(error)));
 }
 
-export function compact(this: MemoryMaintenanceContext, reset = true) {
-  if (this.settingsBlocked())
+export function compact(
+  this: MemoryMaintenanceContext,
+  reset = true,
+): Promise<void> {
+  if (this.closing) return Promise.reject(Error("CORE_STOPPING"));
+  if (this.settingsBlocked() && this.maintenanceOwner !== "refresh")
     return Promise.reject(Error("SETTINGS_APPLICATION_IN_PROGRESS"));
-  if (this.maintenance) return this.maintenance;
+  if (this.queuedCompact) return this.queuedCompact;
+  if (this.maintenance) {
+    if (
+      this.maintenanceOwner !== "alignment" &&
+      (!reset || this.maintenanceOwner !== "ordinary")
+    )
+      return this.maintenance;
+    // A running review (or automatic attempt without a manual reset) cannot
+    // satisfy this request. Reserve the next ordinary boundary immediately.
+    this.queuedCompact = this.maintenance.then(
+      () => {
+        this.queuedCompact = undefined;
+        return this.compact(reset);
+      },
+      (error) => {
+        this.queuedCompact = undefined;
+        throw error;
+      },
+    );
+    return this.queuedCompact;
+  }
   if (this.session.state === "RECOVERY_BLOCKED")
     return Promise.reject(Error("SESSION_RECOVERY_BLOCKED"));
   if (reset) {
@@ -184,25 +236,26 @@ export function compact(this: MemoryMaintenanceContext, reset = true) {
         }),
       ]);
   }
-  const active = this.active;
-  if (
-    this.memory().pending_raw_refs.length > 1 &&
-    this.fullMemoryRefresh &&
-    !this.store
-      .all<import("./contracts.ts").MaintenanceCycle>("MaintenanceCycle")
-      .some(
-        (c) =>
-          c.session_id === this.sessionID &&
-          c.state !== "COMPLETE" &&
-          c.state !== "SUPERSEDED",
-      )
-  )
-    return (async () => {
-      await active;
-      await this.fullMemoryRefresh!();
-    })();
+  const active = this.active,
+    extraction = this.extraction;
+  this.maintenanceOwner = reset ? "manual" : "ordinary";
   this.maintenance = (async () => {
     await active;
+    await extraction;
+    if (
+      this.memory().pending_raw_refs.length > 1 &&
+      this.fullMemoryRefresh &&
+      !this.settingsBlocked() &&
+      !this.store.indexed<import("./contracts.ts").MaintenanceCycle>(
+        "MaintenanceCycle",
+        "open_session",
+        [this.sessionID],
+      ).length
+    ) {
+      this.maintenanceOwner = "refresh";
+      await this.fullMemoryRefresh();
+      return;
+    }
     const target = this.completedSequence();
     const before = this.memory().covered_event_sequence ?? 0;
     const pending = this.pendingSummary();
@@ -265,6 +318,7 @@ export function compact(this: MemoryMaintenanceContext, reset = true) {
     }
   })().finally(() => {
     try {
+      if (this.maintenanceOwner === "refresh") return;
       // Explicit maintenance may remove a capacity block, but never a recovery block.
       // Revalidate complete queued input material, not only the historical projection.
       if (this.session.state === "CAPACITY_BLOCKED") {
@@ -302,6 +356,7 @@ export function compact(this: MemoryMaintenanceContext, reset = true) {
       }
       this.capacityAttemptKey = this.pressureKey();
     } finally {
+      this.maintenanceOwner = undefined;
       this.maintenance = undefined;
     }
   });
@@ -315,7 +370,9 @@ export function retryExtractions(
   return retryMemoryExtractions(this.store, this.sessionID, requestID);
 }
 
-export function extractPending(this: MemoryMaintenanceContext) {
+export function extractPending(this: MemoryMaintenanceContext): Promise<void> {
+  if (this.maintenanceOwner === "alignment" && this.maintenance)
+    return this.maintenance.then(() => this.extractPending());
   if (this.extraction) return this.extraction;
   this.extraction = drainExtractions({
     store: this.store,

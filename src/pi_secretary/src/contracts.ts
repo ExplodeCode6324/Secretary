@@ -65,7 +65,11 @@ export type SecretaryDemoV1 =
   | WorldGenesis
   | MemoryItemState
   | MemoryDeltaReceipt
-  | MaintenanceCycle;
+  | MaintenanceCycle
+  | AlignmentSchedule
+  | AlignmentSweep
+  | AlignmentJob
+  | AlignmentFinding;
 /**
  * 宿主产生的 UUID；模型不可冒充宿主或 Master 身份。
  */
@@ -447,6 +451,8 @@ export type WorkScope = {
   state: "ACTIVE" | "ARCHIVED";
   default_write?: "allow" | "ask";
 };
+export type AlignmentLane =
+  "claim" | "current-work" | "history" | "forward-check";
 
 /**
  * 逻辑主会话；状态变化由宿主单写，进程停止仍保留。
@@ -556,7 +562,7 @@ export interface Context {
   execution_id: ID | null;
   loop_id: ID;
   call_id: ID;
-  purpose: "MAIN" | "TASK" | "COMPACTION";
+  purpose: "MAIN" | "TASK" | "COMPACTION" | "ALIGNMENT";
   /**
    * @minItems 1
    */
@@ -1985,7 +1991,11 @@ export interface Mutation {
     | "WorldGenesis"
     | "MemoryItemState"
     | "MemoryDeltaReceipt"
-    | "MaintenanceCycle";
+    | "MaintenanceCycle"
+    | "AlignmentSchedule"
+    | "AlignmentSweep"
+    | "AlignmentJob"
+    | "AlignmentFinding";
   object_id: ID;
   expected_revision: number;
   new_revision: number;
@@ -2601,7 +2611,11 @@ export interface MemoryDeltaReceipt {
     | "partial"
     | "complete"
     | "cancel"
-    | "reopen";
+    | "reopen"
+    | "field_patch";
+  origin?: "MAIN" | "ALIGNMENT" | "MASTER_UI" | "HOST";
+  payload_ref?: ObjectRef;
+  alignment_finding_id?: ID;
 }
 export interface MaintenanceCycle {
   schema_version: 1;
@@ -2634,7 +2648,184 @@ export interface MaintenanceCycle {
   finalize_attempts: number;
   withdrawn_source_ids?: string[];
 }
+export interface AlignmentSchedule {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "AlignmentSchedule";
+  domain: Digest;
+  genesis: Digest;
+  policy_id: string;
+  state: "active" | "not_configured";
+  period_seconds: number | null;
+  config_version: number;
+  config_hash: Digest;
+  effective_at: Time;
+  anchor_at: Time | null;
+  next_due_at: Time | null;
+  next_due_ms: string | null;
+  pending: AlignmentDue | null;
+  owner_job_id: ID | null;
+  last_job_id: ID | null;
+  sweep_id: ID | null;
+}
+export interface AlignmentDue {
+  id: ID;
+  first_due_at: Time;
+  last_due_at: Time;
+  config_version: number;
+  coalesced: number;
+}
+export interface AlignmentSweep {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "AlignmentSweep";
+  domain: Digest;
+  genesis: Digest;
+  policy_id: string;
+  state: "IN_PROGRESS" | "COMPLETE" | "BLOCKED";
+  generation: number;
+  config_version: number;
+  journal_sequence: number;
+  journal_digest: Digest;
+  upper_event_sequence: number;
+  active_scope_ids: ID[];
+  active_task_ids: ID[];
+  next_lane: AlignmentLane;
+  cursor_ref: ObjectRef;
+  holes_ref: ObjectRef | null;
+  hole_count: number;
+  reviewed_count: number;
+  last_job_id: ID;
+}
+export interface AlignmentJob {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "AlignmentJob";
+  domain: Digest;
+  genesis: Digest;
+  policy_id: string;
+  state:
+    | "PENDING"
+    | "READING"
+    | "JUDGING"
+    | "VALIDATING"
+    | "COMMITTED"
+    | "NO_CHANGE"
+    | "STALE"
+    | "FAILED";
+  stage: "FREEZE" | "SELECT" | "READ" | "JUDGE" | "VALIDATE" | "PUBLISH";
+  owner_epoch: number;
+  due: AlignmentDue;
+  config_version: number;
+  base_revision: number;
+  sweep_id: ID | null;
+  lane: AlignmentLane | null;
+  selection_ref: ObjectRef | null;
+  read_ref: ObjectRef | null;
+  dependencies_ref: ObjectRef | null;
+  call_id: ID | null;
+  request_ref: ObjectRef | null;
+  result_ref: ObjectRef | null;
+  candidate_ref: ObjectRef | null;
+  publication_ref: ObjectRef | null;
+  first_error: string | null;
+  last_error: string | null;
+  failure_fingerprint: Digest | null;
+  no_progress_count: number;
+  next_attempt_at: Time | null;
+  resumes: number;
+  yields: number;
+  replaces_id: ID | null;
+  replaced_by: ID | null;
+}
+export interface AlignmentFinding {
+  schema_version: 1;
+  id: ID;
+  /**
+   * 宿主 CAS revision；从 1 开始。
+   */
+  revision: number;
+  updated_at: Time;
+  session_id: ID;
+  record_type: "AlignmentFinding";
+  domain: Digest;
+  genesis: Digest;
+  policy_id: string;
+  state:
+    | "PENDING_FORWARD_CHECK"
+    | "UNRESOLVED"
+    | "ADOPTED"
+    | "REJECTED"
+    | "SUPERSEDED"
+    | "POINTER_ONLY"
+    | "NO_CHANGE";
+  job_id: ID;
+  sweep_id: ID;
+  finding_key: Digest;
+  source_refs: AlignmentSourceRef[];
+  source_sequence: number;
+  quote_hash: Digest;
+  provenance: string;
+  target_kind: "item" | "commitment" | "world" | "pointer";
+  target_id: string | null;
+  target_revision: number | null;
+  scope: string;
+  details_ref: ObjectRef;
+  dependencies_ref: ObjectRef;
+  forward_ref: ObjectRef | null;
+  forward_upper_sequence: number | null;
+  next_attempt_at: Time | null;
+  mutation_receipt_id: ID | null;
+  world_receipt_ref: ObjectRef | null;
+}
+export interface AlignmentSourceRef {
+  version: 1;
+  domain: Digest;
+  genesis: Digest;
+  source: "world" | "log";
+  id: string;
+  revision: number;
+  journal_sequence: number;
+  payload_hash: Digest;
+}
 
+export interface AlignmentPublication {
+  record_type: "AlignmentPublication";
+  schema_version: 1;
+  policy_id: string;
+  session_id: ID;
+  domain: Digest;
+  genesis: Digest;
+  job_id: ID;
+  journal_sequence: number;
+  state: "COMMITTED" | "NO_CHANGE";
+  sweep_id: ID | null;
+  finding_ids: ID[];
+  candidate_ref: ObjectRef | null;
+  dependencies_ref: ObjectRef | null;
+  result_ref: ObjectRef | null;
+  read_ref: ObjectRef | null;
+  selection_ref: ObjectRef | null;
+  receipts: ID[];
+}
 export interface ScopeImportParameters {
   version: 1;
   request: ScopeImportProposal;

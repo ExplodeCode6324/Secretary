@@ -1,3 +1,7 @@
+import {
+  alignmentPeriod,
+  registerAlignmentDue,
+} from "./memory-alignment-schedule.ts";
 import { ScopeImports } from "./scope-import.ts";
 import { ensureTaskIdentities } from "./task-identity-migration.ts";
 import { taskMessagesFor } from "./task-messages.ts";
@@ -46,6 +50,7 @@ export class App {
     dsn?: string,
     options: { clock?: () => number; pushDelivery?: PushDelivery } = {},
   ) {
+    alignmentPeriod();
     worldContextModes();
     const store = await Store.open(directory);
     let openingWorld: World | undefined;
@@ -100,6 +105,7 @@ export class App {
     return activitiesFor(this.store).snapshot(this);
   }
   async pump() {
+    registerAlignmentDue(this.store, this.host.sessionID);
     this.scopeImports.drain();
     void this.pushes.tick().catch(() => {});
     void this.world?.memorySearch.advance();
@@ -152,6 +158,7 @@ export class App {
     await this.world?.memorySearch.catchUp();
   }
   async close() {
+    this.host.beginClose();
     modelLifetime(this.store).abort(Error("CORE_STOPPING"));
     await this.pushes.close();
     await this.settings.close();

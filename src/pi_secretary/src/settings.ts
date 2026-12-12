@@ -109,9 +109,17 @@ export class Settings {
       );
     host.settingsBlocked = () => this.blocked;
     host.scheduler.settingsBlocked = () => this.blocked;
-    host.fullMemoryRefresh = () => {
-      if (!this.blocked) this.store.commit([this.record(emptySettings())]);
-      return this.tick();
+    host.fullMemoryRefresh = async () => {
+      if (this.blocked) throw Error("SETTINGS_APPLICATION_IN_PROGRESS");
+      const refresh = this.record(emptySettings());
+      this.store.commit([refresh]);
+      await this.tick();
+      const result = this.store.get<SettingsApplication>(
+        "SettingsApplication",
+        refresh.id,
+      );
+      if (result.state !== "APPLIED")
+        throw Error("MEMORY_REFRESH_FAILED: " + (result.error ?? result.state));
     };
     if (!host.session.last_context_id && !host.session.runtime_settings_hash)
       this.store.commit([
@@ -369,7 +377,7 @@ export class Settings {
       key,
     ).state;
     try {
-      await this.host.settingsIdle();
+      await this.host.settingsIdle(true);
       activity.step(
         activityID,
         this.host.session.runtime_settings_hash !== this.runtimeHash

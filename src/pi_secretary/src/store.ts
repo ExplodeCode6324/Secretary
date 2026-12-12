@@ -1,3 +1,4 @@
+import { validateAlignmentFrame } from "./memory-alignment-frame.ts";
 import { validateMaintenanceFrame } from "./maintenance-cycle.ts";
 import { validateScopeImportFrame } from "./scope-import-invariants.ts";
 import { validateWorldFrame } from "./world-invariants.ts";
@@ -80,6 +81,17 @@ function syncDir(dir: string) {
   }
 }
 const indexFields: Record<string, string[]> = {
+  AlignmentSchedule: ["session_id"],
+  AlignmentSweep: ["session_id", "state"],
+  AlignmentJob: ["session_id", "state", "sweep_id", "call_id"],
+  AlignmentFinding: [
+    "session_id",
+    "state",
+    "sweep_id",
+    "job_id",
+    "finding_key",
+    "target_id",
+  ],
   MaintenanceCycle: ["session_id", "owner_id", "state", "open_session"],
   MemoryItemState: ["session_id"],
   MemoryDeltaReceipt: ["session_id", "target_id"],
@@ -979,6 +991,7 @@ export class Store {
       )
         throw Error("MISSING_SESSION");
     }
+    validateAlignmentFrame(this, txn, staged);
     const completedMaintenance = validateMaintenanceFrame(this, txn, staged);
     validateWorldFrame(this, txn, staged, replay);
     validateScopeImportFrame(this, txn, staged, replay);

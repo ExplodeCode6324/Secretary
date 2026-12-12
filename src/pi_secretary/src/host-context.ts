@@ -1,3 +1,4 @@
+import type { AlignmentRunner } from "./memory-alignment-contract.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type * as contextAssembly from "./context-assembly.ts";
 import type { Session } from "./contracts.ts";
@@ -21,6 +22,9 @@ export interface HostContext {
   active?: Promise<void> | undefined;
   closing: boolean;
   maintenance?: Promise<void> | undefined;
+  maintenanceOwner?: "alignment" | "ordinary" | "manual" | "refresh";
+  queuedCompact?: Promise<void>;
+  alignmentRunner?: AlignmentRunner;
   settingsBlocked: () => boolean;
   wakeups: Wakeups;
   world?: World | undefined;

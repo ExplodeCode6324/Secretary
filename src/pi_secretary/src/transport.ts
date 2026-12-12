@@ -10,6 +10,7 @@ import {
 } from "./request-fingerprint.ts";
 import { putEvidence } from "./evidence.ts";
 import {
+  effectiveTools,
   assertRequestBudget,
   assertFinalPayload,
   requestBudget,
@@ -93,6 +94,16 @@ export function durableStream(
         throw Error("MODEL_RECOVERY_IDENTITY_MISMATCH");
       context = store.read<Parameters<StreamFn>[1]>(resume.request);
     }
+    if (
+      purpose === "ALIGNMENT" &&
+      (count > 0 ||
+        !scope.session_id ||
+        scope.execution_id ||
+        scope.task_id ||
+        (metadata.role !== undefined && metadata.role !== "alignment") ||
+        effectiveTools(context.messages).length)
+    )
+      throw Error("ALIGNMENT_REQUEST_CONTRACT");
     options = {
       ...options,
       signal: AbortSignal.any([
@@ -109,11 +120,13 @@ export function durableStream(
       baseline,
       role:
         metadata.role ??
-        (purpose === "TASK"
-          ? ("task" as const)
-          : purpose === "COMPACTION"
-            ? ("summary" as const)
-            : ("main" as const)),
+        (purpose === "ALIGNMENT"
+          ? ("alignment" as const)
+          : purpose === "TASK"
+            ? ("task" as const)
+            : purpose === "COMPACTION"
+              ? ("summary" as const)
+              : ("main" as const)),
       maxTokens:
         frozenBudget?.effective_output_tokens ??
         metadata.maxTokens ??
@@ -211,6 +224,8 @@ export function durableStream(
       context = store.read<Parameters<StreamFn>[1]>(last.request);
       budget = assertRequestBudget(model, context.messages, budgetOptions);
     }
+    if (purpose === "ALIGNMENT" && last?.state === "IN_FLIGHT")
+      throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (last?.state === "IN_FLIGHT") {
       last = revise(last, {
         state: "INTERRUPTED",
@@ -242,7 +257,14 @@ export function durableStream(
       attempt++
     ) {
       options?.signal?.throwIfAborted();
-      if (last?.retry_at)
+      // Alignment yields ownership between transport attempts, including Retry-After.
+      if (
+        purpose === "ALIGNMENT" &&
+        last?.retry_at &&
+        Date.parse(last.retry_at) > retryNow(store)
+      )
+        throw failure(last);
+      if (last?.retry_at && purpose !== "ALIGNMENT")
         await retryWait(
           store,
           Math.max(0, Date.parse(last.retry_at) - retryNow(store)),
@@ -341,7 +363,9 @@ export function durableStream(
           purpose === "COMPACTION" ? "compaction" : "model",
           purpose === "COMPACTION"
             ? "正在整理记忆"
-            : (metadata.activityPhase ?? "正在思考"),
+            : purpose === "ALIGNMENT"
+              ? "正在核对记忆"
+              : (metadata.activityPhase ?? "正在思考"),
           parent,
           { loop_id: loopID, call_id: call.id },
         );
@@ -557,7 +581,10 @@ export function durableStream(
           completed_at: now(),
           failure_kind: kind,
           retry_at:
-            kind === "TRANSIENT" && attempt < 3
+            kind === "TRANSIENT" &&
+            attempt < 3 &&
+            // An aborted/uncertain delivery needs explicit reconciliation.
+            !(purpose === "ALIGNMENT" && (networkError || signal.aborted))
               ? new Date(
                   retryNow(store) +
                     Math.max(
@@ -579,6 +606,7 @@ export function durableStream(
             error,
           );
         } catch {}
+        if (purpose === "ALIGNMENT") throw failure(last);
         if (kind !== "TRANSIENT" || attempt === 3) {
           if (
             complete &&
