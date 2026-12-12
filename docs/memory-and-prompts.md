@@ -39,6 +39,10 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 
 原始 `main.message` 覆盖、退出证明与补充阅读各有自己的来源记录。只有已核验且适用于目标的 Master 原话或已提交的当前 Master 来源事实可支持明确的约束更改。经宿主认证的 Settings 更改沿用独立授权路径。发布前复核 World、来源有效性、事项版本与 Settings。Task 回报和推断仅供背景。待审或失效事实及缺失证据不提供约束授权。普通维护通过既有合并写入 Consciousness 与承诺。World 疑点作为有来源的待核查事项留给 Main 或 Master。
 
+当前已认证的 Master 原文可用逐字引文支持忠实释义和自然语言纠正。例如，Master 说将预算从 300 改为 450，摘要可以撤回旧预算并记录新预算。引文须同时出现在摘要所读的片段和已核验原文中。补充来源必须明确表达适用于目标的约束或撤回，替换值须单独举证。历史事项的补充授权仅适用于原事项。
+
+新事项的释义约束可以随摘要候选提交 `constraint_sources [{constraint,source_quote,source_ref}]`。这些引文注解在保存 `WorkItem` 前剥离。新事项包含无法核验授权的约束时，摘要留下 `SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT` 和未完成的检查点，便于排查遗漏的引文或来源。
+
 保存了 v4 计划的旧作业沿用其冻结的原文计划。尚无计划的旧作业重新构建来源选择。摘要成功后，相关原文仍按完整周期及投影规则保留。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
 
 [MemoryCommitment](../src/pi_secretary/src/memory.ts) 保存稳定 ID、原文、状态、来源批次与处理凭证。当前代码中，自动关闭仅覆盖带有匹配 `TaskResult` 及同会话 `notification.presented` 证据的结果汇报类承诺；一般承诺需通过 `POST /api/v1/memory/commitments/{id}/resolve` 手动解决，或由主会话在当前轮用有来源增量关闭。
@@ -62,6 +66,10 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 ## 完整维护周期与有限修复
 
 `MaintenanceCycle` 绑定摘要或 Settings owner，冻结来源身份、范围和基线权威。摘要覆盖用于调度摘要，完整处理证明用于判定新退出。Settings `APPLIED` 发布新指令与限制，同时在 `Context.raw_context` 保留未合格原文及其顺序和工具协议组。必要驻留内容超出预算时，Main 进入 `CAPACITY_BLOCKED`，仍可使用 owner 控制。
+
+普通维护在发布前确认补充来源或约束授权已失效时，将原作业与周期标为 `STALE`，保留候选、冻结选择和首次错误。后续周期依据当前来源重新整理，完成对同一批原文的处理义务后才取代旧周期。旧版耗尽重试但已保存最终候选的 `FAILED` 作业仍可只读复核，确认失效后交给新周期，无需再次派发已成功的摘要。
+
+发布前若必要原件缺失、损坏或暂时无法读取，作业保留 `FAILED` 和已保存的响应，可在原件修复后继续。Settings 等待上下文准备完成后，在原子提交 `APPLIED` 前再次校验补充来源、约束授权及当前记忆和上下文基线。已确认失效或基线冲突导致 `FAILED` 时，显式重试会重建来源与候选并重新选择补充材料。原件读取故障仍沿用已保存的候选恢复。
 
 `memory_state view=proposals` 提供稳定提案与周期 ID。Main 的 `memory_candidate_resolve` 要求当前 `CLAIMED` Master Input 明确命名提案、动作和适用的目标及约束值。认证 owner 可通过[维护控制](api/v1/README.md#owner-维护控制)显式选择 `link_current`、`reject`、`defer` 或 `adopt_into_authority`。宿主记录决定并独立查验冻结原文、版本与幂等键。`defer` 使提案保持未决。
 
@@ -90,6 +98,8 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 | `memory_undo_change` | 凭真实有效 Master 文本证据对同会话已提交的 `AUTO_POLICY` World 批次执行版本安全补偿撤销（不撤销人工审批或 owner 直写批次）；遇后继新事实时返回结构化 `CONFLICT` 而不覆盖新事实 |
 
 搜索响应分别报告查无命中、索引未配置、未迁移、重建中、落后、部分命中、超时和不可用。冻结查询水位、实际来源上界和未读范围可用于判断完整性。一种来源失败时，成功的另一种来源仍可读取。保持过滤条件并沿游标继续，即使当前页无结果。用完成页的 `upper_event_sequence` 作为后续 Log 枚举的 `after_sequence`。所选来源不支持的过滤条件会显式报错。
+
+World 搜索先扫描整个冻结范围并为所有匹配排序，再应用返回页大小。沿 `world_cursor` 续读时，每行的当前有效状态会复核，冻结原件和排名保持稳定。`coverage.selection_complete` 表示来源选择完整，`matched` 和 `remaining` 分别给出匹配总数和尚未返回的数目。已就绪的范围如有排名结果未返回或有来源不可用，报告 `partial`。旧搜索游标会被明确拒绝，请发起新查询。详见[World 记忆](world-memory.md)。
 
 Log 原件读取区分撤回、退役、缺失、损坏、格式不支持与派生内容。任务明细保留 Task 来源，由宿主沿事件的类型化 `detail_ref` 读取，摘要为关联字段。原件读取只接受经验证的来源引用或身份。未检查二进制的附件只提供定位信息。索引命中使用 `read_offset` 展开原件。容量紧张时，可经同会话 `memory_read source=tool_result` 按 `next_offset` 续读已保存的结果，续读会复核来源状态。
 

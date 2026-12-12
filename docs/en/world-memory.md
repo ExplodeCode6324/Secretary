@@ -27,7 +27,7 @@ Main submits a single `changes` array (1–20 items) via `memory_propose_change`
 
 Entity selectors accept IDs, names, aliases, `role:master`, and `role:secretary`. Ambiguous names return up to 20 candidates. `memory_read source=world` accepts `subject`, `predicate`, `topic`, `fact_id`, `history`, and `catalog`. `memory_list source=world` and fact search can continue a frozen range. `person.height` and `person.display_name` are closed to new assertions. Their historical records remain readable and retractable.
 
-A World range cursor binds the data domain, genesis, policy, filters, journal watermark, and `as_of`. Membership is reconstructed at that watermark and paged by fact ID. Each row also reports effective status at read time, revision, provenance, and bidirectional replacement relations. After a correction, retraction, or expiry, a frozen row can still be read as historical evidence. An invalid cursor returns `INVALID_SOURCE_CURSOR` and a watermark that cannot be reconstructed returns `SOURCE_SNAPSHOT_UNAVAILABLE`. Open a new range in either case.
+The `memory_list source=world` cursor binds the data domain, genesis, policy, filters, journal watermark, and `as_of`. Membership is reconstructed at that watermark and paged by fact ID. Each row also reports effective status at read time, revision, provenance, and bidirectional replacement relations. After a correction, retraction, or expiry, a frozen row can still be read as historical evidence. An invalid cursor returns `INVALID_SOURCE_CURSOR` and a watermark that cannot be reconstructed returns `SOURCE_SNAPSHOT_UNAVAILABLE`. Open a new range in either case.
 
 `entity.guideline` is restricted to role anchors backed by genuine Master evidence and acts as a behavioral directive; all other facts are descriptive data. Main prompt assembly caps derived Master profiles at 40 rows / 3 KiB and Secretary profiles at 20 rows / 1.5 KiB; contacts and free notes are not resident. Profiles and recall results are never copied into Task packets.
 
@@ -36,7 +36,11 @@ Auto-recall ([world-recall](../../src/pi_secretary/src/world-recall.ts)) normali
 - `SECRETARY_WORLD_PROFILE=on|off` defaults to `on`.
 - `SECRETARY_WORLD_RECALL=off|shadow|on` controls automatic World and Log recall and defaults to `shadow`. `off` skips automatic queries, `shadow` queries and records without injection, and `on` adds selected material to the dynamic request carrier.
 - Neither flag nor fact updates alter the Settings runtime fingerprint.
-- `POST /api/v1/world/preview` accepts `{text}` for the existing read-only World preview. `memory_search` with `fact` as its sole `kinds` entry searches World alone in literal or lexical mode. Fact matches rank within a frozen source page. Continue with its cursor.
+- `POST /api/v1/world/preview` accepts `{text}` and returns a read-only World preview.
+
+`memory_search` with `fact` as its sole `kinds` entry searches World alone in literal or lexical mode. The search scans the whole frozen range and sorts matches by score, with fact ID breaking ties, before applying the requested page size. Continue with `world_cursor`. The `world-search-ranked-v2` cursor binds the query, mode, frozen range, rank offset, and order digest. Older search cursors return `MEMORY_CURSOR_MISMATCH` and require a new query.
+
+Each page rebuilds the ranking from the same frozen range, including continuations after a restart. Current validity is rechecked separately, so appends, corrections, and retractions leave the frozen ranking stable. An older row whose validity has changed remains readable as historical evidence. For a ready range, the status is `partial` while matches remain unreturned or a source is unavailable. `coverage.selection_complete` reports source-selection completeness. `matched` and `remaining` report total matches and matches yet to be returned. `complete=true` requires complete source selection and no remaining results. `no_hit` requires a complete search with no matches.
 
 Ordinary maintenance reads effective World and linked originals. It can cite committed facts backed by current Master evidence to validate Consciousness constraints. Pending, invalid, and non-Master reports serve only as background or historical evidence. Suspected World inconsistencies remain sourced questions for review.
 

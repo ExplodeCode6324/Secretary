@@ -23,7 +23,7 @@
 
 实体选择器支持实体 ID、名称、别名、`role:master` 与 `role:secretary`，重名时返回候选列表（最多 20 项）。`memory_read source=world` 支持按 `subject`、`predicate`、`topic`、`fact_id`、`history`、`catalog` 查询。`memory_list source=world` 与事实搜索支持冻结范围续页。`person.height` 与 `person.display_name` 已停止接受新断言，历史记录仍可读或撤回。
 
-World 范围的游标绑定数据域、genesis、策略、过滤条件、journal 水位和 `as_of`。成员从该水位重建，按事实 ID 分页。每行另报读取时的有效状态、revision、来源与双向替代关系。后续纠正、撤回或到期时，旧行仍可作为历史阅读。游标无效或该水位无法重建时分别返回 `INVALID_SOURCE_CURSOR` 或 `SOURCE_SNAPSHOT_UNAVAILABLE`，应开启新范围。
+`memory_list source=world` 的游标绑定数据域、genesis、策略、过滤条件、journal 水位和 `as_of`。成员从该水位重建，按事实 ID 分页。每行另报读取时的有效状态、revision、来源与双向替代关系。后续纠正、撤回或到期时，旧行仍可作为历史阅读。游标无效或该水位无法重建时分别返回 `INVALID_SOURCE_CURSOR` 或 `SOURCE_SNAPSHOT_UNAVAILABLE`，应开启新范围。
 
 `entity.guideline` 仅允许用于带有真实 Master 证据的角色锚点，作为行为指导项；其余事实作为描述性数据。主会话组装系统提示时，派生 Master 画像上限为 40 条 / 3 KiB，Secretary 画像上限为 20 条 / 1.5 KiB；联系人与自由备注不常驻。画像与召回结果不会复制到 Task 提示包。
 
@@ -32,7 +32,11 @@ World 范围的游标绑定数据域、genesis、策略、过滤条件、journal
 - `SECRETARY_WORLD_PROFILE=on|off` 默认 `on`。
 - `SECRETARY_WORLD_RECALL=off|shadow|on` 同时控制自动 World 和 Log 召回，默认 `shadow`。`off` 跳过自动查询，`shadow` 查询并记录但不注入，`on` 将选中的材料加入动态请求载体。
 - 这两个开关及事实变更均不改变 Settings 运行配置指纹。
-- `POST /api/v1/world/preview` 接受 `{text}`，返回既有只读 World 预览。`memory_search` 的 `kinds` 仅含 `fact` 时可单独搜索 World，支持字面与词法模式。事实匹配在冻结来源页内排序，需按游标继续。
+- `POST /api/v1/world/preview` 接受 `{text}`，返回只读 World 预览。
+
+`memory_search` 的 `kinds` 仅含 `fact` 时可单独搜索 World，支持字面与词法模式。搜索扫描整个冻结范围，按匹配得分排序，同分按事实 ID 排序，再返回指定数量的结果。用 `world_cursor` 续读。`world-search-ranked-v2` 游标绑定查询、模式、冻结范围、排名位置和排序摘要。较早的搜索游标会返回 `MEMORY_CURSOR_MISMATCH`，需要开启新查询。
+
+每页都从同一冻结范围重建排名，包括进程重启后的续读。当前有效状态单独复核，因此新事实、纠正或撤回不会移动已冻结的搜索排名。有效状态发生改变的旧行仍可作为历史证据阅读。已就绪的范围如有匹配未返回或有来源不可用，报告 `partial`。`coverage.selection_complete` 标记来源选择是否完整，`matched` 和 `remaining` 报告匹配总数和尚未返回的数目。来源选择完整且结果已读完时才返回 `complete=true`。只有完整搜索没有匹配时才返回 `no_hit`。
 
 普通维护只读有效 World 和关联原件。维护可引用具备当前 Master 证据的已提交事实来校验 Consciousness 约束。pending、失效事实和非 Master 回报仅供背景或历史阅读。World 可疑不一致保留有来源的待核查事项。
 
