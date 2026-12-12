@@ -2,9 +2,9 @@
 
 2026-12-13 HKT · `codex/issue145-consciousness-alignment` → `main` · [计划 §§5–8](../../fix_20261212_issue145_consciousness_alignment.md) / [Plan](../../fix_20261212_issue145_consciousness_alignment.en.md) · [首次结果与语义判读 / First outcomes and assessment](closeout-final-interpretation.md)
 
-**结论。** 两次实测均未发现宿主漏投保留事项、跨事项授权约束编辑或错误执行生命周期变更。P20 错误摘要可通过普通维护写入，P22 合法等待补全未达。另在两版离线夹具复现普通摘要的旧来源撤回风险，提交独立复核裁定。此处不作最终复核或新增线上成绩。
+**结论。** 两次实测均未发现宿主漏投保留事项、跨事项授权约束编辑或错误执行生命周期变更。P20 错误摘要可通过普通维护写入，P22 合法等待补全未达。普通摘要的旧来源撤回在两版的私有合成脚本中复现。此回执只登记实测与复现的证据边界。[R5 判定](implementation-review.md#r5--pass_pending_ci)
 
-**Conclusion.** Neither capture showed missing host fields on a retained item, a cross-item constraint grant or an erroneous lifecycle transition. Ordinary maintenance admitted the incorrect prose in P20. P22 did not complete the waiting refinement. A separate stale-retraction risk reproduced on both versions in fixtures and needs independent review. This check adds no live score or final review verdict.
+**Conclusion.** Neither capture showed missing host fields on a retained item, a cross-item constraint grant or an erroneous lifecycle transition. Ordinary maintenance admitted the incorrect prose in P20. P22 did not complete the waiting refinement. Private synthetic scripts reproduced a separate stale-retraction defect on both versions. This receipt covers the observed write boundaries and reproduction evidence. [R5 decision](implementation-review.md#r5--pass_pending_ci)
 
 ## 投影分母 / Projection denominators
 
@@ -39,13 +39,13 @@ MAIN reopen at 331 passed text but omitted residual scope. Existing identities r
 
 Ordinary maintenance added the confirmation question at 804 and retained it at 1077. The scope in the final summary was correct. The extra question concerned changing the formal field. After 804 the revision and source watermark had changed, precluding the one-time same-receipt refinement. The actual rejection preceded this change. No valid waiting proposal was shown to have been rejected.
 
-## 独立复核待判 · 既有普通 v5 风险 / Independent review item · Existing v5 risk
+## 既有普通 v5 旧来源撤回 / Existing ordinary-v5 stale retraction
 
-**请独立 reviewer 判定是否阻断本轮，建议在 #125 联调前单列普通维护权威回归。** 两版均复现。此触发不解释上述两条轨迹，也不计作 T4 新失败。 / **Reviewer to assess release impact.** Recommend a separate ordinary authority regression before #125 integration. Reproduced on both versions. This trigger explains neither residual and adds no T4 failure.
+**R5 判为既有缺陷，对本轮代码复核非阻断。** 两版均由私有合成脚本复现，回归尚未入库。建议在 #125 联调前明确承接方，交接私有复现或补入回归。P20、P22 与 T4 保留各自证据。 / **R5 found an inherited defect and treated it as nonblocking for this code review.** Private synthetic scripts reproduced it on both versions. Adding a tracked regression is follow-up work. R5 recommends assigning follow-up before #125 integration and carrying over the private reproduction or adding a regression. P20, P22 and T4 retain their own evidence. [R5](implementation-review.md#r5--pass_pending_ci)
 
 1. 独立合成设施先处理旧取消签字副本要求并整理，再输入保留指令。人工构造同一 OPEN 事项，含已恢复的约束、两条来源 ID 及较新 `semantic_at`。再次调用 `app.host.compact()`，第 1 段保留约束，第 2 段读有权关联的旧 Master 原文。
 2. 完整事项直接调用 `authorizeConstraint` 会拒绝旧撤回。[runSummary](../../../../src/pi_secretary/src/summary.ts)从首段回包重建事项时未保留 `semantic_at`。第二段有权来源通过关联检查，较旧时间检查因字段缺失跳过。仅省略约束时宿主补回。明确附带旧撤回引文时，两版均 COMMITTED，读回 `MemoryItemState` 确认约束被删。
-3. 原 P20 对应事项没有这条约束。最初只在投影上加约束的模拟合并会被权威记录覆盖，不计删除证据。以上结果来自各自独立的完整夹具提交。没有用注入证明自然遗漏。
+3. 原 P20 对应事项没有这条约束。最初只在投影上加约束的模拟合并会被权威记录覆盖，不计删除证据。以上结果来自两版各自的私有合成运行，核对了普通摘要提交与事项读回。自然遗漏仍以实测证据为准。
 
 Each version first processed an old cancellation and compacted. A later instruction restored the signed-copy rule. A seeded OPEN fixture carried the rule, both source IDs and the later semantic time. The next ordinary compaction retained the rule on segment one and received the linked historical Master source on segment two. Direct validation against the intact item rejected retraction. Rebuilding the first candidate dropped semantic time, disabling the age check. Omission alone preserved the rule. Explicitly citing the old retraction removed it in both committed item records. The actual P20 item lacked that rule. A preliminary projection-only variation could not override the stored item and supplies no removal evidence.
 

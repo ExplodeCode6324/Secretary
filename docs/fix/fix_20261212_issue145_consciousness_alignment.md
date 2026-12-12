@@ -4,7 +4,7 @@
 
 ## 1. 状态、授权与基线
 
-**2026-12-13 · R5 代码复核 PASS_PENDING_CI，送 Master 终审。** 本机 Claude Code 复核准确提交 `248de5748ab0fb1a13d1bb682c1e568e7ef80184`。[§8.1](#81-本次-145-收尾)保留六项结果和真实语义缺口。本回执的文档增量待独立复核。分支仅本地，托管 CI 未触发，未推送或合并。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7。[实施 R5](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
+**2026-12-13 · R5 代码与 R6 文档复核均为 PASS_PENDING_CI，送 Master 终审。** 两轮分别绑定 `248de57` 与 `00fb610`。[§8.1](#81-本次-145-收尾)保留六项结果和真实语义缺口。分支仅本地，托管 CI 未触发，未推送或合并。原计划独立 R3 在 `a0ab615e` 给出 PASS_READY_FOR_MASTER，Master 随后批准实施与测试并指定复杂工作使用 GPT-6.3 Astra high。WP0–WP6 的交付与复核历史见 §7。[实施复核 R5–R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci) · [本地送审材料](evidence/issue145-consciousness-alignment/local-pr.md)
 
 - 仓库 `ExplodeCode6324/Secretary`；分支 `codex/issue145-consciousness-alignment`；目标 `main`；基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`，即 #144 / PR #184 合并版本。调度会话已确认串行前置完成关闭。#123/#124/#146/#147 是继承合同，不重开其工作。
 - 使用独立非部署工作树。保留受 Git 跟踪的 `AGENTS.md` 与 `workflows/`（已批准规范起点 `8be8e4d`）。不修改原 checkout、敏捷实例、历史证据、凭据或共享设施。
@@ -187,11 +187,11 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 4. 独立实施 R1 对 `2cec45b` 判定 CHANGES_REQUIRED，独立实施 R2 对 `4a7687a` 确认原触发与 N3 修订并因另两种触发判定 CHANGES_REQUIRED。R2-1、R2-2 修订在 `67e28eb` 完成本地复验，独立实施 R3 对 `d21ff9a` 给出 PASS_PENDING_CI。N1/N2 规模风险交 #125，N4 的 pump 异常边界仍待关注。当时真实语义仍为部分验收，托管 CI 未触发，待 Master 终审与合并授权。生产周期及 #125/#126 后续验收仍待。[实施复核](evidence/issue145-consciousness-alignment/implementation-review.md) · [本地送审草稿](evidence/issue145-consciousness-alignment/local-pr.md)
 
 5. 2026-12-13，Master 指定新会话接续修复。实施 R4 对 `9215b02` 的纯文档增量给出 PASS_PENDING_CI，当时的接手入口及原验收目标保留在 §8.3，本次结果见 §8.1。
-6. 本机 Claude Code 对 `248de57` 的代码给出 PASS_PENDING_CI，确认 P20、P22 的真实语义失败及尚缺的测量前提。代码结论交 Master 终审，回执文档增量待独立复核。[R5](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci)
+6. 本机 Claude Code 对 `248de57` 的代码给出 PASS_PENDING_CI，确认 P20、P22 的真实语义失败及尚缺的测量前提。R6 对 `00fb610` 的五文件文档增量及补读证据给出 PASS_PENDING_CI。两轮结论交 Master 终审。[R5](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci) · [R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci)
 
 ## 8. 接续修复清单
 
-**2026-12-13 · R5 代码通过，待 CI 与 Master 终审。** 原验收目标和首错见 §8.3。下表保留部分通过、语义失败和未测项。本回执文档增量待独立复核。[R5](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci)
+**2026-12-13 · R5 代码与 R6 文档复核通过，待 CI 与 Master 终审。** 原验收目标和首错见 §8.3。下表保留部分通过、语义失败和未测项。[R6](evidence/issue145-consciousness-alignment/implementation-review.md#r6--pass_pending_ci)
 
 ### 8.1 本次 #145 收尾
 
@@ -204,7 +204,7 @@ WP0 将可用的原始 M2/M3/M5/M6/C16 材料映射为下述限定受影响轨�
 | **T2/T3 · 自然遗漏** | P17/P20 各检查 4 项，各 0/4 合格自然遗漏，无修复率分母。P20 的原话退出 4/4，末答 4/4；恢复工作另建 ID，仍为 OPEN 的事项摘要误写已取消，同一 ID 的宿主字段传输证据成立，身份连续性和常驻语义失败保留。自然发现、修复和使用未测，测量预检已交 benchmark #7。[独立判读](evidence/issue145-consciousness-alignment/closeout-final-interpretation.md#to--自然遗漏--natural-omission) |
 | **最终候选 · 定向复验** | `85339ab` 专项 174/174、定向 74/74，去重 248/248；旧首轮 418/420 及 `64bc59d` 修后 422/422 保留。`d38fdb3` 反馈版首轮 267/268，范围夹具漏核对新提示摘要。`2029322` 更正夹具后直接复跑 4/4，复用相同产品和未改夹具 264 项，去重 268 项均有通过证据。P17 首次输出截断，后两次因新增值未写入同 ID 列表而拒绝。修后首片用两次录制失败作受控前缀，允许两次新请求，首个新请求通过即停。后四片、完整发布、退出、重启和后问未测。出现同一分片同因两次失败后停查、修后重跑，是本次定向实验规则；生产重试沿原计划。[离线复验](evidence/issue145-consciousness-alignment/closeout-final-checks.md) · [反馈后复验](evidence/issue145-consciousness-alignment/closeout-feedback-checks.md) · [结构失败](evidence/issue145-consciousness-alignment/closeout-retry-cause.md) · [短复验](evidence/issue145-consciousness-alignment/closeout-short-retry.md) · [送审版本](evidence/issue145-consciousness-alignment/local-pr.md#收尾送审--closeout-review) |
 
-R5 将普通 v5 旧来源撤回较新约束判为既有缺陷、对本轮代码复核非阻断。#144 基线与候选冻结版均有合成复现。建议在 #125 联调前通过 #144 回归或新 issue 明确负责方，供 #126 首版验收追踪。[复现](evidence/issue145-consciousness-alignment/closeout-boundaries.md) · [R5 处置](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci)
+R5 将普通 v5 旧来源撤回较新约束判为既有缺陷、对本轮代码复核非阻断。#144 基线与候选冻结版均由私有脚本合成复现。建议在 #125 联调前通过 #144 回归或新 issue 明确负责方，交接私有复现或补回归，供 #126 首版验收追踪。[复现](evidence/issue145-consciousness-alignment/closeout-boundaries.md) · [R5 处置](evidence/issue145-consciousness-alignment/implementation-review.md#r5--pass_pending_ci)
 
 ### 8.2 已交接的工作
 
@@ -212,7 +212,7 @@ R5 将普通 v5 旧来源撤回较新约束判为既有缺陷、对本轮代码�
 | --- | --- |
 | [#125](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) 联调 | 同一候选完成两轮普通维护、实际退出与重启冷读，补 T5 静默两侧请求及恢复后使用、T2/T3 扩展变体、完整优先级与实际负载。测周期、积压和 N1/N2。当前用途若有明确阻塞，本批修复复测。 |
 | [#126](https://github.com/ExplodeCode6324/Secretary/issues/126#issuecomment-7655935337) 首版验收 | 按 G0–G4 核对最终版本、持续记忆正确性、真实任务和恢复、资源与 CI。保留失败和未测分母，按实际用途裁定。 |
-| [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7#issuecomment-7656978633) 生命周期测量预检 | 承接自然遗漏机会与严格冷读的观察和计分。分别记录目标分母、自然缺失、修复和后续使用，以及原话退出、合法常驻、回源和作答。评论所引 P18 原话退出 3/4，后续 P20 退出 4/4，两者均无合格自然遗漏。P20、P22 的产品语义失败继续在 #145 登记。 |
+| [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7#issuecomment-7656978633) 生命周期测量预检 | 承接自然遗漏机会与严格冷读的观察和计分。分别记录目标分母、自然缺失、修复和后续使用，以及原话退出、合法常驻、回源和作答。评论所引 P18 原话退出 3/4，后续 P20 退出 4/4，两者均无合格自然遗漏。P20、P22 的产品语义失败及 P17 未完成的配对仍属 #145，建议 Master 关闭前决定归属。 |
 | Rust 路线 [#150](https://github.com/ExplodeCode6324/Secretary/issues/150#issuecomment-7655949638) | [#155](https://github.com/ExplodeCode6324/Secretary/issues/155#issuecomment-7655935733) 历史索引和按需读取，[#157](https://github.com/ExplodeCode6324/Secretary/issues/157#issuecomment-7655936008) 调度恢复简化，[#167](https://github.com/ExplodeCode6324/Secretary/issues/167#issuecomment-7655936295) 普通维护状态机，[#168](https://github.com/ExplodeCode6324/Secretary/issues/168#issuecomment-7655944361) 精细依赖失效、增量核验和共享读取，[#175](https://github.com/ExplodeCode6324/Secretary/issues/175#issuecomment-7655944638) 长期成本及行为差分。以 #125 实测为依据，保留本批修正后的语义与反例。 |
 
 ### 8.3 原始证据与接手入口
