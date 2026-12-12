@@ -43,6 +43,10 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 
 新普通摘要计划按 `item_id` 冻结宿主的 `obligation_scope`、`residual_scope` 和 `progress`。每个分片只向仍保留的同一事项传递这三项只读信息。提示要求以宿主记录的状态、进展和剩余范围为准，早期片段仍可作为历史证据。模型返回的这三项不进入候选。
 
+新普通计划为上述事项另行冻结宿主的来源事件 ID 和 `semantic_at`，只供宿主校验。分片省略已冻结范围的 `OPEN` 事项时，宿主将上一分片的该事项带入候选，后续分片和从检查点恢复时仍可读到。补回后仍须符合 12 项、候选字节与实际请求容量上限。
+
+历史 Log 补充分片要改写这些 `OPEN` 事项的表述，分片须含关联同一 ID 且晚于事项语义时间的授权来源。其他分片向原本为空的 `open_questions` 写入问题，须有同 ID 且时间不早于事项的授权来源。该来源须是事项当前来源中的 Master 原件、有效的 Master World 事实，或在原件与分片中都逐字包含所提问题的 Master 原件。证据不足时，宿主保留上一分片的表述，包括摘要、决定和问题。比较表述时，旧记录缺少语义时间可使用最近活动时间。约束编辑仍按 v5 规则分别核验，宿主在约束核验及普通维护发布时使用冻结的语义时间（若有）。
+
 新普通计划仅在授权表含 `MASTER_WORLD` 时加入 World 专用提示，目标列表为空也计入。各分片共用冻结提示。宿主按事项计入转义后范围字段与来源元数据超出该事项预留的部分，发出前复核实际请求。模型候选仍使用原有上限。已存计划按各自已冻结的提示和请求格式续跑。Settings 沿用自己的摘要入口。
 
 新普通摘要计划遇到已列在 `constraint_additions`、但缺于返回结果中唯一匹配事项的约束数组的字符串时，宿主记录 `SUMMARY_INVALID_CONSTRAINT_ADDITION`。同一分片下次重试的 `previous_error` 会用固定说明要求把原字符串填进对应的 `items[].constraints`，并保留新增条目和逐字引文。宿主收到修正后会核验来源和授权。
@@ -91,6 +95,8 @@ Main 通过 `memory_read` 读取单条 World 事实，或通过 `memory_read`、
 
 主会话通过 `memory_state` 与 `memory_update` 两个正常工具读写事项和承诺权威。`memory_state` 按 ID、种类或状态有界读取权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），不写记录、不刷新活动。`memory_update` 提交目标种类、目标 ID、预期 `target_revision`、变更类型（`create`、`progress`、`waiting`、`partial`、`complete`、`cancel`、`reopen`）、来源事件 ID、原文引文、解释、义务范围与剩余范围；宿主从持久工具操作派生操作身份，只接受本轮已领取输入的真实接受事件及其时间，Master 文本保持 `MASTER_UI` 来源，主会话回执记 `MAIN`，宿主任务投影记 `HOST`，不伪造 UI 来源。
 
+Master 明确恢复已关闭的事项或承诺时，先用 `memory_state` 核对原 ID、当前 revision 和原始 `obligation_scope`，按读回值提交 `change=reopen`，省略创建用的 `text`。引文须来自本轮领取且晚于终态更新的 Master 输入。若只恢复部分工作，使用 `reopen_progress=PARTIAL`。若仍须等待通知等条件，使用 `reopen_progress=WAITING`，并在同一引文中保留等待条件及适用的范围限定。这两种请求均只引用一条新 Master 输入，宿主将逐字的 `source_quote` 写入 `residual_scope`。如显式传入 `residual_scope`，须与引文完全一致。提交后从 `post_state` 核对原 ID 已进入 `OPEN` 及其进展和剩余范围。
+
 工具结果返回已提交的权威状态、目标 revision、剩余范围与回执 ID；本轮冻结头部不改写，下一轮按已提交投影重建。头部最多渲染 12 个事项槽与 12 个承诺槽并共享 32 KiB，省略的目标用 `memory_state` 查询；`memory_projection` 记录总数、OPEN、已选与省略计数，`commitment_projection` 是有界投影而 `cs.commitments` 仍是完整权威。
 
 摘要、提取与 Settings 统一经 [mergeMemoryCandidate](../src/pi_secretary/src/memory-state.ts) 合并当前权威。候选可提出语义表述，宿主保留冻结基线后的终态、进展与活动。来源沿袭无法证明时保留未决提案，提取记 `TARGET_LINEAGE_REQUIRES_MAIN_REVIEW`。[summary](../src/pi_secretary/src/summary.ts) 中已有主题沿用 `previous_items` 的 `item_id`，新主题由宿主分配稳定 ID。来源时间取真实事件时间，无法证明时 `last_activity_at` 为 `null`。
@@ -126,7 +132,7 @@ Main 通过 `memory_read` 读取单条 World 事实，或通过 `memory_read`、
 | 工具 | 当前读取方式 |
 | --- | --- |
 | `memory_state` | 按 ID、种类或状态有界读取事项与承诺权威（每页最多 20 项、16 KiB，游标绑定 revision，过期要求重读），返回 revision、义务范围与来源关联；不写记录、不刷新活动 |
-| `memory_update` | 提交有来源的创建、进展、等待、部分完成、完成、取消或重启，返回已提交状态、目标 revision 与回执；不改变 World 与任务执行状态 |
+| `memory_update` | 提交有来源的创建、进展、等待、部分完成、完成、取消或同 ID 重开。写入限于事项与承诺记忆，返回已提交状态、目标 revision 与回执 |
 | `memory_search` | 默认查询两种来源，可指定 `source=world\|log\|both`。`exact`（默认）查询字面子串，`lexical` 使用短语、词项覆盖、中文双字与别名。组合结果分别报告 World / Log 状态，续页使用 `world_cursor` / `log_cursor` |
 | `memory_list` | 指定 `source=world\|log` 列举冻结范围，无需 PostgreSQL。Log 支持半开时间区间、事件类型、Scope、Task、会话与 `after_sequence`。World 默认列举当前事实，历史须显式请求 |
 | `memory_read source=log` | 由 `ref` 或 `event_id` 分片读取 journal/CAS 原件。默认 2000、最多 4000 Unicode 码点，返回 `body_hash` 与 `next_offset`。未指定 ID 时仍返回最近 20 条事件元数据 |
@@ -181,7 +187,7 @@ Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾
 - **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：本轮已实现有来源的事项与承诺权威、稳定身份、真实活动时间与只读观察，见上文“有来源的当前轮更新”；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
-- **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入正常 Core 入口，默认未配置周期。局部回归与待验收的真实语义轨迹见[活动索引](fix/README.md)。
+- **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入正常 Core 入口，默认未配置周期。[同 ID 重开](fix/evidence/issue145-consciousness-alignment/merge-lifecycle.md)与[普通摘要保留范围和表述](fix/evidence/issue145-consciousness-alignment/merge-summary.md)的后续修复已做定向离线复验，修复后的真实模型行为尚未复验。
 - **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
