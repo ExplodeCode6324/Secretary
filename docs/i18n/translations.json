@@ -2896,5 +2896,8 @@
   ],
   "有事项的发现段完整读到具约束权威且直接替代旧事实的当前 World 事实时，对齐提示在修正摘要时逐字引述完整事实。单个数字或词有变时，将旧值作为字符串填入 `replace.from`，将新值作为字符串填入 `replace.to`，单位、其余文字和原义务范围照录。": [
     "When a discovery segment includes a work item and reads the complete current World fact that directly supersedes an older fact and carries constraint authority, the summary repair guidance asks for the full verbatim quote. For a one-number or one-word correction, `replace.from` and `replace.to` contain only the old and new numbers or words as strings. Copy the units, remaining text and original obligation scope exactly."
+  ],
+  "新普通摘要计划遇到已列在 `constraint_additions`、但缺于返回结果中唯一匹配事项的约束数组的字符串时，宿主记录 `SUMMARY_INVALID_CONSTRAINT_ADDITION`。同一分片下次重试的 `previous_error` 会用固定说明要求把原字符串填进对应的 `items[].constraints`，并保留新增条目和逐字引文。宿主收到修正后会核验来源和授权。": [
+    "In a new ordinary summary plan, the host records `SUMMARY_INVALID_CONSTRAINT_ADDITION` if a string listed in `constraint_additions` is missing from the constraints array of the unique matching returned item. The next retry for the same segment includes fixed `previous_error` guidance to copy the exact string into the matching `items[].constraints` and retain the addition entry and verbatim quote. The host checks the source and authority when it receives the correction."
   ]
 }
