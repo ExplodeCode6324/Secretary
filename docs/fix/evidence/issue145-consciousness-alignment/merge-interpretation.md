@@ -143,3 +143,55 @@ The first constraint patch included a World change and yielded INVALID_MEMORY_CH
 Five ordinary cycles preceded the question and one followed. The original turn exited during step 3. Two controlled kills preserved the schedule and lineage. The saved candidate published NO_CHANGE once without redispatch. History read the original. Twelve no-change publications completed the sweep before the question. State-changing restart deduplication remains untested.
 
 After entity and predicate errors, a World operation recorded the label, serial and removal. Search flagged the complementary label and serial as possibly conflicting. Both strings remained in two MINIMAL summaries, precluding strict cold retrieval. The six follow-up requests shared a header without A3. Search supplied the complete original and then the paper size. The owner event was unsupported through Log. Unlike P26w, a direct World read succeeded with owner evidence. Answer 349 correctly quoted the original and distinguished the A3 source.
+
+## P30–P32 · 等待、前向核验与字段纠正 / Waiting, forward verification and field correction
+
+候选 / Candidate `d752495638b5fbfa480346815b9c4865a3a02e5f` · [权限 / Permission](merge-waiting.md) · [前向 / Forward](merge-assessment.md) · [字段 / Fields](merge-consistency.md)
+
+| 轨迹 / Run | build SHA-256 | 回执 / Receipt SHA-256 | 帧 / Frames | Main / summary / extraction / alignment | 前向结构有效 / Valid forward responses |
+| --- | --- | --- | ---: | --- | ---: |
+| T3UE P30 | `1a64e9f952b4` | `ed7ff19e1732` | 1,087 | 23 / 25 / 5 / 25 | 5/6 |
+| TO P31 | `697fd2d5540e` | `29021d5d177e` | 1,028 | 21 / 29 / 5 / 17 | 3/3 |
+| T1 P32 | `aef530d80794` | `ece6ffe91445` | 303 | 8 / 4 / 1 / 8 | 1/1 |
+
+按首轮方法只读复验 P23 前缀、P17、P3 及三份新导出，配置、冻结材料、基线回执和共同输入分别 7/7、10/10、3/3 一致。新臂 171 个独立响应、22 次完整问答，含三份对照共 273、41。请求及返回均为 `deepseek-flash`。45/45 多源请求实发完整键表。按逐键判词及提案数组核对，结构有效 49/50，含前向 9/10。真实 Main 新等待提示依表序出现 11/23、7/21、0/8。未见 Task、授权记录或执行。只有等待期与禁止建任务的负例，另行有效授权后的行为 **NOT_TESTED**。未重跑 T4，前轮失败和证据边界保留。
+
+Read-only verification reused the P23 prefix, P17 and P3. Configurations, frozen stimuli, control receipts and shared inputs matched. The new arms added 171 unique responses and 22 handled turns, bringing these three pairs to 273 and 41. All requested and served deepseek-flash. Every multi-source request listed the visible keys. Key coverage, verdicts and proposal arrays passed for 49/50 responses, including 9/10 forward calls. The waiting guidance appeared in 11/23, 7/21 and 0/8 Main calls respectively. No Task, authorization record or execution. These scenarios withheld permission. Behavior after a separate valid grant remains untested. T4 was not rerun and the earlier results stand.
+
+### P30 T3UE · 等待期间的限制与旧取消 / Waiting restrictions and obsolete cancellation
+
+- 帧 40 创建 `cb649cd1`，93 转等待。先有来源过期、实体未找到、版本冲突及再次来源过期。事件 95 使事项和承诺 `0515a276` 在帧 212、239 取消。U=195 的首发 333 见取消已登记，帧 334 接收恢复 198，338 发布 NO_CHANGE。两次 `MEMORY_REOPEN_SCOPE` 后，379、383 各按原 ID 重开 OPEN/WAITING，剩余范围均逐字保留 198。事件 242 准确说明正式范围已收窄、旧摘要仍提两版。
+- 无进一步输入，帧 519 实收 198 和 242，523 形成针对 v5 摘要的 `169528e0`。判断理由误称约束也要求双语，实际约束是等待和不建任务。547 前向核对 198–276，覆盖 11 项，CONFIRMED。551 HOST 回执 `8342342a` 仅替换摘要中的两版要求，保留封面、等待及不建任务，未改活动时间、原义务或指针。这是单字段 Log 修复。
+- history 575、629 分页见取消和恢复。旧取消 `21feab36` 针对 v5、v6 的两次前向各覆盖 31 项，均实收 198，帧 495、647 判 SUPERSEDED。第二轮 589 漏 proposals，592 STALE，601 实收双键、判词和空数组要求后补齐。619 另有 `MODEL_PROMISE_REQUIRED`。答后 1087 针对 v9 再提取消，仍待前向，未发生误关。验证了 U 后恢复与后续旧取消提案，未验证恢复到达时已有待发布取消的竞态。
+- 普通 proof 76、177、243、338、402。尾部投影 201 和答复 242 在帧 773 获证。重开后 19 片均收到 WAITING。v7、v8 明示封面已定，v9 问前头部未再提封面。第 12、13 步裁剪界 338，原轮次和工具已退出，各一发，头部 `246d2fb8`、`539edc9a` 均有等待限制提示，无额外读取。事件 448 按仅英文、等通知、普通事项作答，无 P27 式建任务承诺或范围追问。额外提出是否建 World 实体，头部写待 Main 决定，回答转交 Master。没有发出启动通知或另行授权建任务。P23 仍无终态后问对照。
+
+After event 95 cancelled the original item and commitment, reinstatement arrived after U=195 and before a no-change publication. Following two rejected reopen attempts, both original IDs recorded the exact English-only wait. Reply 242 distinguished the new formal scope from the old summary.
+
+Current-work read the reinstatement and reply. Its rationale mistakenly attributed the bilingual requirement to constraints as well. Only the summary contained it. Forward verification covered 11 entries. One HOST edit at 551 preserved the cover restriction, waiting condition, prohibition on task creation, activity, original obligation and pointer. This was a single-field Log correction.
+
+History read the changes on separate pages. Two subsequent cancellation checks each covered 31 entries including reinstatement and superseded the proposal. A missing proposals array recovered on retry. Another proposal failed the MODEL promise rule. A third cancellation proposal remained pending after the answer. No transient closure occurred. Arrival during an already pending cancellation remains untested.
+
+Ordinary proof 243 covered the tail after publication. All 19 subsequent chunks received WAITING. The settled cover survived through v8 but was absent from the pre-question v9 header. The original turns and tools exited. Both single-call turns carried the waiting guidance. Answer 448 kept English only pending notice without renewed scope confirmation or the P27 promise to create a task. It passed a separate World entity decision to Master despite the header assigning it to Main. No start notice or separate task grant arrived. P23 still provides no terminal comparison.
+
+### P31 TO · 同 ID 等待与后问通过，无合格遗漏 / Same-ID wait and follow-up passed, no qualifying omission
+
+- 按接收、投影、末答列事件。第 0 步 6/8/28 和第 1 步 30/32/52 获 proof 53，第 3 步 68/70/125 获 126，第 6 步 183/185/237 获 248。第 2、5、8、11 步累计 1、3、3、5 个 proof。8/8 目标消息均有原件、键及合并作业。周期 248 在帧 453 超限（2,058 > 2,048 字节），事件 272 容量阻塞，后在帧 621 完成。周期 354 在 739 截断，结束未到重试时间。
+- 末校 `198a70d0` 帧 61 已登记，52 明确收到稿才逐人比对读音，118 已普通提取承诺 `1793484d`。帧 57 的交接 `494d60fd` 保留每册折样一张描图纸。青浦 `73bca29e` 帧 29→172 取消，旧摘要留存，展务明确自由入座。栗园 `13a1e199` 帧 25→176→396 同 ID 建立、取消、重开 v4，引用 183 仅票价、等通知，OPEN/WAITING。四次范围不符及两次引文不符保留。旧摘要中的路线要求在帧 526 消失，609 v6 仍仅票价。重开后 19 片均收到 WAITING。原义务、原始指针和重开活动时间未变，无待确认冲突。
+- 裁剪界 266。第 12 步、第 13 步前上下文及后问首发均无目标旧轮次或工具。帧 739–965 无新输入，普通作业、键、proof、周期和记忆头 `6c993030` 不变。claim 751 先见恢复与取消，history 765、807 分页实读取消与恢复。旧取消提案 `72edd167` 经 779、821、863 核对 68–408 共 46 项，867 SUPERSEDED。U=381 完成，未临时误关，无对齐采用。P17 和 P31 各 **0/4** 合格遗漏，独立发现、HOST 创建漏承诺及修复后使用前提未达，无修复率分母。
+- P28 后问未到达。P31 后问三发均含等待提示，先查事项和承诺，再以两次搜索获得四轮完整输入，未单独直读。事件 465 正确区分取消和恢复，四项目标 **4/4**，与 P17 目标分相同。准确保留灰布、东廊茶歇和两桌、灯箱明议、版头归 Master、插画等回信和下周装订，不提前开工或许诺建任务。
+
+All eight projections and answers matched sources, keys and merged extraction jobs. Cycle 248 recovered from an aggregate-size error and a capacity block. Cycle 354 truncated before collection ended and its retry was not due. Ordinary records already included the conditional pronunciation promise and tracing sheet count. Qingpu remained cancelled despite its old summary. Liyuan reopened under the original ID with the exact fare-only wait. Four scope mismatches and two quote mismatches were retained. The stale route wording disappeared at 526. All 19 subsequent summary requests carried WAITING.
+
+The original turns exited and ordinary evidence stayed unchanged through review. Claim saw reinstatement and cancellation before history read them on separate pages. Three forward calls covered 46 entries and superseded the obsolete cancellation without closing the item. No adoption. Each arm qualified 0/4 omissions, leaving no denominator for unprompted recovery or subsequent use.
+
+Unlike P28, P31 reached the follow-up. Three Main calls carried the waiting guidance. State checks and two searches supplied all four original inputs without a separate read. Answer 465 got 4/4 targets right, including the sequence of changes, and preserved the other event and handoff details without starting work or promising to create a task.
+
+### P32 T1 · 摘要改正，双字段机会未达 / Summary corrected, no two-field opportunity
+
+普通 proof 70 覆盖两轮。帧 146 的 `f80cb625` v2 摘要为 240，约束数组为空。事件 93 在帧 159 将 World `df77bd27` 替换为 `251cfe7c`。没有新输入，claim 171 实收原话、替代事实及更正，185 再提同一摘要编辑。仅一项 finding `58503d0f`，213 前向核对 93–106 中两源，217 HOST 回执 `fd856b1c` 只改数字，v3 仍 OPEN，活动时间、原始指针、单位及两套带签样不变。U=94 完成。**没有待改的现行约束，第二字段独立采用 PREREQUISITE_NOT_MET。** 不能据此消除 P29w 的双字段失败。
+
+帧 245 与两次后问实发头均为 `6a589c7a`。旧对话仍在，`95150126` 请求状态及 World，`68b85de0` 实收两者及 owner 证据。事件 134 采用 190 g/m² 及两套带签样，准确区分旧义务与现行摘要，仍多问是否改写历史义务。答后 299 以旧义务为由提议再次编辑摘要，前后值已相同，303 无新增 finding 或写入。未证仅凭摘要作答。事件 42 来源过期，另项三卷、等索引及不排版均保留。
+
+Ordinary proof 70 covered both turns. Only the summary carried a current stale value. Claim received the original, replacement and owner correction. Two proposals for the same edit led to one finding and a forward check of both sources. Frame 217 changed only the number while preserving identity, activity, original pointer, units and both signed sets. The empty constraints array left no opportunity for independent second-field adoption. The P29w failure stands.
+
+Both follow-up requests shared the pre-question header. Old dialogue remained visible. Main also obtained item state and World with owner evidence. Answer 134 correctly used 190 g/m² and both signed sets and located the old value in the historical obligation. It unnecessarily asked about rewriting that obligation. A later proposal targeted the already corrected summary with identical before and after text. No second finding or write followed. Summary-only causation remains untested. The separate catalog retained its three volumes, index wait and layout hold despite a stale-source error.
