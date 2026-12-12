@@ -523,6 +523,13 @@ export function supplementFragments(
     });
 }
 /** Read receipts survive unchanged; current validity is independently checked. */
+export function publicationStale(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /^(?:SUPPLEMENT_PUBLICATION_STALE(?::|$)|SUMMARY_CONSTRAINT_AUTHORITY_STALE$)/.test(
+    message.replace(/^Error: /, ""),
+  );
+}
+
 export function revalidateSupplements(
   store: Store,
   state: MaintenanceSupplements,
@@ -530,6 +537,14 @@ export function revalidateSupplements(
   if (state.state !== "COMPLETE") throw Error("SUPPLEMENT_UNFINISHED");
   for (const e of state.entries.filter((e) => e.required && e.slices.length)) {
     const row = readSource(store, e.ref, 0, 1);
+    // An unavailable original is not proof that authority changed. Keep the
+    // frozen candidate repairable; do not escape missing/corrupt data by silently
+    // starting a new selection that might omit it.
+    if (
+      !["ready", "sliced", "withdrawn", "retired"].includes(row.status) ||
+      row.current?.evidence_status === "EVIDENCE_UNAVAILABLE"
+    )
+      throw Error(`SUPPLEMENT_REQUIRED_UNAVAILABLE:${e.ref.id}:${row.status}`);
     if (
       !["ready", "sliced"].includes(row.status) ||
       row.body_hash !== e.body_hash ||

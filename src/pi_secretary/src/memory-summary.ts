@@ -3,6 +3,7 @@ import {
   readMaintenanceSupplements,
   supplementFragments,
   revalidateSupplements,
+  publicationStale,
   type MaintenanceSupplements,
 } from "./maintenance-supplements.ts";
 import {
@@ -115,7 +116,11 @@ export async function maintain(
           state: "SUMMARIZING",
           base_revision: cs.revision,
           retry_round:
-            pending.state === "FAILED"
+            pending.state === "FAILED" &&
+            !(
+              pending.final_candidate_ref &&
+              publicationStale(pending.validation_errors.at(-1))
+            )
               ? (pending.retry_round ?? 0) + 1
               : (pending.retry_round ?? 0),
           next_attempt_at: null,
@@ -411,7 +416,9 @@ export async function maintain(
       (current.covered_event_sequence ?? 0) !== (cs.covered_event_sequence ?? 0)
     ) {
       this.store.commit(
-        [revise(latest, { state: "STALE" })],
+        withCyclePublication(this.store, [
+          revise(latest, { state: "STALE", next_attempt_at: null }),
+        ]),
         [this.store.event("consciousness.stale", { job_id: job.id })],
       );
       return this.store.get<CompactionJob>("CompactionJob", job.id);
@@ -486,22 +493,34 @@ export async function maintain(
     const failure = freezingSource
       ? "SUMMARY_SOURCE_INTEGRITY_BLOCKED: " + String(error)
       : String(error);
+    // A proven authority change invalidates this frozen candidate permanently.
+    // Preserve its response, selection and cycle; a later maintenance pass takes
+    // a fresh snapshot. Only a completed replacement can supersede the old cycle.
+    const stale = !freezingSource && publicationStale(error);
     try {
       this.store.commit(
         withCyclePublication(this.store, [
           revise(latest, {
-            state: "FAILED",
+            state: stale ? "STALE" : "FAILED",
             validation_errors: [...latest.validation_errors, failure],
-            next_attempt_at: freezingSource
-              ? null
-              : maintenanceRetryAt(this.store, latest.retry_round ?? 0, error),
+            next_attempt_at:
+              freezingSource || stale
+                ? null
+                : maintenanceRetryAt(
+                    this.store,
+                    latest.retry_round ?? 0,
+                    error,
+                  ),
           }),
         ]),
         [
-          this.store.event("consciousness.failed", {
-            job_id: jobID,
-            error: failure,
-          }),
+          this.store.event(
+            stale ? "consciousness.stale" : "consciousness.failed",
+            {
+              job_id: jobID,
+              error: failure,
+            },
+          ),
         ],
       );
     } catch (writeError) {
@@ -532,7 +551,7 @@ export async function maintain(
       return latest;
     }
     const failed = this.store.get<CompactionJob>("CompactionJob", jobID);
-    if (!failed.next_attempt_at)
+    if (!stale && !failed.next_attempt_at)
       this.notifyFailure(
         `summary:${jobID}:${latest.retry_generation ?? 0}`,
         failure,
@@ -652,6 +671,12 @@ export function summaryDue(
   if (!job) return false;
   const due =
     job.state === "SUMMARIZING" ||
+    // Pre-fix owners may have exhausted retries for a saved stale candidate.
+    // Recheck that exact candidate once through the normal validator; a genuine
+    // read fault remains FAILED, while confirmed staleness releases this owner.
+    (job.state === "FAILED" &&
+      !!job.final_candidate_ref &&
+      publicationStale(job.validation_errors.at(-1))) ||
     (!!job.next_attempt_at &&
       Date.parse(job.next_attempt_at) <= retryNow(this.store));
   if (!due) return false;
