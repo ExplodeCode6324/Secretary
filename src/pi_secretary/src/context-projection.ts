@@ -162,6 +162,18 @@ export function canonicalHeader(
     Math.min(room, 4096),
   );
   if (!context.field_corrections) return raw;
+  // Prefer the receipt itself to optional Main guidance at the byte ceiling.
+  if ("rows" in context.field_corrections) {
+    const guided =
+      WORKING_MEMORY_PREFIX +
+      JSON.stringify({
+        ...data,
+        ...context,
+        item_readback:
+          "For current item wording check the matching items field and revision. superseded records the old value. Earlier receipts, Log hits and rejected updates cannot show it remains there. Preserve independent terms. If unsure, verify via memory_state before claiming a discrepancy.",
+      });
+    if (Buffer.byteLength(guided) <= MEMORY_LIMITS.headerBytes) return guided;
+  }
   const rendered =
     WORKING_MEMORY_PREFIX + JSON.stringify({ ...data, ...context });
   if (Buffer.byteLength(rendered) <= MEMORY_LIMITS.headerBytes) return rendered;
