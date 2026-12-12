@@ -248,7 +248,15 @@ if (cmd === "prepare") {
       arm +
       "-" +
       scenario;
-    if (op === "stop") await stop(owned(dir), "pg");
+    if (op === "checkpoint") {
+      const meta = read(owned(dir) + "/freeze.json");
+      assert.equal(meta.live, live);
+      assert.equal(meta.arm, arm);
+      assert.equal(meta.scenario, scenario);
+      assert.equal(meta.build, digest(build));
+      const { checkpoint } = await import("./issue145/checkpoint.ts");
+      await checkpoint(dir);
+    } else if (op === "stop") await stop(owned(dir), "pg");
     else if (op === "verify") {
       const receipt = read(dir + "/verified.json");
       assert.equal(receipt.audit, await verify(owned(dir)));

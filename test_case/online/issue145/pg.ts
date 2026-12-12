@@ -122,7 +122,11 @@ export async function stop(dir: string, name: string) {
   const pg: Cluster = read(dir + "/" + name + ".json");
   const identity = await inspect(pg);
   const frozen = read(dir + "/" + name + "-verified.json");
-  assert.deepEqual({ ...identity, backend: frozen.backend }, frozen);
+  // The first control sealed just one clock and required exact equality.
+  assert.deepEqual(
+    { ...identity, backend: frozen.backend },
+    { lockStarted: frozen.started, ...frozen },
+  );
   const data = pg.root + "/data";
   run("pg_ctl", ["-D", data, "-m", "fast", "-w", "stop"]);
   assert.equal(spawnSync("pg_ctl", ["-D", data, "status"]).status, 3);

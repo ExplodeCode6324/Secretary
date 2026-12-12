@@ -142,3 +142,42 @@ test("WP6 a concurrent control remains unpaired until verified prefix reconcilia
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("WP6 provider rejection is archive-only and never unlocks an uncertain dispatch", () => {
+  const tmp = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "wp6-rejected-"),
+  );
+  try {
+    const q = {
+      call: { id: "rejected" },
+      role: "alignment",
+      body: "{}",
+      bodyHash: hash("{}"),
+    };
+    const file = reserve(tmp, q);
+    const error = {
+      file,
+      role: q.role,
+      http: 402,
+      wire: JSON.stringify({
+        error: {
+          code: "insufficient_balance_error",
+          type: "insufficient_balance_error",
+          message:
+            "insufficient (request_id: 00000000-0000-0000-0000-000000000000)",
+        },
+      }),
+    };
+    seal(tmp + "/first.error", error);
+    assert.throws(() => auditLedger(tmp), /UNKNOWN_DEBIT/);
+    assert.equal(auditLedger(tmp, "archive")[0].r.rejected, true);
+    assert.throws(() => reserve(tmp, q), /EEXIST/);
+    fs.writeFileSync(
+      tmp + "/first.error",
+      JSON.stringify({ ...error, http: 500 }),
+    );
+    assert.throws(() => auditLedger(tmp, "archive"), /UNKNOWN_DEBIT/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

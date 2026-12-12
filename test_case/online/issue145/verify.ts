@@ -11,7 +11,8 @@ import { auditLedger } from "./wire.ts";
 
 export async function verify(dir: string) {
   const freeze = read(dir + "/freeze.json");
-  const rows = auditLedger(owned(dir + "/calls"));
+  const rows = auditLedger(owned(dir + "/calls"), "archive");
+  const rejections: any[] = [];
   const end = read(dir + "/end.json");
   const store = await Store.open(dir + "/core");
   try {
@@ -24,60 +25,90 @@ export async function verify(dir: string) {
     const payloads = store.events("model.payload");
     assert.equal(rows.length, payloads.length);
     assert.equal(rows.length, all("ModelCall").length);
-    const metrics = rows.map(({ q, r }) => {
-      assert.equal(q.freezeHash, digest(freeze));
-      const call = store.get<any>("ModelCall", q.call.id);
-      const p = store.read<any>(store.eventById(q.event)!.payload);
-      assert.equal(p.call_id, call.id);
-      assert.equal(p.role, q.role);
-      assert.equal(call.state, "RESPONSE_SAVED");
-      assert.deepEqual(store.read(p.payload_ref), JSON.parse(q.body));
-      const saved = store.read<any>(call.response);
-      assert.deepEqual(saved.content, r.done.content);
-      assert.equal(saved.stopReason, r.done.stopReason);
-      const context = store.get<any>("Context", call.context_id);
-      const request = store.read<any>(call.request);
-      if (q.role === "alignment") {
-        assert.equal(context.purpose, "ALIGNMENT");
-        assert(q.job && q.job.call_id === call.id);
-        assert.equal(q.job.request_ref.sha256, call.request.sha256);
-        assert.deepEqual(q.selection, store.read(q.job.selection_ref));
-        const packet = store.read<any>(q.job.read_ref);
-        const sources = JSON.parse(
-          JSON.parse(q.body).messages.at(-1).content,
-        ).sources;
-        const visible = packet.reads.filter((x: any) =>
-          ["ready", "sliced"].includes(x.status),
-        );
-        assert.equal(visible.length, sources.length);
-        for (const [n, s] of sources.entries()) {
-          assert.equal(s.ref.id, visible[n].ref.id);
-          assert.equal(s.body, visible[n].body);
-          assert.equal(s.body_hash, visible[n].body_hash);
+    const metrics = rows
+      .map(({ q, r }) => {
+        assert.equal(q.freezeHash, digest(freeze));
+        const call = store.get<any>("ModelCall", q.call.id);
+        const p = store.read<any>(store.eventById(q.event)!.payload);
+        assert.equal(p.call_id, call.id);
+        assert.equal(p.role, q.role);
+
+        assert.deepEqual(store.read(p.payload_ref), JSON.parse(q.body));
+
+        const context = store.get<any>("Context", call.context_id);
+        const request = store.read<any>(call.request);
+        if (q.role === "alignment") {
+          assert.equal(context.purpose, "ALIGNMENT");
+          assert(q.job && q.job.call_id === call.id);
+          assert.equal(q.job.request_ref.sha256, call.request.sha256);
+          assert.deepEqual(q.selection, store.read(q.job.selection_ref));
+          const packet = store.read<any>(q.job.read_ref);
+          const sources = JSON.parse(
+            JSON.parse(q.body).messages.at(-1).content,
+          ).sources;
+          const visible = packet.reads.filter((x: any) =>
+            ["ready", "sliced"].includes(x.status),
+          );
+          assert.equal(visible.length, sources.length);
+          for (const [n, s] of sources.entries()) {
+            assert.equal(s.ref.id, visible[n].ref.id);
+            assert.equal(s.body, visible[n].body);
+            assert.equal(s.body_hash, visible[n].body_hash);
+          }
         }
-      }
-      return {
-        step: q.step,
-        role: q.role,
-        start: q.at,
-        ms: Date.parse(r.at) - Date.parse(q.at),
-        wireBytes: Buffer.byteLength(q.body),
-        responseBytes: Buffer.byteLength(r.wire),
-        usage: r.parsed.usage,
-        stop: saved.stopReason,
-        providerID: r.parsed.id,
-        call: call.id,
-        hash: q.bodyHash,
-        wire: r.sha,
-        budget: q.budget,
-        context: call.context_id,
-        sources: request.messages.length,
-        blocks: p.evidence.blocks.filter(
-          (b: any) => b.kind === "working_memory",
-        ),
-        resident: p.resident_input_ids,
-      };
-    });
+        if (r.rejected) {
+          assert.equal(call.state, "INTERRUPTED");
+          assert.equal(call.failure_kind, "PERMANENT");
+          assert.equal(call.response, null);
+          const job = store.get<any>("AlignmentJob", q.job.id);
+          assert.equal(job.state, "FAILED");
+          assert(
+            !job.result_ref && !job.publication_ref && !job.next_attempt_at,
+          );
+          rejections.push({
+            step: q.step,
+            role: q.role,
+            start: q.at,
+            at: r.at,
+            http: r.http,
+            code: r.code,
+            call: call.id,
+            body: q.bodyHash,
+            wire: r.sha,
+            wireBytes: Buffer.byteLength(q.body),
+            responseBytes: Buffer.byteLength(r.wire),
+            usage: null,
+            debit: "UNKNOWN_NO_REDISPATCH",
+          });
+          return null;
+        }
+        assert.equal(call.state, "RESPONSE_SAVED");
+        const saved = store.read<any>(call.response);
+        assert.deepEqual(saved.content, r.done.content);
+        assert.equal(saved.stopReason, r.done.stopReason);
+        return {
+          step: q.step,
+          role: q.role,
+          start: q.at,
+          ms: Date.parse(r.at) - Date.parse(q.at),
+          wireBytes: Buffer.byteLength(q.body),
+          responseBytes: Buffer.byteLength(r.wire),
+          usage: r.parsed.usage,
+          stop: saved.stopReason,
+          providerID: r.parsed.id,
+          call: call.id,
+          hash: q.bodyHash,
+          wire: r.sha,
+          budget: q.budget,
+          context: call.context_id,
+          sources: request.messages.length,
+          blocks: p.evidence.blocks.filter(
+            (b: any) => b.kind === "working_memory",
+          ),
+          resident: p.resident_input_ids,
+        };
+      })
+      .filter(Boolean);
     const cycles = all("MaintenanceCycle").map((c) => ({
       ...c,
       sources:
@@ -153,7 +184,9 @@ export async function verify(dir: string) {
         }
         if (job.call_id) {
           const call = store.get<any>("ModelCall", job.call_id);
-          assert.equal(call.response.sha256, job.result_ref.sha256);
+          if (rejections.some((t) => t.call === call.id))
+            assert(!job.result_ref);
+          else assert.equal(call.response.sha256, job.result_ref.sha256);
         }
       }
       if (pub) {
@@ -256,6 +289,7 @@ export async function verify(dir: string) {
       digest: store.digest,
       cas: cas.length,
       metrics,
+      ...(rejections.length ? { rejections } : {}),
       cycles,
       verified,
       slices,

@@ -119,7 +119,12 @@ export function reserve(root: string, record: any) {
   seal(file + ".request", record);
   return file;
 }
-export function auditLedger(root: string) {
+// Inspection only. A recorded rejection never turns into a successful
+// completion and never qualifies for automatic transport resumption.
+export function auditLedger(
+  root: string,
+  mode: "strict" | "archive" = "strict",
+) {
   owned(root);
   const files = fs.readdirSync(root);
   const seen = new Set<string>();
@@ -129,8 +134,33 @@ export function auditLedger(root: string) {
       const file = root + "/" + f.slice(0, -8),
         q = read(file + ".request");
       assert.equal(hash(q.body), q.bodyHash);
+      if (mode === "archive" && !fs.existsSync(file + ".result")) {
+        const errors = files
+          .filter((e) => e.endsWith(".error"))
+          .map((e) => read(root + "/" + e))
+          .filter((e) => e.file === file);
+        assert.equal(errors.length, 1, "UNKNOWN_DEBIT_NO_RESUME");
+        const error = errors[0];
+        assert.equal(error.http, 402, "UNKNOWN_DEBIT_NO_RESUME");
+        assert.equal(error.role, q.role);
+        assert.equal(q.role, "alignment");
+        const response = JSON.parse(error.wire).error;
+        assert.equal(response.code, "insufficient_balance_error");
+        assert.equal(response.type, response.code);
+        assert.match(response.message, /request_id: [0-9a-f-]{36}/);
+        return {
+          q,
+          r: {
+            ...error,
+            rejected: true,
+            sha: hash(error.wire),
+            code: response.code,
+          },
+        };
+      }
       assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
       const r = read(file + ".result");
+      assert(!r.rejected);
       assert.equal(r.requestHash, digest(q));
       assert.equal(hash(r.wire), r.sha);
       assert.deepEqual(parseSSE(r.wire), r.parsed);
