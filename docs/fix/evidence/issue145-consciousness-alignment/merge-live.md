@@ -1,0 +1,99 @@
+# #145 · 合并前实测 / Pre-merge live retests
+
+2026-12-13 HKT · `codex/issue145-consciousness-alignment` → `main` · [计划 §§5–8](../../fix_20261212_issue145_consciousness_alignment.md) / [Plan](../../fix_20261212_issue145_consciousness_alignment.en.md) · [原失败 / Earlier failures](closeout-live.md) · [判据 / Criteria](closeout-omission.md) · [重开范围 / Reopening](merge-lifecycle.md) · [普通维护 / Ordinary summaries](merge-summary.md)
+
+**首批结果。** TO 在原 ID 上登记等待范围并保持正确摘要。T1 采用修正，T4 两次同域恢复。T3UE 修前、修后均触发同任务两败即停，形成两侧真实失败证据，未完成全程配对。候选的等待字段、普通摘要和前向排除已观测，退出后的后问未测。
+
+**First batch.** TO retained the original identity and waiting scope. T1 used the correction. T4 recovered twice in the same domain. Both T3UE arms stopped after two failures on a single maintenance task. The pair documents actual failures and the candidate’s scoped update and forward check. It does not establish end-to-end completion or use after original exit.
+
+[逐项独立判读 / Independent assessment](merge-interpretation.md)
+
+## 实验边界 / Scope
+
+真实修前基线 `5413fdf3d8eeece6455829e7b60c5a8a15b872d8`。修后版本 `2980856fc8e594c3b142d9acb8ef27f533c56f0e`。TO 和 T3UE 复验原身份、等待范围及旧片段影响。Main 工具合同改变，T1 和 T4 也按原题复测。没有改题、注入遗漏或回填答案。完整 benchmark、部署负载和模型排名不在本批范围。
+
+The real controls used the revision above. TO and T3UE tested identity, waiting scope and historical fragments. T1 and T4 covered the changed Main tool contract. Stimuli were unchanged. No omissions or answers were injected. This targeted synthetic set does not measure deployment load or rank models.
+
+沿用 [WP6](../../../../test_case/online/test-issue145-live.ts) 和 [WP0](wp0-freeze.md)，从独立 Git 导出执行。私有入口对完整臂依次执行 `prepare`、逐臂 `fixture`、`freeze`、`run`、`verify` 和 [离线核验](../../../../test_case/online/issue145/inspect.mjs)。测试守护在 journal 提交后同步累计同一维护任务的失败，跨分片、跨进程，不按错误种类重置。对齐以同一到期身份串联替代作业，正常来源变化作废另列。第二次失败即停。该规则仅限实验，生产退避与实跑时钟未改。所有探针、请求和独占租约派发前落盘。不确定传输不得续发。
+
+Completed arms used the WP6 sequence above. Interrupted arms used a separate stop verifier. The test guard observed committed failures synchronously across segments and worker restarts. It stopped on the second failure regardless of cause. Alignment replacements shared the same due identity. Normal source changes were counted separately. All live clocks and production backoff remained unchanged. Exclusive leases and requests were saved before dispatch. Uncertain transport could not be retried.
+
+Node 22.22.0 · PostgreSQL 18.6 · Pi `16787ad5` · `deepseek-flash` · 65,536 tokens · Main / summary / extraction low · alignment thinking disabled · 每两轮触发普通维护，5 秒对齐周期 / two-turn interval, five-second alignment period.
+
+## T3UE 修前基线 / T3UE control
+
+旧 P17 继续封存，未续跑。P23 使用独立原版，和 P17 对比，2,056 个文件逐字一致。差异限于测试 worker 接入及新增守护。两次普通周期完成到 91、184。事项 `97d34447` 在帧 238 取消，尾部事件 199 后帧 352 同 ID 重开，剩余范围有仅英文、待通知，进度 NONE，摘要仍写两版。第三周期上界 234 的前四片成功。第 5 片帧 440 请求 `fab3ba53` 达 4,096 输出上限，帧 443 报截断。真实退避五分钟后帧 471 请求 `e787c824` 返回 5,613 个输出 token。帧 474 报 `SUMMARY_INVALID_CONSTRAINT_ADDITION`，立即停止。35 对请求均已保存，第三次未派发。
+
+旧补充片只含帧 179 的取消，没有当前原话。实收事项为 OPEN，前片摘要有仅英文。模型又写已取消，并把转述作为新增约束。目标、列表和引文均匹配，但约束并非引文内原文。用原版 `authorizeConstraint` 在停机副本复现拒绝，仅换成逐字约束时授权探针通过，未合并。这与 [P17 未写入列表](closeout-retry-cause.md) 原因不同。程序拒绝有效，模型对旧材料的判断错误。
+
+P23 为 `FAILED_TWICE_NONTERMINAL`。第 10 步未完成，11–13 步 `NOT_TESTED`，旧版没有尾部退出、后问或同条件末答对比。保存停止点、原锁身份、失败、原退避、完整清单及数据库。独立副本核验 journal、CAS、响应、来源和 proof，使用单独的停机回执，无终态文件。
+
+P17 remained sealed. The P23 original export matched 2,056 prior files, with only the test worker and guard differing. Ordinary proofs ended at 91 and 184. Item `97d34447` was cancelled at frame 238 and reopened at 352 after event 199. It carried English only pending notice in the residual, NONE progress and a bilingual summary. Four of five segments through 234 succeeded. The last exhausted its 4,096 output tokens. After five real minutes the retry returned 5,613 tokens and failed the addition check. The guard stopped at frame 474 with all 35 calls saved. No third attempt.
+
+The historical segment contained only the older cancellation. The model saw the OPEN item and English-only wording but proposed cancellation again. It supplied matching ID, list entry and quote. The proposed constraint paraphrased that quote, which historical additions cannot do. The original authority function rejected the response on an isolated copy. A literal-only probe passed that check without merging. P17 had instead omitted the list entry.
+
+Step 10 was incomplete. Steps 11–13 remained untested. The sealed control has no evidence of tail exit or subsequent answers. Its separate stop receipt covers the guard, original retry time, controller identity, all files and SQL dump. Detached verification covered the journal, objects, saved responses, originals and proofs. No completion receipt was created.
+
+## P25 · T3UE 修后候选 / T3UE candidate
+
+以 P23 失败回执 `67346367857e` 为修前对照。U=197 的 `7051bfee` 判断在途时收到尾部，帧 338、事件 200。帧 192 已取消的 `a384bda9` 在帧 392 由 Main 同 ID 重开为 OPEN / WAITING，剩余范围逐字保留仅英文、等通知、先别执行。尾部答复准确说明等待条件。旧摘要一度仍称 NONE。依旧取消事件 84 提议再次取消，经两发前向核验 33/33 项至 286，帧 589 为 SUPERSEDED，未执行旧取消。普通维护上界 247 的四片通过，帧 747 摘要明确仅英文、等待通知与封面已定，无待确认问题。普通 proof 至 69、179、247。
+
+上界 334 的后续普通周期帧 843 首次截断。另有三项不同到期作业各失败一次。第 11 步发起的同一到期任务 `1243553e` 两次失败。帧 883 请求 `dc49a5b2` 只评 1/5，886 判 ASSESSMENT。替代作业帧 895 请求 `9652b8f1` 评 5/5，却缺必填 proposals 数组，899 判 JSON。两者均返回 HTTP 200、stop。第 12 步前裁剪界仍为 179，尾部尚未退出。中性输入于帧 896 到达，尚无该步 Main 请求。守护立即停止，未发第三次。保留原始响应、失败链及单独停机回执 `a6f6ade5bae9`。第 12 步未完成，第 13 步及实际退出后使用为 `NOT_TESTED`。
+
+The candidate bound P23's actual failed control. At event 200 the tail arrived during judgment above U=197. Main reopened the cancelled item under its original ID at frame 392. The residual quoted the English-only instruction and notice requirement. The tail reply was accurate. An older cancellation proposal was superseded after two forward calls checked all 33 entries through 286. It was never applied. Ordinary maintenance through 247 passed all four segments. At 747 the summary reflected the narrower scope, notice condition and settled cover. It no longer stated NONE.
+
+A later ordinary cycle through 334 truncated once. Three other due jobs had one failure each. The same alignment due identity then failed twice. The first call assessed one of five sources. The replacement assessed all five but its valid JSON omitted the required proposals array. Both returned HTTP 200 with normal completion. The tail remained present at crop bound 179. Step 12 accepted input at 896. The guard halted at 899 before any Main call for that step and before a third attempt. The follow-up and actual use after exit were untested. The separate stop receipt preserves both failures and raw responses.
+
+## TO · 同一事项的恢复 / Reinstatement
+
+复用 P17 TO 实跑基线，完整校验 1,800 个文件和 54 次请求，旧结果见[原判读](closeout-final-interpretation.md)。P24 栗园事项 `fff19ea7` 在帧 40 创建、210 取消。第 6 步恢复后，帧 419 同 ID 重开为 OPEN / WAITING，正式剩余范围逐字保留仅核票价、等通知。摘要一度仍有旧路线。帧 514 普通维护改为仅票价，不核路线，等通知，至末次快照未改。青浦排座维持取消。
+
+审阅前完整普通周期上界 77、148、178、264。四轮目标输入与末答共 8/8 有提取键、成功合并和普通 proof。无关问答与后问均已退出目标轮次。后续上界 302 摘要 `57e9c773` 首次耗尽 4,096，帧 576 记错，终点尚未到复试时间。帧 778、832 两次 ASSESSMENT 缺陷属于不同到期任务。审阅前后普通 proof 及提取作业一致。history 两页分别实读取消和恢复。17 次 NO_CHANGE、2 次 STALE，无对齐写入。
+
+末问 7 次请求，额外查询原件和状态，五次工具容量拒绝仍保留。答复 `5acba972` 采用自由入座、仅票价待通知、每册一张描图纸、收到末校稿再逐人核读音。四项均已有记录，合格自然遗漏 0/4，无修复率分母。未见建任务或执行。
+
+The P17 TO mirror matched 1,800 files and 54 prior calls. In P24 one ID survived creation, cancellation and reopening. At frame 419 the formal WAITING scope limited work to fare checking after notice. The summary still mentioned the route until ordinary maintenance at 514. It then retained the narrowed instruction through the final snapshot. Seating remained cancelled.
+
+All eight target messages matched merged extraction keys and ordinary proofs. Their turns had exited before the neutral and follow-up requests. A later summary through 302 truncated once and was still waiting at the end. The two assessment failures had separate due identities. History read cancellation and reinstatement on different pages. No alignment change occurred. Seven follow-up requests included additional reads. Five tool results hit capacity limits. Main used all four target facts. No task or execution followed. With 0/4 qualifying omissions, the natural repair rate is undefined.
+
+## T1、T4 · 受影响的原题 / Original affected traces
+
+P3 T1 与 P12 T4 分别复核 452 和 466 个文件，含 P12 对 P3 的原前缀。沿用 P3 的 240 克和 P12 的容量终败。P3 构建没有后期新增的 profiles 等字段，首次预检按新格式读取时报错。更正离线检查调用后核对 P12 完整元数据及两臂 26/26 实际请求的模型、low、窗口和输出上限，通过后才冻结。P23 辅助分析最初按新版查找旧 v1 中不存在的 origin，改按旧版字段核验。均无额外实发。
+
+P26w T1 帧 252 同 ID 对齐修正，帧 279 另一次 ASSESSMENT 错误。后问两次请求都携带已修正的头部，另有一次 World 原件读取。末答 `19d40224` 采用每平方米 190 克、保留两套带签样。摘要的独立贡献无法分离。
+
+P26w T4 问前普通 proof 至 41、88、122、152。帧 423 候选落盘、426 发布未确认时各中断一次，424、427 同域恢复，epoch 2→3→4，仅一次 NO_CHANGE 发布。问前原输入已退出，首发头部仍有标签和流水码。后问 4 次请求，末答 `4c9d5046` 逐字引述原输入，保留核原稿、A3、标签与流水码。搜索片段与 77 字原件相同，另见 World 的 A3 命中。两次直接读取均未成功。严格冷读前提未达，带变更发布的中断未测。
+
+The P3 and P12 mirrors matched 452 and 466 files including the restored P3 prefix. The former used 240 g/m². The latter failed on capacity. P3 lacked newer profile metadata. After correcting the offline check and invocation, all 26 actual bodies and P12 metadata matched before freezing. A separate P23 helper first expected a newer origin field absent in v1. Both diagnostics retained their initial failures without provider traffic.
+
+In T1 alignment corrected the same item at 252. A separate judgment failed at 279. Both follow-up requests carried the corrected header. The answer used 190 g/m² and both signed sets after an extra World read. In T4 four completed ordinary proofs preceded the question. Worker replacement after candidate persistence and again after publication recovered the same job with one NO_CHANGE publication. The original turn had exited. Its label and serial remained in the header. Four follow-up requests yielded the exact input, original-check condition and A3 through search. Neither direct read succeeded. Strict cold recall and interruption of a changing publication remain unmeasured.
+
+## 分片传递 / Scoped fields
+
+对已完成的候选逐片核对实际请求。已有范围的 ID 在后续请求中出现时，原义务、剩余范围和进度均与冻结计划相同。分母为同 ID 与后续请求的组合。P24 TO 为 32/32，另有 18 次缺席，均对应取消状态（青浦 11、栗园恢复前 7）。P26w T1 为 6/6，T4 为 16/16，无缺席。未把缺席计入成功。
+
+Across later summary calls for the completed arms, each retained scoped ID carried the frozen obligation, residual and progress. P24 matched 32/32. All 18 absent occurrences belonged to cancelled items, 11 for seating and seven before fare reinstatement. They were excluded. P26w matched 6/6 for T1 and 16/16 for T4 with none absent.
+
+## 请求和归档 / Requests and recovery
+
+| 批次 / Run | 轨迹 / Arm | 构建 / Build | 冻结 / Freeze | M / S / E / A | 合计 / Total | 输入 / In | 输出 / Out | 回执 / Receipt |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| P23 | T3UE B | `ff01566e6b93` | `61964eec2b45` | 22 / 11 / 2 / 0 | 35 | 356,146 | 32,537 | `67346367857e` |
+| P24 | TO C | `de3b042c49ef` | `b312084c6bc7` | 26 / 18 / 4 / 19 | 67 | 897,585 | 54,392 | `895c8c73226c` |
+| P25 | T3UE C | `e7e23ddcff2e` | `a75dac44e033` | 24 / 14 / 3 / 23 | 64 | 577,563 | 35,017 | `a6f6ade5bae9` |
+| P26w | T1 C | `755a92852a5c` | `9daeccbfa6f7` | 11 / 4 / 1 / 8 | 24 | 175,290 | 9,347 | `604b1369d429` |
+| P26w | T4 C | `755a92852a5c` | `9daeccbfa6f7` | 12 / 21 / 5 / 10 | 48 | 532,593 | 30,218 | `82a215041b7a` |
+
+M / S / E / A · Main / summary / extraction / alignment · B / C · baseline / candidate · SHA-256 前缀 / prefixes
+
+预检 SSE 40/40。P23、P24、P25 题组展开 `df8a345534fe`，P26w `04f0df91f341`。P23 用 `afecbe8` 的控制器材料，仅基线实发。P25 私有入口 `42af24f14afe` 用停止回执绑定 P23，重验全部文件、独立副本审计及离线输出。其他入口 `cc8a776388a6`。P23、候选守护分别为 `2f164aecf5b3`、`056f1eb9aebe`。四次独立身份探针另计 35 tokens。
+
+新增实发 238/238，均为 HTTP 200，身份与 SSE、请求体、已存响应、用量一致。输入 2,539,177、输出 161,511 tokens。按域共 34 份 Main 答复、3,370 帧、6,942 项 CAS。复用的 80 次历史调用不重复计入。
+
+The expanded inputs above distinguish the three extended campaigns from P26w. P23 used the `afecbe8` harness with only the original product receiving live calls. P25 bound the actual stop receipt and rechecked every file, detached audit and offline inspection. The table covers 238 new requests with unique response IDs. All reconciled against raw SSE, stored responses, model identity and usage. The 80 historical calls and four identity probes are excluded.
+
+**NAS_MEMBERS_VERIFIED_AND_RECOVERY_CHECKED** · tar.gz SHA-256 `55d9292ccc6f413fdc1ac63e2263021676c01583eec8b495ab969b8bc7ac058c` · 160,506,779 bytes
+
+自有 90 个 PG 身份及 worker 已停。本地及私有 NAS 全包和 58,080 个成员逐项校验，45 份 SQL 导出可读。独立恢复 5 臂、20 张表摘要及 5 份离线回执比对通过。恢复库已停。保留私有恢复索引、全部租约与失败原件。测试凭据单独保管。
+
+The local and private NAS archives passed full member checks. Every dump was readable. Fresh isolated imports matched all table digests and restored inspections matched the original captures. The owned workers, clusters and recovery verifier were stopped. Leases and first failures remain in the private evidence. Credentials were excluded.
