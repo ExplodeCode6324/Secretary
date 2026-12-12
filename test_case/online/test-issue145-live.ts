@@ -22,6 +22,7 @@ import { waitingControl, reconcileControl } from "./issue145/prefix.ts";
 import { verify } from "./issue145/verify.ts";
 
 process.umask(0o077);
+process.env.LC_ALL = "C";
 const [cmd, campaign, scenario, arm = "candidate"] = process.argv.slice(2);
 assert(campaign && /^[a-z0-9-]+$/.test(campaign));
 assert(
@@ -55,7 +56,18 @@ assert.equal(
 );
 const clean = { PATH: process.env.PATH, LC_ALL: "C", TZ: "UTC", HOME: base };
 const arms = ["baseline", "candidate"];
-const builds = [corpus.baseline, head];
+const retained = process.env.WP6_RETAIN;
+if (retained)
+  assert(
+    cmd === "prepare" && /^[a-z0-9-]+$/.test(retained) && retained !== campaign,
+  );
+const builds = [
+  corpus.baseline,
+  retained
+    ? read(owned(local + "/wp6/" + retained) + "/build.json").products.candidate
+        .commit
+    : head,
+];
 if (cmd === "prepare") {
   fs.mkdirSync(base);
   const products: any = {};
@@ -111,6 +123,7 @@ if (cmd === "prepare") {
   }
   seal(base + "/build.json", {
     source,
+    retained,
     allowWaitingControl: !!source && process.env.WP6_WAITING_CONTROL === "1",
     at: stamp(),
     head,
@@ -231,24 +244,41 @@ if (cmd === "prepare") {
     const op = cmd.replace(/^fixture-/, "");
     assert(arms.includes(arm) && corpus.cases.some((c) => c.id === scenario));
     const donor = process.argv[6];
+    const continuing = op === "continue";
+    if (continuing) assert(donor && live);
     if (donor)
       assert(
         live &&
-          op === "resume" &&
-          arm === "candidate" &&
+          (continuing || (op === "resume" && arm === "candidate")) &&
           /^[a-z0-9-]+$/.test(donor) &&
           donor !== campaign,
       );
     const sourceBase = donor ? owned(local + "/wp6/" + donor) : base;
     const dir =
-      sourceBase +
+      (continuing ? base : sourceBase) +
       "/" +
       (live ? "live" : "fixture") +
       "-" +
       arm +
       "-" +
       scenario;
-    if (op === "checkpoint") {
+    if (op === "restore-check") {
+      assert(live);
+      const info = read(owned(dir) + "/freeze.json");
+      assert(
+        info.scenario === scenario &&
+          info.arm === arm &&
+          info.build === digest(build),
+      );
+      const { restorePrefix } = await import("./issue145/checkpoint.ts");
+      const record = await restorePrefix(
+        dir,
+        local + "/wp6/rehearsal-" + randomUUID(),
+        { build: digest(build), probe: null, control: null },
+        true,
+      );
+      console.log("offline restoration verified", digest(record));
+    } else if (op === "checkpoint") {
       const meta = read(owned(dir) + "/freeze.json");
       assert.equal(meta.live, live);
       assert.equal(meta.arm, arm);
@@ -266,7 +296,9 @@ if (cmd === "prepare") {
       if (meta.waitingControl) {
         assert.equal(digest(meta.waitingControl), meta.prior);
         const origin = owned(
-          local + "/wp6/" + build.source + "/live-baseline-" + scenario,
+          (build.source ? local + "/wp6/" + build.source : base) +
+            "/live-baseline-" +
+            scenario,
         );
         reconcileControl(origin, meta.waitingControl);
         assert.equal(
@@ -276,11 +308,12 @@ if (cmd === "prepare") {
       }
       console.log("verified", scenario, arm, receipt.calls);
     } else {
-      assert(["fixture", "run", "resume"].includes(op));
+      assert(["fixture", "run", "resume", "continue"].includes(op));
       check(arm);
       const freeze = live ? read(base + "/frozen.json") : null;
       if (live) assert.equal(freeze.build, digest(build));
       if (live && build.source) assert.equal(arm, "candidate");
+      if (live && build.retained) assert(continuing);
       const control = build.source
         ? owned(local + "/wp6/" + build.source)
         : base;
@@ -299,9 +332,18 @@ if (cmd === "prepare") {
         assert(
           meta.live && meta.scenario === scenario && meta.arm === "baseline",
         );
-        assert.equal(prior.build, digest(read(control + "/build.json")));
+        const preceding = fs.existsSync(origin + "/restoration.json")
+          ? read(origin + "/restoration.json")
+          : undefined;
+        if (preceding) {
+          assert(continuing && !preceding.offline);
+          assert.equal(preceding.build, digest(read(control + "/build.json")));
+          assert.equal(preceding.original, digest(meta));
+          assert.equal(preceding.probe, digest(read(control + "/frozen.json")));
+        } else assert.equal(prior.build, digest(read(control + "/build.json")));
         assert.equal(meta.build, prior.build);
-        assert.equal(meta.probe, digest(read(control + "/frozen.json")));
+        if (!preceding)
+          assert.equal(meta.probe, digest(read(control + "/frozen.json")));
         assert.deepEqual(meta.inputs, build.inputs);
         assert.equal(
           read(control + "/build.json").products.baseline.commit,
@@ -313,7 +355,52 @@ if (cmd === "prepare") {
           assert.equal(prior.audit, await verify(origin));
         }
       }
-      if (op === "resume") {
+      let archiveMode = false;
+      if (continuing) {
+        const origin = owned(sourceBase + "/live-" + arm + "-" + scenario);
+        const old = read(origin + "/freeze.json");
+        const original = read(sourceBase + "/build.json");
+        assert.equal(old.build, digest(original));
+        assert.equal(old.probe, digest(read(sourceBase + "/frozen.json")));
+        assert(
+          old.live && old.arm === arm && old.scenario === scenario && !waiting,
+        );
+        for (const k of ["node", "pg", "lock", "config", "inputs"])
+          assert.deepEqual(original[k], build[k]);
+        for (const k of ["pi", "commit", "source", "tree"])
+          assert.equal(original.products[arm][k], build.products[arm][k]);
+        if (arm === "candidate") {
+          assert.equal(build.retained, donor);
+          if (old.waitingControl)
+            reconcileControl(
+              control + "/live-baseline-" + scenario,
+              old.waitingControl,
+            );
+          else assert.equal(old.prior, digest(prior));
+        }
+        const { restorePrefix } = await import("./issue145/checkpoint.ts");
+        // One historical prefix can have only one active successor.
+        // A failed attempt must be reconciled rather than cloned again.
+        seal(local + "/wp6/continued-" + digest(old) + ".json", {
+          at: stamp(),
+          campaign,
+          arm,
+          scenario,
+          original: digest(old),
+          build: digest(build),
+        });
+        const record = await restorePrefix(
+          origin,
+          dir,
+          {
+            build: digest(build),
+            probe: digest(freeze),
+            control: digest(prior),
+          },
+          false,
+        );
+        archiveMode = record.denied.length > 0;
+      } else if (op === "resume") {
         owned(dir);
         const old = read(dir + "/freeze.json");
         const original = read(sourceBase + "/build.json");
@@ -411,7 +498,7 @@ if (cmd === "prepare") {
       try {
         for (;;) {
           check(arm);
-          auditLedger(dir + "/calls");
+          auditLedger(dir + "/calls", archiveMode ? "archive" : "strict");
           const child = spawnSync(
             process.execPath,
             ["--import", "tsx", "test_case/online/issue145/worker.ts", dir],
@@ -470,7 +557,10 @@ if (cmd === "prepare") {
       const files = manifest(dir);
       for (const [name, sha] of Object.entries(files))
         assert.equal(hash(fs.readFileSync(dir + "/" + name)), sha);
-      const calls = auditLedger(dir + "/calls").length;
+      const calls = auditLedger(
+        dir + "/calls",
+        archiveMode ? "archive" : "strict",
+      ).length;
       seal(dir + "/verified.json", {
         at: stamp(),
         build: read(dir + "/freeze.json").build,

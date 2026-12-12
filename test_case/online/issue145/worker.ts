@@ -41,7 +41,19 @@ const state = fs.existsSync(progress)
 let step: number = state.next;
 const pg = read(dir + "/pg.json");
 const db = await inspect(pg);
-const expected = freeze.pg;
+const restored = fs.existsSync(dir + "/restoration.json")
+  ? read(dir + "/restoration.json")
+  : undefined;
+if (restored) {
+  assert(!restored.offline && restored.original === digest(freeze));
+  assert.deepEqual(
+    restored.denied,
+    auditLedger(dir + "/calls", "archive")
+      .filter(({ r }) => r.rejected)
+      .map(({ q }) => q.call.logical_key),
+  );
+}
+const expected = restored?.pg ?? freeze.pg;
 assert.deepEqual({ ...db, backend: expected.backend }, expected);
 assert.equal(pg.runID, runID);
 assert(
@@ -55,6 +67,7 @@ const recovery = fs.existsSync(dir + "/recovery-binding.json")
   : undefined;
 if (recovery) assert.equal(recovery.original, digest(freeze));
 const binding = {
+  restoreHash: restored && digest(restored),
   recoveryHash: recovery && digest(recovery),
   runID,
   scenario,
@@ -69,6 +82,7 @@ const driver = capture({
   dir,
   live,
   binding,
+  afterRejectedStep: restored?.denied.length ? restored.step : undefined,
   app: () => app,
   step: () => step,
   during: (j) => hook?.(j),
@@ -197,6 +211,11 @@ async function review(rewind: boolean) {
         .filter((s) => s.state === "COMPLETE")
         .map((s) => s.generation),
     ) + (rewind ? 1 : 0);
+  if (restored?.denied.length && restored.step === step) {
+    assert(blocked(), "REJECTED_JOB_NOT_BLOCKED");
+    gap("PROVIDER_REJECTED_NO_REDISPATCH");
+    return;
+  }
   mark("goal-" + step, { through, generation });
   const guard = new Guard();
   let last = "";
@@ -257,9 +276,10 @@ async function turn(text: string, interrupt: boolean) {
       ...store.inputAcceptedEventIDs(input.accepted),
     ]);
     assert(
-      !auditLedger(dir + "/calls").some(
-        ({ q }) => q.step === step && q.role === "main",
-      ),
+      !auditLedger(
+        dir + "/calls",
+        restored?.denied.length ? "archive" : "strict",
+      ).some(({ q }) => q.step === step && q.role === "main"),
     );
     const current = store.get<any>("Input", input.accepted);
     assert(["ACCEPTED", "CLAIMED"].includes(current.state));
@@ -330,9 +350,10 @@ async function turn(text: string, interrupt: boolean) {
     "HANDLED",
     host.session.recovery_error ?? "INPUT_NOT_HANDLED",
   );
-  const calls = auditLedger(dir + "/calls").filter(
-    ({ q }) => q.step === step && q.role === "main",
-  );
+  const calls = auditLedger(
+    dir + "/calls",
+    restored?.denied.length ? "archive" : "strict",
+  ).filter(({ q }) => q.step === step && q.role === "main");
   assert(calls.length, "MISSING_MAIN");
   mark("answer-" + step, {
     accepted,
@@ -452,7 +473,8 @@ try {
     const name = "step-" + String(step).padStart(2, "0") + "-" + op;
     const resumedCut = op === "restart" && fs.existsSync(dir + "/cut.json");
     const existing = fs.existsSync(dir + "/input-" + step + ".json");
-    if (existing) assert(fs.existsSync(dir + "/" + name + "-before.json"));
+    if (existing || restored?.step === step)
+      assert(fs.existsSync(dir + "/" + name + "-before.json"));
     else if (!resumedCut) snapshot(name + "-before");
     console.log(stamp(), arm, scenario, step, op, "before", store.sequence);
     if (["main", "ask", "pressure", "interrupt", "tail"].includes(op))
@@ -558,7 +580,12 @@ try {
   }
   if (!replace) {
     driver.healthy();
-    snapshot("end", { calls: auditLedger(dir + "/calls").length });
+    snapshot("end", {
+      calls: auditLedger(
+        dir + "/calls",
+        restored?.denied.length ? "archive" : "strict",
+      ).length,
+    });
   }
 } finally {
   await app.close();

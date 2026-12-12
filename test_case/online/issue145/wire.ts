@@ -138,7 +138,12 @@ export function auditLedger(
         const errors = files
           .filter((e) => e.endsWith(".error"))
           .map((e) => read(root + "/" + e))
-          .filter((e) => e.file === file);
+          .filter(
+            (e) =>
+              (typeof e.file === "string" &&
+                e.file.endsWith("/calls/" + q.call.id)) ||
+              e.file === file,
+          );
         assert.equal(errors.length, 1, "UNKNOWN_DEBIT_NO_RESUME");
         const error = errors[0];
         assert.equal(error.http, 402, "UNKNOWN_DEBIT_NO_RESUME");
@@ -179,9 +184,18 @@ export function capture(opts: {
   step: () => number;
   binding: object;
   during: (job: any) => void;
+  afterRejectedStep?: number;
 }) {
   const root = owned(opts.dir + "/calls");
-  const saved = auditLedger(root);
+  const saved = auditLedger(
+    root,
+    opts.afterRejectedStep === undefined ? "strict" : "archive",
+  );
+  if (opts.afterRejectedStep !== undefined) {
+    const denied = saved.filter(({ r }) => r.rejected);
+    assert.equal(denied.length, 1);
+    assert.equal(denied[0].q.step, opts.afterRejectedStep);
+  }
   const slots = new Set(saved.map(({ q }) => q.call.logical_key));
   const base = roleModel(model, opts.live ? key() : "fixture");
   const guard = new Guard();
@@ -203,6 +217,8 @@ export function capture(opts: {
       assert.equal(streamBudgets.get(ctx)!.effective_context_window, 65536);
       assert.equal(m.id, corpus.requested);
       const step = opts.step();
+      if (opts.afterRejectedStep !== undefined)
+        assert(step > opts.afterRejectedStep, "REJECTED_STEP_CLOSED");
       const out = await base.stream(m, ctx, {
         ...options,
         maxRetries: 0,

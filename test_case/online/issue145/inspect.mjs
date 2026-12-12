@@ -30,7 +30,26 @@ assert.deepEqual(
   load("restore-check.json").original,
   load("restore-check.json").copy,
 );
-assert(load("pg-stopped.json").identity.pid === freeze.pg.pid);
+const restored = receipt.files["restoration.json"]
+  ? load("restoration.json")
+  : undefined;
+if (restored) {
+  assert(!restored.offline);
+  assert.equal(restored.original, digest(freeze));
+  for (const [name, value] of Object.entries(restored.calls))
+    assert.equal(receipt.files["calls/" + name], value);
+  for (const m of report.metrics) {
+    const file = m.call + ".request";
+    const q = load("calls/" + file);
+    if (restored.calls[file]) continue;
+    assert.equal(q.restoreHash, digest(restored));
+    assert(!restored.denied.includes(q.call.logical_key));
+    if (restored.denied.length) assert(q.step > restored.step);
+  }
+}
+assert(
+  load("pg-stopped.json").identity.pid === (restored?.pg.pid ?? freeze.pg.pid),
+);
 assert(
   load("restore-stopped.json").identity.pid ===
     load("restore-verified.json").pid,
