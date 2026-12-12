@@ -457,6 +457,8 @@ export async function maintain(
     );
     items.forEach((item) => {
       item.unfulfilled_commitments = [];
+      const at = plan.item_evidence?.[item.item_id]?.semantic_at;
+      if (at) item.semantic_at = at;
     });
     const merged = mergeMemoryCandidate(
       this.store,

@@ -49,6 +49,11 @@ export type SummaryPlan = {
     string,
     Pick<WorkItem, "obligation_scope" | "residual_scope" | "progress">
   >;
+  // Host-only provenance for new ordinary plans. Never supplied by the model.
+  item_evidence?: Record<
+    string,
+    Pick<WorkItem, "source_event_ids" | "semantic_at">
+  >;
   metadata_bytes: number;
   refs_hash: string;
   ledger_bytes: number;
@@ -164,15 +169,55 @@ function validateChange(
 ) {
   const item = items.find((i) => i.item_id === change.item_id);
   if (!item) return null;
+  const at = plan.item_evidence?.[item.item_id]?.semantic_at;
   return authorizeConstraint(
     store,
     change,
     operation,
     plan.authorities ?? [],
     visibleText(plan, index),
-    item,
+    at ? { ...item, semantic_at: at } : item,
     rawSourceIDs(plan, index),
   );
+}
+// A historical fragment is not a new decision. A tool failure or an
+// assistant's question cannot by itself put a settled scope back in doubt.
+// Keep the whole presentation together: disputed wording can also occur in
+// summary/decisions. Constraint proposals have their own independent checks.
+function keepPresentation(
+  store: Store,
+  plan: SummaryPlan,
+  index: number,
+  old: WorkItem,
+  proposal: WorkItem,
+) {
+  const anchor = plan.item_evidence?.[old.item_id];
+  if (!anchor || (old.state && old.state !== "OPEN")) return false;
+  const historical =
+    JSON.parse(plan.supplemental_context?.[index] ?? "[]")[0]?.role ===
+    "older_original";
+  const opensQuestion =
+    !old.open_questions.length && proposal.open_questions.length > 0;
+  if (!historical && !opensQuestion) return false;
+  const at = anchor.semantic_at ?? old.last_activity_at;
+  return !visibleAuthorities(plan, index).some((a) => {
+    if (!a.item_ids.includes(old.item_id)) return false;
+    if (historical) return !!at && a.semantic_at > at;
+    if (at && a.semantic_at < at) return false;
+    if (
+      a.kind === "MASTER_WORLD" ||
+      a.original_event_ids.some((id) => anchor.source_event_ids?.includes(id))
+    )
+      return true;
+    // New raw originals can ask a question before any lifecycle update.
+    const original = logSourceDocument(store, a.id).body;
+    return proposal.open_questions.every(
+      (q) =>
+        q.trim() &&
+        original?.includes(q) &&
+        visibleText(plan, index).get(a.id)?.includes(q),
+    );
+  });
 }
 // Project frozen host fields only into requests. They are never model output
 // or part of the semantic candidate. Old plans keep their original wire shape.
@@ -264,6 +309,7 @@ export function createSummaryPlan({
     summaryOutputBudget(model, 2),
   ];
   const scopes: NonNullable<SummaryPlan["item_scopes"]> = {};
+  const evidence: NonNullable<SummaryPlan["item_evidence"]> = {};
   let scopeBytes = 0;
   if (ordinary) {
     const reserved = escapedBytes(metadataText(refs));
@@ -272,6 +318,10 @@ export function createSummaryPlan({
       if (!obligation_scope && !residual_scope && !progress) continue;
       const row = { obligation_scope, residual_scope, progress };
       scopes[item_id] = row;
+      evidence[item_id] = {
+        source_event_ids: item.source_event_ids,
+        semantic_at: item.semantic_at,
+      };
       // Each existing ID can occur at most once and keeps its own refs.
       // Charge only the excess over that slot's existing metadata reserve.
       // The two braces cover the comma before the added fields.
@@ -289,7 +339,7 @@ export function createSummaryPlan({
       "\nHost state, progress and residual_scope override older fragments.";
   const plan: SummaryPlan = {
     ...(ordinary ? { addition_feedback_hash: hash(ADDITION_FEEDBACK) } : {}),
-    ...(scoped ? { item_scopes: scopes } : {}),
+    ...(scoped ? { item_scopes: scopes, item_evidence: evidence } : {}),
     version: SUMMARY_POLICY,
     source_hash: hash(JSON.stringify(sources)),
     chunks: [],
@@ -885,8 +935,21 @@ export async function runSummary({
                 );
             }
           }
-          item.unfulfilled_commitments = [];
+          if (existing && keepPresentation(store, plan, index, existing, item))
+            items[position] = { ...existing, constraints: item.constraints };
+          items[position].unfulfilled_commitments = [];
         });
+        // Omission is not a disposition. Keep scoped OPEN identities visible
+        // across segments, including after a checkpoint/restart.
+        for (const old of current.items) {
+          if (
+            plan.item_evidence?.[old.item_id] &&
+            (old.state ?? "OPEN") === "OPEN" &&
+            !seen.has(old.item_id)
+          )
+            items.push(old);
+        }
+        if (items.length > 12) throw Error("MEMORY_ITEM_LIMIT");
         // Host metadata is also part of every subsequent complete input.
         const enrichedBytes = Buffer.byteLength(JSON.stringify(items));
         if (enrichedBytes > plan.prior_bytes)
