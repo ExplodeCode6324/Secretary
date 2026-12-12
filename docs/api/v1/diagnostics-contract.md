@@ -82,3 +82,5 @@ owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=
 调用诊断使用 `role=alignment` 和 `purpose=ALIGNMENT`，概览单独报告对齐预算。对齐调用不进入召回请求、普通维护或 Main 原文驻留／退出观察。实时和重放活动均使用 `kind=alignment`、`scope=maintenance`，终端显示为 memory 活动。
 
 `findings` 给出来源与引文/范围摘要、目标、处置、完整前向核验范围及空洞、修复和 World 回执关联。经核验的 `publication` 给出事务序号、发现和回执关联，以及发布后首个有实测记录的同会话 Main 最终请求与响应引用 `first_later_main`。无证据为 `null`。引用只建立观察顺序，语义使用须独立检查实际答复或动作。请求、候选、异常、引文、World 结果正文与本地路径留在私有位置。
+
+对齐独立删除已答问题时，`details.change` 为 `field_patch`，`details.field` 在 v1 中返回 `null`。通过 `details_ref`、`forward_ref` 和 `mutation_receipt_id` 对照私有证据核查具体操作和已提交结果。等待范围修复的 `details.change` 为 `waiting`。

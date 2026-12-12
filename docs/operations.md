@@ -55,6 +55,8 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 
 用 owner `GET /api/v1/diagnostics/alignment` 核对配置版本、时间锚点、`next_due_ms`、待处理触发和当前作业，再按 `view=sweeps` 或 `view=findings` 查看审阅进度、空洞和待处置证据。查询仅观察已提交状态。返回 `409 STALE_OR_INVALID_CURSOR` 时从首屏重新查询。`STALE` 的替代关系和首错帮助区分正常重新核验与持续缺证。来源损坏时先保留证据并核对原始引用；一般维护的 owner `repair_source` 只处理符合前置条件的普通周期。 对齐路由没有重试写操作。结果不明的请求先对账，不能盲目重发。
 
+排查到期登记异常时，在私有 journal 中查找 HOST 的 SYSTEM 事件 `alignment.due_registration_failed`，按时间和 `schedule_id` 与已提交调度核对。每个 App 连续故障期间记录首错一次，`error_digest` 保存错误的 SHA-256 摘要。事件写入失败时查 Core 的 stderr，那里会输出同一脱敏信息。恢复后用只读诊断核对下一到期边界和待处理触发，正常 pump 会续跑。
+
 恢复时先启用周期，让正常调度核对当前作业和上个进程的请求。只有当前作业为 `FAILED` 且无下次重试时，本机 owner 才能通过[维护控制](api/v1/README.md#owner-维护控制)提交 `retry_alignment`。对照私有日志核对作业、请求、响应和供应商结果。保留未知扣费和原槽，禁止重发原请求。
 
 关停、超时、断网、流中断、进程退出或 HTTP 终局拒绝后，先核对供应商结果、修复配置或等待限流结束。没有成功响应时，可按下述规则用 `reconcile_interruption` 对账。即使供应商拒绝请求，也须明确确认原请求可能已扣费且新判断可能另计费。正在执行的请求和仍排队的自动重试不可替代。
