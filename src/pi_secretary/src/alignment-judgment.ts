@@ -66,7 +66,7 @@ For item field_patch:
 - If a matching list element exists, use patch:{field:"constraints"|"decisions",index:zero-based,preimage:exact whole element,value:verbatim replacement from quote}. Append with null preimage, delete with null value. Never invent an index.
 - If the old claim is in summary only, use patch:{field:"summary",preimage:EXACT FULL summary,value:FULL corrected summary,replace:{from:unique old phrase in summary,to:exact new phrase from quote}}. No index. ${
         worldCorrection
-          ? "For World corrections quote the full World fact. If one number or word changes, put ONLY that number or word in from/to as strings. Keep units in place. Copy all else and obligation_scope exactly."
+          ? "For World corrections quote the full World fact and omit world_change on item patches. Repair stale constraints first, then a stale summary on a fresh revision. For a single changed number or word, copy the full summary or indexed constraint and change only that token in value, even if surrounding text differs from the quote. Put ONLY that number or word in from/to as strings. Keep units in place and obligation_scope unchanged."
           : "Change only that phrase once. Copy all other text, qualifiers, punctuation and spacing exactly. Never replace a compound summary with one detail. Keep scope identical to original obligation_scope even when it repeats the old claim."
       }`
     : `For item field_patch supply patch:{field:"summary"|"constraints"|"decisions",preimage:old exact string,value:new exact string from quote,index:zero-based for list}. Append with null preimage, delete with null value. Use a single string per element. Preserve all other constraints.`

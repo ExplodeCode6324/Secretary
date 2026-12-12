@@ -70,6 +70,41 @@ const findingID = (key: string) => stableID("alignment-finding:" + key);
 const details = (store: Store, f: Finding) =>
   store.read<Details>(f.details_ref);
 
+// Preserve the original claim key for every first adoption, including old
+// journals. A second copy of the same authenticated World substitution in
+// the other field needs its own proof and receipt. Neither proposed wording,
+// the list position nor a new target revision grants another identity.
+function companionKey(
+  ctx: AlignmentContext,
+  root: string,
+  p: Proposal,
+  ev?: Evidence,
+) {
+  if (
+    !ev?.priorWorld ||
+    p.change !== "field_patch" ||
+    !p.patch ||
+    !summaryEdit(p, ev.priorWorld.edit)
+  )
+    return;
+  const first = ctx.store.find<Finding>("AlignmentFinding", findingID(root));
+  if (
+    !first?.mutation_receipt_id ||
+    first.state !== "ADOPTED" ||
+    first.target_id !== p.target_id ||
+    first.scope !== p.scope
+  )
+    return;
+  const prior = details(ctx.store, first).proposal;
+  if (
+    prior.change !== "field_patch" ||
+    prior.patch?.field === p.patch.field ||
+    !summaryEdit(prior, ev.priorWorld.edit)
+  )
+    return;
+  return digest([root, "world-correction", p.patch.field]);
+}
+
 function overlaps(body: string, old: string, quote: string) {
   if (!quote || !old) return false;
   if (old.includes(quote) || quote.includes(old)) return true;
@@ -205,7 +240,9 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
         p.reason.length > 4000
       ? "MISSING_SCOPE_OR_REASON"
       : validateProposal(p, ev);
-  const findingKey = key(ctx, p, ev);
+  const root = key(ctx, p, ev);
+  const companion = !invalid && companionKey(ctx, root, p, ev);
+  const findingKey = companion || root;
   const id = findingID(findingKey);
   const staged = pending.find((f) => f.id === id);
   if (staged) return;
@@ -219,11 +256,13 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
     !invalid
   ) {
     const prior = details(store, previous).proposal;
-    // Only a World summary substitution can depend on a predecessor fact.
+    // A linked World substitution depends on a predecessor fact.
     // Reconstruct that witness even if the new proposal omits the patch.
     const original =
       ev.ref.source === "world" &&
-      (prior.patch?.field === "summary" || ev.priorWorld)
+      (prior.patch?.field === "summary" ||
+        prior.patch?.field === "constraints" ||
+        ev.priorWorld)
         ? evidence(store, sessionID, read, prior)
         : ev;
     const effect = original && adoptedEffect(ctx, previous, prior, original, p);
@@ -231,6 +270,19 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
     if (effect === "recheck") recheck = previous.mutation_receipt_id;
   }
   const deps = ev && !invalid ? dependencies(ctx, p, ev) : undefined;
+  if (companion && !recheck) {
+    const current = deps?.matches[0];
+    const patch = p.patch!;
+    if (
+      !current ||
+      !("item_id" in current) ||
+      (current.revision ?? 1) !== p.target_revision ||
+      (patch.field === "summary"
+        ? current.summary
+        : current.constraints[patch.index!]) !== patch.preimage
+    )
+      return;
+  }
   const depsRef = deps?.ref ?? store.put({ version: 1, invalid });
   let state: Finding["state"] =
     invalid || p.change === "conflict"
@@ -312,6 +364,7 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
     ];
     for (const old of existing) {
       if (
+        (companion && old.finding_key === root) ||
         old.target_kind !== p.target_kind ||
         old.source_refs[0]?.id !== ev.ref.id
       )
@@ -425,6 +478,7 @@ function authenticate(ctx: AlignmentContext, f: Finding) {
   );
   const read = selectedRead(store, discovery, p);
   const ev = read && evidence(store, sessionID, read, p);
+  const root = key(ctx, p, ev);
   if (
     info.version !== 1 ||
     !discovery.publication_ref ||
@@ -440,7 +494,8 @@ function authenticate(ctx: AlignmentContext, f: Finding) {
     ev.provenance !== f.provenance ||
     ev.bodyHash !== info.body_hash ||
     ev.at !== info.observed_at ||
-    key(ctx, p, ev) !== f.finding_key ||
+    (root !== f.finding_key &&
+      companionKey(ctx, root, p, ev) !== f.finding_key) ||
     findingID(f.finding_key) !== f.id ||
     hash(p.quote) !== f.quote_hash ||
     validateProposal(p, ev)

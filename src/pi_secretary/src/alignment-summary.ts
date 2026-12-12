@@ -20,15 +20,21 @@ export function worldSummaryEdit(previous: string, current: string) {
 }
 
 /** Both full images are mandatory. Verify an exact splice, including every
- * byte outside the single named span. No normalization or pattern syntax. */
+ * byte outside the single named span. Only a linked World edit can
+ * witness a substitution in a numbered constraint. No pattern syntax. */
 export function summaryEdit(
   p: Pick<AlignmentProposal, "patch" | "quote">,
   linked?: SummaryEdit,
 ): SummaryEdit | undefined {
   const patch = p.patch;
   if (
-    patch?.field !== "summary" ||
-    patch.index !== undefined ||
+    !patch ||
+    (patch.field === "summary"
+      ? patch.index !== undefined
+      : !linked ||
+        patch.field !== "constraints" ||
+        !Number.isSafeInteger(patch.index) ||
+        patch.index! < 0) ||
     typeof patch.preimage !== "string" ||
     typeof patch.value !== "string"
   )

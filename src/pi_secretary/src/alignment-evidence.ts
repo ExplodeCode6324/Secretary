@@ -168,7 +168,9 @@ export function evidence(
     value.master = doc.current.constraint_authority;
     if (
       value.master &&
-      p.patch?.field === "summary" &&
+      (p.patch?.field === "summary" ||
+        (p.patch?.field === "constraints" &&
+          typeof p.patch.preimage === "string")) &&
       typeof p.patch.value === "string" &&
       doc.fact?.replaces_id &&
       doc.fact.value === p.quote
