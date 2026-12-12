@@ -219,3 +219,75 @@ Shell commands were denied this session, so I read files only:
 3. Optional: the R2-1 live check.
 
 After 1 and 2, your standing authorization (merge, backup/cleanup, issue closure) applies. I made no edits, commits or remote model calls.
+
+## R3：组件适配器增量通过 / Adapter delta PASS_PENDING_CI
+
+独立 reviewer 复核 `6f69613071436fff7c008f53b5dd68d6c6a838b3`，亲自执行只读 Git/hash 检查，确认工作流、方案和问题快照未变化，适配器不伪造 Core 权威，实际 PG 42/42 证据有效。等待该实现的必需 CI；补充真实摘要材料单独送审，不改写既有轨迹。
+
+Master, verdict: **PASS_PENDING_CI**
+
+I found no defects in the adapter/test change. CI on this exact HEAD is still required before merge.
+
+- **Reviewed HEAD:** `6f69613071436fff7c008f53b5dd68d6c6a838b3`
+- **Delta from the R2-accepted head (`8e3714da`):** two commits, `1eb5a019` (adapter and tests) and `6f69613` (docs).
+
+## How I checked (read-only shell)
+
+- **Tree state:** `git status` is clean, and the branch matches `origin/codex/issue144-world-log-recall`.
+- **Files that must not change:** `git diff --stat` comes back empty for each of these:
+  - `src/`, `workflows/`, `AGENTS.md`, the approved English plan and the issue snapshot, against `8e3714d`;
+  - workflows, `AGENTS.md`, plan and snapshot, against `e91ac219`;
+  - `workflows/` and `AGENTS.md`, against `8be8e4d`.
+- **What changed:** only `public-reader.ts`, the two benchmark test files and three docs files. `grading.ts` and the benchmark data are untouched.
+- **Whitespace:** `git diff --check` passes.
+- **Read in full:** the `public-reader.ts` diff, the `memory.test.ts` diff, the new `public-reader-policy2.test.ts`, `ci-adapter.md`, the docs changes, and the private CI triage note.
+- **Compared against product code:** `searchQuery`, `validate`, `planAt` and the search-hit builder in `memory-search.ts`, and `matchOffsets` in `memory-lexical.ts`.
+- **Evidence:** all five hashes listed in `ci-adapter.md` match the private files. `tests.log` shows 42 tests, 42 passed, 0 failed, 0 skipped. The triage attribution matches the code: the old fixtures were stale and the old adapter predated search policy 2.
+
+## What you asked me to verify
+
+- **No fabricated Core authority:**
+  - `indexPublicDocuments` writes only `mem.document` / `mem.chunk` rows, under a separate source ID `benchmark-public:<id>`;
+  - those rows carry empty `original_event_ids` and `journal_sequence = 0`, and no checkpoint is written;
+  - the reader still runs against a per-run disposable database.
+  - The PG test checks that the Store's journal and event sequences don't move, that public IDs are absent from the journal, and that `mem.checkpoint` is byte-identical before and after.
+- **No public leak of Core data:**
+  - hits keep the same eight-field allowlist, with no body, ref or provenance;
+  - full text is reachable only through `publicRead`;
+  - another public source's text never appears in results.
+- **Parity with the product:**
+  - exact mode builds the same match plan as the product (`{phrase: query, groups: [[query]]}`);
+  - lexical mode uses `lexicalPlan(query)` for both the SQL and the snippet, the same as `searchQuery` when no cursor is passed; the prompt states it has no World aliases;
+  - snippets use the shared `matchOffsets` plus code-point slicing, and the offset is relative to the full body.
+  - The PG test compares snippet and offset against real product search on long cross-chunk text, emoji, NFKC/combining accents and whitespace, and literal `%`/`\` escapes, then confirms `publicRead` at that offset returns exactly the snippet.
+- **Isolation and completeness:**
+  - an explicit `source=log` is accepted;
+  - World fields, `history`, `kinds:["fact"]` and every cursor type are rejected;
+  - unknown keys still hit the product `UNSUPPORTED_SEARCH_FILTER`;
+  - the historical time cutoff is kept, and a future `to` is rejected;
+  - session, kind, `to` and cross-source isolation each return `no_hit`;
+  - two turns with identical bodies stay separate hits;
+  - the extra row fetched for policy 2 only sets `partial`, never an extra hit.
+- **Benchmark expectations not loosened:**
+  - the parity tests now compare the eight public fields, because product hits legitimately gained Core fields;
+  - they separately assert authenticated product provenance, `ref.id`, `body_hash` and status;
+  - fake stores were replaced by a real App, Store, journal and CAS with typed Master Input and TaskResult;
+  - the adapter version is bumped to v3 and the search policy recorded, so past results stay tied to v2.
+
+## Findings
+
+- None blocking.
+- One scope note: the public component remains Log-only, with no cursors and no World aliases. It now says so explicitly in the prompt and in its error codes. Any future model run on it needs freshly frozen adapter and system hashes; the receipt already says this.
+
+## Unchanged
+
+- The R1/R2 code verdicts, the A–E semantic limits and the R2 non-blocking items (R2-1 to R2-4, F4/F5).
+- The optional live check for the new-topic field and natural corrections isn't part of this verdict. I can review its result later.
+- The full benchmark is not a gate.
+
+## Remaining before merge
+
+1. CI passes on `6f69613071436fff7c008f53b5dd68d6c6a838b3`, both macOS and Linux. No pass has been claimed yet.
+2. Then your standing authorization applies: merge, backup/cleanup, issue closure.
+
+I made no edits, commits or model calls.
