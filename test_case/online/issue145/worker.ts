@@ -100,7 +100,7 @@ const snapshot = (file: string, extra: object = {}) => {
     host.session.consciousness_id,
   );
   const context = host.previewContext();
-  const header = workingMemoryMessage(memory) as { content: string };
+  const header = workingMemoryMessage(memory, store) as { content: string };
   mark(file, {
     step,
     op: planned[step]?.[0],

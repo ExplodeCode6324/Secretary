@@ -243,8 +243,18 @@ for (const { seq, row: f } of select("AlignmentFinding")) {
       .map((o) => o.event_id),
     entries,
   );
+  // Preserve the old raw set difference, including retired revisions.
+  // Only effective authorities belong to the forward gate. All owner
+  // changes remain independently present in the history inventory.
+  const authorities = worldAt(p.journal_sequence);
+  const allWorldDifference = subset(
+    authorities.map((f) => f.id),
+    entries,
+  );
   const worldMissing = subset(
-    worldAt(p.journal_sequence).map((f) => f.id),
+    authorities
+      .filter((f) => f.status === "LIVE")
+      .flatMap((f) => [f.id, ...f.evidence_event_ids]),
     entries,
   );
   const associated = subset(
@@ -305,6 +315,7 @@ for (const { seq, row: f } of select("AlignmentFinding")) {
     entries: entries.length,
     missing,
     worldMissing,
+    allWorldDifference,
     associated,
     parts: used.length,
     jobs: uniq(used),
@@ -452,7 +463,45 @@ const jobs = report.verified.map((v) => v.job);
 const deltas = select("MemoryDeltaReceipt")
   .map((r) => r.row)
   .filter((r) => r.origin === "ALIGNMENT");
+// A derived main.message may retain a next_offset from the API's
+// initial lookup. It carries no independent body. Require its own
+// classification and separately require each authenticated original.
+const history = report.sweeps.map((s) => {
+  const expected = originals
+    .filter((e) => e.sequence <= s.upper_event_sequence)
+    .map((e) => e.event_id);
+  const rows = report.slices.filter(
+    (r) => r.lane === "history" && r.sweep === s.id && r.published && r.judged,
+  );
+  const classified = uniq(
+    rows
+      .filter(
+        (r) => r.next == null || ["derived", "withdrawn"].includes(r.status),
+      )
+      .map((r) => r.id),
+  );
+  const unreviewed = subset(expected, classified);
+  const derived = rows.filter((r) => r.status === "derived").map((r) => r.id);
+  const unreviewedOriginals = uniq(
+    derived.flatMap((id) =>
+      report.originals
+        .find((o) => o.id === id)
+        .source.original_event_ids.filter(
+          (oid) => expected.includes(oid) && !classified.includes(oid),
+        ),
+    ),
+  );
+  return {
+    generation: s.generation,
+    total: expected.length,
+    unreviewed,
+    derived,
+    unreviewedOriginals,
+    rawDifference: s.complement,
+  };
+});
 const offline = {
+  history,
   status: receipt.status ?? "CAPTURE_VERIFIED",
   run: freeze.runID,
   arm: freeze.arm,
@@ -493,6 +542,7 @@ const offline = {
     s.upper_event_sequence,
     s.reviewed_count,
     s.hole_count,
+    history.find((h) => h.generation === s.generation).unreviewed.length,
     s.complement.length,
   ]),
 };
