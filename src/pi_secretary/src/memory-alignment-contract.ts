@@ -8,12 +8,12 @@ import type {
   AlignmentSweep,
   ObjectRef,
   OperationLogRecord,
-  WorldChange,
   WorkItem,
 } from "./contracts.ts";
 import type { Store, Stored } from "./store.ts";
 import type { SourceRead, SourceRef } from "./memory-sources.ts";
 import type { StreamFn } from "./model.ts";
+import type { WorldEdit } from "./world-accept.ts";
 import type { World } from "./world.ts";
 
 export const ALIGNMENT_POLICY = "alignment-v1";
@@ -88,7 +88,7 @@ export interface AlignmentProposal {
     index?: number;
   };
   item?: Partial<WorkItem>;
-  world_change?: WorldChange;
+  world_change?: WorldEdit;
 }
 
 /** Minimum shared CAS envelopes. The review owner can store additional private
