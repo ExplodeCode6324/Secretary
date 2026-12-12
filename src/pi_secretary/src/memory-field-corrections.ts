@@ -56,6 +56,19 @@ function worldEvidence(store: Store) {
   };
 }
 
+/** Only an explicit read-only recheck retains the adoption while its
+ * verdict is pending or uncertain. A historical receipt on a lost, replaced
+ * or superseded claim is not by itself evidence of current adoption. */
+export function retainsAdoption(store: Store, f: AlignmentFinding) {
+  return (
+    f.state === "ADOPTED" ||
+    ((f.state === "PENDING_FORWARD_CHECK" || f.state === "UNRESOLVED") &&
+      !!f.mutation_receipt_id &&
+      store.read<{ recheck_receipt_id?: string }>(f.details_ref)
+        .recheck_receipt_id === f.mutation_receipt_id)
+  );
+}
+
 function* corrections(
   store: Store,
   sessionID: string,
@@ -72,13 +85,13 @@ function* corrections(
     (a, b) => (b.target_revision ?? 0) - (a.target_revision ?? 0),
   )) {
     if (
-      f.state !== "ADOPTED" ||
       f.target_kind !== "item" ||
       f.session_id !== sessionID ||
       f.provenance !== "MASTER" ||
       !f.mutation_receipt_id ||
       !f.target_revision ||
-      f.target_revision > (item.revision ?? 1)
+      f.target_revision > (item.revision ?? 1) ||
+      !retainsAdoption(store, f)
     )
       continue;
     const receipt = store.get<MemoryDeltaReceipt>(
@@ -87,6 +100,11 @@ function* corrections(
     );
     if (
       receipt.origin !== "ALIGNMENT" ||
+      receipt.actor !== "HOST" ||
+      receipt.session_id !== sessionID ||
+      receipt.target_kind !== "item" ||
+      receipt.target_id !== item.item_id ||
+      receipt.actual_revision !== f.target_revision ||
       receipt.change !== "field_patch" ||
       receipt.alignment_finding_id !== f.id ||
       !receipt.payload_ref

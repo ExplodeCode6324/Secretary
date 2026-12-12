@@ -21,6 +21,7 @@ import type {
   AttachmentImport,
   MemoryDeltaReceipt,
   WorkItem,
+  UserInstructions,
   WorldAssertion,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import {
@@ -1023,6 +1024,16 @@ test("effective World source authenticates an item patch, retracted World cannot
     } finally {
       h.store.all = all;
     }
+    h.store.commit([
+      revise(h.host.session, {
+        runtime_settings_hash: hash("recheck before withdrawal"),
+      }),
+    ]);
+    const pending = await h.discover(
+      { ...p, target_revision: 2 },
+      readWorldSource(h.store, fact.id),
+    );
+    assert.equal(pending?.state, "PENDING_FORWARD_CHECK");
     h.app.world!.ownerChange(
       {
         version: 1,
@@ -1043,6 +1054,8 @@ test("effective World source authenticates an item patch, retracted World cannot
     const rechecked = canonicalHeader(h.memory(), h.store);
     assert.equal(rechecked.match(/RECHECK_SOURCE/g)?.length, 2);
     assert.doesNotMatch(rechecked, /"replacement"/);
+    await assert.rejects(h.check(pending!), /ALIGNMENT_SOURCE_STALE/);
+    assert.equal(canonicalHeader(h.memory(), h.store), rechecked);
     assert.equal(h.receipts().length, 4);
   }));
 
@@ -1202,6 +1215,148 @@ test("adopted removal, moved list entry, source pointer and lifecycle survive in
     assert.equal((await h.check(recheck!, "SUPERSEDED")).state, "SUPERSEDED");
     assert.equal(h.receipts().length, 6);
     assert.deepEqual(current().constraints, ["Keep me.", add]);
+  }));
+
+for (const change of ["conflict", "field_patch"] as const)
+  test(
+    "a linked task execution cannot undo an adopted field through " + change,
+    () =>
+      fixture(async (h) => {
+        const task = h.app.scheduler.propose(
+          "Prepare report",
+          id(),
+          h.sessionID,
+          {
+            acceptance: ["report evidence"],
+          },
+        );
+        const { target_id } = h.main("Report", { task_refs: [task.id] });
+        const quote = "Print on plain paper.";
+        const p = patch(h.item(target_id), h.master(quote), quote, {
+          field: "constraints",
+          preimage: null,
+          value: quote,
+        });
+        const original = await h.adopt(p);
+        const before = h.store.all("Execution");
+        h.app.scheduler.tick();
+        await h.app.scheduler.idle();
+        assert.notDeepEqual(h.store.all("Execution"), before);
+        const header = canonicalHeader(h.memory(), h.store);
+        const next = await h.discover({
+          ...p,
+          change,
+          target_revision: 2,
+          patch: change === "field_patch" ? p.patch : undefined,
+        });
+        if (next?.state === "PENDING_FORWARD_CHECK") await h.check(next);
+        assert.equal(h.findings()[0].state, "ADOPTED");
+        assert.deepEqual(h.findings(), [original]);
+        assert.equal(canonicalHeader(h.memory(), h.store), header);
+        assert.equal(h.receipts().length, 2);
+      }),
+  );
+
+for (const change of ["conflict", "confirmed", "pending"] as const)
+  test("Settings change keeps an effective correction during " + change, () =>
+    fixture(async (h) => {
+      const { target_id } = h.main("Old title");
+      const quote = "Current title";
+      const p = patch(h.item(target_id), h.master(quote), quote, {
+        field: "summary",
+        preimage: "Old title",
+        value: quote,
+      });
+      const f = await h.adopt(p);
+      const header = () => canonicalHeader(h.memory(), h.store);
+      const before = header();
+      const settings = h.store.all<UserInstructions>("UserInstructions")[0];
+      h.store.commit([
+        revise(settings, {
+          content: "Use short answers.",
+          updated_by: "MASTER_UI",
+        }),
+      ]);
+      if (change === "conflict") {
+        for (const kind of ["conflict", "pointer"] as const) {
+          const other = await h.discover({
+            ...p,
+            change: kind,
+            patch: undefined,
+            target_revision: 2,
+          });
+          assert.equal(other?.state ?? h.findings()[0].state, "ADOPTED");
+        }
+        assert.deepEqual(h.findings(), [f]);
+      } else {
+        let resumed = (await h.discover({ ...p, target_revision: 2 }))!;
+        assert.equal(resumed.state, "PENDING_FORWARD_CHECK");
+        if (change === "pending") {
+          assert.equal(header(), before);
+          resumed = await h.check(resumed, "PENDING");
+          assert.equal(header(), before);
+          assert.equal(
+            await h.discover({ ...p, change: "conflict", patch: undefined }),
+            undefined,
+          );
+          assert.equal(header(), before);
+        }
+        const confirmed = await h.check(resumed);
+        assert.equal(confirmed.state, "ADOPTED");
+        assert.equal(confirmed.mutation_receipt_id, f.mutation_receipt_id);
+        assert.notEqual(confirmed.forward_ref!.sha256, f.forward_ref!.sha256);
+        assert.equal(await h.discover({ ...p, target_revision: 2 }), undefined);
+      }
+      assert.equal(header(), before);
+      assert.equal(h.receipts().length, 2);
+    }),
+  );
+
+test("an uncertain or stale recheck cannot retire a supported correction or permit an earlier reversal", () =>
+  fixture(async (h) => {
+    const old = "Use draft";
+    const earlier = h.master(old);
+    const { target_id } = h.main(old);
+    const quote = "Use final";
+    const p = patch(h.item(target_id), h.master(quote), quote, {
+      field: "summary",
+      preimage: old,
+      value: quote,
+    });
+    const applied = await h.adopt(p);
+    const header = canonicalHeader(h.memory(), h.store);
+    const refresh = (label: string) =>
+      h.store.commit([
+        revise(h.host.session, { runtime_settings_hash: hash(label) }),
+      ]);
+    refresh("first");
+    const next = { ...p, target_revision: 2 };
+    const attempt = (await h.discover(next))!;
+    const uncertain = await h.check(attempt, "UNRESOLVED");
+    assert.equal(uncertain.state, "UNRESOLVED");
+    assert.equal(uncertain.mutation_receipt_id, applied.mutation_receipt_id);
+    assert.equal(canonicalHeader(h.memory(), h.store), header);
+    refresh("second");
+    const pending = (await h.discover(next))!;
+    const reverse = await h.discover(
+      patch(h.item(target_id), earlier, old, {
+        field: "summary",
+        preimage: quote,
+        value: old,
+      }),
+    );
+    const blocked = await h.check(reverse!);
+    assert.equal(
+      h.store.read<{ reason: string }>(blocked.details_ref).reason,
+      "MEMORY_SUPERSEDED_FIELD",
+    );
+    refresh("third");
+    await assert.rejects(
+      h.check(pending, "SUPERSEDED"),
+      /ALIGNMENT_DEPENDENCY_STALE/,
+    );
+    assert.equal(canonicalHeader(h.memory(), h.store), header);
+    assert.equal(h.receipts().length, 2);
   }));
 
 test("a changed Settings dependency can supersede an adopted finding without losing its historical receipt", () =>

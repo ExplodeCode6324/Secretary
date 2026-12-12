@@ -38,7 +38,7 @@ import { canonicalValue } from "./world-accept.ts";
 import { alignmentPublication } from "./memory-alignment-frame.ts";
 import { base, hash, revise, type Store } from "./store.ts";
 import { stableID } from "./execution-utils.ts";
-import { fieldPresent } from "./memory-field-corrections.ts";
+import { fieldPresent, retainsAdoption } from "./memory-field-corrections.ts";
 import {
   prepareAlignmentDelta,
   type PreparedDelta,
@@ -50,6 +50,7 @@ type Details = AlignmentFindingDetails & {
   observed_at?: string;
   body_hash?: string;
   previous?: ObjectRef;
+  recheck_receipt_id?: string;
 };
 type Finding = AlignmentFinding;
 type Proposal = AlignmentProposal;
@@ -100,16 +101,17 @@ function reobserveWorld(ctx: AlignmentContext, old: Finding, sweepID: string) {
   });
 }
 
-/** The stored proof binds the preimage. Compare all other authority
- * dependencies, then look for the effect on the original target, even if
- * the next proposal omits it or suggests another ID for this same claim. */
-function stillAdopted(
+/** Re-observation asks whether the receipt still describes the target.
+ * New writes require the full dependency hash. Ordinary Task activity
+ * alone cannot revoke a previously adopted correction. */
+function adoptedEffect(
   ctx: AlignmentContext,
   previous: Finding,
   prior: Proposal,
   ev: Evidence,
+  candidate: Proposal,
 ) {
-  if (!previous.mutation_receipt_id || !previous.target_id) return false;
+  if (!previous.mutation_receipt_id || !previous.target_id) return;
   const { store } = ctx;
   const receipt = store.get<MemoryDeltaReceipt>(
     "MemoryDeltaReceipt",
@@ -121,43 +123,55 @@ function stillAdopted(
     ev,
   );
   const current = matches[0];
-  if (!current || (current.revision ?? 1) < receipt.actual_revision)
-    return false;
-  const before = store.read<{ targets: string[] }>(previous.dependencies_ref);
-  if (
-    !isDeepStrictEqual(before, {
-      ...store.read<object>(ref),
-      targets: before.targets,
-    })
-  )
-    return false;
+  if (!current || (current.revision ?? 1) < receipt.actual_revision) return;
+  type Authority = { source: unknown; settings: unknown; world: unknown };
+  const before = store.read<Authority>(previous.dependencies_ref);
+  const latest = store.read<Authority>(ref);
+  if (!isDeepStrictEqual(before.source, latest.source)) return;
   const { post_state: post } = store.read<MemoryDeltaResult>(
     receipt.result_ref,
   );
-  if (post.obligation_scope !== current.obligation_scope) return false;
+  if (post.obligation_scope !== current.obligation_scope) return;
   if (receipt.change === "field_patch") {
-    if (!prior.patch || !("item_id" in current)) return false;
-    if (prior.patch.field === "source_refs")
-      return ev.refs.every((source) =>
-        current.source_refs.some((r) => r.sha256 === source.sha256),
-      );
-    return fieldPresent(current, prior.patch);
+    if (!prior.patch || !("item_id" in current)) return;
+    const present =
+      prior.patch.field === "source_refs"
+        ? ev.refs.every((source) =>
+            current.source_refs.some((r) => r.sha256 === source.sha256),
+          )
+        : fieldPresent(current, prior.patch);
+    if (!present) return;
+    // Only a new review of the same applied change can supersede it. A
+    // conflict, a redirected edit or a changed interpretation cannot do so.
+    if (
+      candidate.change === "field_patch" &&
+      candidate.target_id === receipt.target_id &&
+      candidate.scope === prior.scope &&
+      isDeepStrictEqual(candidate.patch, prior.patch) &&
+      (!isDeepStrictEqual(before.settings, latest.settings) ||
+        !isDeepStrictEqual(before.world, latest.world) ||
+        (previous.state === "UNRESOLVED" && !previous.forward_ref))
+    )
+      return "recheck";
+    return "keep";
   }
   if (receipt.change === "create") {
-    if ("item_id" in post && "item_id" in current)
-      return (
-        post.constraints.every((v) => current.constraints.includes(v)) &&
-        post.decisions.every((v) => current.decisions.includes(v))
-      );
-    return "text" in post && "text" in current && post.text === current.text;
+    const present =
+      "item_id" in post && "item_id" in current
+        ? post.constraints.every((v) => current.constraints.includes(v)) &&
+          post.decisions.every((v) => current.decisions.includes(v))
+        : "text" in post && "text" in current && post.text === current.text;
+    if (present) return "keep";
+    return;
   }
   // A subsequent field-only edit need not invalidate a lifecycle receipt.
-  return (
+  if (
     current.state === post.state &&
     current.progress === post.progress &&
     current.residual_scope === post.residual_scope &&
     isDeepStrictEqual(current.source_event_ids, post.source_event_ids)
-  );
+  )
+    return "keep";
 }
 
 const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
@@ -196,9 +210,10 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
   const staged = pending.find((f) => f.id === id);
   if (staged) return;
   const previous = store.find<Finding>("AlignmentFinding", id);
+  let recheck: string | undefined;
   if (
-    previous?.state === "ADOPTED" &&
-    previous.mutation_receipt_id &&
+    previous?.mutation_receipt_id &&
+    retainsAdoption(store, previous) &&
     ev &&
     read &&
     !invalid
@@ -211,7 +226,9 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
       (prior.patch?.field === "summary" || ev.priorWorld)
         ? evidence(store, sessionID, read, prior)
         : ev;
-    if (original && stillAdopted(ctx, previous, prior, original)) return;
+    const effect = original && adoptedEffect(ctx, previous, prior, original, p);
+    if (effect === "keep") return;
+    if (effect === "recheck") recheck = previous.mutation_receipt_id;
   }
   const deps = ev && !invalid ? dependencies(ctx, p, ev) : undefined;
   const depsRef = deps?.ref ?? store.put({ version: 1, invalid });
@@ -316,6 +333,7 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
     observed_at: ev?.at,
     body_hash: ev?.bodyHash,
     previous: previous?.details_ref,
+    recheck_receipt_id: recheck,
   };
   return {
     ...(previous ? revise(previous, {}) : base(id)),
@@ -335,8 +353,9 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
     provenance: ev?.provenance ?? "UNRESOLVED",
     target_kind: p.target_kind,
     target_id: typeof p.target_id === "string" ? p.target_id : null,
-    target_revision:
-      Number.isSafeInteger(p.target_revision) && p.target_revision! >= 0
+    target_revision: recheck
+      ? previous!.target_revision
+      : Number.isSafeInteger(p.target_revision) && p.target_revision! >= 0
         ? p.target_revision!
         : null,
     scope: p.scope,
@@ -514,6 +533,16 @@ const prepare: AlignmentAuthority["prepare"] = (ctx, f, assertForward) => {
   const proof = assertForward(f);
   verifyProof(store, f, proof);
   finding.forward_upper_sequence = proof.upper_event_sequence;
+  // A recheck can confirm or retire a receipt, never replay its write. Even
+  // supersession must still bind the authority and target that were reviewed.
+  if (info.recheck_receipt_id) {
+    if (
+      info.recheck_receipt_id !== finding.mutation_receipt_id ||
+      dependencies(ctx, p, ev).ref.sha256 !== f.dependencies_ref.sha256
+    )
+      throw new AlignmentStale("ALIGNMENT_DEPENDENCY_STALE");
+    if (proof.disposition === "CONFIRMED") return done("ADOPTED");
+  }
   if (proof.disposition === "SUPERSEDED") return done("SUPERSEDED");
   if (proof.disposition === "PENDING") return done("PENDING_FORWARD_CHECK");
   if (proof.disposition !== "CONFIRMED") return done("UNRESOLVED");

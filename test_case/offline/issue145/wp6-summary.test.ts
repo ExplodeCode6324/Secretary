@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { AlignmentProposal } from "../../../src/pi_secretary/src/memory-alignment-contract.ts";
 import type {
   MemoryItemState,
+  UserInstructions,
   WorldAssertion,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import {
@@ -99,7 +100,7 @@ for (const mode of ["world", "log"] as const)
   test(
     "full forward proof and exact scoped summary substitution from " + mode,
     () =>
-      fixture(async (app, s) => {
+      fixture(async (app, s, f) => {
         const { store, host } = app;
         const origin = await input(app, before);
         let source = "",
@@ -265,6 +266,7 @@ for (const mode of ["world", "log"] as const)
         const adopted = findings(app)[0];
         const header = canonicalHeader(memory(app), store);
         let seen = false;
+        const propose = s.propose;
         s.propose = (p) =>
           p.sources
             .filter((a) => a.ref.id === source)
@@ -285,5 +287,32 @@ for (const mode of ["world", "log"] as const)
         assert.deepEqual(findings(app), [adopted]);
         assert.equal(canonicalHeader(memory(app), store), header);
         assert.equal(deltas(app).length, 1);
+
+        // Recheck on a changed instruction via the real queue. The old field
+        // is already present, so the recheck has no write authority.
+        store.commit([
+          revise(store.all<UserInstructions>("UserInstructions")[0], {
+            content: "Keep replies concise.",
+            updated_by: "MASTER_UI",
+          }),
+        ]);
+        s.propose = (p) =>
+          propose(p).map((v) => ({ ...v, target_revision: 3 }));
+        await until(
+          app,
+          () => findings(app)[0].state === "PENDING_FORWARD_CHECK",
+        );
+        assert.equal(canonicalHeader(memory(app), store), header);
+        const reopened = await f.restart();
+        assert.equal(canonicalHeader(memory(reopened), reopened.store), header);
+        await until(reopened, () => findings(reopened)[0].state === "ADOPTED");
+        const renewed = findings(reopened)[0];
+        assert.equal(renewed.mutation_receipt_id, receipt.id);
+        assert.notEqual(
+          renewed.forward_ref!.sha256,
+          adopted.forward_ref!.sha256,
+        );
+        assert.equal(canonicalHeader(memory(reopened), reopened.store), header);
+        assert.equal(deltas(reopened).length, 1);
       }),
   );
