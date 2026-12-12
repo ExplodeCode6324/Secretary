@@ -18,18 +18,18 @@ Local Claude Code issued CHANGES_REQUIRED using `claude-opus-5-5` for the exact 
 
 | 项 / ID | 处置及证据 / Disposition and evidence |
 | --- | --- |
-| B1 | **采纳，代码和离线证据已交，待回审。** 原实现会因关停、请求结果不明或无进展而留下永久阻塞，owner 入口仅处理已核验的 402。修订 `3ae86ce4be3ca9f5cb3ad99ff4f83e2852005626` 增加显式中断对账、无调用的本地重试及已存成功响应的本地恢复。早期 epoch 的悬空调用与替代作业同帧固化，保留首错、请求证据及扣费未决确认。替代由后续正常调度使用新键。原 402 核验路径保留。 / Adopted. The explicit owner path covers interrupted calls, local-only blockers and saved-success validation. An earlier-epoch orphan and its successor are recorded atomically, with prior evidence and unresolved billing acknowledged. Focused fixtures cover App shutdown, process replacement, owner authorization, refusal evidence, idempotency and fresh keys. Independent re-review is pending. [R1-B1](r1-b1.md) |
-| B2 | **采纳，代码和离线证据已交，待回审。** 原实现会因同目标的无关更新与同一主张重提丢失 `ADOPTED` 状态、回执链接及 Main 头部修正行。修订 `26e1d5624691551a4de57cf1ea03cea4d3c2a60a` 依原修正效果和当前权威依赖判断是否保留采纳；确需重审时保留上次成功回执。 / Adopted. Repeat field-patch and conflict proposals preserve an effective adoption across unrelated target edits. Legitimate reopening retains the last successful receipt. Focused fixtures verify both the finding and header bytes. Independent re-review is pending. [R1-B2](r1-b2.md) |
+| B1 | **采纳并完成定向复验。** 原实现会因关停、请求结果不明或无进展而留下永久阻塞，owner 入口仅处理已核验的 402。修订 `3ae86ce4be3ca9f5cb3ad99ff4f83e2852005626` 增加显式中断对账、无调用的本地重试及已存成功响应的本地恢复。早期 epoch 的悬空调用与替代作业同帧固化，保留首错、请求证据及扣费未决确认。替代由后续正常调度使用新键。原 402 核验路径保留。 / Adopted. The explicit owner path covers interrupted calls, local-only blockers and saved-success validation. An earlier-epoch orphan and its successor are recorded atomically, with prior evidence and unresolved billing acknowledged. Focused fixtures cover App shutdown, process replacement, owner authorization, refusal evidence, idempotency and fresh keys. R2 subsequently identified a distinct trigger. [R1-B1](r1-b1.md) |
+| B2 | **采纳并完成定向复验。** 原实现会因同目标的无关更新与同一主张重提丢失 `ADOPTED` 状态、回执链接及 Main 头部修正行。修订 `26e1d5624691551a4de57cf1ea03cea4d3c2a60a` 依原修正效果和当前权威依赖判断是否保留采纳；确需重审时保留上次成功回执。 / Adopted. Repeat field-patch and conflict proposals preserve an effective adoption across unrelated target edits. Legitimate reopening retains the last successful receipt. Focused fixtures verify both the finding and header bytes. R2 subsequently identified a distinct trigger. [R1-B2](r1-b2.md) |
 | N1 | **规模风险交 [#125](https://github.com/ExplodeCode6324/Secretary/issues/125)。** `authorityVersion` 散列全部 World 事实和 Settings 修订，无关变化可重置未完成前向审阅。 / Global dependency hashing may repeatedly reset pending forward checks under frequent unrelated World changes. Measure progress under representative churn in #125. |
 | N2 | **规模风险交 [#125](https://github.com/ExplodeCode6324/Secretary/issues/125)。** 每个目标加入全会话 World 事实，claim 规模随目标数和事实数乘积增长；每次到期一段。 / Claim enumeration grows with targets multiplied by session World facts. Measure full-sweep duration at scale in #125. |
-| N3 | **随 B2 处理，待回审。** 单次同步 `fieldContext` 读共享一次按需 World 快照及冲突集合。离线用例核对多行复用以及下一次读识别撤回。 / B2 shares the World snapshot and conflict scan within one synchronous correction read. A fixture verifies reuse and revalidation after withdrawal. [R1-B2](r1-b2.md) |
+| N3 | **随 B2 处理，R2 确认。** 单次同步 `fieldContext` 读共享一次按需 World 快照及冲突集合。离线用例核对多行复用以及下一次读识别撤回。 / B2 shares the World snapshot and conflict scan within one synchronous correction read. A fixture verifies reuse and revalidation after withdrawal. [R1-B2](r1-b2.md) |
 | N4 | **单列待关注。** `App.pump` 在其余工作前调用 `registerAlignmentDue`，异常可能跳过本轮 pump。当前复验缺该抛错边界的修订与验证证据。 / Open observation. An exception from due registration can skip the rest of a pump tick. The current evidence contains no fix or direct fault-boundary test. |
 
 R1 的首次缺陷复现及执行阶段首错留在两个修订回执中。B1 定向首次 0/1，B2 定向首次 1/4。B1 局部回归 96/96，B2 局部回归 68/68。 / The original 0/1 and 1/4 reproductions and intervening failures are preserved with the passing repair runs. Those separate fixture sets overlap the integrated verification below.
 
-## R2 · 本地候选和整体验证 / Local candidate and integrated verification
+## R1 修订后验收 / Local verification after R1
 
-R2 实施候选和离线测试起点为 **`68184b79a7aa5bfc176b3bec199d447980a18baa`**，相对 R1 的范围为 `2cec45b58e4d0566b355259b563e24295b14a776..68184b79a7aa5bfc176b3bec199d447980a18baa`。本记录所在提交只更新送审文档。已核对候选 `src` 树 `a726f4b720b22a53f4bf59eb9063218debbc3078`、`test_case` 树 `834254475a3a5067fd6e3e11ba6b4cc24d626ef7`、`test_case/offline/issue145` 树 `ff52e1d39d3d89ccd70dbae3d7904b37d840535a` 和 `package-lock.json` 对象 `9161d5290213b19eb791442ff173a26598c066ab`。 / The R2 package consists of the exact candidate and R1 delta above and this documentation follow-up. The earlier P15 run retains its original version.
+R2 实施候选和离线测试起点为 **`68184b79a7aa5bfc176b3bec199d447980a18baa`**，相对 R1 的范围为 `2cec45b58e4d0566b355259b563e24295b14a776..68184b79a7aa5bfc176b3bec199d447980a18baa`。R2 实际收到的文档提交为 `4a7687aff7d1af6a45810be2df74695b233fab26`。已核对候选 `src` 树 `a726f4b720b22a53f4bf59eb9063218debbc3078`、`test_case` 树 `834254475a3a5067fd6e3e11ba6b4cc24d626ef7`、`test_case/offline/issue145` 树 `ff52e1d39d3d89ccd70dbae3d7904b37d840535a` 和 `package-lock.json` 对象 `9161d5290213b19eb791442ff173a26598c066ab`。 / R2 reviewed the exact post-R1 documentation commit above, which has the same source, tests and dependencies as the tested candidate. The earlier P15 run retains its original version.
 
 使用 Node 22.22.0 和 PostgreSQL 18.6，两组分别初始化独立私有目录与 Unix socket，核对实际 PG 目录、进程 owner、socket、SQL 连接角色及空 TCP 监听地址。仅为测试进程提供本次 PG URL，源码测试使用合成响应和模拟传输。组末重新验证进程归属后停服，`pg_ctl status` 为 3，并核实 PID 文件及 socket 消失。 / Each group used a fresh socket-only local PostgreSQL cluster. Tests ran in local CI mode with a minimal environment and fixture responses. No provider dispatch, shared or agile facility, hosted CI or full benchmark ran.
 
@@ -57,11 +57,58 @@ git diff --cached --check
 
 两组首跑均退出 0，失败、取消及跳过均为 0。14 个变更 TS 文件格式检查及暂存空白检查通过。双语文档检查为 708 份 Markdown、5,235 条本地链接、零错误，148 个源文档、150 份本地化页面及 941 条翻译单元为当前版本。 / Both initial test runs passed with zero failures, cancellations or skips. Prettier, the staged diff check and bilingual documentation validation passed.
 
+## R2 · CHANGES_REQUIRED
+
+本机 Claude Code 以 `claude-opus-5-5` 独立复核准确提交 `4a7687aff7d1af6a45810be2df74695b233fab26`。原 R1 列举的关停、网络中断、在途崩溃、无调用及成功响应本地恢复已覆盖。同目标无关更新也不再撤销有效修正，N3 的单次投影共享 World 快照已确认。R2 另发现两种可复现的阻塞。私有复核结论 SHA-256 为 `43fd25ceae1b1927f2af7a049fe64d4f5eb5d80ab1d90380835679fe2b394c63`。
+
+Local Claude Code reviewed that exact documentation HEAD. It confirmed recovery for the original R1 triggers, correction retention after unrelated target edits and the N3 snapshot reuse. It issued CHANGES_REQUIRED for two additional triggers.
+
+### 实际覆盖 / Scope read by R2
+
+- R2 查阅 R1 结论、差异统计和完整差异中的源码及用例段落、API/数据/运维差异、四份送审记录、复核流程及英文计划的恢复条款。完整通读当时的 `memory-alignment.ts` 和 `alignment-authority.ts`，定向检查证据依赖、帧调用关联、传输、重试、Store、内存状态和 WP1 的 403 测试。 / R2 read the full source and test diff, selected manuals and all four review receipts, the review workflow and English recovery provisions. It read the two core modules in full and inspected targeted dependencies, call lookup, transport, retry, Store, memory state and the WP1 403 test.
+- 未查阅 schema.json 差异正文、i18n 与翻译、中文文档差异、WP6 两份测试的其余内容、alignment diagnostics、在线 harness 或运行台账。123/123、179/179、类型与文档检查、候选关系和树哈希为送审证据。R2 未执行命令、联网、访问私有运行数据或作出编辑。 / Schema diff contents, i18n, Chinese doc diffs, the remainder of the WP6 summary and owner tests, diagnostics, live harnesses and ledgers were outside R2's scope. R2 relied on the submitted runs and tree identities and ran no commands.
+
+### 发现和处置 / Findings and dispositions
+
+| 项 / ID | 处置及证据 / Disposition and evidence |
+| --- | --- |
+| R2-1 | **采纳，待 R3。** 旧 owner 路径对终局已知拒绝仍无恢复入口，包括 403、重试耗尽的 429/503、402 正文读取中断。修订 `d8ef4e312f2d04e7449a701598f1c9a33c55e7c4` 区分实际 fetch 拒绝和 SDK 或错误文本的状态，只有确证瞬态拒绝且无部分生成或用量迹象才可按既定边界重试。终局对账核对调用链、请求和 payload，记录证据类别、未决扣费确认和替代作业。原先可核验的专用 402 路径保留。 / Adopted. The explicit owner path covers terminal HTTP refusals and ambiguous outcomes with the appropriate evidence and unresolved debit recorded. It preserves prior attempts and seals the old slot before a successor can dispatch. Initial targeted reproduction was 0/9, repair rerun 9/9. The 46/47 intermediate failure and the recovered legacy retry-time boundary are preserved with 83/83 adjacent and 28/28 final focused results. [R2-1](r2-b1.md) |
+| R2-2 | **采纳，待 R3。** Task 活动或 Settings 变化使有效修正失去采用状态与头部说明。修订 `6a36cf7a103449f7157027cdb8a94125eb9899f3` 保留 Task/Execution/Operation 变化期间仍有效的修正，设置或相关 World 变化时支持绑定原回执的只读复核。复核期间按现行证据呈现修正，确认时恢复 ADOPTED，反证时按新证据替代，均不重放原写入。 / Adopted. Pending read-only checks preserve the supported correction. Confirmed review retains adoption and the receipt, and supersession ends adoption. Initial targeted reproduction was 0/5, with 62/62 final overlapping regressions. The Task fixture advanced Execution. Operation-only revisions remain untested. [R2-2](r2-b2.md) |
+| 传输门禁 / Transport guard | 保留 runner 的候选处理前保护和独立 transport 的传输前保护，两处使用同一判定函数。新增独立入口禁止已替代作业派发的用例。 / Both guarded call sites now share the same predicate. A direct-entry regression covers refusal to dispatch for a superseded job. [R2-1](r2-b1.md) |
+| N1/N2/N4 | N1/N2 交 #125 评估规模。N4 的 due 登记异常仍可能跳过 pump 剩余工作，继续开放。 / #125 retains the two scale questions. N4 remains open for the due-registration exception boundary. |
+
+## R3 · 本地候选和整体验证 / Local candidate and integrated verification
+
+R3 实施候选和离线测试起点为 **`67e28eb7270f08d7f466b7c8113acc8a2f5358e1`**，相对 R2 复核范围为 `4a7687aff7d1af6a45810be2df74695b233fab26..67e28eb7270f08d7f466b7c8113acc8a2f5358e1`。本记录所在提交只更新送审文档。源码树 `04a510c90b293a7a0c04e765f34968c0e5d234a3`，测试树 `a379b161da05d9312ec217ebbadbed2442e91988`，其中 #145 离线树 `6c71c4ab16089c7eb32d57efda5320c672e8aad7`，锁文件对象 `9161d5290213b19eb791442ff173a26598c066ab`。 / R3 receives that exact technical candidate and its delta from the reviewed R2 HEAD, along with this documentation follow-up.
+
+沿用 Node 22.22.0、PostgreSQL 18.6 和上轮归属核验，两组各建独立 Unix socket PG，只给离线测试进程注入本次的 DB URL。核对无 TCP 监听、数据库目录、进程主体、socket 和 SQL 角色。每组再次核验归属后停服，`pg_ctl status` 为 3，PID 文件及 socket 消失。 / Each local CI-mode fixture group used a fresh verified socket-only cluster and a minimal test environment. No provider calls, shared or agile facilities, hosted CI or full benchmark ran.
+
+```sh
+npm run check
+CI=true SECRETARY_TEST_DATABASE_URL="$isolated_pg_url" ./node_modules/.bin/tsx --test --test-concurrency=1 test_case/offline/issue145/*.test.ts
+CI=true SECRETARY_TEST_DATABASE_URL="$isolated_pg_url" ./node_modules/.bin/tsx --test --test-concurrency=1 \
+  test_case/offline/issue19/retry.test.ts test_case/offline/issue93/deadline.test.ts \
+  test_case/offline/issue124/{memory-state,main-delta,task-semantics}.test.ts \
+  test_case/offline/issue144/authority-natural.test.ts test_case/offline/issue146/world-admission.test.ts \
+  test_case/offline/issue147/{cycle-authority,regression-repair}.test.ts test_case/offline/runtime/settings.test.ts
+git diff --name-only --diff-filter=ACM 4a7687a..67e28eb -- '*.ts' | xargs ./node_modules/.bin/prettier --check
+npm run docs:check
+git diff --cached --check
+```
+
+| 本地首次执行 / First local run | 结果 / Outcome | 私有日志 SHA-256 / Private log SHA-256 |
+| --- | --- | --- |
+| `npm run check` | 通过 / Passed | `edb0084172bd41fd84c2d83ca5d108aa78e5933be1a4eb8d5cac58300583a5fb` |
+| #145 完整专项，14 个文件，含 SQL 水位及进程恢复 / Full #145 fixtures with SQL watermarks and process recovery | **144/144** | `9af53f5559a47de11389da7d89c68595b8341fe36a1e37d08994a1478fb8c1fe` |
+| 定向影响回归，10 个文件 / Ten affected regression files | **70/70** | `735ec3fa369129b3544f6784dce2d6eed8bb27295e9f513fc1ee4c8064c6d373` |
+
+两组首跑均退出 0，失败、取消及跳过均为 0。14 个变更 TS 的格式、暂存空白及双语文档核对通过。文档检查为 710 份 Markdown、5,262 条本地链接、零错误，148 个源文档、150 份本地化页面及 943 条翻译单元为当前版本。 / Both initial runs passed with zero failures, cancellations or skips. Prettier, the staged diff check and bilingual documentation checks passed.
+
 ## 后续验收 / Remaining acceptance
 
-WP6 原冻结和语义判读继续适用。B2 的只读复算匹配 P8 T1 原头部及 3/3 实际 Main 请求；该验证范围只涵盖投影。 / The read-only check reproduced the recorded P8 T1 header for all three Main requests. Earlier live outcomes retain their frozen versions. [R1-B2](r1-b2.md#wp6-私有证据只读复核--read-only-wp6-impact-check)
+WP6 原冻结和语义判读继续适用。R2-2 复用 B2 的只读复算，输出摘要相同，匹配 P8 T1 原头部及 3/3 实际 Main 请求。该验证覆盖当时的投影。 / The R2-2 read-only check reproduced the same P8 T1 header for all three historical Main requests. Earlier live outcomes retain their frozen versions. [R2-2](r2-b2.md#本地验证--local-checks)
 
 - A1–A6 仍是部分证据。T2 自然漏记约束及 MODEL 承诺前提未达，T3 未形成漏取消/恢复轨迹，T3U 保留旧范围。T4 两组普通维护终止继而容量阻塞，C16 原文退出、计划重启、冷读和后续使用未测。 / The natural omissions and missed cancellation/reinstatement did not occur, and T3U retained the prior scope. The terminal T4 failures prevented its C16 sequence. [WP6 continuation](wp6-continuation.md)
 - T5 第 10 步缺证，P8 T5 误判装订方法的权威性，P13 后问与 P15 owner 恢复各有独立证据。静默窗口两侧缺同版本 Main 请求，缺自然丢失后的再发现和最终产品完整真实优先级矩阵。 / Step 10 is still missing. The earlier binding-method mistake, the P13 follow-up and the P15 recovery retain separate outcomes. Both sides of a same-version quiet-window Main comparison, natural rediscovery and a full live priority matrix remain unverified. [Semantic assessment](wp6-interpretation.md)
 - R1 单列 #144 R2-1 普通 v5 新主题拒绝、T4 在启用对齐周期前即出现的 `SUMMARY_INVALID_CONSTRAINT_ADDITION` 及后续容量阻塞、原 provider 402。 / The review identified these inherited behaviors and the provider refusal separately from the two #145 code blockers.
-- 待独立 R2、当前候选托管 CI、Master 终审与合并授权、生产周期及 #125/#126 后续。完整 benchmark 按 Master 范围为 `NOT_REQUIRED_BY_MASTER_SCOPE`。 / Independent R2, hosted CI, Master’s final acceptance and merge authorization, production cadence and #125/#126 follow-up remain open.
+- 待独立 R3、当前候选托管 CI、Master 终审与合并授权、生产周期及 #125/#126 后续。完整 benchmark 按 Master 范围为 `NOT_REQUIRED_BY_MASTER_SCOPE`。 / Independent R3, hosted CI, Master’s final acceptance and merge authorization, production cadence and #125/#126 follow-up remain open.
