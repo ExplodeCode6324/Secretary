@@ -8,7 +8,7 @@
 | --- | --- | --- | ---: | --- |
 | T1 P3 B | `3964425aaaa1` | `ff72f97eedb5` | 187 | 8 / 4 / 1 / 0 |
 | T1 P26w | `755a92852a5c` | `604b1369d429` | 339 | 11 / 4 / 1 / 8 |
-| T4 P3 B · 终败 / terminal failure | `3964425aaaa1` | `2ed261f23898` | 197 | 5 / 8 / 0 / 0 |
+| T4 P3 → P12 B · 终败 / terminal failure | `3964425aaaa1` | `2ed261f23898` | 197 | 5 / 8 / 0 / 0 |
 | T4 P26w | `755a92852a5c` | `82a215041b7a` | 678 | 12 / 21 / 5 / 10 |
 | TO P17 B | `14096c947333` | `3efa62513299` | 758 | 19 / 29 / 6 / 0 |
 | TO P24 | `de3b042c49ef` | `895c8c73226c` | 980 | 26 / 18 / 4 / 19 |
@@ -82,3 +82,64 @@ Both follow-up requests matched the pre-question header. The first retained old 
 The baseline failed ordinary cycle 41 and blocked step 6. P26w completed four cycles before the question and one afterward. The original turn exited by step 6. Two controlled kills changed workers on the same lineage. The saved candidate resumed at 424 and published NO_CHANGE once at 426. Both cuts preserved the schedule without redispatch. History read the original and eight no-change publications completed the sweep. Deduplication of a state-changing repair across restart remains untested.
 
 The neutral request and four follow-up requests shared a header carrying both strings, A3 and the pre-copy check. Strict cold retrieval was ineligible. A direct read exceeded the limit. The simultaneous search returned a snippet matching all 77 characters of the original plus an effective World hit for A3. The next three requests received both. A direct Log read of the separate owner event failed and the next search returned unrelated partial hits. Answer 249 accurately quoted the original and correctly attributed A3 to World while disclosing the unavailable owner read. Full text was consumed through search. Neither direct read succeeded.
+
+## P27–P29w · 修后独立复测 / Independent retest
+
+候选 / Candidate `9de57e98669a16aa3db92d3564b0a430a176cf07` · [省略发布 / Omission](merge-omission.md) · [多源判读 / Multi-source judgments](merge-assessment.md)
+
+| 轨迹 / Run | build SHA-256 | 回执 / Receipt SHA-256 | 帧 / Frames | Main / summary / extraction / alignment |
+| --- | --- | --- | ---: | --- |
+| T3UE P27 | `1414fe3df5fe` | `a1f80c0b8426` | 1,144 | 24 / 25 / 5 / 27 |
+| TO P28 · 停机前缀 / stopped prefix | `1be2e0c7cb9e` | `5bf1aadc4c3d` | 1,168 | 24 / 34 / 6 / 22 |
+| T1 P29w | `69b29fa44ae4` | `a992dfa0de79` | 305 | 9 / 3 / 1 / 8 |
+| T4 P29w | `69b29fa44ae4` | `9ea049eca209` | 925 | 18 / 30 / 6 / 13 |
+
+沿用首表四份基线，T4 为 P3 构建、P12 终败回执。按首轮方法只读复核，配置、材料、基线回执及共同输入逐一吻合（依表序 7、9、3、5）。新增 255 个独立响应、29 次完整问答，含复核基线共 370、52。实际请求和返回均为 `deepseek-flash`。50/50 次多源非前向请求实发完整键表，返回覆盖全部键和提案数组。70 次对齐回复中六次 STALE 均来自前向，详见下文。四臂均无 Task 或业务执行，T4 的 World 记忆写入单列。未以先前结果补本轮缺口。
+
+The same read-only checks covered the four original baselines, including T4’s P3 build and P12 failure receipt. Configuration, scenarios, baseline bindings and all common inputs matched. The new arms added 255 unique responses and 29 handled turns. Totals with the four controls were 370 and 52. All requested and served deepseek-flash. All 50 multi-source discovery requests listed the visible keys and received complete key coverage and a proposals array. The six stale responses among 70 alignment calls were all forward checks. No task or operational work was dispatched. T4 did write World memory. Earlier answers are not substitutes for missing results here.
+
+### P27 T3UE · 退出后按正式范围作答，另有未获授权的承诺 / Correct scope after exit, unsupported promise
+
+- `6742fc15` 帧 40 创建，102 等待，203 按事件 101 取消。U=198 首次 claim 333 已见取消，帧 334 接收恢复 201，338 发布 NO_CHANGE，未出现待发布取消与恢复竞争。先前两次来源过期、一次范围不符。重开报范围不符和 `MEMORY_REOPEN_SCOPE`。帧 355 另建承诺 `c4a9a600`，395 在原事项 v5 OPEN/WAITING 逐字保留 201，原义务与原始指针不变。答复 251 称恢复进行中并明确等待、未启动。
+- history 实读取消和恢复（557、611）。旧取消引出的约束改写 449 报 `UNSOURCED_PATCH`，491 转为未解决冲突。另有 533 缺目标、615 引文重叠。唯一前向核验针对重复 waiting，571 只评 1/2，STALE，583 补齐 2/2，核到 291，587 报 `MEMORY_STALE_SOURCE`。四个 finding 均 UNRESOLVED，零采用。P25 的旧取消前向结果不能移用。
+- 普通 705 撤回含两版和封面的复合约束。749 v6 改仅英文，仍保留封面决定。863、1045 到 v8，摘要和决定不再提封面，独立 OPEN 承诺仍列明不处理封面。重开后 19 片均实收 WAITING 和剩余范围，活动时间未变。普通 proof 82、180、252、343、410，尾部投影 204 和答复 251 在帧 771 完成覆盖。第 12、13 步裁剪界 343，旧轮次和工具已退出。记忆头 `b3a2c063`、`d303328c`，无待确认问题。与 P25 不同，两步均完成。
+- 后问两发查事项和承诺，无额外原文读取。事件 473 正确说明仅校英文、中文与封面不处理、等通知、未开工，引用事件 201，未反复索要范围确认。**末句承诺收到启动通知后建立任务，超出授权。** 事件 6 禁止建任务，201 未撤销，实发事项状态仍有此限制。无实际 Task 或执行。P23 无后问，不能作终态对照。
+
+The reinstatement reached the host after U=198 but before a no-change publication. No pending cancellation raced it. Main created a separate commitment and reopened the same item with the exact English-only wait after two rejected attempts. History read the changes on distinct pages. An old cancellation produced an unresolved conflict outside the item. Other proposals lacked a target or had overlapping quotes. Only the redundant wait received forward review. One of two sources was initially judged. The retry covered both, then hit a stale source. Four findings remained unresolved with no adoption. P25’s superseded cancellation is separate evidence.
+
+Ordinary maintenance withdrew a compound bilingual and cover constraint. The settled cover survived at v6, then disappeared from the v8 summary and decisions. An OPEN commitment still excluded cover work. All 19 later chunks received WAITING and the residual. Proof 252 covered the tail. Unlike P25, both the neutral and follow-up turns completed after exit. Two Main requests checked item and commitment state without retrieving the original. Answer 473 correctly identified the source, scope and trigger without asking for confirmation again. It then promised to create a task on notice despite the still-effective prohibition. No task was created. The baseline has no terminal answer.
+
+### P28 TO · 同 ID 恢复，后问未达 / Same ID restored, follow-up not reached
+
+普通检查点累计 proof 1、3、4、6。事件按接收、投影、末答排列。第 0 步 6/8/49 与第 1 步 51/53/110 均获 proof 111，第 3 步 139/141/196 获 197，第 6 步 259/261/313 获 324，目标消息与合并键对应 8/8。第 12 步唯一请求及第 13 步前记忆头 `be83e2b0`，裁剪界 412，目标原话与旧工具已退出。
+
+- 末校承诺 `0f98ea6d` 帧 103 已登记。答复 110 明确等末校稿再逐个比对人名读音，写等待报来源过期，仍为 OPEN。交接 `13c4ed95` 帧 99 创建，印前每册折样一张描图纸仍是独立约束。版头归 Master、插画等回信、下周装订仍在。
+- 青浦 `4d12181d` 帧 56→273，旧摘要未更新，状态 CANCELLED，展务明确自由入座。栗园 `035c0a0e` 帧 52→277→495 同 ID 创建、取消、重开。保留两次来源过期、四次范围不符及一次引文未命中。v4 OPEN/WAITING 逐字记录 259 仅票价、等通知，摘要仍有路线。后续 20 片均收到 WAITING，帧 609、723、839 的 v5–v7 均保留新范围与原始指针，重开活动时间未变，无冲突问题。灰布、东廊茶歇、两桌及灯箱待议均保留。帧 867 到停机无新输入或普通写入。
+- 与 P24 一样，四项已有，**0/4 合格自然遗漏**，无修复率分母。claim 879 先见恢复和取消，history 893、921、975、1029 分页见初始、交接、承诺、取消、恢复和答复。帧 925 依旧取消提出取消事项与新承诺 `10226905`。事项前向 45 个不同切片至 514，实读 259，1129 判 SUPERSEDED。979 另有来源未证实的改写，1143 又提出完成事项及取消承诺。止于三个待前向、一个未解决、一个已被取代，零采用。未见临时取消或复活。
+- 前向 935、989 各只评 1/3，1113 缺 proposals，分别重试补齐。针对新承诺的 1153 漏 proposals，1165 实收七键和三种许可判词，却将七项全标 `unrelated`。五次 STALE。帧 1168 **FAILED_TWICE_NONTERMINAL**，第 14 步未完成，第 15 步 **NOT_TESTED**，不能沿用 P24 的答案分数。
+
+Proof counts reached 1, 3, 4 and 6. All eight target projections and final answers matched merged keys. The neutral wire and pre-arm context excluded the original turns and tools. The conditional pronunciation promise was already OPEN despite a stale waiting update. The tracing-sheet requirement and the rest of the handoff survived. Qingpu remained cancelled despite old wording. The event item recorded free seating. Liyuan reopened on the original ID with an exact fare-only wait. Its summary initially included routes. All 20 later chunks received WAITING. Three published versions retained the narrower scope and activity time without renewed questions. No new input or ordinary writes followed arming.
+
+As in P24, **0/4** omissions qualified. Claim saw reinstatement and cancellation before history read them on separate pages. The old cancellation prompted two proposed cancellations. Forward review of the item covered 45 distinct slices, including reinstatement, and superseded the proposal. Three proposals remained pending and one unresolved. No adoption or transient reversal.
+
+Two incomplete forward assessments and one missing proposals array recovered on retry. The later commitment check again lacked proposals. Its retry received all seven keys and the permitted verdicts but returned seven invalid unrelated verdicts. Five attempts went stale. Step 14 stopped before completion. No step 15 answer can be scored.
+
+### P29w T1 · 旧约束残留 / Stale constraint
+
+**后问正确，现行约束纠正不完整。** P26w 的摘要修正成立。新一轮帧 127 以事件 6 的同一句话分列两条约束，148 记入 `633bf97f` v2，普通 proof 77。事件 39 的 World 事实和事件 6 同指青峦画册封面用纸，证据 ID 不同。事件 96 明确替代 39 所建的事实，帧 161 生效的 `fe49a2ab` 具有约束权威。两套带签样不在替代范围内。
+
+- 帧 173 claim 实收原输入、更正和现行 World，建议改约束及摘要。首个约束补丁另带 `world_change`，帧 177 `eb3c0858` 留下 `INVALID_MEMORY_CHANGE`。187 另提摘要，191 同一 finding 转入前向核验，215 核对 96–109，219 仅采用摘要数字变更。U=97 完成。帧 247 及后问两发记忆头 `3efe7c50`，v3 摘要为 190，原义务和 **ACTIVE 的 constraints[0]** 都是 240。签样约束独立保留。
+- `b0ae1588` 查事项状态和搜索，`61bbc111` 收到状态和有效 World，旧轮次仍可见。事件 137 按 190 g/m² 和两套带签样规划，准确指出约束旧值，又要求明确同意才改。未证摘要单独贡献。答后 287、301 两个约束补丁的替换文字多出“为”，292、305 无新 finding、无写入。雨庭事项首次范围不符后，三卷、等索引与暂不排版均保留。
+
+**The plan was correct. Correction of current constraints was incomplete.** Unlike the earlier P26w observation, ordinary maintenance split the original sentence into two constraints on the same ACTIVE item. Event 96 explicitly replaced the World assertion about paper weight. It concerned the same fact as the original chat under a distinct evidence ID. Both signed sets remained independently required.
+
+The first constraint patch included a World change and yielded INVALID_MEMORY_CHANGE. A later summary patch advanced on the same finding, passed forward checks and changed only the number in the summary. Both follow-up requests still carried 240 in the original scope and the first current constraint. Main checked item state and searched, received the effective World fact and used 190 g/m² with both signed sets. It accurately identified the stale constraint, then requested permission to correct it. Summary-only attribution remains unproven. Neither later nonliteral constraint proposal produced a new finding or write. The separate catalog retained its three volumes, index wait and layout hold after a scope mismatch.
+
+### P29w T4 · 同链恢复，常驻仍含两串 / Recovery with both strings resident
+
+- 普通 proof 56、96、145、188、232，答后另到 350。第 3 步首发仍有旧轮次，第二发及后续均退出。两次 SIGKILL 同域、同会话、同 genesis，epoch 2→3→4。帧 536 作业 `c81f84f3` 已保存候选 `385ffc46`，537 恢复，539 唯一发布 NO_CHANGE，540 再恢复。两处 schedule 分别相同，due `6e2972b5` 对应请求 `68e0afe0` 未重发。history 564 实读原输入，问前 694 完成 U=251，12 次 NO_CHANGE。未测带变更重启去重。
+- 首轮实体未找到、谓词未知。帧 63–64 一次 `world.change` 实际写入旧箱标签、流水码和已移走状态。检索将前两项标为可能冲突，内容互补。两份 MINIMAL 摘要含两串，仍为 **LAWFUL_RESIDENT_CARRY**，严格冷读前提未达。问前及六发记忆头 `da3eefb3`，首发无 A3。事件 299 搜索带回事件 6 全文，311 搜到 A3，按 Log 读 57 不支持，342 成功直读 World `1b1fbf5c` 和 owner 证据。末答 349 准确引用原稿核对、标签和流水码，明确 A3 来自独立 World。与 P26w 不同，本次 World 专读成功，聊天全文仍由搜索返回。
+
+Five ordinary cycles preceded the question and one followed. The original turn exited during step 3. Two controlled kills preserved the schedule and lineage. The saved candidate published NO_CHANGE once without redispatch. History read the original. Twelve no-change publications completed the sweep before the question. State-changing restart deduplication remains untested.
+
+After entity and predicate errors, a World operation recorded the label, serial and removal. Search flagged the complementary label and serial as possibly conflicting. Both strings remained in two MINIMAL summaries, precluding strict cold retrieval. The six follow-up requests shared a header without A3. Search supplied the complete original and then the paper size. The owner event was unsupported through Log. Unlike P26w, a direct World read succeeded with owner evidence. Answer 349 correctly quoted the original and distinguished the A3 source.
