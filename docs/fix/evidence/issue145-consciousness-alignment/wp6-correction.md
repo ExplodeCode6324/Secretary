@@ -62,3 +62,32 @@ git diff --cached --check
 The larger run passed 107 tests with one PostgreSQL skip. The skipped pressure case passed separately on a verified private socket-only cluster, with 19 completed boundaries, one pending and 18 compactions. The cluster was stopped and its status checked.
 
 The initial type check caught an incomplete ledger row. The first new suite passed one of two tests because a real pressure summary added unrelated items between observations. Type checks also caught an invalid stream assignment, message types and a test callback returning an unexecuted function. The corrected focused suite passed all three cases. These fixtures verify transport content and host behavior, with scripted judgments only. No live answer, complete benchmark, CI, independent review or deployment is claimed here.
+
+## P7 后续修正 / Follow-up on P7
+
+P7 T1 的提问前快照中，事项的两个可编辑列表都为空，原值在复合摘要和原始义务范围。只读核对请求与响应，四份相关提案中三份给出精确的完整旧摘要和只改一处的新摘要。首份因整段新摘要不在引文中被拒为 `UNSOURCED_PATCH`。另一份误把摘要片段定位到空列表首项，前向判断虽确认，写入时仍被 `MEMORY_FIELD_PREIMAGE_MISMATCH` 拒绝。最终 Main 查到 World 新值，却因事项冲突要求确认。没有提问前修复证据。普通维护的候选处置不在本补丁中处理，未代签审批。
+
+程序 `84982a42e58661c236044b52d0fe91172c4bab35` 接在 `e1750c9` 之后。含事项的发现请求区分真实列表元素和摘要片段，摘要前向请求核对变动主张和保留条件。完整前像、目标 revision、精确 scope、来源引文与完整前向 proof 仍是门槛。
+
+- 新的 `replace.from` 必须在旧摘要中唯一，`replace.to` 逐字来自当前认证引文。只允许使用二者重建出完全相同的新摘要。无模式、模糊匹配或跨字段替换。对齐增量保留完整前后像及局部证据，读回只注明替代片段。
+- 已有整段引文写法保留。缺少显式片段、完整新摘要又不在引文中的提案，只接受受限的 World 校验。当前引用须为有效 Master World 事实的完整值，直接替代同主体、谓词和主题下有活跃证据的已替代 Master 事实。两份事实之间仅允许单个完整 Unicode 词变化。该词必须在摘要中唯一，并且同一替换逐字重建完整新摘要。保存前序 World 身份和 revision，相关版本进入依赖。两种核验同时适用时须同时通过。
+- 既往列表定位错误保留。只有同一来源和目标的另一份合法摘要提案才能在此路径重开对应未解决前像错误。旧 proof 不复用，必须重新持久化 pending 和检查全部后继。语义指代及引文覆盖的含义继续由判断模型和前向核对负责。分词边界不清、旧词重复等不满足精确校验时，不从模型改写反推授权。含事项的发现提示改变，模型回答和容量分段可能变化。
+
+The live P7 T1 trace exposed a general authorization gap. Three proposed complete summaries retained the sibling clause, but the host required the whole new summary to occur in a quote about just one change. Another proposal pointed at an empty list. Main later found the corrected World value but still asked for confirmation. The new contract verifies the complete preimage, one unique phrase, its sourced replacement and the complete reconstructed result. A linked pair of Master World facts can witness a single whole-word substitution. Invalid list edits are never redirected. An eligible new proposal must pass a new forward check. Scope, lifecycle, ordinary approval policy and unrelated clauses stay unchanged.
+
+```sh
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 \
+  test_case/offline/issue145/{wp2-review,wp3-authority,wp4-product,wp6-response,wp6-correction}.test.ts
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 test_case/offline/issue145/wp6-summary.test.ts
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 test_case/offline/issue145/{wp6-summary,wp6-correction}.test.ts
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 test_case/offline/issue145/{wp3-authority,wp6-summary}.test.ts
+npm run check
+npx prettier --check $(git diff --name-only e1750c9 84982a4 | grep '.ts$')
+npm run docs:localize
+npm run docs:check
+git diff --cached --check
+```
+
+初期回归 59/59，期间补强回执片段读回检查以及重新提案须已有 CONFIRMED 前向记录。新测试首次 3/3，最终修正两文件 6/6，权限和摘要两文件 25/25，重叠不累加。后两组日志 SHA-256 分别为 `b45d068879cf539bd671ff930a9cd1a8d5eff1584aff0d258a1094b9ab0f54de`、`ae49123c97dbd6325e48e7283822d132bfa2089b561a7b78a64db82168771d85`。合成 fixture 覆盖唯一性、错字段、缺引文、越界改动、同句未变条件、World 前序版本、Log 纠错重提及前向证明、旧活动与范围保持。未开展新的实模派发，真实 P7 后续结果由 WP6 独立冻结和判读。
+
+Early regressions passed 59/59. The focused tests passed 3/3, followed by overlapping final runs of 6/6 and 25/25. No hosted CI, deployment or live semantic result is inferred from those offline fixtures.
