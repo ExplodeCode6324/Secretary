@@ -29,6 +29,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `retry_at` | Time or null | No |  Related: [Time](Time.md) |
 | `alignment_http_402_ref` | ObjectRef or null | No |  Related: [ObjectRef](ObjectRef.md) |
 | `guidance_cutoff` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
+| `alignment_rejection_status` | integer or null | No |  |
 
 ## Combined constraints
 

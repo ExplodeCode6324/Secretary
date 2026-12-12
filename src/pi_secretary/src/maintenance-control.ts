@@ -194,8 +194,11 @@ export function maintenanceControl(
       operation_id: operationID,
       action: command.action,
       job_id: command.alignment_job_id,
-      call_id: command.call_id,
-      replaced_by: frame[1].id,
+      call_id: "call_id" in command ? command.call_id : null,
+      replaced_by: frame[1]?.id ?? null,
+      ...("mode" in command && command.mode === "reconcile_interruption"
+        ? { acknowledge_unresolved_debit: command.acknowledge_unresolved_debit }
+        : {}),
       evidence,
     };
     const decision = store.event(

@@ -25,6 +25,7 @@
 | `retry_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
 | `alignment_http_402_ref` | ObjectRef 或 null | 否 |  关联：[ObjectRef](ObjectRef.md) |
 | `guidance_cutoff` | integer | 否 |  {"minimum": 0, "maximum": 9007199254740991} |
+| `alignment_rejection_status` | integer 或 null | 否 |  |
 
 ## 组合约束
 

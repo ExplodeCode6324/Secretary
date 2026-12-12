@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import type {
   AlignmentJob,
+  ModelCall,
   AlignmentSweep,
   AlignmentFinding,
   Context,
@@ -29,7 +30,8 @@ import {
   AlignmentStale,
   type AlignmentRunner,
 } from "../../../src/pi_secretary/src/memory-alignment-contract.ts";
-import { retryAlignment } from "../../../src/pi_secretary/src/memory-alignment.ts";
+import { maintenanceControl } from "../../../src/pi_secretary/src/maintenance-control.ts";
+import { coreIdentity } from "../../../src/pi_secretary/src/core-identity.ts";
 import { budgetConfig } from "../../../src/pi_secretary/src/budget.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { base, id, revise, hash } from "../../../src/pi_secretary/src/store.ts";
@@ -43,6 +45,37 @@ const job = (app: App) =>
     "AlignmentJob",
     schedule(app).owner_job_id ?? schedule(app).last_job_id!,
   );
+function unblock(app: App) {
+  const { store, host } = app,
+    failed = job(app);
+  const call = failed.call_id
+    ? store.get<ModelCall>("ModelCall", failed.call_id)
+    : null;
+  return maintenanceControl(
+    store,
+    fixtureModel,
+    host.sessionID,
+    { kind: "local-owner", owner_id: coreIdentity(store).owner_id },
+    id(),
+    {
+      action: "retry_alignment",
+      alignment_job_id: failed.id,
+      expected_job_revision: failed.revision,
+      note: "Checked the isolated journal",
+      ...(call
+        ? {
+            mode: "reconcile_interruption",
+            call_id: call.id,
+            expected_call_revision: call.revision,
+            request_sha256: call.request.sha256,
+            payload_event_id: null,
+            payload_sha256: null,
+            acknowledge_unresolved_debit: true,
+          }
+        : { mode: "retry_local" }),
+    },
+  );
+}
 const memory = (app: App) =>
   app.store.get("Consciousness", app.host.session.consciousness_id);
 const tick = async (app: App) => {
@@ -377,7 +410,36 @@ for (const mode of [
           assert.equal(current.state, "FAILED");
           assert.match(current.first_error!, /ALIGNMENT_TRANSPORT_UNKNOWN/);
           assert.equal(current.next_attempt_at, null);
-          assert.equal(retryAlignment(store, host.sessionID), false);
+          const prior = store.get<ModelCall>("ModelCall", current.call_id!);
+          if (mode === "IN_FLIGHT") {
+            assert.equal(store.inFlightEpoch(prior.id), old.owner_epoch);
+            assert(current.owner_epoch > old.owner_epoch);
+          }
+          const sequence = store.sequence;
+          unblock(app);
+          assert.equal(store.sequence, sequence + 1);
+          assert.equal(sends, 0);
+          const sealed = store.get<ModelCall>("ModelCall", prior.id);
+          assert.equal(sealed.state, "INTERRUPTED");
+          assert.equal(sealed.retry_at, null);
+          assert.deepEqual(sealed.request, prior.request);
+          if (mode === "IN_FLIGHT") {
+            assert.equal(sealed.error, "PROCESS_INTERRUPTED");
+            assert.equal(store.inFlightEpoch(prior.id), undefined);
+          } else assert.deepEqual(sealed, prior);
+          const replacement = job(app);
+          assert.equal(replacement.replaces_id, current.id);
+          const resumed = await open("10", (...args) => {
+            sends++;
+            return fixtureStream(...args);
+          });
+          retryRuntime.set(resumed.store, { now: () => at });
+          resumed.host.alignmentRunner = host.alignmentRunner;
+          await tick(resumed);
+          assert.equal(job(resumed).id, replacement.id);
+          assert.equal(job(resumed).state, "NO_CHANGE");
+          assert.equal(sends, 1);
+          assert.deepEqual(resumed.store.get("ModelCall", prior.id), sealed);
         } else {
           assert.equal(current.state, "NO_CHANGE", current.first_error ?? "");
           assert(current.result_ref);
@@ -638,14 +700,19 @@ test("unchanged errors block across due triggers and restarts, explicit recovery
     await tick(re);
     assert.deepEqual(job(re), blocked);
     assert(schedule(re).pending);
-    assert(retryAlignment(re.store, re.host.sessionID));
+    unblock(re);
+    assert.equal(job(re).replaces_id, blocked.id);
+    assert.deepEqual(job(re).due, blocked.due);
     await tick(re);
     assert.equal(job(re).state, "NO_CHANGE");
     assert.equal(job(re).no_progress_count, 0);
-    assert.equal(job(re).first_error, blocked.first_error);
+    assert.equal(
+      re.store.get<AlignmentJob>("AlignmentJob", blocked.id).first_error,
+      blocked.first_error,
+    );
   }));
 
-test("terminal transport failure rejects bare host retry and releases the ordinary owner", () =>
+test("terminal transport refusal rejects interruption reconciliation and releases the ordinary owner", () =>
   fixture(async (open) => {
     let sends = 0;
     const app = await open("5", (...args) => {
@@ -667,7 +734,7 @@ test("terminal transport failure rejects bare host retry and releases the ordina
     ms += 10000;
     await tick(app);
     assert.equal(sends, 1);
-    assert.equal(retryAlignment(store, host.sessionID), false);
+    assert.throws(() => unblock(app), /ALIGNMENT_CALL_CONFLICT/);
     await tick(app);
     assert.equal(sends, 1);
     assert.deepEqual(job(app), failed);
@@ -783,9 +850,10 @@ test("timeout blocks uncertain transport and rejects invalid schedule mutations"
         ]),
       /ALIGNMENT_SCHEDULE/,
     );
-    assert.equal(retryAlignment(store, host.sessionID), false);
+    const blocked = job(app);
+    unblock(app);
     assert.equal(sends, 1);
-    assert.equal(job(app).replaced_by, null);
+    assert.equal(job(app).replaces_id, blocked.id);
   }));
 
 test("alignment publication cannot change memory under NO_CHANGE", () =>

@@ -248,7 +248,12 @@ export function durableStream(
       context = store.read<Parameters<StreamFn>[1]>(last.request);
       budget = assertRequestBudget(model, context.messages, budgetOptions);
     }
-    if (purpose === "ALIGNMENT" && last?.state === "IN_FLIGHT")
+    if (
+      purpose === "ALIGNMENT" &&
+      (last?.state === "IN_FLIGHT" ||
+        ((last?.state === "FAILED" || last?.state === "INTERRUPTED") &&
+          !last.retry_at))
+    )
       throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (last?.state === "IN_FLIGHT") {
       last = revise(last, {
@@ -432,17 +437,20 @@ export function durableStream(
               // SDK onResponse runs only after withResponse succeeds; fetch captures error headers too.
               fetch: async (url, init) => {
                 try {
+                  if (purpose === "ALIGNMENT") signal.throwIfAborted();
                   const response = await (options?.fetch ?? globalThis.fetch)(
                     url,
                     init,
                   );
+                  // Capture a rejection before awaiting its body: cancellation
+                  // during the read must not turn it into an unknown outcome.
+                  status = response.status;
                   if (purpose === "ALIGNMENT" && response.status === 402)
                     refusal = await rejectionBytes(response);
                   else
                     void providerPromptTokens(response.clone(), (value) => {
                       rawPrompt = value;
                     });
-                  status = response.status;
                   after = response.headers.get("retry-after");
                   return response;
                 } catch (error) {
@@ -460,6 +468,7 @@ export function durableStream(
                   payload,
                   actualModel,
                 );
+                if (purpose === "ALIGNMENT") signal.throwIfAborted();
                 const final = changed === undefined ? payload : changed;
                 const facts = assertFinalPayload(
                   actualModel,
@@ -609,6 +618,7 @@ export function durableStream(
           status,
           options?.signal?.aborted,
         );
+        const rejection = transportStatus(error, status);
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,
@@ -617,6 +627,12 @@ export function durableStream(
           failure_kind: kind,
           ...(purpose === "ALIGNMENT"
             ? {
+                alignment_rejection_status:
+                  Number.isInteger(rejection) &&
+                  rejection >= 400 &&
+                  rejection <= 599
+                    ? rejection
+                    : null,
                 alignment_http_402_ref:
                   kind === "PERMANENT" &&
                   status === 402 &&

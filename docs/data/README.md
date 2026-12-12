@@ -48,7 +48,7 @@
 | [Session](Session.md) | 16 | 逻辑主会话；状态变化由宿主单写，进程停止仍保留。 |
 | [Input](Input.md) | 18 | 外部输入；工具返回不创建此对象。 |
 | [Context](Context.md) | 34 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
-| [ModelCall](ModelCall.md) | 19 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
+| [ModelCall](ModelCall.md) | 20 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 26 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |

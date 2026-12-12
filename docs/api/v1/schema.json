@@ -9273,78 +9273,261 @@
       ]
     },
     "AlignmentRetryCommand": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "request_id": {
-          "type": "string",
-          "format": "uuid"
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "payload_event_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "payload_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "http_status": {
+              "const": 402
+            },
+            "rejection_body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "rejection_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "payload_event_id",
+            "payload_sha256",
+            "http_status",
+            "rejection_body",
+            "rejection_sha256",
+            "note"
+          ]
         },
-        "action": {
-          "const": "retry_alignment"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "reconcile_interruption"
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "acknowledge_unresolved_debit": {
+              "const": true
+            },
+            "payload_event_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload_sha256": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "acknowledge_unresolved_debit",
+            "payload_event_id",
+            "payload_sha256"
+          ]
         },
-        "alignment_job_id": {
-          "type": "string",
-          "format": "uuid"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "resume_saved"
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "response_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "response_sha256"
+          ]
         },
-        "expected_job_revision": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "call_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "expected_call_revision": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "request_sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "payload_event_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "payload_sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "http_status": {
-          "const": 402
-        },
-        "rejection_body": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
-        },
-        "rejection_sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "note": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 4000
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "retry_local"
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode"
+          ]
         }
-      },
-      "required": [
-        "request_id",
-        "action",
-        "alignment_job_id",
-        "expected_job_revision",
-        "call_id",
-        "expected_call_revision",
-        "request_sha256",
-        "payload_event_id",
-        "payload_sha256",
-        "http_status",
-        "rejection_body",
-        "rejection_sha256",
-        "note"
       ]
     },
     "CycleControlCommand": {

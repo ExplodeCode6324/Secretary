@@ -221,6 +221,60 @@ export type WorldClaimKind =
  */
 export type MaintenanceControlCommand =
   CycleControlCommand | AlignmentRetryCommand;
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "AlignmentRetryCommand".
+ */
+export type AlignmentRetryCommand =
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      payload_event_id: string;
+      payload_sha256: string;
+      http_status: 402;
+      rejection_body: string;
+      rejection_sha256: string;
+      note: string;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "reconcile_interruption";
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      acknowledge_unresolved_debit: true;
+      payload_event_id: string | null;
+      payload_sha256: string | null;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "resume_saved";
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      response_sha256: string;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "retry_local";
+    };
 
 export interface ApiV1Definitions {}
 /**
@@ -3142,25 +3196,6 @@ export interface CycleControlCommand {
    */
   authorization_event_ids?: string[];
   request_id: string;
-}
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "AlignmentRetryCommand".
- */
-export interface AlignmentRetryCommand {
-  request_id: string;
-  action: "retry_alignment";
-  alignment_job_id: string;
-  expected_job_revision: number;
-  call_id: string;
-  expected_call_revision: number;
-  request_sha256: string;
-  payload_event_id: string;
-  payload_sha256: string;
-  http_status: 402;
-  rejection_body: string;
-  rejection_sha256: string;
-  note: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema

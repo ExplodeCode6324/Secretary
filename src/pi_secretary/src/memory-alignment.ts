@@ -254,26 +254,6 @@ export function replacementFrame(
   ] as const;
 }
 
-/** Local deterministic recovery only. A call ID alone never proves
- * reconciliation. Terminal transport failures require the owner command. */
-export function retryAlignment(store: Store, sessionID: string) {
-  const schedule = alignmentSchedule(store, sessionID);
-  if (!schedule.owner_job_id) return false;
-  const job = store.get<AlignmentJob>("AlignmentJob", schedule.owner_job_id);
-  const call = alignmentCall(store, job);
-  if (job.state !== "FAILED" || (call && call.state !== "RESPONSE_SAVED"))
-    return false;
-  store.commit([
-    revise(job, {
-      next_attempt_at: new Date(retryNow(store)).toISOString(),
-      owner_epoch: store.epoch,
-      no_progress_count: 0,
-      failure_fingerprint: null,
-    }),
-  ]);
-  return true;
-}
-
 /** Exactly one segment per acquisition. A runner may checkpoint and yield
  * earlier. No retry, polling or draining loop owns the maintenance promise. */
 export async function runAlignment(host: Host, runner: AlignmentRunner) {

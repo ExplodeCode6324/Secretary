@@ -149,6 +149,12 @@ export class Store {
   private records = new Map<string, Stored>();
   private recordsByType = new Map<string, Map<string, Stored>>();
   private modelCallsByLogicalKey = new Map<string, Map<string, ModelCall>>();
+  // Rebuilt from the actual dispatch transaction, even for old journals.
+  // A resumed job may already have a new owner while its call is orphaned.
+  private inFlightEpochs = new Map<string, number>();
+  inFlightEpoch(callID: string) {
+    return this.inFlightEpochs.get(callID);
+  }
   private recordOrder = new Map<string, number>();
   private latestWorkingMemoryJobs = new Map<string, string>();
   /** Current owner lookup, rebuilt during replay without scanning job history. */
@@ -1101,6 +1107,9 @@ export class Store {
       if (r.record_type === "DecisionRequest" && r.answer_request_id)
         this.decisionAnswerRequests.add(r.answer_request_id);
       if (r.record_type === "ModelCall") {
+        if (r.state === "IN_FLIGHT")
+          this.inFlightEpochs.set(r.id, txn.owner_epoch);
+        else this.inFlightEpochs.delete(r.id);
         const previous = this.records.get("ModelCall:" + r.id) as
           ModelCall | undefined;
         if (previous?.logical_key && previous.logical_key !== r.logical_key) {
