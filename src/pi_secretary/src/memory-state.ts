@@ -55,6 +55,7 @@ export type Delta = {
   interpretation: string;
   obligation_scope: string;
   residual_scope?: string;
+  reopen_progress?: "WAITING" | "PARTIAL";
   text?: string;
   task_refs?: string[];
 };
@@ -213,6 +214,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     partial = false,
     success = false;
   const texts: string[] = [];
+  let latestMasterText: string | undefined;
   for (const eventID of delta.source_event_ids) {
     const input = claimed.find((i) =>
       store.inputAcceptedEventIDs(i.id).includes(eventID),
@@ -229,7 +231,9 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     if (input.producer === "MASTER") {
       if (event.actor !== "MASTER_UI" || input.failure_action)
         fail("MEMORY_INVALID_MASTER_SOURCE");
-      texts.push(store.bytes(input.payload).toString());
+      const text = store.bytes(input.payload).toString();
+      texts.push(text);
+      if (event.sequence > sequence) latestMasterText = text;
       master = true;
       refs.push(input.payload);
     } else if (input.feedback_id) {
@@ -271,6 +275,13 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     !texts.some((text) => text.includes(delta.source_quote))
   )
     fail("MEMORY_QUOTE_NOT_IN_SOURCE");
+  // An unrelated newer event must not lend a stale quote its sequence or
+  // elevate a Task report into permission to reopen.
+  if (
+    delta.change === "reopen" &&
+    (taskRefs.size || !latestMasterText?.includes(delta.source_quote))
+  )
+    fail("MEMORY_REOPEN_REQUIRES_NEW_MASTER_SOURCE");
   return {
     refs: [...new Map(refs.map((r) => [r.sha256, r])).values()],
     sequence,
@@ -481,6 +492,9 @@ function fillsReopen(
   );
 }
 
+const reopenHint =
+  "Retry reopen on this ID without text. For a narrower scope set reopen_progress=PARTIAL or WAITING if on hold. Quote one new Master instruction including limits and conditions. Its exact source_quote becomes residual_scope.";
+
 /** One lifecycle, projection, capacity and receipt pipeline. No journal write
  * until Main or the alignment owner publishes the complete frame. */
 function prepareMemoryDelta(
@@ -582,7 +596,28 @@ function prepareMemoryDelta(
       fail("MEMORY_UNKNOWN_EFFECT_REQUIRES_RECONCILIATION");
   }
   if (old?.obligation_scope && old.obligation_scope !== delta.obligation_scope)
-    fail("MEMORY_OBLIGATION_SCOPE_MISMATCH");
+    fail("MEMORY_OBLIGATION_SCOPE_MISMATCH", {
+      retry:
+        "Keep the same target ID. Copy obligation_scope verbatim from memory_state. Never create a replacement.",
+      ...(delta.change === "reopen" ? { reopen: reopenHint } : {}),
+    });
+  if (delta.change === "reopen") {
+    if (
+      old &&
+      "item_id" in old &&
+      delta.text !== undefined &&
+      delta.text !== old.summary &&
+      !delta.reopen_progress
+    )
+      fail("MEMORY_REOPEN_TEXT", { retry: reopenHint });
+    if (
+      delta.reopen_progress &&
+      (delta.source_event_ids.length !== 1 ||
+        (delta.residual_scope !== undefined &&
+          delta.residual_scope !== delta.source_quote))
+    )
+      fail("MEMORY_REOPEN_SCOPE", { retry: reopenHint });
+  }
   if (
     !sources.master &&
     old &&
@@ -645,13 +680,16 @@ function prepareMemoryDelta(
   const metadata = {
     revision: old ? revision(old) + 1 : 1,
     progress:
-      delta.change === "partial"
+      delta.reopen_progress ??
+      (delta.change === "partial"
         ? ("PARTIAL" as const)
         : delta.change === "waiting"
           ? ("WAITING" as const)
-          : ("NONE" as const),
+          : ("NONE" as const)),
     obligation_scope: old?.obligation_scope ?? delta.obligation_scope,
-    residual_scope: delta.residual_scope ?? "",
+    residual_scope: delta.reopen_progress
+      ? delta.source_quote
+      : (delta.residual_scope ?? ""),
     source_event_ids: [...delta.source_event_ids],
     last_source_sequence: sources.sequence,
     last_operation_id: stableID(context.operationID),
@@ -860,6 +898,11 @@ function shapeDelta(d: PreparedDelta, host = false) {
     !d.obligation_scope?.trim() ||
     d.obligation_scope.length > 4000 ||
     (d.residual_scope?.length ?? 0) > 4000 ||
+    (d.reopen_progress !== undefined &&
+      (host ||
+        d.change !== "reopen" ||
+        !["WAITING", "PARTIAL"].includes(d.reopen_progress) ||
+        d.source_quote.length > 4000)) ||
     (d.task_refs?.length ?? 0) > 20 ||
     (d.change === "create" && (!d.text?.trim() || d.text.length > 1800)) ||
     (d.change !== "create" && !d.target_id)
