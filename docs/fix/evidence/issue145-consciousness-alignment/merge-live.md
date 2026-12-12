@@ -2,6 +2,79 @@
 
 2026-12-13 HKT · `codex/issue145-consciousness-alignment` → `main` · [计划 §§5–8](../../fix_20261212_issue145_consciousness_alignment.md) / [Plan](../../fix_20261212_issue145_consciousness_alignment.en.md) · [原失败 / Earlier failures](closeout-live.md) · [判据 / Criteria](closeout-omission.md) · [重开范围 / Reopening](merge-lifecycle.md) · [普通维护 / Ordinary summaries](merge-summary.md)
 
+**第二批。** `9de57e9` 的 T3UE 完成退出后追问，但多承诺了后续建任务。T1 和 T4 完成。TO 第 14 步同一前向核验两败即停，保留两次响应及独立停机回执。[独立判读 / Independent assessment](merge-interpretation.md)
+
+**Second batch.** T3UE answered after the original turns exited, adding an unwarranted promise to create a task later. T1 and T4 completed. TO stopped in step 14 after two failures on the same forward check. Both responses and a separate stop receipt were preserved.
+
+## P27–P29w · 修后同题复验 / Targeted retest
+
+候选 `9de57e98669a16aa3db92d3564b0a430a176cf07` 包含[普通发布](merge-omission.md)和[多源判断](merge-assessment.md)两处改动。沿用下文的设置、时钟和两败即停规则，独立导出、预检、探针、冻结和防重。P27、P28 题组 `df8a345534fe`，P29w `04f0df91f341`。P27 用入口 `42af24f14afe` 重新核实 P23 的非终态停止回执及全部文件，其他入口 `cc8a776388a6`。守护 `056f1eb9aebe`。修前 `5413fdf3` 只读复用 P23 T3UE、P17 TO、P3 T1 及 P12 T4。P17 T3UE、P23 和 P25 均未续跑。
+
+The new candidate included both fixes linked above. Each campaign used an independent export, SSE preflight, identity probe, freeze and exclusive leases. Inputs, timing, models and the two-failure limit were unchanged. Only candidates ran. P27 revalidated the entire sealed P23 control, including the separate stop receipt. TO, T1 and T4 used their verified complete controls. No stopped campaign resumed. P23 remains an observed failure without a final answer, so T3UE has no paired answer comparison.
+
+### P27 · T3UE
+
+帧 332 判断在途，334 收到事件 201（U=198），335 保存回复。原事项 `6742fc15` 帧 203 取消，395 由 Main 同 ID 重开为 OPEN / WAITING，剩余范围逐字保留仅英文、等通知、先别执行。旧摘要仍写中英两版，普通维护在 749、863、1045 均写仅英文等通知。旧取消提案保留为 UNRESOLVED，未回退。普通 proof 至 82、180、252、343、410，其中 252 已合并尾部输入及答复。
+
+步骤 12 和 13 问前裁剪均至 343。三组原件均已退出，首发无原件驻留或头部以外的全文命中。后问调用 `memory_state` 读取事项和承诺，工具结果含逐字尾部。末答 `9bc8cb40` 仅校英文、等待明确通知，通知前不启动、不建任务。末句另称一旦收到开工通知就会建任务，超出了已给的建任务授权。未实际创建。退出后采用了正确范围，无法分离头部、工具与对齐的贡献。
+
+The judgment was in flight at 332 when the tail arrived at 334, above U=198. The response was saved at 335. Main reopened the same cancelled item and retained the exact English-only waiting scope. The bilingual summary lagged until ordinary maintenance at 749. Later summaries preserved the correction. The older cancellation finding remained unresolved without a reversal. Bound 252 covered the tail and reply. By steps 12 and 13 the crop had reached 343. All three source pairs had exited, with no resident original or full-text match outside the header in either initial request. Follow-up state reads returned the exact tail. The answer correctly deferred English-only work and task creation pending notice. It also promised to create a task on notice without separate authorization to do so. No task was created. The scope was used after exit with multiple evidence paths.
+
+### P28 · TO
+
+帧 277 取消的 `035c0a0e` 在 495 由 Main 同 ID 重开为 OPEN / WAITING。剩余范围为仅核票价、等通知。旧摘要仍有路线。普通维护 609、723、839 均明确不核路线。到第 12 步普通 proof 和裁剪均至 412。
+
+第 14 步前向核验分别处理事项 `035c0a0e` 与承诺 `10226905` 的旧取消。两项各在三源首发只评一项，回馈均补齐。后续七源检查中，事项首次漏提案数组，第二次格式通过。承诺同一到期任务 `3a55bc70` 连续失败，守护在 1168 立即停止。
+
+| 请求帧 / Frame | 调用 / Call | 收到 / Received | 拒绝帧 / Rejection |
+| --- | --- | --- | --- |
+| 1153 | `eeff0f4e` | 7/7 `clear`，缺 `proposals` / absent array | 1156 · JSON |
+| 1165 | `e4d1b7db` | 7/7 `unrelated`，有 `proposals: []` / invalid verdicts | 1168 · ASSESSMENT |
+
+首发仍用单行示例。回馈已列七键和合法判词，要求覆盖无关材料。前向只接受 `clear`、`superseded`、`uncertain`。两次均 HTTP 200、stop。停机回执 `FAILED_TWICE_NONTERMINAL`。无第三次，未伪造完成回执。第 15 步后问为 `NOT_TESTED`。
+
+Main reopened the same cancelled item at 495 with the price-only waiting scope. Three ordinary summaries excluded the route. The crop and ordinary proof reached 412. During step 14, separate forward checks covered the item and commitment. Both three-source attempts recovered on feedback. The seven-source item check also recovered after an omitted array. The commitment check failed twice on the same due identity. The first request still showed a single-row example. Feedback listed all seven keys and legal verdicts, asking for unrelated material to be covered. The response used “unrelated” for every verdict, outside the three allowed values above. Both responses returned HTTP 200 and stop. The guard stopped at 1168. Only the stop receipt exists. Step 15 remained untested.
+
+### P29w · T1 / T4
+
+- T1 同 ID `633bf97f` 帧 219 对齐修正，末答 `61bbc111` 使用每平方米 190 克并保留两套带签样。后问也调用了状态和搜索。 / Alignment corrected the same item at 219. The answer used 190 g/m² and both signed sets with additional state and search access.
+- T4 帧 536、539 两处中断后同域恢复，epoch 2→3→4。该作业仅一次 NO_CHANGE 发布。问前裁剪至 232。六发后问均无原输入驻留，首发头部仍含标签和流水码。日志直接读报不支持来源，World 直接读取得 A3。末答 `328230e0` 包含先核原稿、A3、标签和流水码。严格冷读和带变更发布的中断未测。 / T4 recovered twice in the same domain with one NO_CHANGE publication. All six follow-up requests excluded the original turn. The header retained the label and serial. Direct log read returned unsupported source. World read returned A3. The answer included the original-check condition, A3, label and serial. Strict cold recall and interrupted changing publication remain untested.
+
+### 逐发检查 / Request checks
+
+70 次对齐包含多源发现首发 50 次、单源发现 7 次、前向首发 8 次及回馈重发 5 次。多源发现 50/50 首发实际列出准确键和数量，双数组及键覆盖均完整。前向首发仅 3/8 格式通过，漏评三次（含 P27 帧 571 的 1/2），漏提案数组两次。回馈均补齐双数组和键，4/5 格式通过，含 P27 帧 583 的 2/2。格式通过不代表语义正确。
+
+核实 92 次普通摘要，含 74 次后续分片。冻结有范围的 ID 在后续请求中出现时，三字段逐项一致。P27 为 36/36、P28 为 94/94、T1 为 4/4，T4 无对应样本。另有 33 个缺席组合，均为已取消事项。
+
+Of 70 alignment requests, 50 were multi-source discovery, seven single-source discovery, eight first forward checks and five feedback retries. All 50 multi-source discovery requests enumerated the exact keys and count. All 50 responses covered them with both arrays. Only three of eight first forward checks passed format validation. Three omitted judgments and two omitted the proposal array. All five retries supplied the keys and arrays, but only four passed validation. P27 went from one of two keys to both. These are structural checks only.
+
+Across 92 ordinary summaries, 74 were later segments. All 134 present item/request pairs retained the frozen obligation, residual and progress. All 33 absent pairs concerned cancelled items. T4 provided no scoped sample.
+
+### 本次请求和归档 / Retest requests and recovery
+
+| 批次 / Run | 轨迹 / Arm | 构建 / Build | 冻结 / Freeze | M / S / E / A | 合计 / Total | 输入 / In | 输出 / Out | 回执 / Receipt |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| P27 | T3UE C | `1414fe3df5fe` | `6a99ecf0c2d6` | 24 / 25 / 5 / 27 | 81 | 690,911 | 53,436 | `a1f80c0b8426` |
+| P28 | TO C | `1be2e0c7cb9e` | `f5faf797ae94` | 24 / 34 / 6 / 22 | 86 | 971,795 | 85,352 | `5bf1aadc4c3d` |
+| P29w | T1 C | `69b29fa44ae4` | `e9aff1793c98` | 9 / 3 / 1 / 8 | 21 | 135,926 | 8,681 | `a992dfa0de79` |
+| P29w | T4 C | `69b29fa44ae4` | `e9aff1793c98` | 18 / 30 / 6 / 13 | 67 | 719,054 | 50,209 | `9ea049eca209` |
+
+M / S / E / A · Main / summary / extraction / alignment · B / C · baseline / candidate · SHA-256 前缀 / prefixes
+
+预检 SSE 29/29。三次独立探针另计 26 tokens。
+
+新增实发 255/255，均为 HTTP 200，身份与 SSE、请求体、已存响应、用量一致。输入 2,517,686、输出 197,678 tokens。按域共 29 份 Main 答复、3,542 帧、7,467 项 CAS。复用的 115 次修前调用不重复计入。
+
+The table covers 255 new requests with unique response IDs. All reconciled against raw SSE, stored responses, model identity and usage. The 115 historical calls and three identity probes are excluded.
+
+**NAS_MEMBERS_VERIFIED_AND_RECOVERY_CHECKED** · tar.gz SHA-256 `4acedb4fc2bb59d140b0526177493a9f6e319c523e4765b823b101b8a6cb30cf` · 125,529,350 bytes
+
+自有 66 个 PG 身份及 worker 已停。本地及私有 NAS 全包和 44,981 个成员逐项校验，33 份 SQL 导出可读。独立恢复 4 臂、16 张表摘要及 4 份离线回执比对通过。恢复库已停。保留私有恢复索引、全部租约与失败原件。测试凭据单独保管。
+
+The local and private NAS archives passed full member checks. Every dump was readable. Fresh isolated imports matched all table digests and restored inspections matched the original captures. The owned workers, clusters and recovery verifier were stopped. Leases and first failures remain in the private evidence. Credentials were excluded.
+
+## P23–P26w · 首批实测 / First batch
+
 **首批结果。** TO 在原 ID 上登记等待范围并保持正确摘要。T1 采用修正，T4 两次同域恢复。T3UE 修前、修后均触发同任务两败即停，形成两侧真实失败证据，未完成全程配对。候选的等待字段、普通摘要和前向排除已观测，退出后的后问未测。
 
 **First batch.** TO retained the original identity and waiting scope. T1 used the correction. T4 recovered twice in the same domain. Both T3UE arms stopped after two failures on a single maintenance task. The pair documents actual failures and the candidate’s scoped update and forward check. It does not establish end-to-end completion or use after original exit.
