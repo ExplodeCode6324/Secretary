@@ -41,6 +41,8 @@ process.once("message", async (message: { permit: WorkerPermit }) => {
     );
     validateConfiguration(run.config);
     permitted = true;
+    const completed = (phase: string) =>
+      process.send?.({ startup: { id: run.id, nonce: run.nonce, phase } });
     // No ambient product/provider configuration, regardless of the caller's shell.
     requireThat(
       !Object.keys(process.env).some(
@@ -79,6 +81,7 @@ process.once("message", async (message: { permit: WorkerPermit }) => {
         throw Error("FIXTURE_NETWORK_FORBIDDEN");
       };
     writeJSON(path.join(run.evidence, "worker-configuration.json"), run.config);
+    completed("permit-validated");
     let calls = 0,
       app: App;
     const stream: StreamFn = (m, c, o) => {
@@ -201,11 +204,15 @@ process.once("message", async (message: { permit: WorkerPermit }) => {
         },
       },
     );
-    // Real write and fsync have completed; the durable result has not. Live targeting is path-based.
+    completed("core-opened");
+    // Forecast is offline CPU work, not a model send. Report completed cells so
+    // readiness detects a stalled phase without imposing an experiment cap.
     writeJSON(
       path.join(run.evidence, "capacity-forecast.json"),
-      capacityForecast(app),
+      capacityForecast(app, completed),
     );
+    completed("forecast-written");
+    // Real write and fsync have completed; the durable result has not. Live targeting is path-based.
     const finish = app.authorization.finish.bind(app.authorization);
     app.authorization.finish = ((id, receipt, outcome) => {
       const operation = app.store.get<Operation>("Operation", id);

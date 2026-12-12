@@ -56,8 +56,8 @@ test(
     let runID: string | undefined;
     try {
       await Domains.use(root, async (d) => {
-        const run = await d.start((await d.create()).id);
-        runID = run.id;
+        runID = (await d.create()).id;
+        await d.start(runID);
       });
       await assert.rejects(
         () => archiveFacility(root, target, true),
