@@ -155,3 +155,71 @@ TypeScript, Prettier across all 98 changed TS files since #144, the baseline whi
 The initial install ran before checkout completed and returned `EUSAGE` for a missing lockfile. The first log digest is recorded above. An offline rerun passed after verifying the commit, submodule and lockfile. No database or product fixture had started.
 
 本轮为离线复验。修后真实语义、生产周期、部署和托管 CI 为 `NOT_TESTED`，历史语义结果仍按所用候选计。 / This run provides offline evidence. Fresh live semantics, production cadence, deployment and hosted CI remain `NOT_TESTED`. Prior live outcomes retain their tested revisions. [普通发布修复 / Publication fix](merge-omission.md) · [多源对齐修订 / Multi-source alignment change](merge-assessment.md)
+
+## 最终增量离线复验 / Final incremental offline retest
+
+2026-12-13 HKT · 实测 / Tested `d752495638b5fbfa480346815b9c4865a3a02e5f`，对比 / Compared with `9de57e98669a16aa3db92d3564b0a430a176cf07`。
+
+| Git 对象 / Git object | SHA-1 |
+| --- | --- |
+| 完整树 / Root tree | `7971a3542bfa582b8bd39dc1491a7a036fb6c775` |
+| 源码 / Source `src` | `4b30cd735afc4f724f4ea03329789b5c339fafa4` |
+| 离线测试 / Offline tests `test_case/offline` | `dc98f77cb61ae4ea92713b592aac7401299f4bca` |
+| #145 专项 / Focused `test_case/offline/issue145` | `74f5a2372a5703b2f046485b876369df7e50ae17` |
+| 文档 / Docs `docs` | `27718f6cd1ea0cbe8c33ec281fa3f692c156f5e3` |
+
+新干净检出使用相同锁文件、Pi 对象和工具版本，从上一轮的私有离线缓存重新安装依赖。五组各用独立临时数据域、最小环境和专用 Unix socket PG。组内以 `CI=true`、专用 `SECRETARY_TEST_DATABASE_URL` 执行 `./node_modules/.bin/tsx --test --test-concurrency=1`。测试和停机前核对 PID、UID、数据路径、socket、端口、SQL 角色及无 TCP 监听。五组均已结束，`pg_ctl status` 为 3，零遗留测试库，PID 文件、socket 及锁均已清除。
+
+The new clean checkout installed the same lockfile offline from the prior private cache and used the same Pi pin and tool versions. Each group ran serially with its own temporary domain, minimal environment and socket-only PostgreSQL cluster. Process and SQL checks verified identity and absence of TCP listeners before tests and shutdown. All five clusters finished with stopped status 3, no scenario databases and no PID file, socket or socket lock.
+
+| 实跑组 / Executed group | 文件 / Files | PASS / Total | 首轮 TAP SHA-256 / First-run TAP SHA-256 |
+| --- | ---: | ---: | --- |
+| #145 专项 A / Focused A | 11 | 28/28 | `954da316d0ddb65624738002e7bf51c106c1c66009a1855daaf66af6a0834058` |
+| #145 专项 B / Focused B | 9 | 115/115 | `4d9886d72ea1fd1da7cecde08683fa03bed5523af2dd138571c88b9439e0b556` |
+| #145 专项 C / Focused C | 8 | 50/50 | `71111c62740572cfec7271211acb2e96582296d68d053999b6695b71ce4b6031` |
+| 定向 A / Targeted A | 12 | 95/95 | `a59c904c35ddc417f9447529abb74caf0df8aa8def2d671f36a848251e248160` |
+| 定向 B / Targeted B | 12 | 62/62 | `b8433052360952ef8f61a07da7d1ef5a7bbf4a258a4a8e7c8f3aed526b6ece50` |
+| 本候选去重实跑 / Distinct tests on this candidate | **52** | **350/350** | — |
+
+专项 **193/193**，含上轮 186 项及新增 7 项。受影响定向 **157/157**，五组零失败、跳过、取消和 TODO。前向夹具确认缺第二数组、无效判词和重启后的完整反转证据；WAITING 夹具核对状态读前后的 Main 投影、独立限制和字节上限；跨字段更正夹具核对精确替换、两种写入顺序的独立证明和回执、冲突阻止写入。原 `wp6-correction` 的旧值反转守卫与回读仍通过。
+
+The focused groups passed **193/193**, including all 186 prior cases and seven new cases. Affected targeted tests passed **157/157**. All five groups had zero failures, skips, cancellations and TODOs. Forward fixtures covered the missing second array, invalid verdict and complete reversal evidence after restart. WAITING fixtures covered Main projection before and after a state read, independent restrictions and the byte ceiling. Cross-field fixtures covered exact replacement, separate proofs and receipts in both write orders, and refusal to write after a conflicting source. The earlier stale-value reversal and readback also passed.
+
+专项覆盖全部 28 个 `test_case/offline/issue145/*.test.ts` 跟踪文件。定向 A 取前向、原件、World 权威及撤回，定向 B 取 Main 投影、头部/容量、退出与恢复。以下文件相对 `test_case/offline/`，后缀 `.test.ts`。
+
+Focused groups cover all 28 tracked #145 files. Targeted A covers forward checks, originals and World authority and retraction. Targeted B covers Main projection, header capacity, raw exit and recovery. The paths below are relative to `test_case/offline/` and end in `.test.ts`.
+
+```text
+专项 A / Focused A
+issue145/{closeout-feedback,closeout-to-scope,merge-assessment,merge-consistency,merge-forward-assessment,merge-lifecycle,merge-omission,merge-summary,merge-waiting,wp6-correction,wp6-world-range}
+
+专项 B / Focused B
+issue145/{closeout-n4,closeout-p16-t1,closeout-t1,closeout-t3u,closeout-t4,r1-b1,wp1-schedule,wp2-review,wp3-authority}
+
+专项 C / Focused C
+issue145/{wp4-maintenance,wp4-product,wp4-watermarks-pg,wp5-diagnostics,wp6-owner-recovery,wp6-response,wp6-summary,wp6-transport}
+
+定向 A / Targeted A
+issue124/{candidate-race,summary-identity}
+issue144/{authority-natural,diagnostics,legacy-authority-recovery,main,maintenance,sources,stale-publication,summary-bounds}
+issue147/{cycle-authority,regression-source}
+
+定向 B / Targeted B
+issue2/projection
+issue123/{request-stability,upgrade}
+issue124/{main-delta,memory-state,task-semantics}
+issue147/{cycle-core,regression-exit,regression-pressure,regression-recovery,summary-freeze}
+runtime/memory
+```
+
+原首轮 **456/457**、修后轮 **404/404** 及其前次证据 **57/57** 仍按各自版本记录；本轮分母仅为 `d752495` 的实跑。 / The original 456/457, the post-fix 404/404 and the 57/57 carried into that post-fix assessment retain their original revision scope. The denominator above covers the tests executed directly on `d752495`.
+
+`npm run check`、相对 #144 基线 101 个变更 TypeScript 文件的 Prettier、差异空白和 Swift API v1 示例解码均通过。Main 夹具 transcript 的 schema 检查接受 9 个合法形状、拒绝 5 个非法形状，未计入 TAP。独立副本重建 types、API、docs，工作树干净。候选的 `npm run docs:check` 校验 740 份 Markdown、5,678 个本地链接、零错误，148 个源文档、150 个本地化页面和 956 条翻译单元为当前版本。
+
+TypeScript, Prettier on all 101 changed TypeScript files since #144, the whitespace check and API v1 Swift decoding passed. The separate Main fixture transcript probe accepted nine valid schema shapes and rejected five invalid ones. Regenerating types, API and docs in another clean worktree left no differences. The candidate passed docs validation for 740 Markdown files and 5,678 local links, with zero errors and all 148 sources, 150 localized pages and 956 translation units current.
+
+本轮安装、隔离设施、测试与构建首跑通过。后续手册提交 `9f5ee492abb902ba365dec7b72092796017381e9` 的源码、测试和配置与实测候选相同，其文档重建无差异，740 份 Markdown、5,680 个链接、960 条翻译单元检查通过。
+
+Setup, offline fixtures and build checks passed on their first run. The companion manual commit has identical source, tests and configuration. Regenerating its docs produced no differences, and validation passed for 740 Markdown files, 5,680 links and 960 translation units.
+
+新提示下的真实模型语义、生产周期、部署和托管 CI 为 `NOT_TESTED`。历史实跑和首错按各自候选保留。 / Fresh live semantics under the revised prompts, production cadence, deployment and hosted CI remain `NOT_TESTED`. Earlier live runs and first failures retain their tested revisions. [前向复核 / Forward checks](merge-assessment.md) · [WAITING](merge-waiting.md) · [跨字段更正 / Cross-field correction](merge-consistency.md)
