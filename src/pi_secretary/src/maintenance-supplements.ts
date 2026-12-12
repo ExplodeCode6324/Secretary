@@ -1,9 +1,13 @@
 /** Host-only read selection. This receipt never changes raw coverage or World. */
 import type {
   Consciousness,
+  MemoryDeltaReceipt,
+  MemoryItemState,
   ObjectRef,
   OperationLogRecord,
+  WorkItem,
 } from "./contracts.ts";
+import type { MemoryDeltaResult } from "./memory-state.ts";
 import { hash, now, type Store } from "./store.ts";
 import {
   listSources,
@@ -16,6 +20,7 @@ import {
 import { worldSnapshot } from "./world-recall.ts";
 
 export const SUPPLEMENT_POLICY = "maintenance-supplements-v1";
+const SELECTION_POLICY = "durable-item-lineage-v1";
 export type SupplementEntry = {
   ref: SourceRef;
   role:
@@ -49,6 +54,8 @@ type Range = {
 };
 export type MaintenanceSupplements = {
   policy: typeof SUPPLEMENT_POLICY;
+  /** Optional on old frozen receipts; their selected ranges are never rebuilt. */
+  selection_policy?: typeof SELECTION_POLICY;
   state: "SELECTING" | "READING" | "COMPLETE";
   session_id: string;
   source_end: number;
@@ -62,6 +69,8 @@ export type MaintenanceSupplements = {
     source_ids: string[];
     task_ids: string[];
     entity_ids: string[];
+    lineage_receipt_ids?: string[];
+    origin_ref?: ObjectRef;
   }[];
   observations: { source_id: string; status: string; reason: string }[];
 };
@@ -77,6 +86,62 @@ const kinds = ["input.accepted", "execution.finished", "feedback.delivered"];
 const normalized = (s: string) => s.normalize("NFKC").toLocaleLowerCase();
 const mentions = (s: string, names: string[]) =>
   names.some((n) => n.length > 1 && normalized(s).includes(normalized(n)));
+
+/** Latest activity sources replace one another. Discovery instead follows the
+ * immutable admission snapshot and committed delta receipts for this identity.
+ * Both are existing journal authority, indexed without scanning all Log bodies.
+ * No new lifecycle metadata or writer is needed, including after cold replay. */
+function itemLineage(
+  store: Store,
+  sessionID: string,
+  item: WorkItem,
+  sourceEnd: number,
+) {
+  const withinBoundary = (id: string) => {
+    const event = store.eventById(id);
+    return event?.scope.session_id === sessionID && event.sequence <= sourceEnd;
+  };
+  const receipts = store
+    .indexed<MemoryDeltaReceipt>("MemoryDeltaReceipt", "target_id", [
+      item.item_id,
+    ])
+    .filter(
+      (r) =>
+        r.session_id === sessionID &&
+        r.target_kind === "item" &&
+        r.actual_revision <= (item.revision ?? 1) &&
+        r.source_event_ids.every(withinBoundary),
+    );
+  const first = store.firstSequence("MemoryItemState", item.item_id);
+  const snapshot = store.projectionFrames[first - 1]?.mutations.find(
+    (m) => m.object_type === "MemoryItemState" && m.object_id === item.item_id,
+  )?.snapshot;
+  const origin = snapshot ? store.read<MemoryItemState>(snapshot) : undefined;
+  const eligibleOrigin =
+    origin?.session_id === sessionID &&
+    (origin.item.revision ?? 1) <= (item.revision ?? 1) &&
+    (origin.item.source_event_ids ?? []).every(withinBoundary);
+  const versions = [
+    item,
+    ...(eligibleOrigin ? [origin.item] : []),
+    ...receipts.map(
+      (r) => store.read<MemoryDeltaResult>(r.result_ref).post_state,
+    ),
+  ];
+  return {
+    source_ids: [
+      ...new Set(
+        [
+          ...versions.flatMap((i) => i.source_event_ids ?? []),
+          ...receipts.flatMap((r) => r.source_event_ids),
+        ].filter(withinBoundary),
+      ),
+    ],
+    task_ids: [...new Set(versions.flatMap((i) => i.task_refs))],
+    lineage_receipt_ids: receipts.map((r) => r.id),
+    ...(eligibleOrigin ? { origin_ref: snapshot } : {}),
+  };
+}
 
 /** Freeze every initial range/cursor before reading its first original. Selection
  * is anchored in current input, item source identity, task identity and World
@@ -104,9 +169,12 @@ export function createMaintenanceSupplements(
   const itemLinks = cs.items
     .filter((i) => (i.state ?? "OPEN") === "OPEN")
     .map((i) => ({
+      item: i,
+      lineage: itemLineage(store, cs.session_id, i, sourceEnd),
+    }))
+    .map(({ item: i, lineage }) => ({
       item_id: i.item_id,
-      source_ids: i.source_event_ids ?? [],
-      task_ids: i.task_refs,
+      ...lineage,
       entity_ids: world.entities
         .filter(
           (e) =>
@@ -114,7 +182,7 @@ export function createMaintenanceSupplements(
               (f) =>
                 f.subject_id === e.id &&
                 f.evidence_event_ids.some((id) =>
-                  i.source_event_ids?.includes(id),
+                  lineage.source_ids.includes(id),
                 ),
             ) ||
             mentions(i.obligation_scope ?? "", [
@@ -216,12 +284,19 @@ export function createMaintenanceSupplements(
   });
   const state: MaintenanceSupplements = {
     policy: SUPPLEMENT_POLICY,
+    selection_policy: SELECTION_POLICY,
     state: "SELECTING",
     session_id: cs.session_id,
     source_end: sourceEnd,
     journal_sequence: store.sequence,
     selection_hash: hash(
-      JSON.stringify({ options, entities, itemLinks, sourceEnd }),
+      JSON.stringify({
+        selection_policy: SELECTION_POLICY,
+        options,
+        entities,
+        itemLinks,
+        sourceEnd,
+      }),
     ),
     ranges,
     entries: [],

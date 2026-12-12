@@ -17,6 +17,7 @@ import type {
   CompactionJob,
   Consciousness,
   Input,
+  MemoryItemState,
   TaskResult,
   WorkItem,
   WorldAssertion,
@@ -255,6 +256,269 @@ test("bounded lineage enumeration reads old originals and typed Task detail with
     );
     assert(!JSON.stringify(plan.extra).includes("KJ-726"));
     assert(plan.supplemental_context!.some((s) => s.includes("KJ-726")));
+  }));
+
+test("Main source replacement retains durable item origin and discovers older unlinked originals across restart and pagination", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue144-lineage-"));
+  let app: App,
+    action: "create" | "progress" | null = "create";
+  let closed = false;
+  const stream: StreamFn = (m, c, o) => {
+    const system = contentText(c.messages[0].content);
+    if (
+      system.includes("CONSCIOUSNESS:") ||
+      system.includes("COMMITMENT_EXTRACTION:")
+    )
+      return fixtureStream(m, c, o);
+    if (action) {
+      const change = action;
+      action = null;
+      const input = app.store
+        .all<Input>("Input")
+        .findLast((i) => i.state === "CLAIMED")!;
+      const current = memory(app).items[0];
+      return replyStream(
+        [
+          {
+            type: "toolCall",
+            id: id(),
+            name: "memory_update",
+            arguments: {
+              target_kind: "item",
+              change,
+              ...(change === "progress" ? { target_id: current.item_id } : {}),
+              target_revision: change === "create" ? 0 : current.revision!,
+              source_event_ids: app.store.inputAcceptedEventIDs(input.id),
+              source_quote: app.store.bytes(input.payload).toString(),
+              interpretation: "Explicit Master item activity",
+              obligation_scope: "Master cooling retest",
+              ...(change === "create" ? { text: "Master cooling retest" } : {}),
+            },
+          },
+        ],
+        m,
+      );
+    }
+    return replyStream([{ type: "text", text: "Recorded" }], m);
+  };
+  app = await App.open(dir, { model, stream });
+  try {
+    app.host.accept("Master track cooling retest");
+    await app.host.drain();
+    const admitted = memory(app).items[0];
+    assert(admitted, "normal Main tool must admit the item");
+    const origin = app.store.eventById(admitted.source_event_ids![0])!;
+    const old = accept(
+      app,
+      "Master cooling retest retains the original safety instruction",
+    );
+    const previous = await fact(app, "Master pressure limit 30 kPa");
+    const corrected = await fact(app, "Master pressure limit 18 kPa", previous);
+    // Ensure discovery crosses several empty matching pages without a cap.
+    for (let n = 0; n < 225; n++)
+      app.store.commit([], [app.store.event("fixture.noise", { n })]);
+    const t = task(
+      app,
+      "Master cooling retest KJ-726 " + "typed detail ".repeat(900),
+    );
+    await app.host.drain();
+    action = "progress";
+    const current = accept(app, "Master continue cooling retest group B");
+    await app.host.drain();
+    const frozen = memory(app);
+    const target = frozen.items.find((i) => i.item_id === admitted.item_id)!;
+    assert.deepEqual(target.source_event_ids, [current.event.event_id]);
+    assert.deepEqual(
+      target.task_refs,
+      [],
+      "the Task must be discovered from the older range",
+    );
+    const boundary = app.store.eventSequence;
+    const initial = createMaintenanceSupplements(
+      app.store,
+      frozen,
+      [current.message],
+      boundary,
+    );
+    const lineage = initial.ranges.find(
+      (r) => r.reason === "bounded item lineage range",
+    )!;
+    assert.equal(lineage.options.after_sequence, origin.sequence - 1);
+    let saved = initial;
+    assert.throws(
+      () =>
+        readMaintenanceSupplements(app.store, initial, (state) => {
+          saved = structuredClone(state);
+          if (state.ranges.some((r) => r.pages.length > 1))
+            throw Error("LINEAGE_PAGE_CRASH");
+        }),
+      /LINEAGE_PAGE_CRASH/,
+    );
+    const receipt = app.store.put(saved);
+    action = "progress";
+    const future = accept(
+      app,
+      "Master future activity stays outside the frozen range",
+    );
+    await app.host.drain();
+    // Reading a frozen item snapshot must not incorporate later receipt revisions.
+    const refrozen = createMaintenanceSupplements(
+      app.store,
+      frozen,
+      [current.message],
+      boundary,
+    );
+    assert(
+      !refrozen.item_links.some((i) =>
+        i.source_ids.includes(future.event.event_id),
+      ),
+    );
+    await app.close();
+    closed = true;
+    const recovered = await Store.open(dir);
+    try {
+      const final = readMaintenanceSupplements(
+        recovered,
+        recovered.read<MaintenanceSupplements>(receipt),
+        () => {},
+      );
+      assert.equal(final.state, "COMPLETE");
+      assert(final.ranges.some((r) => r.pages.length >= 3));
+      const fragments = supplementFragments(recovered, final);
+      assert(
+        fragments.some(
+          (f) =>
+            f.ref.id === old.event.event_id &&
+            f.text.includes("original safety instruction"),
+        ),
+      );
+      assert(
+        fragments.some(
+          (f) =>
+            f.ref.id === t.event.event_id &&
+            f.text.includes("KJ-726") &&
+            f.role === "task_original",
+        ),
+      );
+      assert(
+        final.entries.find((e) => e.ref.id === t.event.event_id)!.slices
+          .length > 1,
+      );
+      assert(
+        fragments.some(
+          (f) => f.ref.id === corrected.id && f.text.includes("18 kPa"),
+        ),
+      );
+      assert(!fragments.some((f) => f.ref.id === future.event.event_id));
+      assert.equal(
+        new Set(final.entries.map((e) => e.ref.id)).size,
+        final.entries.length,
+      );
+      const authorities = summaryAuthorities(
+        recovered,
+        [target],
+        [current.message.event_id],
+        fragments,
+      );
+      assert(authorities.some((a) => a.id === old.event.event_id));
+      assert(
+        !authorities.some(
+          (a) => a.id === t.event.event_id || a.id === previous.id,
+        ),
+      );
+      assert.equal(
+        recovered.events("world.proposed").length,
+        app.store.events("world.proposed").length,
+      );
+      const rebuilt = createMaintenanceSupplements(
+        recovered,
+        frozen,
+        [current.message],
+        boundary,
+      );
+      assert.equal(
+        rebuilt.ranges.find((r) => r.reason === "bounded item lineage range")!
+          .options.after_sequence,
+        origin.sequence - 1,
+      );
+      assert(
+        !rebuilt.item_links.some((i) =>
+          i.source_ids.includes(future.event.event_id),
+        ),
+      );
+      const reset = createMaintenanceSupplements(
+        recovered,
+        { ...frozen, items: [{ ...target, item_id: id() }] },
+        [current.message],
+        boundary,
+      );
+      assert.equal(
+        reset.ranges.find((r) => r.reason === "bounded item lineage range")!
+          .options.after_sequence,
+        current.event.sequence - 1,
+        "a new identity cannot inherit another item's receipts",
+      );
+    } finally {
+      await recovered.close();
+    }
+  } finally {
+    if (!closed) await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("first item snapshot supplies a durable origin without delta receipts; absent items do not select it", () =>
+  fixture(async (app) => {
+    const original = accept(app, "Master initial scoped item");
+    const i = item({
+      source_event_ids: [original.event.event_id],
+      source_refs: [original.input.payload],
+      revision: 1,
+    });
+    const record: MemoryItemState = {
+      schema_version: 1,
+      record_type: "MemoryItemState",
+      ...base(i.item_id),
+      session_id: app.host.sessionID,
+      state: "OPEN",
+      item: i,
+    };
+    app.store.commit([record]);
+    const current = accept(app, "Continue scoped item");
+    const next = {
+      ...i,
+      revision: 2,
+      source_event_ids: [current.event.event_id],
+    };
+    app.store.commit([revise(record, { item: next })]);
+    assert.equal(app.store.all("MemoryDeltaReceipt").length, 0);
+    const selected = createMaintenanceSupplements(
+      app.store,
+      { ...memory(app), items: [next] },
+      [current.message],
+      current.message.sequence,
+    );
+    assert.equal(
+      selected.ranges.find((r) => r.reason === "bounded item lineage range")!
+        .options.after_sequence,
+      original.event.sequence - 1,
+    );
+    const empty = createMaintenanceSupplements(
+      app.store,
+      { ...memory(app), items: [] },
+      [current.message],
+      current.message.sequence,
+    );
+    assert(
+      !empty.ranges.some((r) => r.reason === "bounded item lineage range"),
+    );
+    // A saved v1 receipt remains an exact frozen read, without live reselection.
+    const legacy = structuredClone(selected);
+    delete legacy.selection_policy;
+    assert.equal(
+      readMaintenanceSupplements(app.store, legacy, () => {}).state,
+      "COMPLETE",
+    );
   }));
 
 test("required missing typed original is unfinished and resumes only after verified bytes are restored", () =>
