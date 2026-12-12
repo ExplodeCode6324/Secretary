@@ -18,6 +18,7 @@ import {
 } from "./issue145/common.ts";
 import { create, inspect, stop, dumpRestore } from "./issue145/pg.ts";
 import { parseSSE, auditLedger } from "./issue145/wire.ts";
+import { waitingControl, reconcileControl } from "./issue145/prefix.ts";
 import { verify } from "./issue145/verify.ts";
 
 process.umask(0o077);
@@ -110,6 +111,7 @@ if (cmd === "prepare") {
   }
   seal(base + "/build.json", {
     source,
+    allowWaitingControl: !!source && process.env.WP6_WAITING_CONTROL === "1",
     at: stamp(),
     head,
     products,
@@ -235,6 +237,18 @@ if (cmd === "prepare") {
       assert.equal(receipt.audit, await verify(owned(dir)));
       for (const [name, sha] of Object.entries(receipt.files))
         assert.equal(hash(fs.readFileSync(path.join(dir, name))), sha);
+      const meta = read(dir + "/freeze.json");
+      if (meta.waitingControl) {
+        assert.equal(digest(meta.waitingControl), meta.prior);
+        const origin = owned(
+          local + "/wp6/" + build.source + "/live-baseline-" + scenario,
+        );
+        reconcileControl(origin, meta.waitingControl);
+        assert.equal(
+          read(origin + "/verified.json").audit,
+          await verify(origin),
+        );
+      }
       console.log("verified", scenario, arm, receipt.calls);
     } else {
       assert(["fixture", "run", "resume"].includes(op));
@@ -246,10 +260,17 @@ if (cmd === "prepare") {
         ? owned(local + "/wp6/" + build.source)
         : base;
       let prior = null;
+      let waiting;
       if (live && arm === "candidate") {
         const origin = owned(control + "/live-baseline-" + scenario);
         const meta = read(origin + "/freeze.json");
-        prior = read(origin + "/verified.json");
+        if (
+          build.allowWaitingControl &&
+          !fs.existsSync(origin + "/verified.json")
+        ) {
+          waiting = waitingControl(origin);
+          prior = waiting;
+        } else prior = read(origin + "/verified.json");
         assert(
           meta.live && meta.scenario === scenario && meta.arm === "baseline",
         );
@@ -261,9 +282,11 @@ if (cmd === "prepare") {
           read(control + "/build.json").products.baseline.commit,
           corpus.baseline,
         );
-        for (const [file, sha] of Object.entries(prior.files))
-          assert.equal(hash(fs.readFileSync(path.join(origin, file))), sha);
-        assert.equal(prior.audit, await verify(origin));
+        if (!waiting) {
+          for (const [file, sha] of Object.entries(prior.files))
+            assert.equal(hash(fs.readFileSync(path.join(origin, file))), sha);
+          assert.equal(prior.audit, await verify(origin));
+        }
       }
       if (op === "resume") {
         owned(dir);
@@ -289,6 +312,7 @@ if (cmd === "prepare") {
           inputs: inputs(),
           probe: digest(freeze),
           prior: digest(prior),
+          waitingControl: waiting,
           build: digest(build),
           pg: await inspect(pg),
           command: process.argv.slice(1),
@@ -367,7 +391,12 @@ if (cmd === "prepare") {
         calls,
         files,
       });
-      console.log("verified", scenario, arm, calls);
+      console.log(
+        waiting ? "capture-only pending control" : "verified",
+        scenario,
+        arm,
+        calls,
+      );
     }
   }
 }

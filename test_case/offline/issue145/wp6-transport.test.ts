@@ -95,3 +95,50 @@ test("WP6 missing role budget refuses before reservation and disables subsequent
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("WP6 a concurrent control remains unpaired until verified prefix reconciliation", async () => {
+  const { reconcileControl, waitingControl } =
+    await import("../../online/issue145/prefix.ts");
+  const tmp = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "wp6-pair-"),
+  );
+  try {
+    const meta = { live: true, arm: "baseline", runID: "run", scenario: "T1" };
+    seal(tmp + "/freeze.json", meta);
+    assert.throws(() => waitingControl(tmp));
+    fs.mkdirSync(tmp + "/core");
+    fs.mkdirSync(tmp + "/calls");
+    fs.writeFileSync(tmp + "/core/journal.jsonl", "first\nsecond\n");
+    fs.writeFileSync(tmp + "/calls/one.result", "saved");
+    const prefix = {
+      status: "WAITING_CONTROL",
+      build: "build",
+      run: "run",
+      freeze: digest(meta),
+      accepted: {},
+      calls: { "one.result": hash("saved") },
+      frames: 1,
+      bytes: 6,
+      sha: hash("first\n"),
+      journal: "hash",
+      job: "job",
+      next: "at",
+    };
+    assert.throws(() => reconcileControl(tmp, prefix));
+    seal(tmp + "/verified.json", {
+      build: "build",
+      files: {
+        "core/journal.jsonl": hash("first\nsecond\n"),
+        "calls/one.result": hash("saved"),
+      },
+    });
+    reconcileControl(tmp, prefix);
+    assert.throws(() =>
+      reconcileControl(tmp, { ...prefix, sha: hash("other\n") }),
+    );
+    fs.writeFileSync(tmp + "/calls/one.result", "modified");
+    assert.throws(() => reconcileControl(tmp, prefix));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
