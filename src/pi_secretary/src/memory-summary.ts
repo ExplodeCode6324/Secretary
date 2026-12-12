@@ -41,6 +41,7 @@ import { presentedNotification } from "./notification-service.ts";
 import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
+  assertSummaryAuthorityPolicy,
   createSummaryPlan,
   runSummary,
   type SummaryCandidate,
@@ -87,7 +88,10 @@ export async function maintain(
   const activity = activitiesFor(this.store),
     activityID = "compaction:" + jobID;
   let freezingSource = true;
+  let authorityRecovery = false;
   try {
+    authorityRecovery =
+      !!pending && legacyAuthorityRecovery(this.store, pending);
     const delta = this.store
       .eventsSince(
         "main.message",
@@ -117,6 +121,7 @@ export async function maintain(
           base_revision: cs.revision,
           retry_round:
             pending.state === "FAILED" &&
+            !authorityRecovery &&
             !(
               pending.final_candidate_ref &&
               publicationStale(pending.validation_errors.at(-1))
@@ -219,8 +224,15 @@ export async function maintain(
           commitments?: ReturnType<typeof migrateCommitments>;
         }>(job.progress_ref)
       : null;
-    // A pre-144 plan/final candidate finishes its frozen contract without
-    // fabricating supplemental reads. A legacy job with no plan starts selection.
+    // Unfinished legacy candidates retain immutable evidence but cannot publish
+    // under v5 authority rules. Planless owners can select and freeze a v5 plan.
+    if (saved || job.final_candidate_ref)
+      assertSummaryAuthorityPolicy(
+        this.store,
+        saved?.plan,
+        job.source_event_ids,
+        saved?.plan.version ?? job.policy_id,
+      );
     let supplements: MaintenanceSupplements | undefined;
     if (job.supplement_ref || (!saved && !job.final_candidate_ref)) {
       supplements = job.supplement_ref
@@ -297,6 +309,7 @@ export async function maintain(
     const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
     if (!saved && !job.final_candidate_ref) {
       job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+        policy_id: SUMMARY_POLICY,
         progress_ref: this.store.put({
           plan,
           candidate: { items: frozen.items, completed: 0 },
@@ -389,17 +402,9 @@ export async function maintain(
     }
     assertActiveSourceEvents(this.store, job.source_event_ids);
     if (supplements) revalidateSupplements(this.store, supplements);
-    if (
-      plan.version === SUMMARY_POLICY &&
-      !(
-        pending?.final_candidate_ref &&
-        pending.policy_id !== SUMMARY_POLICY &&
-        !pending.supplement_ref
-      )
-    ) {
-      revalidateConstraintChanges(this.store, candidate.constraint_retractions);
-      revalidateConstraintChanges(this.store, candidate.constraint_additions);
-    }
+    assertSummaryAuthorityPolicy(this.store, plan, job.source_event_ids);
+    revalidateConstraintChanges(this.store, candidate.constraint_retractions);
+    revalidateConstraintChanges(this.store, candidate.constraint_additions);
     const items = structuredClone(candidate.items);
     enqueueExtractions({
       store: this.store,
@@ -502,7 +507,14 @@ export async function maintain(
         withCyclePublication(this.store, [
           revise(latest, {
             state: stale ? "STALE" : "FAILED",
-            validation_errors: [...latest.validation_errors, failure],
+            validation_errors: [
+              ...latest.validation_errors,
+              ...(authorityRecovery &&
+              !latest.validation_errors.includes(AUTHORITY_RECOVERY_CHECK)
+                ? [AUTHORITY_RECOVERY_CHECK]
+                : []),
+              failure,
+            ],
             next_attempt_at:
               freezingSource || stale
                 ? null
@@ -661,6 +673,24 @@ function summaryRefsReadable(store: Store, job: CompactionJob) {
   }
 }
 
+// Persist a one-time recovery audit in the existing validation history. A
+// missing original must not turn an exhausted legacy owner into a busy loop;
+// restoring evidence and the existing explicit retry remain available.
+const AUTHORITY_RECOVERY_CHECK = "SUMMARY_AUTHORITY_POLICY_RECOVERY_CHECK";
+function legacyAuthorityRecovery(store: Store, job: CompactionJob) {
+  if (!job.progress_ref && !job.final_candidate_ref) return false;
+  if (job.policy_id !== SUMMARY_POLICY) return true;
+  try {
+    return (
+      !!job.progress_ref &&
+      store.read<{ plan: SummaryPlan }>(job.progress_ref).plan.version !==
+        SUMMARY_POLICY
+    );
+  } catch {
+    return false; // Corrupt progress retains the ordinary integrity-repair path.
+  }
+}
+
 export function summaryDue(
   this: MemorySummaryContext,
   job = this.pendingSummary(),
@@ -668,6 +698,9 @@ export function summaryDue(
   if (!job) return false;
   const due =
     job.state === "SUMMARIZING" ||
+    (job.state === "FAILED" &&
+      !job.validation_errors.includes(AUTHORITY_RECOVERY_CHECK) &&
+      legacyAuthorityRecovery(this.store, job)) ||
     // Pre-fix owners may have exhausted retries for a saved stale candidate.
     // Recheck that exact candidate once through the normal validator; a genuine
     // read fault remains FAILED, while confirmed staleness releases this owner.

@@ -42,6 +42,8 @@ import type {
 } from "./contracts.ts";
 import { migrateCommitments, reconcileCommitments } from "./memory.ts";
 import {
+  SUMMARY_POLICY,
+  assertSummaryAuthorityPolicy,
   createSummaryPlan,
   runSummary,
   type SummaryPlan,
@@ -384,6 +386,10 @@ export async function summarizeSettings(
   // them blocked rather than silently interpreting a historical Context as it.
   if (!source.plan || !Array.isArray(source.extraction_messages))
     throw Error("SETTINGS_SOURCE_UPGRADE_REQUIRED");
+  // Validate the frozen evidence before deciding that its policy needs rebuilding.
+  if (source.plan.version !== SUMMARY_POLICY)
+    settingsExtractionEvidence(host, source);
+  qualifySettingsSummary(host.store, source);
   const evidence =
     source.chunks.length && !candidate?.extraction_complete
       ? settingsExtractionEvidence(host, source)
@@ -512,17 +518,31 @@ export async function summarizeSettings(
   validateSettingsSummary(host.store, source, current);
   return current;
 }
+function qualifySettingsSummary(store: Store, source: SettingsSource) {
+  if (source.plan.version !== SUMMARY_POLICY) {
+    for (const ref of source.refs) store.bytes(ref);
+    // Snapshot aliases do not replace the original accepted Master payloads.
+    for (const anchor of source.anchors)
+      store.bytes(store.get<Input>("Input", anchor.input_id).payload);
+  }
+  assertSummaryAuthorityPolicy(
+    store,
+    source.plan,
+    source.extraction_messages.map((m) => m.id),
+  );
+}
 export function validateSettingsSummary(
   store: Store,
   source: SettingsSource,
   candidate: SettingsCandidate,
 ) {
+  qualifySettingsSummary(store, source);
   if (source.supplement_ref)
     revalidateSupplements(
       store,
       store.read<MaintenanceSupplements>(source.supplement_ref),
     );
-  if (source.plan.version === "bounded-summary-v5") {
+  if (source.plan.version === SUMMARY_POLICY) {
     revalidateConstraintChanges(store, candidate.constraint_additions);
     revalidateConstraintChanges(store, candidate.constraint_retractions);
   }

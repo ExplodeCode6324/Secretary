@@ -141,7 +141,7 @@ test("issue84 summary contract keeps new prompt provenance and rejects empty or 
     assert.equal(result.items[0].pending_owner, null);
     // These are deterministic contract fixtures, not an assertion about model semantics.
   }));
-test("issue84 legacy frozen system resumes unchanged; a tampered new system hash sends nothing", async () =>
+test("issue84 legacy frozen system requires explicit authority replan; a tampered new system hash sends nothing", async () =>
   fixture(async (app) => {
     const source =
       "Synthetic legacy source. Always retain the amber condition.";
@@ -191,9 +191,11 @@ test("issue84 legacy frozen system resumes unchanged; a tampered new system hash
       candidate: { items: [], completed: 0 },
       checkpoint: () => {},
     };
-    const result = await runSummary(args);
-    assert.deepEqual(result.items[0].constraints, item.constraints);
-    assert.equal(calls, 1);
+    await assert.rejects(
+      runSummary(args),
+      /SUMMARY_AUTHORITY_POLICY_REPLAN_REQUIRED/,
+    );
+    assert.equal(calls, 0);
     assert.equal(JSON.stringify(plan), original);
     await assert.rejects(
       runSummary({
@@ -202,7 +204,7 @@ test("issue84 legacy frozen system resumes unchanged; a tampered new system hash
       }),
       /SUMMARY_SYSTEM_HASH_MISMATCH/,
     );
-    assert.equal(calls, 1);
+    assert.equal(calls, 0);
   }));
 test("issue84 raw source crosses 64 fragments and resumes persisted progress with complete coverage", async () =>
   fixture(async (app) => {

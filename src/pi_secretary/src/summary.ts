@@ -1,5 +1,4 @@
 import {
-  summaryAuthorities,
   authorizeConstraint,
   type SummaryAuthority,
   type ConstraintChange,
@@ -8,6 +7,7 @@ import {
   SUPPLEMENT_POLICY,
   type SupplementFragment,
 } from "./maintenance-supplements.ts";
+import { logSourceDocument } from "./memory-sources.ts";
 import { stableID } from "./execution-utils.ts";
 import { contentText, type Api, type Model } from "@earendil-works/pi-ai";
 import { Agent, type AgentMessage, type StreamFn } from "./model.ts";
@@ -55,6 +55,39 @@ export type SummaryCandidate = {
   previous_error?: string | null;
   resolutions?: { id: string; event_id: string }[];
 };
+/** Unfinished old responses cannot be reinterpreted under a newer authority policy.
+ * Callers retain their immutable evidence and explicitly replan; committed history
+ * is never routed through this guard. Check originals before retiring the owner. */
+export function assertSummaryAuthorityPolicy(
+  store: Store,
+  plan: SummaryPlan | undefined,
+  sourceIDs: string[],
+  policy: string | undefined = plan?.version,
+) {
+  if (plan?.system_hash !== undefined && plan.system_hash !== hash(plan.system))
+    throw Error("SUMMARY_SYSTEM_HASH_MISMATCH");
+  if (policy === SUMMARY_POLICY && (!plan || plan.version === SUMMARY_POLICY))
+    return;
+  for (const id of new Set(sourceIDs)) {
+    // Settings retained snapshots also use authenticated hash:occurrence IDs;
+    // their complete evidence is checked by the Settings source contract.
+    if (/^[a-f0-9]{64}:\d+$/.test(id)) continue;
+    const source = logSourceDocument(store, id);
+    if (
+      ["missing_event", "missing_cas", "corrupt_cas", "unavailable"].includes(
+        source.status,
+      )
+    )
+      throw Error("SUMMARY_CONSTRAINT_AUTHORITY_UNAVAILABLE");
+  }
+  if (
+    policy === undefined ||
+    policy === "bounded-summary-v4" ||
+    (plan?.version as string | undefined) === "bounded-summary-v4"
+  )
+    throw Error("SUMMARY_AUTHORITY_POLICY_REPLAN_REQUIRED");
+  throw Error("SUMMARY_POLICY_RECOVERY_MISMATCH");
+}
 function rawSourceIDs(plan: SummaryPlan, index: number): Set<string> {
   const chunk = plan.chunks[index] ?? "";
   return new Set(
@@ -402,13 +435,11 @@ export async function runSummary({
   validateSources?: () => void;
   progress?: (index: number, attempt: number, error: string | null) => void;
 }): Promise<SummaryCandidate> {
-  if (
-    plan.version !== SUMMARY_POLICY &&
-    (plan.version as string) !== "bounded-summary-v4"
-  )
-    throw Error("SUMMARY_POLICY_RECOVERY_MISMATCH");
-  if (plan.system_hash !== undefined && plan.system_hash !== hash(plan.system))
-    throw Error("SUMMARY_SYSTEM_HASH_MISMATCH");
+  assertSummaryAuthorityPolicy(
+    store,
+    plan,
+    plan.chunks.flatMap((_, index) => [...rawSourceIDs(plan, index)]),
+  );
   if (
     plan.refs_hash !== hash(JSON.stringify(refs)) ||
     plan.metadata_bytes !== 12 * Buffer.byteLength(metadataText(refs))
@@ -416,22 +447,6 @@ export async function runSummary({
     throw Error("SUMMARY_REFS_BOUND_CHANGED");
   if (Buffer.byteLength(JSON.stringify(commitments)) > plan.ledger_bytes)
     throw Error("SUMMARY_LEDGER_BOUND_CHANGED");
-  if ((plan.version as string) === "bounded-summary-v4" && !plan.authorities) {
-    // Legacy raw plan recovery never claims supplemental selection. Remaining
-    // changes still require real original authority; unsourced extra is excluded.
-    plan = {
-      ...plan,
-      authorities: summaryAuthorities(
-        store,
-        candidate.items,
-        plan.chunks.flatMap((chunk) =>
-          chunk.startsWith("[")
-            ? JSON.parse(chunk).map((p: { source_id: string }) => p.source_id)
-            : [],
-        ),
-      ),
-    };
-  }
   let current = structuredClone(candidate);
   if (plan.supplement_policy && plan.supplement_policy !== SUPPLEMENT_POLICY)
     throw Error("SUPPLEMENT_POLICY_RECOVERY_MISMATCH");

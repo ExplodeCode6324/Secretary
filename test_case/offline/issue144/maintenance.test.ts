@@ -1071,7 +1071,9 @@ for (const mode of [
       const final = app.store.get<CompactionJob>("CompactionJob", job.id);
       assert.equal(
         final.state,
-        "COMMITTED",
+        mode === "progress" || mode === "final_candidate"
+          ? "STALE"
+          : "COMMITTED",
         final.validation_errors.join("\n"),
       );
       if (mode === "no_plan")
@@ -1086,14 +1088,33 @@ for (const mode of [
           "old successful stages never claim supplement reading",
         );
       if (mode === "progress")
-        assert.equal(summaryCalls, 1, "only unfinished legacy segment runs");
+        assert.equal(
+          summaryCalls,
+          0,
+          "legacy policy is retired without dispatch",
+        );
       if (mode === "final_candidate" || mode === "committed_pending")
         assert.equal(summaryCalls, 0);
       const after = app.store.get<
         import("../../../src/pi_secretary/src/contracts.ts").MaintenanceCycle
       >("MaintenanceCycle", cycle.id);
       assert.equal(after.source_manifest_ref.sha256, manifestHash);
-      assert.equal(after.state, "COMPLETE", after.reason ?? "");
+      assert.equal(
+        after.state,
+        mode === "progress" || mode === "final_candidate"
+          ? "PENDING"
+          : "COMPLETE",
+        after.reason ?? "",
+      );
+      if (mode === "progress" || mode === "final_candidate") {
+        assert.equal(after.proof_ref, null);
+        assert.match(
+          final.validation_errors.at(-1)!,
+          /SUMMARY_AUTHORITY_POLICY_REPLAN_REQUIRED/,
+        );
+        assert.deepEqual(final.progress_ref, job.progress_ref);
+        assert.deepEqual(final.final_candidate_ref, job.final_candidate_ref);
+      }
     }, stream);
   });
 

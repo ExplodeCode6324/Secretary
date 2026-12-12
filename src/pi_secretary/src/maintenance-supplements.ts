@@ -525,7 +525,7 @@ export function supplementFragments(
 /** Read receipts survive unchanged; current validity is independently checked. */
 export function publicationStale(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  return /^(?:SUPPLEMENT_PUBLICATION_STALE(?::|$)|SUMMARY_CONSTRAINT_AUTHORITY_STALE$)/.test(
+  return /^(?:SUPPLEMENT_PUBLICATION_STALE(?::|$)|SUMMARY_CONSTRAINT_AUTHORITY_STALE$|SUMMARY_AUTHORITY_POLICY_REPLAN_REQUIRED$)/.test(
     message.replace(/^Error: /, ""),
   );
 }
