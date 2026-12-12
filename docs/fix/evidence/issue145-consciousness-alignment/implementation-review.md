@@ -72,8 +72,8 @@ Local Claude Code reviewed that exact documentation HEAD. It confirmed recovery 
 
 | 项 / ID | 处置及证据 / Disposition and evidence |
 | --- | --- |
-| R2-1 | **采纳，待 R3。** 旧 owner 路径对终局已知拒绝仍无恢复入口，包括 403、重试耗尽的 429/503、402 正文读取中断。修订 `d8ef4e312f2d04e7449a701598f1c9a33c55e7c4` 区分实际 fetch 拒绝和 SDK 或错误文本的状态，只有确证瞬态拒绝且无部分生成或用量迹象才可按既定边界重试。终局对账核对调用链、请求和 payload，记录证据类别、未决扣费确认和替代作业。原先可核验的专用 402 路径保留。 / Adopted. The explicit owner path covers terminal HTTP refusals and ambiguous outcomes with the appropriate evidence and unresolved debit recorded. It preserves prior attempts and seals the old slot before a successor can dispatch. Initial targeted reproduction was 0/9, repair rerun 9/9. The 46/47 intermediate failure and the recovered legacy retry-time boundary are preserved with 83/83 adjacent and 28/28 final focused results. [R2-1](r2-b1.md) |
-| R2-2 | **采纳，待 R3。** Task 活动或 Settings 变化使有效修正失去采用状态与头部说明。修订 `6a36cf7a103449f7157027cdb8a94125eb9899f3` 保留 Task/Execution/Operation 变化期间仍有效的修正，设置或相关 World 变化时支持绑定原回执的只读复核。复核期间按现行证据呈现修正，确认时恢复 ADOPTED，反证时按新证据替代，均不重放原写入。 / Adopted. Pending read-only checks preserve the supported correction. Confirmed review retains adoption and the receipt, and supersession ends adoption. Initial targeted reproduction was 0/5, with 62/62 final overlapping regressions. The Task fixture advanced Execution. Operation-only revisions remain untested. [R2-2](r2-b2.md) |
+| R2-1 | **采纳，R3 确认解决。** 旧 owner 路径对终局已知拒绝仍无恢复入口，包括 403、重试耗尽的 429/503、402 正文读取中断。修订 `d8ef4e312f2d04e7449a701598f1c9a33c55e7c4` 区分实际 fetch 拒绝和 SDK 或错误文本的状态，只有确证瞬态拒绝且无部分生成或用量迹象才可按既定边界重试。终局对账核对调用链、请求和 payload，记录证据类别、未决扣费确认和替代作业。原先可核验的专用 402 路径保留。 / Adopted. The explicit owner path covers terminal HTTP refusals and ambiguous outcomes with the appropriate evidence and unresolved debit recorded. It preserves prior attempts and seals the old slot before a successor can dispatch. Initial targeted reproduction was 0/9, repair rerun 9/9. The 46/47 intermediate failure and the recovered legacy retry-time boundary are preserved with 83/83 adjacent and 28/28 final focused results. [R2-1](r2-b1.md) |
+| R2-2 | **采纳，R3 确认解决。** Task 活动或 Settings 变化使有效修正失去采用状态与头部说明。修订 `6a36cf7a103449f7157027cdb8a94125eb9899f3` 保留 Task/Execution/Operation 变化期间仍有效的修正，设置或相关 World 变化时支持绑定原回执的只读复核。复核期间按现行证据呈现修正，确认时恢复 ADOPTED，反证时按新证据替代，均不重放原写入。 / Adopted. Pending read-only checks preserve the supported correction. Confirmed review retains adoption and the receipt, and supersession ends adoption. Initial targeted reproduction was 0/5, with 62/62 final overlapping regressions. The Task fixture advanced Execution. Operation-only revisions remain untested. [R2-2](r2-b2.md) |
 | 传输门禁 / Transport guard | 保留 runner 的候选处理前保护和独立 transport 的传输前保护，两处使用同一判定函数。新增独立入口禁止已替代作业派发的用例。 / Both guarded call sites now share the same predicate. A direct-entry regression covers refusal to dispatch for a superseded job. [R2-1](r2-b1.md) |
 | N1/N2/N4 | N1/N2 交 #125 评估规模。N4 的 due 登记异常仍可能跳过 pump 剩余工作，继续开放。 / #125 retains the two scale questions. N4 remains open for the due-registration exception boundary. |
 
@@ -104,6 +104,25 @@ git diff --cached --check
 
 两组首跑均退出 0，失败、取消及跳过均为 0。14 个变更 TS 的格式、暂存空白及双语文档核对通过。文档检查为 710 份 Markdown、5,262 条本地链接、零错误，148 个源文档、150 份本地化页面及 943 条翻译单元为当前版本。 / Both initial runs passed with zero failures, cancellations or skips. Prettier, the staged diff check and bilingual documentation checks passed.
 
+## R3 · PASS_PENDING_CI
+
+本机 Claude Code 以 `claude-opus-5-5` 独立复核准确送审提交 **`d21ff9a6326e61f451cc234e5d98ef49ed86d571`**，判定 R2-1、R2-2 已解决，未发现剩余代码阻塞。私有结论 SHA-256 为 `e2f2b1efc04b9ac9cd278be1536cf0bb0231d83f497929e6ec03e993657115a0`。当前候选托管 CI 未触发，真实语义仍为部分验收，待 Master 终审决定。同轮此后单独提交复核回执和状态文档。
+
+Local Claude Code gave the exact reviewed commit above **PASS_PENDING_CI**. Both R2 blockers were resolved in code review. Hosted CI has yet to run, and Master’s final decision on the remaining live acceptance gaps and merge authorization is pending. The documentation follow-up records this verdict separately from the reviewed commit.
+
+### 实际覆盖 / Scope read by R3
+
+- 通读 R2 结论、差异统计及 R3 源码、schema 和测试差异、两份 R2 修订回执、送审草稿和实施复核差异。查阅计划状态、英文 API、运维、状态机、记忆手册和活动索引的更新。 / R3 read the R2 verdict and diff stat, the complete R3 source, schema and test diffs, both R2 repair receipts and both local review document diffs. It read the plan status, English API, operations, state machine and memory documentation updates and the active index diff.
+- 在当前文件核查 owner 对账、调用重试、实际 fetch 和拒绝证据、采用效果与权威依赖、重复提案和只读复核、头部修正行与运行器。手工推演 402 正文读取超时后保留码和失败分类。 / In the current files, R3 inspected recovery, retry, transport, authority and evidence, field corrections and the runner. It traced the 402 body-read timeout and verified the handling of the recorded status and failure kind by inspection.
+- 未查阅 i18n、翻译或中文文档差异，未覆盖本轮差异之外的 WP6 测试、诊断、在线 harness 和运行台账、`wp1-worker.ts` 以及四份较早证据的未改内容。144/144、70/70、类型、格式、文档、候选关系和树哈希来自送审材料。复核未运行命令，未使用其他检出、网络或私有运行数据。 / R3 did not read i18n, translations, Chinese doc diffs, untouched WP6 tests, diagnostics, live harnesses and ledgers, `wp1-worker.ts` or the unchanged parts of four earlier receipts. The test results, checks, commit relationship and tree hashes were reported evidence. R3 ran no commands and used no other checkout, network or private run data.
+
+### 验证前提及非阻断项 / Evidence and non-blocking notes
+
+- Task 用例实际推进 Execution，仍缺仅 Operation 修订的用例。拒绝回归主要覆盖无保存响应的形态，SDK 保存空内容错误响应仅有原 402 SDK 例。新版产品行为和新增 schema 字段尚未做真实模型验证，后续实测需要新冻结和独立台账。 / The Task fixture advanced an Execution. Operation-only revisions remain untested. The refusal helper exercises the no-saved-response shape, and saved SDK error messages without content are covered only by the existing 402 SDK fixture. A future live run on the revised product and schema requires a new freeze and ledger.
+- 原件和修正仍有效时，同一主张的不同补丁会被忽略，设置或 World 变化后只有相同补丁可开只读复核。前后权威比较也不再纳入 `policy` 字段。新原件仍走正常写入。R3 建议在 #125 或后续实测观察修正被替代的频率。 / A different patch against the same effective claim is dropped, and the authority comparison no longer includes `policy`. Newer evidence can still supersede the repair through the normal path. Observe this behavior in #125 or future live work.
+- 不确定的复核持续保留头部行，直至原件或修正效果变化。矛盾或损坏记录的防御性检查拒绝处理。旧记录若存在未来重试时间，等到期后才能执行对账。 / An uncertain recheck keeps the supported header line until the source or effect changes. Defensive consistency checks reject contradictory records. Legacy records with a future retry time can be reconciled after it elapses.
+- N1/N2 规模风险交 #125。N4 的到期登记异常仍可能跳过本轮 pump，未修且未测试。 / N1 and N2 remain #125 scale questions. N4 remains open and untested.
+
 ## 后续验收 / Remaining acceptance
 
 WP6 原冻结和语义判读继续适用。R2-2 复用 B2 的只读复算，输出摘要相同，匹配 P8 T1 原头部及 3/3 实际 Main 请求。该验证覆盖当时的投影。 / The R2-2 read-only check reproduced the same P8 T1 header for all three historical Main requests. Earlier live outcomes retain their frozen versions. [R2-2](r2-b2.md#本地验证--local-checks)
@@ -111,4 +130,4 @@ WP6 原冻结和语义判读继续适用。R2-2 复用 B2 的只读复算，输�
 - A1–A6 仍是部分证据。T2 自然漏记约束及 MODEL 承诺前提未达，T3 未形成漏取消/恢复轨迹，T3U 保留旧范围。T4 两组普通维护终止继而容量阻塞，C16 原文退出、计划重启、冷读和后续使用未测。 / The natural omissions and missed cancellation/reinstatement did not occur, and T3U retained the prior scope. The terminal T4 failures prevented its C16 sequence. [WP6 continuation](wp6-continuation.md)
 - T5 第 10 步缺证，P8 T5 误判装订方法的权威性，P13 后问与 P15 owner 恢复各有独立证据。静默窗口两侧缺同版本 Main 请求，缺自然丢失后的再发现和最终产品完整真实优先级矩阵。 / Step 10 is still missing. The earlier binding-method mistake, the P13 follow-up and the P15 recovery retain separate outcomes. Both sides of a same-version quiet-window Main comparison, natural rediscovery and a full live priority matrix remain unverified. [Semantic assessment](wp6-interpretation.md)
 - R1 单列 #144 R2-1 普通 v5 新主题拒绝、T4 在启用对齐周期前即出现的 `SUMMARY_INVALID_CONSTRAINT_ADDITION` 及后续容量阻塞、原 provider 402。 / The review identified these inherited behaviors and the provider refusal separately from the two #145 code blockers.
-- 待独立 R3、当前候选托管 CI、Master 终审与合并授权、生产周期及 #125/#126 后续。完整 benchmark 按 Master 范围为 `NOT_REQUIRED_BY_MASTER_SCOPE`。 / Independent R3, hosted CI, Master’s final acceptance and merge authorization, production cadence and #125/#126 follow-up remain open.
+- 托管 CI 未触发，Master 终审及合并授权、生产周期、#125/#126 后续仍待。完整 benchmark 按 Master 范围为 `NOT_REQUIRED_BY_MASTER_SCOPE`。 / Hosted CI has yet to run. Master’s final acceptance and merge authorization, production cadence and #125/#126 follow-up remain open.
