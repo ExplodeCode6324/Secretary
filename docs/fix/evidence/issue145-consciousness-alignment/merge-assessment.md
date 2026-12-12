@@ -57,7 +57,7 @@ Multi-source forward requests and JSON or ASSESSMENT feedback now share the visi
 | 停机候选 / Stopped arm | 受影响前向首发 + 重试 / Affected first + retry | 原响应结构通过 / Valid forward responses | 最大估算增量 / Max added tokens | 最小余量 / Min spare tokens |
 | --- | ---: | ---: | ---: | ---: |
 | P27 T3UE | 1 + 1 / 27 | 1/2 | 218 | 47614 |
-| P28 TO | 6 + 4 / 22 | 4/10 | 235 | 15808 |
+| P28 TO | 6 + 4 / 22 | 5/10 | 235 | 15808 |
 | P29w T1 | 1 + 0 / 8 | 1/1 | 140 | 54310 |
 | P29w T4 | 0 + 0 / 13 | — | — | — |
 
