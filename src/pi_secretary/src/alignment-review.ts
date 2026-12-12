@@ -341,7 +341,14 @@ export const reviewAlignmentSegment: AlignmentReview = async (
     if (!ctx.job.result_ref) ctx.checkpoint({ stage: "JUDGE" });
     const transcript =
       retry && messages
-        ? retryTranscript(ctx, messages, maxTokens, retry.last_error)
+        ? retryTranscript(
+            ctx,
+            messages,
+            maxTokens,
+            retry.last_error,
+            reads,
+            !!s.finding,
+          )
         : messages;
     const answer = transcript
       ? await ctx.judge(
