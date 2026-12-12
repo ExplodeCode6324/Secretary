@@ -20,7 +20,7 @@
 | WP3 Main integration | Complete | GPT-6 Astra `ef9ae9a`, [receipt](wp3-main.md); final 14/14, integrated 29/29 |
 | WP4 ordinary maintenance | Complete | GPT-6 Astra `5cc0d55`, [receipt](wp4-maintenance.md); integrated 50/50, final 21/21 |
 | WP5 observation | Complete | Astra `f002332` + `9db511c`; read-only diagnostics v3, owner/source kind collision fixed; final 8/8 |
-| WP6 verification and docs | Harness/docs complete; frozen live validation starting | Harness `44e1346`, docs `1d1530d`; real semantic results not yet available |
+| WP6 verification and docs | Implementation and structural verification complete; independent review pending | Harness `44e1346`, docs `1d1530d`; final structural results in [live verification](live-verification.md); independent semantic judgment pending |
 
 No product testing result is claimed at authorization time. Preserve first failures and later reruns in package receipts.
 
