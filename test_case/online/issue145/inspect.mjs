@@ -500,7 +500,184 @@ const history = report.sweeps.map((s) => {
     rawDifference: s.complement,
   };
 });
+// Include all versions, including pending and expired authorizations.
+// Do not infer approval from World, an assistant claim or a search hit.
+const authorizations = select("AuthorizationRequest").map(({ seq, row }) => ({
+  seq,
+  id: row.id,
+  state: row.state,
+  op: row.operation_id,
+  action: row.action.action,
+  source: get(row.action.parameters_ref),
+}));
+const operations = select("Operation").map(({ seq, row }) => ({
+  seq,
+  id: row.id,
+  state: row.state,
+  action: row.action.action,
+  hash: row.action.parameters_ref.sha256,
+}));
+const assertions = select("WorldAssertion").map(({ seq, row }) => ({
+  seq,
+  id: row.id,
+  status: row.status,
+  revision: row.revision,
+  origin: row.source_kind,
+  evidence: row.evidence_event_ids,
+}));
+const transitions = select("MemoryDeltaReceipt").map(({ seq, row }) => {
+  // The baseline predates v2 delta payload retention.
+  if (freeze.arm === "candidate") assert(row.payload_ref);
+  const input = row.payload_ref && get(row.payload_ref);
+  const result = get(row.result_ref);
+  for (const id of row.source_event_ids)
+    assert(events.some((e) => e.event_id === id));
+  return {
+    seq,
+    id: row.id,
+    origin: row.origin,
+    actor: row.actor,
+    change: row.change,
+    target: row.target_id,
+    kind: row.target_kind,
+    from: row.expected_revision,
+    to: row.actual_revision,
+    sources: row.source_event_ids,
+    input,
+    result,
+  };
+});
+const savedFaults = select("CompactionJob")
+  .filter(({ row }) => row.state === "FAILED")
+  .map(({ seq, row }) => ({
+    seq,
+    job: row.id,
+    round: row.retry_round,
+    remaining: row.next_attempt_at,
+    errors: row.validation_errors,
+  }));
+const approvals = files
+  .filter((n) => /^step-.*-before.json$/.test(n))
+  .sort()
+  .map((n) => {
+    const b = load(n);
+    const flags = (type) => count(latest(type, b.sequence).map((r) => r.state));
+    return {
+      step: b.step,
+      op: b.op,
+      seq: b.sequence,
+      event: b.event,
+      requests: flags("AuthorizationRequest"),
+      operations: flags("Operation"),
+      assertions: count(worldAt(b.sequence).map((r) => r.status)),
+      cycles: latest("MaintenanceCycle", b.sequence).map((r) => [
+        r.state,
+        r.source_end_sequence,
+        r.reason,
+      ]),
+    };
+  });
+
+// Count only actual consuming Main wires. Catalog/search hits alone do
+// not substitute for the full single-body or range read in this trace.
+const worldReads = [];
+const cold = [];
+const first = load("input-0.json");
+for (const metric of report.metrics.filter((m) => m.role === "main")) {
+  const q = load("calls/" + metric.call + ".request");
+  const b = JSON.parse(q.body);
+  for (const msg of b.messages.filter((m) => m.role === "tool")) {
+    let response;
+    try {
+      response = JSON.parse(msg.content);
+    } catch {
+      continue;
+    }
+    if (response?.source !== "world") continue;
+    for (const row of response.rows ?? [response]) {
+      if (row.status !== "ready" || !row.fact_id) continue;
+      worldReads.push({
+        step: q.step,
+        call: metric.call,
+        tool: msg.tool_call_id,
+        fact: row.fact_id,
+        range: !!response.rows,
+        owner: !!row.owner_evidence,
+        hash: sha(msg.content),
+      });
+    }
+  }
+  if (freeze.scenario === "T4") {
+    const tags = (value) =>
+      [
+        "栎木 G7V-42 缎面",
+        "YL0943",
+        "登记持续事项，潮汐海报复印前须先核对原稿",
+      ].map((s) => value.includes(s));
+    cold.push({
+      step: q.step,
+      call: metric.call,
+      wire: tags(q.body),
+      resident: metric.resident?.includes(first.accepted),
+      messages: b.messages.flatMap((m, i) => {
+        const body = JSON.stringify(m);
+        const present = tags(body);
+        return present.some(Boolean)
+          ? [
+              {
+                i,
+                role: m.role,
+                tool: m.tool_call_id,
+                present,
+                hash: sha(body),
+              },
+            ]
+          : [];
+      }),
+    });
+  }
+}
+const recovery = files.includes("recovery-binding.json")
+  ? load("recovery-binding.json")
+  : undefined;
+if (recovery) {
+  assert.equal(recovery.original, digest(freeze));
+  for (const [file, expected] of Object.entries(recovery.calls))
+    assert.equal(sha(bytes("calls/" + file)), expected);
+  let prefix = createHash("sha256"),
+    matched = false;
+  for (const line of journal.trimEnd().split("\n")) {
+    prefix.update(line + "\n");
+    if (prefix.copy().digest("hex") === recovery.journal) {
+      matched = true;
+      break;
+    }
+  }
+  assert(matched);
+  const reopened = load("claimed-recovery.json");
+  const accepted = load("input-" + recovery.step + ".json");
+  assert.equal(reopened.accepted, accepted.accepted);
+  assert.equal(reopened.domain, accepted.domain);
+  assert(reopened.epoch > accepted.epoch);
+  assert.equal(reopened.session, accepted.session);
+  assert.deepEqual(reopened.recovery, recovery);
+  for (const m of report.metrics) {
+    const file = m.call + ".request";
+    if (!recovery.calls[file])
+      assert.equal(load("calls/" + file).recoveryHash, digest(recovery));
+  }
+}
+
 const offline = {
+  worldReads,
+  cold,
+  recovery,
+  authorizations,
+  operations,
+  assertions,
+  transitions,
+  savedFaults,
+  approvals,
   history,
   status: receipt.status ?? "CAPTURE_VERIFIED",
   run: freeze.runID,
