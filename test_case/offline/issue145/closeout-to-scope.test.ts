@@ -157,7 +157,14 @@ test("only new scoped ordinary plans project host fields, with a frozen escaped-
       };
       const a = createSummaryPlan(plain);
       const b = createSummaryPlan({ ...plain, ordinary: true });
-      assert.deepEqual({ ...a, created_at: 0 }, { ...b, created_at: 0 });
+      assert.equal(legacy.addition_feedback_hash, undefined);
+      assert.equal(a.addition_feedback_hash, undefined);
+      assert.match(plan.addition_feedback_hash!, /^[0-9a-f]{64}$/);
+      assert.deepEqual(b, {
+        ...a,
+        created_at: b.created_at,
+        addition_feedback_hash: plan.addition_feedback_hash,
+      });
       assert.throws(
         () =>
           createSummaryPlan({
