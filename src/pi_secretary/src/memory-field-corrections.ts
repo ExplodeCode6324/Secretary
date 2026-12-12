@@ -105,15 +105,24 @@ function* corrections(
       receipt.target_kind !== "item" ||
       receipt.target_id !== item.item_id ||
       receipt.actual_revision !== f.target_revision ||
-      receipt.change !== "field_patch" ||
+      (receipt.change !== "field_patch" && receipt.change !== "waiting") ||
       receipt.alignment_finding_id !== f.id ||
       !receipt.payload_ref
     )
       continue;
-    const { patch, source_quote } = store.read<
-      Pick<AlignmentProposal, "patch"> & { source_quote: string }
+    const { patch, source_quote, resolution } = store.read<
+      Pick<AlignmentProposal, "patch" | "resolution"> & { source_quote: string }
     >(receipt.payload_ref);
     if (!patch || patch.field === "source_refs") continue;
+    if (
+      receipt.change === "waiting" &&
+      (patch.field !== "summary" ||
+        !resolution?.summary_from ||
+        resolution.summary_from !== patch.replace?.from ||
+        patch.replace.to !== source_quote ||
+        !summaryEdit({ patch, quote: source_quote }))
+    )
+      continue;
     const { field, preimage, value } = patch;
     if (
       (typeof preimage !== "string" && preimage !== null) ||

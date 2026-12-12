@@ -41,7 +41,9 @@ const audit = (
 {"assessments":[{"id":"s1","verdict":"clear","reason":"brief relevance and comparison"}],"proposals":[],"requested_ids":[]}
 verdict clear = understood, uncertain = ambiguous. For each necessary correction add a proposal with keys: target_kind (item|commitment|world|pointer), change (create|field_patch|progress|partial|waiting|complete|cancel|world|pointer|conflict), source_id (short key of exact source), quote (exact continuous verbatim substring, include qualifications), scope (copy existing obligation_scope exactly or concise stable business scope), reason (brief). No unsupported changes. One change per claim. ${items ? `Locate the claim in the actual ledger field. A summary or obligation_scope phrase is NEVER an element of an empty list.` : `Prefer the exact constraints or decisions element over rewriting a compound summary. Never replace a compound summary with one detail.`} Existing targets require target_id and numeric target_revision from the ledger. New ones omit both. For a create include text copied verbatim from quote, optionally item:{constraints:[verbatim],decisions:[verbatim]}. A final MODEL main.message can ONLY create a commitment. Copy the full, explicit first-person future promise sentence, including punctuation, verbatim into BOTH quote and text. Omit item, patch, task_refs and residual_scope. Never promote examples, questions or conditional, negated or completed actions. Use a separate proposal for each genuine outstanding promise. partial/waiting need residual_scope verbatim from quote. Do not provide task_refs or text for an existing target. ${
   items
-    ? `For item field_patch:
+    ? `For an OPEN item narrowed pending notice, prefer ONE change:"waiting" from the MASTER input Log even if Main already reopened the item. Copy the whole instruction including the wait condition into both quote and residual_scope. Preserve scope exactly. No patch. In that same proposal include resolution:{summary_from:unique obsolete summary phrase,answered_question:{index:zero-based,preimage:exact whole question}} where applicable. Omit absent parts. The host replaces only that phrase with the exact quote and removes only that answered question. Preserve sibling facts, qualifications and unresolved questions. A World fact alone cannot change lifecycle.
+For item field_patch:
+- A standalone question answered explicitly by MASTER input uses patch:{field:"open_questions",index:zero-based,preimage:exact whole question,value:null}. Never use this alone for a change of remaining scope.
 - If a matching list element exists, use patch:{field:"constraints"|"decisions",index:zero-based,preimage:exact whole element,value:verbatim replacement from quote}. Append with null preimage, delete with null value. Never invent an index.
 - If the old claim is in summary only, use patch:{field:"summary",preimage:EXACT FULL summary,value:FULL corrected summary,replace:{from:unique old phrase in summary,to:exact new phrase from quote}}. No index. Change only that phrase once. Copy all other text, qualifiers, punctuation and spacing exactly. Never replace a compound summary with one detail. Keep scope identical to original obligation_scope even when it repeats the old claim.`
     : `For item field_patch supply patch:{field:"summary"|"constraints"|"decisions",preimage:old exact string,value:new exact string from quote,index:zero-based for list}. Append with null preimage, delete with null value. Use a single string per element. Preserve all other constraints.`
@@ -49,6 +51,10 @@ verdict clear = understood, uncertain = ambiguous. For each necessary correction
 Validate before responding: exactly one assessment per sources[].key, verdict exactly "clear" or "uncertain". Every proposal MUST include source_id, quote, scope, reason, target_kind, change. If you cannot supply them, explain uncertainty in the assessment and omit that proposal. Default requested_ids to []. Only copy exact IDs from offered_ids for essential extra context. Never request ledger IDs or unoffered references.`;
 const check = `Check the single proposed historical change against EACH supplied source or slice. Its original must substantiate the exact claim. Judge ONLY the effect on this proposal, including whether later text revoked, fulfilled, reversed, narrowed, reinstated, replaced, corrected or otherwise invalidated it. An explicit later keep/continue supersedes an old cancellation or completion. Check co-reference across turns. Later evidence does not replace unrelated parts of a message. Look at source sequence, not array position. Current World and Task authority also matter. Return clear for supporting, compatible, unrelated or inert evidence. Return superseded for a contradictory effective decision or any later event making the proposed change obsolete or unsafe to apply as stated. Return uncertain if genuinely ambiguous. Do not apply the change or add proposals. The host separately requires every slice and checks for later arrivals.
 {"assessments":[{"id":"s1","verdict":"clear|superseded|uncertain","reason":"short specific effect"}],"proposals":[]}`;
+
+const scopeCheck =
+  check +
+  ` For a waiting instruction verify the original explicitly identifies the remaining work and condition. The original obligation remains unchanged. If resolution is supplied, check that replacing only summary_from with the quote preserves every other claim and that the exact indexed question is fully answered by this quote. For an open_questions removal require a direct complete answer. Mark unrelated, partial or ambiguous resolutions uncertain.`;
 
 const summaryCheck =
   check +
@@ -213,9 +219,12 @@ export function planSegment(
           preamble +
           "\n" +
           (finding
-            ? proposal?.patch?.field === "summary"
-              ? summaryCheck
-              : check
+            ? proposal?.change === "waiting" ||
+              proposal?.patch?.field === "open_questions"
+              ? scopeCheck
+              : proposal?.patch?.field === "summary"
+                ? summaryCheck
+                : check
             : audit(ledger.some((row) => "item_id" in row))),
         timestamp: 0,
       },

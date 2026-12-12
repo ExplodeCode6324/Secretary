@@ -293,7 +293,45 @@ export const scopeKey = (s: string) =>
 const sourced = (quote: string, value: unknown) =>
   typeof value === "string" && !!value.trim() && quote.includes(value);
 
+function questionPreimage(index: unknown, preimage: unknown) {
+  return (
+    typeof index === "number" &&
+    Number.isSafeInteger(index) &&
+    index >= 0 &&
+    typeof preimage === "string" &&
+    !!preimage.trim()
+  );
+}
+
 export function validateProposal(p: AlignmentProposal, ev: Evidence) {
+  if (p.resolution !== undefined) {
+    const r = p.resolution;
+    if (
+      !r ||
+      p.change !== "waiting" ||
+      p.target_kind !== "item" ||
+      !ev.master ||
+      ev.ref.source !== "log" ||
+      !ev.original.includes(p.quote) ||
+      p.residual_scope !== p.quote ||
+      p.patch ||
+      Object.keys(r).some(
+        (k) => k !== "summary_from" && k !== "answered_question",
+      ) ||
+      (!r.summary_from && !r.answered_question) ||
+      (r.summary_from !== undefined &&
+        (typeof r.summary_from !== "string" || !r.summary_from.trim())) ||
+      (r.answered_question !== undefined &&
+        (!questionPreimage(
+          r.answered_question?.index,
+          r.answered_question?.preimage,
+        ) ||
+          Object.keys(r.answered_question).some(
+            (k) => k !== "index" && k !== "preimage",
+          )))
+    )
+      return "UNSOURCED_RESOLUTION";
+  }
   if (p.change === "pointer" || p.change === "keep" || p.change === "conflict")
     return;
   if (ev.provenance === "MODEL") {
@@ -373,6 +411,15 @@ export function validateProposal(p: AlignmentProposal, ev: Evidence) {
     )
       return "TARGET_REQUIRED";
     if (p.change === "field_patch") {
+      if (
+        p.patch?.field === "open_questions" &&
+        (!ev.master ||
+          ev.ref.source !== "log" ||
+          !ev.original.includes(p.quote) ||
+          p.patch.value !== null ||
+          !questionPreimage(p.patch.index, p.patch.preimage))
+      )
+        return "INVALID_QUESTION_RESOLUTION";
       if (
         (!ev.master && !(ev.taskID && p.patch?.field === "source_refs")) ||
         p.target_kind !== "item" ||

@@ -356,6 +356,7 @@ type AlignmentDelta = {
   provenance: string;
   proof: ObjectRef;
   patch?: AlignmentProposal["patch"];
+  resolution?: AlignmentProposal["resolution"];
   replaced_world?: { id: string; revision: number };
   item?: Pick<WorkItem, "constraints" | "decisions">;
 };
@@ -384,6 +385,17 @@ function patchItem(
     )
       fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
     next.summary = value;
+  } else if (field === "open_questions") {
+    if (
+      value !== null ||
+      index === undefined ||
+      !Number.isSafeInteger(index) ||
+      typeof preimage !== "string" ||
+      !preimage.trim() ||
+      item.open_questions[index] !== preimage
+    )
+      fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+    next.open_questions.splice(index, 1);
   } else if (field === "constraints" || field === "decisions") {
     const list = next[field];
     if (value !== null && (typeof value !== "string" || !value.trim()))
@@ -428,6 +440,45 @@ export function prepareAlignmentDelta(
   if (delta.change === "reopen") fail("MEMORY_HISTORY_CANNOT_REOPEN");
   shapeDelta(delta, true);
   return prepareMemoryDelta(store, context, delta, sources, alignment);
+}
+
+// Main may have consumed the only qualifying event just to reopen. A waiting
+// refinement can fill an empty residual on that exact post-state once. Never
+// give history authority to reopen, discharge, or overwrite a later action.
+function fillsReopen(
+  store: Store,
+  sessionID: string,
+  old: WorkItem | MemoryCommitment,
+  receipt: MemoryDeltaReceipt | undefined,
+  d: PreparedDelta,
+  source: DeltaSources,
+) {
+  return (
+    d.change === "waiting" &&
+    d.target_kind === "item" &&
+    source.master &&
+    "item_id" in old &&
+    old.state === "OPEN" &&
+    old.progress === "NONE" &&
+    old.residual_scope === "" &&
+    old.obligation_scope === d.obligation_scope &&
+    d.residual_scope === d.source_quote &&
+    source.sequence === old.last_source_sequence &&
+    source.at === old.semantic_at &&
+    d.source_event_ids.length === 1 &&
+    isDeepStrictEqual(old.source_event_ids, d.source_event_ids) &&
+    receipt?.origin === "MAIN" &&
+    receipt.actor === "MAIN" &&
+    receipt.session_id === sessionID &&
+    receipt.change === "reopen" &&
+    receipt.target_kind === "item" &&
+    receipt.target_id === old.item_id &&
+    receipt.actual_revision === revision(old) &&
+    receipt.semantic_at === source.at &&
+    isDeepStrictEqual(receipt.source_event_ids, d.source_event_ids) &&
+    !!receipt.payload_ref &&
+    store.read<Delta>(receipt.payload_ref).source_quote === d.source_quote
+  );
 }
 
 /** One lifecycle, projection, capacity and receipt pipeline. No journal write
@@ -488,7 +539,18 @@ function prepareMemoryDelta(
     old &&
     !patching &&
     ((sources.sequence <= (old.last_source_sequence ?? 0) &&
-      !refinesHostReceipt) ||
+      !refinesHostReceipt &&
+      !(
+        alignment?.provenance === "MASTER" &&
+        fillsReopen(
+          store,
+          context.sessionID,
+          old,
+          projectedReceipt,
+          delta,
+          sources,
+        )
+      )) ||
       (old.semantic_at && sources.at < old.semantic_at) ||
       (alignment && old.last_activity_at && sources.at < old.last_activity_at))
   )
@@ -601,7 +663,54 @@ function prepareMemoryDelta(
   const records: MemoryItemState[] = [];
   let target: WorkItem | MemoryCommitment;
   if (delta.target_kind === "item") {
-    const oldItem = old as WorkItem | undefined;
+    let oldItem = old as WorkItem | undefined;
+    if (alignment?.resolution) {
+      if (
+        !oldItem ||
+        !sources.master ||
+        alignment.provenance !== "MASTER" ||
+        delta.change !== "waiting" ||
+        delta.residual_scope !== delta.source_quote
+      )
+        fail("MEMORY_PATCH_FORBIDDEN");
+      const { summary_from: from, answered_question: question } =
+        alignment.resolution;
+      if (from) {
+        const preimage = oldItem.summary;
+        const at = preimage.indexOf(from);
+        if (at < 0 || preimage.lastIndexOf(from) !== at || from === preimage)
+          fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+        const patch = {
+          field: "summary" as const,
+          preimage,
+          value:
+            preimage.slice(0, at) +
+            delta.source_quote +
+            preimage.slice(at + from.length),
+          replace: { from, to: delta.source_quote },
+        };
+        if (
+          reversesFieldCorrection(
+            store,
+            context.sessionID,
+            oldItem,
+            patch,
+            sources.sequence,
+          )
+        )
+          fail("MEMORY_SUPERSEDED_FIELD");
+        oldItem = patchItem(oldItem, patch, sources.refs);
+        // Retain the verified splice so older field edits cannot undo it.
+        alignment = { ...alignment, patch };
+      }
+      if (question)
+        oldItem = patchItem(
+          oldItem,
+          { ...question, field: "open_questions", value: null },
+          sources.refs,
+        );
+      boundedItems([oldItem]);
+    }
     if (
       patching &&
       reversesFieldCorrection(

@@ -89,8 +89,18 @@ export interface AlignmentProposal {
   text?: string;
   residual_scope?: string;
   task_refs?: string[];
+  /** Optional presentation fixes for a single Master waiting instruction. */
+  resolution?: {
+    summary_from?: string;
+    answered_question?: { index: number; preimage: string };
+  };
   patch?: {
-    field: "summary" | "decisions" | "constraints" | "source_refs";
+    field:
+      | "summary"
+      | "decisions"
+      | "constraints"
+      | "source_refs"
+      | "open_questions";
     preimage: string | string[] | ObjectRef[] | null;
     value: string | string[] | null;
     index?: number;

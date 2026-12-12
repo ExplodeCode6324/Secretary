@@ -260,7 +260,24 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
       "item_id" in deps.matches[0] &&
       deps.matches[0].summary === p.patch.preimage &&
       !!summaryEdit(p, ev?.priorWorld?.edit);
+    // A malformed field edit is not a verdict on a new waiting instruction.
+    // Keep the first failure and obtain an entirely new forward proof.
+    const correctedWaiting =
+      previous.state === "UNRESOLVED" &&
+      prior.proposal.change === "field_patch" &&
+      ((prior.reason === "UNSOURCED_PATCH" && !previous.forward_ref) ||
+        (prior.reason === "MEMORY_PATCH_INVALID" &&
+          !!previous.forward_ref &&
+          store.read<AlignmentForwardProof>(previous.forward_ref)
+            .disposition === "CONFIRMED" &&
+          prior.proposal.patch?.field === "open_questions")) &&
+      previous.target_id === p.target_id &&
+      previous.target_revision === p.target_revision &&
+      p.change === "waiting" &&
+      !!p.resolution &&
+      state === "PENDING_FORWARD_CHECK";
     const replan =
+      correctedWaiting ||
       correctedPreimage ||
       (previous.state === "UNRESOLVED" &&
         !previous.forward_ref &&
@@ -486,6 +503,7 @@ function memoryChange(
           obligation_scope: scopeKey(delta.obligation_scope),
           interpretation: undefined,
           patch,
+          resolution: p.resolution,
           item,
         }),
       ),
@@ -505,6 +523,7 @@ function memoryChange(
       provenance: ev.provenance,
       proof: finding.forward_ref!,
       patch,
+      resolution: p.resolution,
       replaced_world: ev.priorWorld && {
         id: ev.priorWorld.id,
         revision: ev.priorWorld.revision,
