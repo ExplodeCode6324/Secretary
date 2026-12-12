@@ -1,3 +1,4 @@
+import { summaryEdit } from "./alignment-summary.ts";
 import { isDeepStrictEqual } from "node:util";
 import type {
   AlignmentFinding,
@@ -144,13 +145,30 @@ const observe: AlignmentAuthority["observe"] = (ctx, p, sources, pending) => {
   if (previous) {
     const update = reobserveWorld(ctx, previous, sweepID);
     if (update) return update;
-    const replan =
+    const prior = details(store, previous);
+    const correctedPreimage =
       previous.state === "UNRESOLVED" &&
-      !previous.forward_ref &&
-      !previous.world_receipt_ref &&
-      state === "PENDING_FORWARD_CHECK" &&
-      previous.revision > 1 &&
-      previous.job_id === details(store, previous).discovery_job_id;
+      prior.reason === "MEMORY_FIELD_PREIMAGE_MISMATCH" &&
+      prior.proposal.change === "field_patch" &&
+      !!previous.forward_ref &&
+      store.read<AlignmentForwardProof>(previous.forward_ref).disposition ===
+        "CONFIRMED" &&
+      previous.target_id === p.target_id &&
+      previous.target_revision === p.target_revision &&
+      p.change === "field_patch" &&
+      p.patch?.field === "summary" &&
+      deps?.matches.length === 1 &&
+      "item_id" in deps.matches[0] &&
+      deps.matches[0].summary === p.patch.preimage &&
+      !!summaryEdit(p, ev?.priorWorld?.edit);
+    const replan =
+      correctedPreimage ||
+      (previous.state === "UNRESOLVED" &&
+        !previous.forward_ref &&
+        !previous.world_receipt_ref &&
+        state === "PENDING_FORWARD_CHECK" &&
+        previous.revision > 1 &&
+        previous.job_id === prior.discovery_job_id);
     if (
       invalid ||
       (!replan && previous.dependencies_ref.sha256 === depsRef.sha256) ||
@@ -366,6 +384,8 @@ function memoryChange(
     text: p.text,
     residual_scope: p.residual_scope,
   };
+  const edit = summaryEdit(p, ev.priorWorld?.edit);
+  const patch = edit ? { ...p.patch!, replace: edit } : p.patch;
   const item = p.item && {
     constraints: p.item.constraints ?? [],
     decisions: p.item.decisions ?? [],
@@ -380,7 +400,7 @@ function memoryChange(
           ...delta,
           obligation_scope: scopeKey(delta.obligation_scope),
           interpretation: undefined,
-          patch: p.patch,
+          patch,
           item,
         }),
       ),
@@ -399,7 +419,11 @@ function memoryChange(
       findingID: finding.id,
       provenance: ev.provenance,
       proof: finding.forward_ref!,
-      patch: p.patch,
+      patch,
+      replaced_world: ev.priorWorld && {
+        id: ev.priorWorld.id,
+        revision: ev.priorWorld.revision,
+      },
       item,
     },
   );

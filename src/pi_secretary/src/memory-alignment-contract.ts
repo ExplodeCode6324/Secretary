@@ -94,6 +94,7 @@ export interface AlignmentProposal {
     preimage: string | string[] | ObjectRef[] | null;
     value: string | string[] | null;
     index?: number;
+    replace?: { from: string; to: string };
   };
   item?: Partial<WorkItem>;
   world_change?: WorldEdit;

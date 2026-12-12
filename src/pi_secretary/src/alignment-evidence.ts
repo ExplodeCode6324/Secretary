@@ -38,6 +38,11 @@ import { migrateCommitments } from "./memory.ts";
 import { explicitAssistantPromise } from "./memory-extraction.ts";
 import { hash, now, type Store } from "./store.ts";
 import { worldSnapshot } from "./world-recall.ts";
+import {
+  summaryEdit,
+  worldSummaryEdit,
+  type SummaryEdit,
+} from "./alignment-summary.ts";
 import { worldConflicts } from "./world-accept.ts";
 
 export const AUTHORITY_POLICY = "alignment-authority-v1";
@@ -101,6 +106,7 @@ export type Evidence = DeltaSources & {
   bodyHash: string;
   original: string;
   taskID?: string;
+  priorWorld?: { id: string; revision: number; edit: SummaryEdit };
 };
 
 export function evidence(
@@ -156,13 +162,32 @@ export function evidence(
     )
       return;
     const at = now();
-    if (
-      worldConflicts(worldSnapshot(store, at).facts, at).some((g) =>
-        g.fact_ids.includes(ref.id),
-      )
-    )
+    const { facts } = worldSnapshot(store, at);
+    if (worldConflicts(facts, at).some((g) => g.fact_ids.includes(ref.id)))
       return;
     value.master = doc.current.constraint_authority;
+    if (
+      value.master &&
+      p.patch?.field === "summary" &&
+      typeof p.patch.value === "string" &&
+      doc.fact?.replaces_id &&
+      doc.fact.value === p.quote
+    ) {
+      const old = facts.find((v) => v.id === doc.fact!.replaces_id);
+      if (
+        old?.status === "SUPERSEDED" &&
+        old.evidence_status === "ACTIVE" &&
+        old.source_kind === "MASTER" &&
+        old.subject_id === doc.fact.subject_id &&
+        old.predicate_key === doc.fact.predicate_key &&
+        old.topic === doc.fact.topic &&
+        typeof old.value === "string"
+      ) {
+        const edit = worldSummaryEdit(old.value, p.quote);
+        if (edit)
+          value.priorWorld = { id: old.id, revision: old.revision, edit };
+      }
+    }
     return value;
   }
   if (
@@ -353,7 +378,10 @@ export function validateProposal(p: AlignmentProposal, ev: Evidence) {
         p.target_kind !== "item" ||
         p.residual_scope ||
         !p.patch ||
-        (p.patch.value !== null && !sourced(p.quote, p.patch.value))
+        ((ev.priorWorld ||
+          p.patch.replace !== undefined ||
+          (p.patch.value !== null && !sourced(p.quote, p.patch.value))) &&
+          !summaryEdit(p, ev.priorWorld?.edit))
       )
         return "UNSOURCED_PATCH";
     } else if (
@@ -424,6 +452,7 @@ export function dependencies(
     .filter(
       (f) =>
         f.id === ev.ref.id ||
+        f.id === ev.priorWorld?.id ||
         f.evidence_event_ids.some((id) => ev.eventIDs.includes(id)) ||
         (entity?.id === f.subject_id &&
           f.predicate_key === p.world_change?.predicate),

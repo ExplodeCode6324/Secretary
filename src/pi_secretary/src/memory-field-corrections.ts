@@ -7,6 +7,7 @@ import type {
   WorkItem,
 } from "./contracts.ts";
 import type { AlignmentProposal } from "./memory-alignment-contract.ts";
+import { summaryEdit } from "./alignment-summary.ts";
 import { logSourceDocument } from "./memory-sources.ts";
 import { now, type Store } from "./store.ts";
 import { worldConflicts } from "./world-accept.ts";
@@ -43,9 +44,9 @@ function* corrections(store: Store, sessionID: string, item: WorkItem) {
       !receipt.payload_ref
     )
       continue;
-    const { patch } = store.read<Pick<AlignmentProposal, "patch">>(
-      receipt.payload_ref,
-    );
+    const { patch, source_quote } = store.read<
+      Pick<AlignmentProposal, "patch"> & { source_quote: string }
+    >(receipt.payload_ref);
     if (!patch || patch.field === "source_refs") continue;
     const { field, preimage, value } = patch;
     if (
@@ -93,6 +94,10 @@ function* corrections(store: Store, sessionID: string, item: WorkItem) {
       preimage,
       value,
       active,
+      edit:
+        field === "summary" && typeof source_quote === "string"
+          ? summaryEdit({ patch, quote: source_quote })
+          : undefined,
       source: ref.source,
       source_id: ref.id,
       semantic_at: receipt.semantic_at,
@@ -155,7 +160,10 @@ export function fieldContext(
         source_id: c.source_id,
         semantic_at: c.semantic_at,
         ...(c.active
-          ? { superseded: c.preimage, replacement: c.value }
+          ? {
+              superseded: c.edit?.from ?? c.preimage,
+              replacement: c.edit?.to ?? c.value,
+            }
           : { status: "RECHECK_SOURCE" }),
       });
       if (Buffer.byteLength(JSON.stringify(result)) > limit) {

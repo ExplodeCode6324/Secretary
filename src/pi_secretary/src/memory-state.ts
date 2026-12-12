@@ -356,6 +356,7 @@ type AlignmentDelta = {
   provenance: string;
   proof: ObjectRef;
   patch?: AlignmentProposal["patch"];
+  replaced_world?: { id: string; revision: number };
   item?: Pick<WorkItem, "constraints" | "decisions">;
 };
 
