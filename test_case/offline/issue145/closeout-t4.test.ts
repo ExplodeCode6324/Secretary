@@ -7,7 +7,10 @@ import type {
   WorkItem,
   WorldAssertion,
 } from "../../../src/pi_secretary/src/contracts.ts";
-import type { SummaryCandidate } from "../../../src/pi_secretary/src/summary.ts";
+import {
+  SUMMARY_SYSTEM,
+  type SummaryCandidate,
+} from "../../../src/pi_secretary/src/summary.ts";
 import type { SummaryAuthority } from "../../../src/pi_secretary/src/summary-authority.ts";
 import {
   proofSources,
@@ -31,6 +34,17 @@ const rule = "Use blue paper for the brochure";
 const topic = "Check the brochure before printing";
 const inventory = "Retain inventory receipts";
 const pending = "Confirm the number of copies";
+
+test("ordinary raw-only maintenance keeps the base summary prompt", () => {
+  const calls = countStream();
+  return withApp("issue145-raw-", calls.stream, async ({ app }) => {
+    await input(app, topic);
+    await app.host.compact();
+    const summaries = calls.calls.filter((call) => call.role === "summary");
+    assert.ok(summaries.length);
+    for (const call of summaries) assert.equal(call.system, SUMMARY_SYSTEM);
+  });
+});
 
 for (const mode of [
   "linked",

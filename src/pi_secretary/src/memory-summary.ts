@@ -42,6 +42,7 @@ import { presentedNotification } from "./notification-service.ts";
 import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
+  SUMMARY_SYSTEM,
   ORDINARY_SUMMARY_SYSTEM,
   assertSummaryAuthorityPolicy,
   createSummaryPlan,
@@ -254,18 +255,23 @@ export async function maintain(
     const fragments = supplements
       ? supplementFragments(this.store, supplements)
       : [];
-    const plan =
-      saved?.plan ??
-      createSummaryPlan({
-        system: ORDINARY_SUMMARY_SYSTEM,
+    let plan = saved?.plan;
+    if (!plan) {
+      const authorities = summaryAuthorities(
+        this.store,
+        frozen.items,
+        sources,
+        fragments,
+      );
+      // One frozen prompt covers every segment. Reserve World guidance only
+      // when the plan actually supplies a MASTER_WORLD authority.
+      plan = createSummaryPlan({
+        system: authorities.some((a) => a.kind === "MASTER_WORLD")
+          ? ORDINARY_SUMMARY_SYSTEM
+          : SUMMARY_SYSTEM,
         model: this.model,
         supplements: fragments,
-        authorities: summaryAuthorities(
-          this.store,
-          frozen.items,
-          sources,
-          fragments,
-        ),
+        authorities,
         refs: [sourceRef, evidence],
         items: frozen.items,
         commitments: migrateCommitments(frozen),
@@ -310,6 +316,7 @@ export async function maintain(
             .slice(-12),
         },
       });
+    }
     const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
     if (!saved && !job.final_candidate_ref) {
       job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
