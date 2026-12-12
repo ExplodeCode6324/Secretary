@@ -42,6 +42,7 @@ import { presentedNotification } from "./notification-service.ts";
 import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
+  ORDINARY_SUMMARY_SYSTEM,
   assertSummaryAuthorityPolicy,
   createSummaryPlan,
   runSummary,
@@ -256,6 +257,7 @@ export async function maintain(
     const plan =
       saved?.plan ??
       createSummaryPlan({
+        system: ORDINARY_SUMMARY_SYSTEM,
         model: this.model,
         supplements: fragments,
         authorities: summaryAuthorities(
@@ -337,6 +339,7 @@ export async function maintain(
     const candidate = job.final_candidate_ref
       ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
       : await runSummary({
+          ordinary: true,
           store: this.store,
           model: this.model,
           stream: this.stream,
