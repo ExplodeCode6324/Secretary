@@ -20,7 +20,16 @@ import {
   publicSearchHit,
   publicAnswerDisposition,
 } from "../../online/benchmark/public-reader.ts";
-import { MemorySearch } from "../../../src/pi_secretary/src/memory-search.ts";
+import { scenario } from "../issue21/helpers.ts";
+import { base, id, now } from "../../../src/pi_secretary/src/store.ts";
+import type {
+  Input,
+  TaskResult,
+} from "../../../src/pi_secretary/src/contracts.ts";
+import {
+  MemorySearch,
+  SEARCH_POLICY,
+} from "../../../src/pi_secretary/src/memory-search.ts";
 import { eligibleAssertions } from "../../online/benchmark/grading.ts";
 import {
   initializeGuard,
@@ -1428,53 +1437,118 @@ test("campaign source mismatch blocks reservation and closure retains final unce
 });
 
 test("public v2 snippets match the actual product search method on unicode chunks and do not expose full bodies", async () => {
-  for (const body of [
-    "文😀".repeat(100) + "TaRGeT" + "tail".repeat(900),
-    "TARGET short",
-  ]) {
-    const row = {
-      event_id: "event",
-      occurred_at: new Date("2026-01-01T00:00:00Z"),
-      kind: "reply",
-      session_id: "session",
-      scope_id: null,
-      task_id: null,
-      body,
-      body_offset: 127,
-    };
-    const store: any = {
-      projectionFrames: [],
-      sequence: 1,
-      logs: [
-        {
-          event_id: "event",
-          event_type: "main.message",
-          scope: {},
-          payload: {},
-        },
-      ],
-      read: () => ({
-        role: "assistant",
-        stopReason: "stop",
-        content: [{ type: "text", text: body }],
-      }),
-    };
-    const db = {
-      query: async (q: any) => ({ rows: typeof q === "object" ? [row] : [] }),
-      release() {},
-    };
-    const product = new MemorySearch(store, { connect: async () => db } as any);
-    Object.assign(product, {
-      initialized: true,
-      indexedSequence: 1,
-      advance: async () => {},
-    });
-    const actual = await product.search({ query: "target" });
-    assert.equal(actual.hits.length, 1);
-    assert.deepEqual(publicSearchHit(row, "target"), actual.hits[0]);
-    assert(Array.from(actual.hits[0].snippet).length <= 200);
-    assert(!("body" in actual.hits[0]));
-  }
+  await scenario(undefined, async (app) => {
+    for (const [index, body] of [
+      "文😀".repeat(100) + "TaRGeT" + "tail".repeat(900),
+      "TARGET short",
+    ].entries()) {
+      const scope = {
+        session_id: app.host.sessionID,
+        task_id: index ? id() : null,
+        execution_id: index ? id() : null,
+      };
+      const record: Input | TaskResult = index
+        ? {
+            schema_version: 1,
+            record_type: "TaskResult",
+            ...base(),
+            task_id: scope.task_id!,
+            execution_id: scope.execution_id!,
+            scope_id: id(),
+            outcome: "SUCCEEDED",
+            summary: "summary without keyword",
+            limitations: [],
+            evidence: [app.store.put("test evidence")],
+            artifacts: [],
+            detail_ref: app.store.put(body, "text/plain"),
+            needs_action: false,
+            verified_by: "NOT_VERIFIED",
+            observed_at: now(),
+          }
+        : {
+            schema_version: 1,
+            record_type: "Input",
+            ...base(),
+            session_id: scope.session_id,
+            dedupe_key: id(),
+            producer: "MASTER",
+            state: "ACCEPTED",
+            payload: app.store.put(body, "text/plain"),
+            loop_id: null,
+            received_at: now(),
+            feedback_id: null,
+          };
+      const event = app.store.event(
+        index ? "execution.finished" : "input.accepted",
+        record,
+        scope,
+      );
+      app.store.commit([record], [event]);
+      const row = {
+        event_id: event.event_id,
+        occurred_at: event.occurred_at,
+        kind: index ? "task" : "input",
+        session_id: scope.session_id,
+        scope_id: index ? (record as TaskResult).scope_id : null,
+        task_id: scope.task_id,
+        body,
+        body_hash: sha(body),
+        score: 2,
+      };
+      const watermark = app.store.sequence;
+      const db = {
+        query: async (q: any) => ({
+          rows:
+            typeof q === "object"
+              ? [row]
+              : q.startsWith("SELECT * FROM mem.checkpoint")
+                ? [
+                    {
+                      policy_version: SEARCH_POLICY,
+                      journal_sequence: watermark,
+                      journal_digest: app.store.journalDigestAt(watermark),
+                    },
+                  ]
+                : [],
+        }),
+        release() {},
+      };
+      const product = new MemorySearch(app.store, {
+        connect: async () => db,
+      } as any);
+      Object.assign(product, { advance: async () => {} });
+      const actual = await product.search({ query: "target" });
+      assert.equal(actual.status, "ready");
+      assert.equal(actual.indexed_journal_sequence, watermark);
+      assert.equal(actual.hits.length, 1);
+      const hit = publicSearchHit(row, "target");
+      const keys = [
+        "event_id",
+        "occurred_at",
+        "kind",
+        "session_id",
+        "scope_id",
+        "task_id",
+        "snippet",
+        "offset",
+      ];
+      assert.deepEqual(Object.keys(hit).sort(), [...keys].sort());
+      assert.deepEqual(
+        hit,
+        Object.fromEntries(
+          keys.map((key) => [
+            key,
+            actual.hits[0][key as keyof (typeof actual.hits)[0]],
+          ]),
+        ),
+      );
+      assert(Array.from(hit.snippet).length <= 200);
+      assert(Number.isSafeInteger(hit.offset));
+      assert.equal(actual.hits[0].provenance, index ? "TASK_REPORT" : "MASTER");
+      assert.equal(actual.hits[0].ref.id, event.event_id);
+      assert.equal(actual.hits[0].body_hash, sha(body));
+    }
+  });
   assert.equal(
     publicAnswerDisposition(null, "PUBLIC_TOOL_LIMIT"),
     "SUT_NO_ANSWER",
@@ -1647,45 +1721,71 @@ test("a failed pre-probe hook preserves failure but still reaches the probe afte
   );
 });
 
-test("public read adapter matches product listing order, metadata and Unicode slices", () => {
-  const docs = new Map(
-    Array.from({ length: 23 }, (_, i) => [
-      "event-" + i,
-      {
-        body: "文😀".repeat(150) + i,
-        at: new Date(1000000 - i * 1000).toISOString(),
-        kind: "reply" as const,
-        session: "session-" + i,
-      },
-    ]),
-  );
-  const logs = [...docs].map(([id, d]) => ({
-    event_id: id,
-    event_type: "main.message",
-    occurred_at: d.at,
-    scope: { session_id: d.session, task_id: null, execution_id: null },
-    payload: { id },
-  }));
-  const store: any = {
-    logs,
-    read: (ref: any) => ({
-      role: "assistant",
-      stopReason: "stop",
-      content: [{ type: "text", text: docs.get(ref.id)!.body }],
-    }),
-  };
-  assert.deepEqual(publicRead(docs, {}), readLog(store));
-  assert.deepEqual(
-    publicRead(docs, { event_id: "event-0", offset: 3, length: 11 }),
-    readLog(store, "event-0", 3, 11),
-  );
-  for (const args of [
-    { event_id: "missing" },
-    { event_id: "event-0", offset: 9000 },
-    { length: 4001 },
-    { offset: -1 },
-  ])
-    assert.throws(() => publicRead(docs, args));
+test("public read adapter matches product listing order, metadata and Unicode slices", async () => {
+  await scenario(undefined, async (app) => {
+    const docs = new Map<
+      string,
+      { body: string; at: string; kind: "reply"; session: string }
+    >();
+    for (let i = 0; i < 23; i++) {
+      const body = "文😀".repeat(150) + i;
+      const event = {
+        ...app.store.event(
+          "main.message",
+          {
+            role: "assistant",
+            stopReason: "stop",
+            content: [{ type: "text", text: body }],
+          },
+          { session_id: app.host.sessionID, task_id: null, execution_id: null },
+        ),
+        occurred_at: new Date(1000000 - i * 1000).toISOString(),
+      };
+      app.store.commit([], [event]);
+      docs.set(event.event_id, {
+        body,
+        at: event.occurred_at,
+        kind: "reply",
+        session: app.host.sessionID,
+      });
+    }
+    const eventID = [...docs.keys()][0];
+    assert.deepEqual(publicRead(docs, {}), readLog(app.store));
+    const actual = readLog(app.store, eventID, 3, 11) as any;
+    const adapted = publicRead(docs, {
+      event_id: eventID,
+      offset: 3,
+      length: 11,
+    });
+    const keys = [
+      "event_id",
+      "event_type",
+      "occurred_at",
+      "scope",
+      "kind",
+      "body",
+      "offset",
+      "total_length",
+      "body_hash",
+      "next_offset",
+      "truncated",
+    ];
+    assert.deepEqual(Object.keys(adapted).sort(), [...keys].sort());
+    assert.deepEqual(
+      adapted,
+      Object.fromEntries(keys.map((key) => [key, actual[key]])),
+    );
+    assert.equal(actual.status, "sliced");
+    assert.equal(actual.provenance, "MODEL");
+    assert.equal(actual.ref.id, eventID);
+    for (const args of [
+      { event_id: "missing" },
+      { event_id: eventID, offset: 9000 },
+      { length: 4001 },
+      { offset: -1 },
+    ])
+      assert.throws(() => publicRead(docs, args));
+  });
 });
 
 test("positive World coverage needs actual denial and committed objects in post-restart state", () => {
