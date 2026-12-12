@@ -50,7 +50,18 @@ assert(
   ),
 );
 Object.assign(process.env, corpus.env, state.armed ? corpus.armEnv : {});
-const binding = { runID, scenario, arm, live, freezeHash: digest(freeze) };
+const recovery = fs.existsSync(dir + "/recovery-binding.json")
+  ? read(dir + "/recovery-binding.json")
+  : undefined;
+if (recovery) assert.equal(recovery.original, digest(freeze));
+const binding = {
+  recoveryHash: recovery && digest(recovery),
+  runID,
+  scenario,
+  arm,
+  live,
+  freezeHash: digest(freeze),
+};
 let app: App,
   accepted: string | undefined,
   hook: ((job: any) => void) | undefined;
@@ -234,7 +245,33 @@ function accept(text: string, job?: any) {
 }
 async function turn(text: string, interrupt: boolean) {
   accepted = undefined;
-  if (interrupt && arm === "candidate") {
+  const prior = dir + "/input-" + step + ".json";
+  if (fs.existsSync(prior)) {
+    const input = read(prior);
+    assert(!interrupt && !fs.existsSync(dir + "/answer-" + step + ".json"));
+    assert.equal(input.raw, hash(text));
+    assert.equal(input.session, session);
+    assert.equal(input.domain, info().domain);
+    assert.equal(store.journalDigestAt(input.sequence), input.digest);
+    assert.deepEqual(input.eventIDs, [
+      ...store.inputAcceptedEventIDs(input.accepted),
+    ]);
+    assert(
+      !auditLedger(dir + "/calls").some(
+        ({ q }) => q.step === step && q.role === "main",
+      ),
+    );
+    const current = store.get<any>("Input", input.accepted);
+    assert(["ACCEPTED", "CLAIMED"].includes(current.state));
+    accepted = input.accepted;
+    mark("claimed-recovery", {
+      step,
+      accepted,
+      current,
+      sessionState: host.session.state,
+      recovery,
+    });
+  } else if (interrupt && arm === "candidate") {
     const before = sweeps().at(-1)?.generation ?? 0;
     hook = (j) => {
       if (!accepted) accept(text, j);
@@ -252,7 +289,38 @@ async function turn(text: string, interrupt: boolean) {
     if (!accepted) gap("NO_IN_FLIGHT_SEGMENT");
   } else if (interrupt) await idle(5000);
   if (!accepted) accept(text);
+  if (
+    !live &&
+    scenario === "T3" &&
+    step === 4 &&
+    !fs.existsSync(dir + "/claimed-recovery.json")
+  ) {
+    mark("accepted-cut", { step, accepted });
+    await app.close();
+    process.exit(10);
+  }
   await tick();
+  if (live) {
+    const guard = new Guard();
+    while (host.session.state === "CAPACITY_BLOCKED") {
+      const pending = rows("CompactionJob").some(
+        (j) =>
+          j.state === "FAILED" &&
+          j.next_attempt_at &&
+          Date.parse(j.next_attempt_at) > Date.now(),
+      );
+      if (!pending)
+        guard.check(
+          digest([rows("CompactionJob"), host.session.recovery_error]),
+        );
+      await idle(500);
+    }
+    if (
+      host.session.state === "IDLE" &&
+      store.get<any>("Input", accepted!).state !== "HANDLED"
+    )
+      await tick();
+  }
   await host.drain();
   await host.settingsIdle();
   driver.healthy();
@@ -383,7 +451,9 @@ try {
     const [op, arg, other] = planned[step];
     const name = "step-" + String(step).padStart(2, "0") + "-" + op;
     const resumedCut = op === "restart" && fs.existsSync(dir + "/cut.json");
-    if (!resumedCut) snapshot(name + "-before");
+    const existing = fs.existsSync(dir + "/input-" + step + ".json");
+    if (existing) assert(fs.existsSync(dir + "/" + name + "-before.json"));
+    else if (!resumedCut) snapshot(name + "-before");
     console.log(stamp(), arm, scenario, step, op, "before", store.sequence);
     if (["main", "ask", "pressure", "interrupt", "tail"].includes(op))
       await turn(String(arg), op === "interrupt" || op === "tail");

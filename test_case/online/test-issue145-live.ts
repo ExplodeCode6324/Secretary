@@ -151,6 +151,7 @@ if (cmd === "prepare") {
       [
         "baseline-T1",
         "candidate-T1",
+        "candidate-T3",
         "candidate-T2S",
         "candidate-T4",
         "candidate-T3U",
@@ -229,8 +230,24 @@ if (cmd === "prepare") {
     const live = cmd !== "fixture" && !cmd.startsWith("fixture-");
     const op = cmd.replace(/^fixture-/, "");
     assert(arms.includes(arm) && corpus.cases.some((c) => c.id === scenario));
+    const donor = process.argv[6];
+    if (donor)
+      assert(
+        live &&
+          op === "resume" &&
+          arm === "candidate" &&
+          /^[a-z0-9-]+$/.test(donor) &&
+          donor !== campaign,
+      );
+    const sourceBase = donor ? owned(local + "/wp6/" + donor) : base;
     const dir =
-      base + "/" + (live ? "live" : "fixture") + "-" + arm + "-" + scenario;
+      sourceBase +
+      "/" +
+      (live ? "live" : "fixture") +
+      "-" +
+      arm +
+      "-" +
+      scenario;
     if (op === "stop") await stop(owned(dir), "pg");
     else if (op === "verify") {
       const receipt = read(dir + "/verified.json");
@@ -291,8 +308,70 @@ if (cmd === "prepare") {
       if (op === "resume") {
         owned(dir);
         const old = read(dir + "/freeze.json");
-        assert.equal(old.build, digest(build));
-        assert.equal(old.probe, digest(freeze));
+        const original = read(sourceBase + "/build.json");
+        assert.equal(old.build, digest(original));
+        assert.equal(
+          old.probe,
+          digest(live ? read(sourceBase + "/frozen.json") : null),
+        );
+        if (donor) {
+          assert.equal(old.prior, digest(prior));
+          const step = read(dir + "/progress.json").next;
+          assert(
+            fs.existsSync(dir + "/input-" + step + ".json") &&
+              !fs.existsSync(dir + "/answer-" + step + ".json"),
+          );
+          assert(
+            !auditLedger(dir + "/calls").some(
+              ({ q }) => q.step === step && q.role === "main",
+            ),
+          );
+
+          assert(
+            !fs.existsSync(dir + "/lock") &&
+              !fs.existsSync(dir + "/verified.json"),
+          );
+          const preflight = read(base + "/fixture-candidate-T3/verified.json");
+          assert.equal(preflight.build, digest(build));
+          assert(preflight.files["claimed-recovery.json"]);
+          for (const field of [
+            "node",
+            "pg",
+            "lock",
+            "config",
+            "profiles",
+            "budgets",
+            "inputs",
+            "reviewPolicy",
+          ])
+            assert.deepEqual(original[field], build[field]);
+          for (const field of ["source", "pi"])
+            assert.equal(
+              original.products[arm][field],
+              build.products[arm][field],
+            );
+          for (const [file, sha] of Object.entries(
+            original.products[arm].files,
+          ))
+            if (
+              !file.startsWith("test_case/online/issue145/") &&
+              file !== script
+            )
+              assert.equal(build.products[arm].files[file], sha);
+          const ledger = auditLedger(dir + "/calls");
+          for (const { q } of ledger) assert.equal(q.freezeHash, digest(old));
+          seal(dir + "/recovery-binding.json", {
+            at: stamp(),
+            original: digest(old),
+            build: digest(build),
+            probe: digest(freeze),
+            preflight: digest(preflight),
+            command: process.argv.slice(1),
+            journal: hash(fs.readFileSync(dir + "/core/journal.jsonl")),
+            calls: manifest(dir + "/calls"),
+            step: read(dir + "/progress.json").next,
+          });
+        }
         assert.equal(old.arm, arm);
         assert.equal(old.scenario, scenario);
         assert.equal(old.live, live);
@@ -386,7 +465,7 @@ if (cmd === "prepare") {
       const calls = auditLedger(dir + "/calls").length;
       seal(dir + "/verified.json", {
         at: stamp(),
-        build: digest(build),
+        build: read(dir + "/freeze.json").build,
         audit,
         calls,
         files,
