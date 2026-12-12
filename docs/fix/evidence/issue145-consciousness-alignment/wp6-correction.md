@@ -91,3 +91,29 @@ git diff --cached --check
 初期回归 59/59，期间补强回执片段读回检查以及重新提案须已有 CONFIRMED 前向记录。新测试首次 3/3，最终修正两文件 6/6，权限和摘要两文件 25/25，重叠不累加。后两组日志 SHA-256 分别为 `b45d068879cf539bd671ff930a9cd1a8d5eff1584aff0d258a1094b9ab0f54de`、`ae49123c97dbd6325e48e7283822d132bfa2089b561a7b78a64db82168771d85`。合成 fixture 覆盖唯一性、错字段、缺引文、越界改动、同句未变条件、World 前序版本、Log 纠错重提及前向证明、旧活动与范围保持。未开展新的实模派发，真实 P7 后续结果由 WP6 独立冻结和判读。
 
 Early regressions passed 59/59. The focused tests passed 3/3, followed by overlapping final runs of 6/6 and 25/25. No hosted CI, deployment or live semantic result is inferred from those offline fixtures.
+
+## P8 范围读取的原件归因 / P8 attribution on World ranges
+
+只读核对 P8 T5 的审计与 Main 实际请求。事件 216 是按主体的 `memory_read`，245 是按谓词的 `memory_list`。两条路径都给出完整的 `fact.value`、引用和当前权威状态，却漏掉单条读回的 `owner_evidence`。Main 后续质疑已生效 Master 编辑的归属。P8 T1 事件 135 单条读回已有说明。原始日志不公开，直接用 Log 索取 `world.owner_requested` 返回 `unsupported_source` 的边界保持。
+
+程序 `4618dc1ca142eddf6bf624901496882ba41966c4` 接在 `04362a2` 之后。Main 在共享来源层完成过滤和分页后，为当前 World 范围及单条读取统一验证原件。事实须有当前同版权威、完整有效证据、未过时，且唯一原件是与事实创建一同提交的 Master 界面请求。另一提案即使可以合法引用同一事件，也不能借用该直接编辑标记。每页合并检查原范围内冲突与当前全部事实的冲突，覆盖筛选范围外和分页后新增的竞争记录。显式历史范围和指定时刻范围省略标记。搜索、原始日志、Task、候选准入和底层共享读合同未变。说明占用工具结果容量，仍由原有的预算与续读处理。未暴露批次内其他记录。未改动普通摘要中的语义关联。
+
+P8 T5 events 216 and 245 both supplied complete facts to Main without the annotation present on a single read in T1 event 135. Main now checks direct creation in the same committed frame as the original Master UI request on single reads and current World pages. The page check includes current conflicts outside the selected range. Merely citing an earlier edit does not identify a new proposal as that direct edit. Historical and explicit as-of ranges omit the annotation. Existing source permissions, tool capacity controls and continuation handling remain in place.
+
+```sh
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 test_case/offline/issue145/wp6-world-range.test.ts
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 \
+  test_case/offline/issue145/{wp6-world-range,wp6-correction}.test.ts \
+  test_case/offline/issue144/sources.test.ts test_case/offline/issue146/{world-admission,world-isolation}.test.ts
+env -u SECRETARY_TEST_DATABASE_URL npx tsx --test --test-concurrency=1 \
+  --test-name-pattern='Main list/read works|Main rejects unsupported|capacity continuation|nested capacity' test_case/offline/issue144/main.test.ts
+npm run check
+npx prettier --check src/pi_secretary/src/{main-memory,main-tools}.ts test_case/offline/issue145/wp6-world-range.test.ts
+npm run docs:localize
+npm run docs:check
+git diff --cached --check
+```
+
+专项首轮 2/4。连续工具调用各自推进日志，测试误把不同页的日志水位当成相同，另一个撤回样例遗漏主体。按每页实际水位检查引用，并补全合法撤回参数后 4/4。含该专项的回归 29/29，另跑 Main 工具 4/4，均无跳过。两组日志 SHA-256 分别为 `cacb91e8be429eaa214df4cbb9e4561da5e3a329ec93538386f4158825b053de`、`2de589951e54afd9f5c9f2eb6b82daf493846fdff42240336a2e13e50cb622ce`。验证了同页原件与单条提示一致、私有相邻编辑隔离、重启、待审与引用旧事件的提案、过期及撤回、分页后冲突、完整 JSON 续读及跨会话限制。没有新增实模请求，T5 的最终归因仍待 WP6 新冻结复测。
+
+The first run passed two of four fixtures. The other two assumed a common journal watermark across separate tool calls or omitted the retraction subject. After correcting these fixtures all four passed. The larger run passed 29/29 including those four, and four additional Main tool regressions passed. No new live request was sent. T5 attribution in the final answer still requires a fresh WP6 observation.
