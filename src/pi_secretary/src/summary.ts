@@ -27,7 +27,12 @@ Supplemental_context is independently read historical data, not current raw cove
 export const ORDINARY_SUMMARY_SYSTEM =
   SUMMARY_SYSTEM +
   "\nFor MASTER_WORLD, item_ids lists the only writable targets. An empty list means read-only background. Do not copy it into an item or propose constraint edits. Keep the prior item unchanged if there is no authorized update.";
+// Frozen only for new ordinary plans. Keep retry guidance independent of
+// model text, user content and identifiers, inside the existing error budget.
+const ADDITION_FEEDBACK =
+  "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION. For each authorized constraint_additions entry, include its exact constraint string in items[].constraints on the item with the same item_id. Keep the entry and its exact source_quote. Return complete JSON.";
 export type SummaryPlan = {
+  addition_feedback_hash?: string;
   version: typeof SUMMARY_POLICY;
   source_hash: string;
   chunks: string[];
@@ -67,6 +72,7 @@ export type SummaryCandidate = {
   batch?: number;
   attempts?: Record<string, number>;
   previous_error?: string | null;
+  missing_addition_mirror?: true;
   resolutions?: { id: string; event_id: string }[];
 };
 /** Unfinished old responses cannot be reinterpreted under a newer authority policy.
@@ -80,6 +86,11 @@ export function assertSummaryAuthorityPolicy(
 ) {
   if (plan?.system_hash !== undefined && plan.system_hash !== hash(plan.system))
     throw Error("SUMMARY_SYSTEM_HASH_MISMATCH");
+  if (
+    plan?.addition_feedback_hash !== undefined &&
+    plan.addition_feedback_hash !== hash(ADDITION_FEEDBACK)
+  )
+    throw Error("SUMMARY_ADDITION_FEEDBACK_HASH_MISMATCH");
   if (policy === SUMMARY_POLICY && (!plan || plan.version === SUMMARY_POLICY))
     return;
   for (const id of new Set(sourceIDs)) {
@@ -277,6 +288,7 @@ export function createSummaryPlan({
     system +=
       "\nHost state, progress and residual_scope override older fragments.";
   const plan: SummaryPlan = {
+    ...(ordinary ? { addition_feedback_hash: hash(ADDITION_FEEDBACK) } : {}),
     ...(scoped ? { item_scopes: scopes } : {}),
     version: SUMMARY_POLICY,
     source_hash: hash(JSON.stringify(sources)),
@@ -531,6 +543,7 @@ export async function runSummary({
       };
       checkpoint(current); // A crash cannot reset the per-fragment call limit.
       progress?.(index, attempt, error);
+      let missingMirror: true | undefined;
       try {
         const saved = durableStream(
           store,
@@ -571,7 +584,11 @@ export async function runSummary({
             commitments,
             plan.chunks[index],
             index,
-            error,
+            ordinary &&
+              plan.addition_feedback_hash &&
+              current.missing_addition_mirror
+              ? ADDITION_FEEDBACK
+              : error,
             attempt,
           ),
         );
@@ -634,15 +651,25 @@ export async function runSummary({
               typeof r.source_quote !== "string" ||
               !r.source_quote.length ||
               r.source_quote.length > 1200 ||
-              !current.items.some((i) => i.item_id === r.item_id) ||
-              !parsed.items.some(
-                (i: WorkItem) =>
-                  i.item_id === r.item_id &&
-                  i.constraints?.includes(r.constraint),
-              ),
+              !current.items.some((i) => i.item_id === r.item_id),
           )
         )
           throw Error("SUMMARY_INVALID_CONSTRAINT_ADDITION");
+        for (const r of proposed) {
+          const targets: WorkItem[] = parsed.items.filter(
+            (i: WorkItem) => i.item_id === r.item_id,
+          );
+          if (!targets.some((i) => i.constraints?.includes(r.constraint))) {
+            if (
+              ordinary &&
+              plan.addition_feedback_hash &&
+              targets.length === 1 &&
+              Array.isArray(targets[0].constraints)
+            )
+              missingMirror = true;
+            throw Error("SUMMARY_INVALID_CONSTRAINT_ADDITION");
+          }
+        }
         const additions: ConstraintRetraction[] = [];
         for (const r of proposed) {
           const authority = validateChange(
@@ -916,7 +943,11 @@ export async function runSummary({
         done = true;
       } catch (reason) {
         error = String(reason).slice(0, 512);
-        current = { ...current, previous_error: error };
+        current = {
+          ...current,
+          previous_error: error,
+          missing_addition_mirror: missingMirror,
+        };
         checkpoint(current);
       }
     }
