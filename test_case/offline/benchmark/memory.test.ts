@@ -44,6 +44,10 @@ import os from "node:os";
 import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import {
+  requestBudget,
+  streamBudgets,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { roleModel } from "../../../src/pi_secretary/src/model.ts";
 import {
   assertCampaignClosed,
@@ -53,6 +57,7 @@ import {
   settle,
 } from "../../online/benchmark/campaign.ts";
 import {
+  liveRoles,
   safeTransportError,
   descriptor,
   meteredFetch,
@@ -446,7 +451,8 @@ test("metered transport refuses leakage, redirects and mismatched payloads befor
 });
 test("all exact model descriptors traverse the product adapter and physical-send guard", async () => {
   const native = globalThis.fetch;
-  for (const id of modelIDs) {
+  for (const [index, id] of [...modelIDs, modelIDs[0]].entries()) {
+    const alignment = index === modelIDs.length;
     const root = facility(),
       model = descriptor(id),
       evidence = path.join(root, "evidence");
@@ -566,16 +572,29 @@ test("all exact model descriptors traverse the product adapter and physical-send
           });
         },
       );
-      const config = roleModel(model, "synthetic-key");
-      const answer = await (
-        await config.stream(
-          model,
-          normalizeContext({
-            messages: [{ role: "user", content: "Ready?", timestamp: 1 }],
+      const config = alignment
+        ? liveRoles(id, "synthetic-key", evidence).main
+        : roleModel(model, "synthetic-key");
+      const context = normalizeContext({
+        messages: [{ role: "user", content: "Ready?", timestamp: 1 }],
+      });
+      if (alignment)
+        streamBudgets.set(
+          context,
+          requestBudget(model, context.messages, {
+            role: "alignment",
+            maxTokens: 128,
           }),
-          { maxTokens: 128 },
-        )
+        );
+      const answer = await (
+        await config.stream(model, context, { maxTokens: 128 })
       ).result();
+      if (alignment) {
+        const capture = JSON.parse(
+          fs.readFileSync(path.join(evidence, "live-contexts.jsonl"), "utf8"),
+        );
+        assert.equal(capture.role, "alignment");
+      }
       assert.notEqual(answer.stopReason, "error", answer.errorMessage);
       assert.equal(bodies.length, 1);
       assert.equal(bodies[0].model, id);

@@ -18,6 +18,7 @@ import {
   writeJSON,
 } from "./io.ts";
 import { reserve, settle } from "./campaign.ts";
+import { streamBudgets } from "../../../src/pi_secretary/src/budget.ts";
 import { transportFailure } from "../../../src/pi_secretary/src/model-retry.ts";
 
 /** Preserve the product's retry class without retaining provider error text. */
@@ -125,13 +126,16 @@ export function liveRoles(id: ModelID, key: string, evidence: string) {
       const raw = JSON.stringify(context);
       requireThat(!raw.includes(key), "CREDENTIAL_CONTEXT_LEAK");
       const hash = sha(raw);
+      // Main hosts several maintenance roles. Record the request's budget
+      // role instead of inferring an interactive Main turn from the model.
+      const role = streamBudgets.get(context)?.role ?? name;
       appendJSON(path.join(evidence, "live-contexts.jsonl"), {
         at: new Date().toISOString(),
-        role: name,
+        role,
         context_sha256: hash,
         context,
       });
-      return attribution.run({ role: name, context_sha256: hash }, () =>
+      return attribution.run({ role, context_sha256: hash }, () =>
         config.stream(m, context, options),
       );
     };

@@ -41,7 +41,12 @@ const lengthStream: StreamFn = () => {
 };
 
 // Issue #80: response persistence is success, but a length-limited model activity is not a complete answer.
-for (const purpose of ["MAIN", "TASK", "COMPACTION"] as Context["purpose"][])
+for (const purpose of [
+  "MAIN",
+  "TASK",
+  "COMPACTION",
+  "ALIGNMENT",
+] as Context["purpose"][])
   test("length activity is truncated live and after reopen: " + purpose, () =>
     fixture(async (f) => {
       const wrapped = durableStream(
@@ -66,6 +71,10 @@ for (const purpose of ["MAIN", "TASK", "COMPACTION"] as Context["purpose"][])
         .recent.filter((a) => a.id === "model:" + call.id)
         .at(-1)!;
       assert.equal(recent.status, "truncated");
+      if (purpose === "ALIGNMENT") {
+        assert.equal(recent.kind, "alignment");
+        assert.equal(recent.scope, "maintenance");
+      }
       assert.equal(recent.phase, "输出已截断");
       assert(recent.ended_at);
       assert(
@@ -77,6 +86,10 @@ for (const purpose of ["MAIN", "TASK", "COMPACTION"] as Context["purpose"][])
           [recent.id],
         )[0];
         assert.equal(history.status, "truncated");
+        if (purpose === "ALIGNMENT") {
+          assert.equal(history.kind, "alignment");
+          assert.equal(history.scope, "maintenance");
+        }
         assert.equal(history.phase, recent.phase);
         assert(history.ended_at);
         const detail: any = await f.client.query("activities/" + recent.id);

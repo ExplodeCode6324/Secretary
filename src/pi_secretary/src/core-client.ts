@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { diagnosticsSnapshotVersion } from "./api/diagnostics-version.ts";
 import type { CoreEndpoint } from "./api-v1.ts";
 import type {
   Core,
@@ -14,7 +15,10 @@ import type {
 } from "./api/contracts.ts";
 export class CoreClient {
   constructor(readonly endpoint: CoreEndpoint) {}
-  async query<T = unknown>(route: string, options?: { timeoutMs?: number }): Promise<T> {
+  async query<T = unknown>(
+    route: string,
+    options?: { timeoutMs?: number },
+  ): Promise<T> {
     return this.request<T>("GET", route, undefined, options?.timeoutMs);
   }
   async command(
@@ -98,6 +102,8 @@ export class CoreClient {
     });
     const result = (await r.json()) as { data: T; error?: { code: string } };
     if (!r.ok) throw Error(result.error?.code ?? "CORE_REQUEST_FAILED");
+    if (route.startsWith("diagnostics/"))
+      diagnosticsSnapshotVersion(result.data, [4]);
     return result.data;
   }
 }

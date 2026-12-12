@@ -2,7 +2,7 @@ import Foundation
 // Smoke fixture only. A future native client must keep unknown enum values closed.
 struct Capability: Decodable {
     let state: String; let allowed: Bool; let reason: String?
-    let diagnostics_schema_version: String?; let capability_version: Int?
+    let diagnostics_schema_version: String?; let capability_version: Int?; let alignment_capability_version: Int?
 }
 struct Core: Decodable {
     let api_version: String; let data_domain_id: UUID; let owner_id: UUID
@@ -75,6 +75,7 @@ precondition(examples.artifact.relative_path == "reports/result.txt")
 precondition(UInt64(examples.artifact.bytes) == 9007199254740993)
 precondition(UInt64(examples.diagnostics_watermark.journal_sequence) == 9007199254740993)
 precondition(examples.core.capabilities["diagnostics"]?.allowed == true)
-precondition(examples.core.capabilities["diagnostics"]?.diagnostics_schema_version == "3")
-precondition(examples.core.capabilities["diagnostics"]?.capability_version == 3)
+precondition(examples.core.capabilities["diagnostics"]?.diagnostics_schema_version == "4")
+precondition(examples.core.capabilities["diagnostics"]?.capability_version == 4)
+precondition(examples.core.capabilities["diagnostics"]?.alignment_capability_version == 1)
 print("API v1 Swift decoding passed")

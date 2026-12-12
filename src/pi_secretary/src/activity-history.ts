@@ -136,7 +136,7 @@ export class ActivityHistory {
       kind,
       scope: scope.execution_id
         ? "background"
-        : ["settings", "compaction"].includes(kind)
+        : ["settings", "compaction", "alignment"].includes(kind)
           ? "maintenance"
           : "main",
       session_id: scope.session_id,
@@ -248,7 +248,11 @@ export class ActivityHistory {
     }
     const row = this.base(
       "model:" + c.id,
-      context.purpose === "COMPACTION" ? "compaction" : "model",
+      context.purpose === "COMPACTION"
+        ? "compaction"
+        : context.purpose === "ALIGNMENT"
+          ? "alignment"
+          : "model",
       c.scope,
       c.started_at ?? c.updated_at,
       association.order,
@@ -297,7 +301,9 @@ export class ActivityHistory {
           ? "输出已截断"
           : context.purpose === "COMPACTION"
             ? "已完成记忆处理调用"
-            : "本次思考已结束"
+            : context.purpose === "ALIGNMENT"
+              ? "已完成记忆核对调用"
+              : "本次思考已结束"
         : row.status === "failed"
           ? "模型调用失败"
           : "模型调用结果未记录";
@@ -305,7 +311,7 @@ export class ActivityHistory {
     row.last_progress_at = c.updated_at;
     row.timing_known = !!c.started_at && !!c.completed_at;
     this.put(row);
-    if (response) {
+    if (response && context.purpose !== "ALIGNMENT") {
       let index = 0;
       for (const part of response.content ?? [])
         if (part.type === "toolCall") {

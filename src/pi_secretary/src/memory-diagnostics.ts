@@ -87,30 +87,28 @@ export function memoryDiagnostics(app: App, q: URLSearchParams) {
           occurred_at: e?.occurred_at ?? null,
         };
       }),
-      source_refs: target.source_refs
-        .slice(0, 20)
-        .map((r) => ({
-          content_version: r.sha256,
-          bytes: String(r.bytes),
-          media_type: r.media_type,
-        })),
+      source_refs: target.source_refs.slice(0, 20).map((r) => ({
+        content_version: r.sha256,
+        bytes: String(r.bytes),
+        media_type: r.media_type,
+      })),
       sources_truncated:
         sourceIDs.length > 20 || target.source_refs.length > 20,
       linkage: sourceIDs.length ? "sourced" : "legacy_unresolved",
       task_ids: target.task_refs.slice(0, 20),
       receipt_count: receipts.length,
-      receipts: receipts
-        .slice(-5)
-        .map((r) => ({
-          id: r.id,
-          operation_id: r.operation_id,
-          actor: r.actor,
-          change: r.change,
-          expected_revision: r.expected_revision,
-          actual_revision: r.actual_revision,
-          source_event_ids: r.source_event_ids,
-          semantic_at: r.semantic_at,
-        })),
+      receipts: receipts.slice(-5).map((r) => ({
+        id: r.id,
+        operation_id: r.operation_id,
+        actor: r.actor,
+        origin: r.origin ?? null,
+        alignment_finding_id: r.alignment_finding_id ?? null,
+        change: r.change,
+        expected_revision: r.expected_revision,
+        actual_revision: r.actual_revision,
+        source_event_ids: r.source_event_ids,
+        semantic_at: r.semantic_at,
+      })),
       receipts_truncated: receipts.length > 5,
     };
   });
@@ -170,20 +168,20 @@ export function memoryReceiptDiagnostics(app: App, q: URLSearchParams) {
   return {
     memory_state_capability_version: 1,
     total: upper,
-    receipts: records
-      .slice(offset, end)
-      .map((r) => ({
-        id: r.id,
-        target_kind: r.target_kind,
-        target_id: r.target_id,
-        operation_id: r.operation_id,
-        actor: r.actor,
-        change: r.change,
-        expected_revision: r.expected_revision,
-        actual_revision: r.actual_revision,
-        source_event_ids: r.source_event_ids,
-        semantic_at: r.semantic_at,
-      })),
+    receipts: records.slice(offset, end).map((r) => ({
+      id: r.id,
+      target_kind: r.target_kind,
+      target_id: r.target_id,
+      operation_id: r.operation_id,
+      actor: r.actor,
+      origin: r.origin ?? null,
+      alignment_finding_id: r.alignment_finding_id ?? null,
+      change: r.change,
+      expected_revision: r.expected_revision,
+      actual_revision: r.actual_revision,
+      source_event_ids: r.source_event_ids,
+      semantic_at: r.semantic_at,
+    })),
     next_cursor:
       end < upper
         ? Buffer.from(

@@ -96,6 +96,10 @@ test("activity: derived from Core state only; background work never makes Main l
   );
   assert.equal(mainActivity([activity("model", "succeeded")]), undefined);
   assert.equal(
+    mainActivity([activity("alignment", "running")])?.kind,
+    "memory",
+  );
+  assert.equal(
     mainActivity([activity("model", "running", { phase: "正在思考" })])?.kind,
     "thinking",
   );

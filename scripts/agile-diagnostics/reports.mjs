@@ -38,7 +38,7 @@ function role(s, ctx) {
   if (!ctx) return "UNCLASSIFIED";
   if (ctx.request_budget?.role) return ctx.request_budget.role.toUpperCase();
   if (ctx.purpose !== "COMPACTION")
-    return ["MAIN", "TASK"].includes(ctx.purpose)
+    return ["MAIN", "TASK", "ALIGNMENT"].includes(ctx.purpose)
       ? ctx.purpose
       : "UNCLASSIFIED";
   if (s.get("MemoryExtractionJob", ctx.loop_id)) return "EXTRACTION";
@@ -357,6 +357,13 @@ export function memoryReport(s) {
       .filter((x) => x.session_id === session?.id),
     latest = jobs.at(-1),
     success = jobs.filter((j) => j.state === "COMMITTED").at(-1);
+  const schedule =
+    session &&
+    s.all("AlignmentSchedule").find((row) => row.session_id === session.id);
+  const sweep =
+    schedule?.sweep_id && s.get("AlignmentSweep", schedule.sweep_id);
+  const alignmentRows = (type) =>
+    s.all(type).filter((row) => row.session_id === session.id);
   const activation =
     cs?.settings_application_id &&
     s.get("SettingsApplication", cs.settings_application_id);
@@ -497,6 +504,42 @@ export function memoryReport(s) {
         : null,
       "CompactionJob / SettingsApplication",
     ),
+    // Historical snapshots predate the schedule. Keep absence distinct from
+    // disabled configuration and an observed empty set of jobs.
+    ...(schedule
+      ? {
+          alignment: field(
+            {
+              state: schedule.state,
+              period_seconds: schedule.period_seconds,
+              config_version: schedule.config_version,
+              next_due_at: schedule.next_due_at,
+              pending: schedule.pending,
+              owner_job_id: schedule.owner_job_id,
+              last_job_id: schedule.last_job_id,
+              job_states: counts(
+                alignmentRows("AlignmentJob").map((r) => r.state),
+              ),
+              finding_states: counts(
+                alignmentRows("AlignmentFinding").map((r) => r.state),
+              ),
+              sweep:
+                sweep && sweep.session_id === session.id
+                  ? {
+                      id: sweep.id,
+                      generation: sweep.generation,
+                      state: sweep.state,
+                      next_lane: sweep.next_lane,
+                      reviewed_count: sweep.reviewed_count,
+                      hole_count: sweep.hole_count,
+                      upper_event_sequence: sweep.upper_event_sequence,
+                    }
+                  : null,
+            },
+            "AlignmentSchedule / AlignmentSweep / AlignmentJob / AlignmentFinding",
+          ),
+        }
+      : {}),
     extraction: field(
       session
         ? {

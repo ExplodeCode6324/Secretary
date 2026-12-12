@@ -191,7 +191,8 @@ export function durableStream(
       metadata.checkGuidance?.(context, guidanceCutoff);
     const observe = (update: PreviewUpdate) => {
       try {
-        metadata.observe?.(update);
+        // Host judgment bodies must never enter interactive previews.
+        if (purpose !== "ALIGNMENT") metadata.observe?.(update);
       } catch {}
     };
     if (last?.state === "RESPONSE_SAVED" && last.response) {
@@ -360,7 +361,11 @@ export function durableStream(
         activity.start(
           activityID,
           scope,
-          purpose === "COMPACTION" ? "compaction" : "model",
+          purpose === "COMPACTION"
+            ? "compaction"
+            : purpose === "ALIGNMENT"
+              ? "alignment"
+              : "model",
           purpose === "COMPACTION"
             ? "正在整理记忆"
             : purpose === "ALIGNMENT"
@@ -475,13 +480,16 @@ export function durableStream(
                             : {}),
                         },
                         evidence,
-                        resident_input_ids: scope.session_id
-                          ? residentInputIDs(
-                              store,
-                              scope.session_id,
-                              context.messages,
-                            )
-                          : [],
+                        resident_input_ids:
+                          purpose === "ALIGNMENT"
+                            ? undefined
+                            : scope.session_id
+                              ? residentInputIDs(
+                                  store,
+                                  scope.session_id,
+                                  context.messages,
+                                )
+                              : [],
                         ...facts,
                       },
                       scope,

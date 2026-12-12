@@ -782,6 +782,7 @@ function boundariesView(app: App, cycles: MaintenanceCycle[]) {
     else contiguous = false;
   }
   const search = app.world?.memorySearch;
+  const indexed = search && ["ready", "rebuilding"].includes(search.state);
   return {
     processed: {
       status: "available" as const,
@@ -791,11 +792,21 @@ function boundariesView(app: App, cycles: MaintenanceCycle[]) {
       ...sampled(holes),
     },
     index: {
-      status: search ? ("available" as const) : ("unavailable" as const),
+      status: indexed ? ("available" as const) : ("unavailable" as const),
       search_status: search?.state ?? null,
-      indexed_journal_sequence: search ? String(search.indexedSequence) : null,
+      indexed_journal_sequence: indexed ? String(search.indexedSequence) : null,
     },
   };
+}
+
+export function maintenanceBoundaries(app: App) {
+  // Alignment only needs the cycle boundaries, never ordinary response bodies.
+  return boundariesView(
+    app,
+    app.store.indexed<MaintenanceCycle>("MaintenanceCycle", "session_id", [
+      app.host.sessionID,
+    ]),
+  );
 }
 
 export function maintenanceOverview(app: App) {

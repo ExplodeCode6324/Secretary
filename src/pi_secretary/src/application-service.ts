@@ -2,6 +2,7 @@ import {
   maintenanceControl,
   type MaintenanceCommand,
 } from "./maintenance-control.ts";
+import { diagnosticsVersion } from "./api/diagnostics-version.ts";
 import { diagnosticsQuery } from "./diagnostics.ts";
 import { decisionKindOf, stableID, waitingKindOf } from "./execution-utils.ts";
 import { recall, worldSnapshot } from "./world-recall.ts";
@@ -949,8 +950,8 @@ export class ApplicationService {
             state: "supported",
             allowed: true,
             reason: null,
-            diagnostics_schema_version: "3",
-            capability_version: 3,
+            ...diagnosticsVersion,
+            alignment_capability_version: 1,
           },
           ...Object.fromEntries(
             [
