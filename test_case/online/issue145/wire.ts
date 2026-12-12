@@ -187,7 +187,15 @@ export function capture(opts: {
               "ALIGNMENT_REASONING_PROFILE_DRIFT",
             );
             assert.equal(final.reasoning_effort, undefined);
-            assert([4096, 8192].includes(final.max_tokens));
+            assert.equal(
+              final.max_tokens,
+              streamBudgets.get(ctx)?.effective_output_tokens,
+            );
+            assert(
+              Number.isSafeInteger(final.max_tokens) &&
+                final.max_tokens >= 4096 &&
+                final.max_tokens <= 8192,
+            );
           }
           return final;
         },
