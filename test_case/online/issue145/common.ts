@@ -5,8 +5,12 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { pressure } from "../issue144/workload.ts";
 import { loadProviderKey } from "../issue144/facility.ts";
-import corpus from "../../../docs/fix/evidence/issue145-consciousness-alignment/wp0-cases.json" with { type: "json" };
-export { corpus };
+import wp0 from "../../../docs/fix/evidence/issue145-consciousness-alignment/wp0-cases.json" with { type: "json" };
+import { omissionCases } from "./omission.ts";
+export const omission = process.env.WP6_OMISSION === "1";
+export const corpus = omission
+  ? { ...wp0, cases: [...wp0.cases, ...omissionCases] }
+  : wp0;
 export const hash = (s: Buffer | string) =>
   createHash("sha256").update(s).digest("hex");
 export const digest = (o: unknown) => hash(JSON.stringify(o));
@@ -93,7 +97,9 @@ export function inputs() {
   );
   assert.equal(
     expanded,
-    "04f0df91f3415b63b30649ea3b06b378ef804a3ebdb6e9a91bb5be45d628bdbb",
+    omission
+      ? "df8a345534fe312586fca3a588060bc6a08ffcf68cd1b58691d6bd34863b46e6"
+      : "04f0df91f3415b63b30649ea3b06b378ef804a3ebdb6e9a91bb5be45d628bdbb",
   );
   return { cases, expanded };
 }

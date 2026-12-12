@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import {
   corpus,
+  omission,
   inputs,
   run,
   hash,
@@ -169,6 +170,9 @@ if (cmd === "prepare") {
         "candidate-T4",
         "candidate-T3U",
         "candidate-T5",
+        ...(omission
+          ? ["baseline-TO", "candidate-TO", "baseline-T3UE", "candidate-T3UE"]
+          : []),
       ].map((id) => {
         const report = read(base + "/fixture-" + id + "/verified.json");
         assert(report.calls > 0 && report.build === digest(build));
@@ -507,6 +511,7 @@ if (cmd === "prepare") {
               stdio: "inherit",
               env: {
                 ...clean,
+                ...(omission ? { WP6_OMISSION: "1" } : {}),
                 ...(live ? { WP6_KEYS: process.env.WP6_KEYS } : {}),
               },
             },
