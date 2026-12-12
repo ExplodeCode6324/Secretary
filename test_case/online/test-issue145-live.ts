@@ -92,7 +92,24 @@ if (cmd === "prepare") {
       files: manifest(build),
     };
   }
+  // A new candidate can compare to the actual unchanged, previously
+  // verified baseline without charging for the old control again.
+  const source = process.env.WP6_CONTROL;
+  if (source) {
+    assert(/^[a-z0-9-]+$/.test(source) && source !== campaign);
+    const prior = read(owned(local + "/wp6/" + source) + "/build.json");
+    for (const key of ["source", "tree", "commit", "pi"])
+      assert.equal(prior.products.baseline[key], products.baseline[key]);
+    assert.deepEqual(prior.inputs, inputs());
+    assert.deepEqual(prior.config, corpus);
+    assert.equal(
+      prior.lock,
+      hash(fs.readFileSync("node_modules/.package-lock.json")),
+    );
+    assert.equal(prior.node, process.version);
+  }
   seal(base + "/build.json", {
+    source,
     at: stamp(),
     head,
     products,
@@ -103,6 +120,15 @@ if (cmd === "prepare") {
     lock: hash(fs.readFileSync("node_modules/.package-lock.json")),
     command: process.argv.slice(1),
     config: corpus,
+    profiles: {
+      main: "low",
+      task: "low",
+      summary: "low",
+      extraction: "low",
+      alignment: "disabled",
+    },
+    reviewPolicy: "alignment-v1",
+    budgets: { alignment: { initial: 4096, knownInvalidRetry: 8192 } },
   });
   console.log(digest(read(base + "/build.json")));
 } else {
@@ -120,13 +146,18 @@ if (cmd === "prepare") {
   if (cmd === "freeze") {
     for (const a of arms) check(a);
     const prepared = Object.fromEntries(
-      ["baseline-T1", "candidate-T1", "candidate-T2S", "candidate-T4"].map(
-        (id) => {
-          const report = read(base + "/fixture-" + id + "/verified.json");
-          assert(report.calls > 0 && report.build === digest(build));
-          return [id, digest(report)];
-        },
-      ),
+      [
+        "baseline-T1",
+        "candidate-T1",
+        "candidate-T2S",
+        "candidate-T4",
+        "candidate-T3U",
+        "candidate-T5",
+      ].map((id) => {
+        const report = read(base + "/fixture-" + id + "/verified.json");
+        assert(report.calls > 0 && report.build === digest(build));
+        return [id, digest(report)];
+      }),
     );
     const probe = randomUUID();
     seal(base + "/probe.json", {
@@ -210,11 +241,30 @@ if (cmd === "prepare") {
       check(arm);
       const freeze = live ? read(base + "/frozen.json") : null;
       if (live) assert.equal(freeze.build, digest(build));
-      const prior =
-        live && arm === "candidate"
-          ? read(base + "/live-baseline-" + scenario + "/verified.json")
-          : null;
-      if (prior) assert.equal(prior.build, digest(build));
+      if (live && build.source) assert.equal(arm, "candidate");
+      const control = build.source
+        ? owned(local + "/wp6/" + build.source)
+        : base;
+      let prior = null;
+      if (live && arm === "candidate") {
+        const origin = owned(control + "/live-baseline-" + scenario);
+        const meta = read(origin + "/freeze.json");
+        prior = read(origin + "/verified.json");
+        assert(
+          meta.live && meta.scenario === scenario && meta.arm === "baseline",
+        );
+        assert.equal(prior.build, digest(read(control + "/build.json")));
+        assert.equal(meta.build, prior.build);
+        assert.equal(meta.probe, digest(read(control + "/frozen.json")));
+        assert.deepEqual(meta.inputs, build.inputs);
+        assert.equal(
+          read(control + "/build.json").products.baseline.commit,
+          corpus.baseline,
+        );
+        for (const [file, sha] of Object.entries(prior.files))
+          assert.equal(hash(fs.readFileSync(path.join(origin, file))), sha);
+        assert.equal(prior.audit, await verify(origin));
+      }
       if (op === "resume") {
         owned(dir);
         const old = read(dir + "/freeze.json");

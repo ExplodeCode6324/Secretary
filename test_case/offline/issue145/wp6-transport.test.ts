@@ -1,3 +1,4 @@
+import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
@@ -64,4 +65,33 @@ test("WP6 no-progress protection resets on new evidence", () => {
   for (let n = 0; n < 8; n++)
     for (let j = 0; j < 4; j++) guard.check(String(n));
   assert.throws(() => guard.check("7"), /NO_PROGRESS/);
+});
+
+test("WP6 missing role budget refuses before reservation and disables subsequent sends", async () => {
+  const root = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "wp6-refuse-"),
+  );
+  try {
+    fs.mkdirSync(root + "/calls", { mode: 0o700 });
+    const { capture } = await import("../../online/issue145/wire.ts");
+    const mock = {} as import("../../../src/pi_secretary/src/app.ts").App;
+    const driver = capture({
+      dir: root,
+      live: false,
+      app: () => mock,
+      step: () => 0,
+      binding: {},
+      during: () => assert.fail(),
+    });
+    await assert.rejects(
+      async () =>
+        driver.stream(driver.model, normalizeContext({ messages: [] })),
+      /PRE_SEND_REFUSAL/,
+    );
+    assert.throws(driver.healthy, /PRE_SEND_REFUSAL/);
+    const files = fs.readdirSync(root + "/calls");
+    assert(files.length === 1 && files[0].endsWith(".error"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

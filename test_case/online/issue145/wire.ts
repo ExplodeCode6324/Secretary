@@ -179,7 +179,16 @@ export function capture(opts: {
         onPayload: async (p, actual) => {
           final = (await options?.onPayload?.(p, actual)) ?? p;
           assert.equal(final.model, m.id);
-          if (role === "alignment") assert(!final.tools?.length);
+          if (role === "alignment") {
+            assert(!final.tools?.length);
+            assert.equal(
+              final.thinking?.type,
+              "disabled",
+              "ALIGNMENT_REASONING_PROFILE_DRIFT",
+            );
+            assert.equal(final.reasoning_effort, undefined);
+            assert([4096, 8192].includes(final.max_tokens));
+          }
           return final;
         },
         fetch: async (url, init) => {
