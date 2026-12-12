@@ -418,3 +418,39 @@ Independent review of source HEAD `80a9fb8158c4d803fcacf28980ccf07f20d77917`. Th
 
 1. CI passes on the exact final HEAD, both macOS and Linux. The 6f CI run is superseded.
 2. A final read-only check of the issue, the PR head and that CI result. After that, merge, backup/cleanup and issue closure proceed under Master's standing authorization.
+
+## R6：CI 测试分组增量通过，等待 CI / CI grouping delta PASS_PENDING_CI
+
+独立 reviewer 复核源头 `f3432837647892b9d8662d755c2bad45b0537ab0`，基线为 R5 接受的候选 `ea09fe0dc0d40c4fa0db5fe4d172d80bb47a78d2`。范围仅为 `f343283`：拆分两个测试文件并新增回执 `ci-pg-layout.md`。R5 的产品结论不变。本回执提交只修改本文件和 `docs/fix/README.md`。未声明 CI 已通过，也未合并。
+
+Independent review of source HEAD `f3432837647892b9d8662d755c2bad45b0537ab0`, against the R5-accepted candidate `ea09fe0dc0d40c4fa0db5fe4d172d80bb47a78d2`. The scope is only `f343283`: a split of two test files plus the receipt `ci-pg-layout.md`. The R5 product verdict is unchanged. This receipt commit changes only this file and `docs/fix/README.md`. It claims no CI pass and no merge.
+
+### 检查方式 / How it was checked
+
+- **改动范围 / Scope:** `git status` was clean. The diff against `ea09fe0` is empty for `src`, `workflows/`, `.github/`, `AGENTS.md`, `package.json`, the CN/EN plan and the issue snapshot. `git diff --check` passes.
+- **测试正文 / Test bodies:** I compared the base file with the two new files. The pure Log-routing block and the PostgreSQL block are each byte-identical to the base, so no assertion, helper or skip changed; only the imports were split.
+- **CI 选择 / CI selection:**
+  - macOS `verify.yml:109` selects `test_case/offline/benchmark/*.test.ts` with no DSN, so it now runs only the pure case.
+  - Linux `npm run verify` runs `test_case/offline/**/*.test.ts` with `SECRETARY_TEST_DATABASE_URL` set, so it still runs the moved PostgreSQL case under `issue144/`.
+  - The `testPostgres` helper still fails rather than skipping when `CI=true` and no DSN is set.
+- **证据 / Evidence:**
+  - all seven hashes listed in `ci-pg-layout.md` match;
+  - the private logs show the pure case at 1/1 and the owned-PG case at 1/1, with 0 failures, skips or cancellations;
+  - I reran the pure file myself under `CI=true` with no DSN: 1/1, 0 skipped, and the tree stayed clean.
+
+### 结论与局限 / Findings and limits
+
+- **无阻塞 / No blockers:** the split restores the macOS selection without weakening coverage.
+- **保留的环境问题 / Retained environmental issue:**
+  - The same macOS job at `6f69613` (907/909) also recorded `archive.test.ts` `WAIT_TIMEOUT` while waiting 30 seconds for worker readiness, before any archive assertion.
+  - The archive, worker, wait and workflow files are unchanged, and one local rerun at `80a9fb8` passed 2/2. The root cause is unproven and nothing was changed to address it.
+  - It stays an open item pending final CI. It is not counted as passed.
+- **未变 / Unchanged:**
+  - R2-2 to R2-4, R5-1 and F4/F5 remain non-blocking.
+  - The frozen identities of the 142 live calls and the 2 R4 summary calls are unchanged.
+  - The full benchmark is not a gate.
+
+### 合并前仍需 / Still required before merge
+
+1. CI passes on the exact final HEAD, both macOS and Linux.
+2. A final read-only check of the PR head, the current issue acceptance and that CI result. After that, merge proceeds under Master's standing authorization.
