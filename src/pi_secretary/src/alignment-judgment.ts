@@ -44,7 +44,13 @@ function responseContract(count: number, forward: boolean) {
   const verdicts = forward
     ? '"clear", "superseded" or "uncertain"'
     : '"clear" or "uncertain"';
-  return `Return one JSON object with BOTH arrays. "assessments" must contain exactly ${count} entries. Use each of ${JSON.stringify(ids)} exactly once as an id. Include unrelated sources. Each entry needs "id", "verdict" (${verdicts}) and a specific nonempty "reason". ${forward ? 'Return "proposals":[] without adding any proposal.' : 'Include "proposals" even when empty. Use [] if no repair is needed. Default "requested_ids" to [].'}`;
+  const coverage = forward
+    ? "Assess even sources with no effect. "
+    : "Include unrelated sources. ";
+  const fields = forward
+    ? 'Use "clear" for supporting or compatible evidence and for other sources with no bearing on the proposal. Explain irrelevance only in "reason". Use "superseded" for an effective contradiction or reversal and "uncertain" for genuine ambiguity or insufficient support in the claimed original. Include the mandatory second array exactly as "proposals":[].'
+    : 'Include "proposals" even when empty. Use [] if no repair is needed. Default "requested_ids" to [].';
+  return `Return one JSON object with BOTH arrays. "assessments" must contain exactly ${count} entries. Use each of ${JSON.stringify(ids)} exactly once as an id. ${coverage}Each entry needs "id", "verdict" (${verdicts}) and a specific nonempty "reason". ${fields}`;
 }
 const audit = (
   items: boolean,
@@ -66,16 +72,14 @@ For item field_patch:
     : `For item field_patch supply patch:{field:"summary"|"constraints"|"decisions",preimage:old exact string,value:new exact string from quote,index:zero-based for list}. Append with null preimage, delete with null value. Use a single string per element. Preserve all other constraints.`
 } A source_refs patch uses full preimage and null value. For a new/corrected/retracted World fact supply world_change:{intent:"ASSERT"|"CORRECT"|"RETRACT",subject,predicate,value,claim_kind:"DIRECT_STATEMENT"|"EXPLICIT_CORRECTION"|"EXPLICIT_RETRACTION"|"INFERENCE"|"THIRD_PARTY_REPORT"} and for corrections/retractions put target_fact_id and expected_target_revision inside world_change and repeat them as target_id and target_revision on the proposal. Use an existing subject (e.g. "role:master"), a known predicate (e.g. "preference.statement") and a verbatim string value from the quote for direct statements and corrections. Do not supply grants or source_event_ids. Never promote inferences or reports. For ambiguity use conflict. Cold details remain retrievable. Further slices are automatic.
 Validate before responding: exactly one assessment per sources[].key, verdict exactly "clear" or "uncertain". Every proposal MUST include source_id, quote, scope, reason, target_kind, change. If you cannot supply them, explain uncertainty in the assessment and omit that proposal. Default requested_ids to []. Only copy exact IDs from offered_ids for essential extra context. Never request ledger IDs or unoffered references.`;
-const check = `Check the single proposed historical change against EACH supplied source or slice. Its original must substantiate the exact claim. Judge ONLY the effect on this proposal, including whether later text revoked, fulfilled, reversed, narrowed, reinstated, replaced, corrected or otherwise invalidated it. An explicit later keep/continue supersedes an old cancellation or completion. Check co-reference across turns. Later evidence does not replace unrelated parts of a message. Look at source sequence, not array position. Current World and Task authority also matter. Return clear for supporting, compatible, unrelated or inert evidence. Return superseded for a contradictory effective decision or any later event making the proposed change obsolete or unsafe to apply as stated. Return uncertain if genuinely ambiguous. Do not apply the change or add proposals. The host separately requires every slice and checks for later arrivals.
-{"assessments":[{"id":"s1","verdict":"clear|superseded|uncertain","reason":"short specific effect"}],"proposals":[]}`;
+const check = (
+  count: number,
+) => `Check the single proposed historical change against EACH supplied source or slice. Its original must substantiate the exact claim. Judge ONLY the effect on this proposal, including whether later text revoked, fulfilled, reversed, narrowed, reinstated, replaced, corrected or otherwise invalidated it. An explicit later keep/continue supersedes an old cancellation or completion. Check co-reference across turns. Later evidence does not replace unrelated parts of a message. Look at source sequence, not array position. Current World and Task authority also matter. Return clear for supporting, compatible, unrelated or inert evidence. Return superseded for a contradictory effective decision or any later event making the proposed change obsolete or unsafe to apply as stated. Return uncertain if genuinely ambiguous. Do not apply the change or add proposals. The host separately requires every slice and checks for later arrivals.
+${count > 1 ? responseContract(count, true) : '{"assessments":[{"id":"s1","verdict":"clear|superseded|uncertain","reason":"short specific effect"}],"proposals":[]}'}`;
 
-const scopeCheck =
-  check +
-  ` For a waiting instruction verify the original explicitly identifies the remaining work and condition. The original obligation remains unchanged. If resolution is supplied, check that replacing only summary_from with the quote preserves every other claim and that the exact indexed question is fully answered by this quote. For an open_questions removal require a direct complete answer. Mark unrelated, partial or ambiguous resolutions uncertain.`;
+const scopeCheck = ` For a waiting instruction verify the original explicitly identifies the remaining work and condition. The original obligation remains unchanged. If resolution is supplied, check that replacing only summary_from with the quote preserves every other claim and that the exact indexed question is fully answered by this quote. For an open_questions removal require a direct complete answer. Mark unrelated, partial or ambiguous resolutions uncertain.`;
 
-const summaryCheck =
-  check +
-  ` In a summary patch, verify the changed phrase against the quote and ensure all other terms survive unchanged. A historical scope or retained sibling clause is not counterevidence.`;
+const summaryCheck = ` In a summary patch, verify the changed phrase against the quote and ensure all other terms survive unchanged. A historical scope or retained sibling clause is not counterevidence.`;
 
 export function setting(ctx: AlignmentContext) {
   return {
@@ -237,12 +241,13 @@ export function planSegment(
           preamble +
           "\n" +
           (finding
-            ? proposal?.change === "waiting" ||
+            ? check(visible.length) +
+              (proposal?.change === "waiting" ||
               proposal?.patch?.field === "open_questions"
-              ? scopeCheck
-              : proposal?.patch?.field === "summary"
-                ? summaryCheck
-                : check
+                ? scopeCheck
+                : proposal?.patch?.field === "summary"
+                  ? summaryCheck
+                  : "")
             : audit(
                 ledger.some((row) => "item_id" in row),
                 reads.some(
