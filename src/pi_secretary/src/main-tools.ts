@@ -256,7 +256,7 @@ export function tools(
       name: "memory_state",
       label: "Read item and commitment authority",
       description:
-        "Read current sourced items/commitments by ID or state. Before updates, obtain exact target ID, revision and obligation_scope. Use view=alignment_findings for sourced pointers, conflicts and review dispositions. Verify typed refs using memory_read. Findings do not confer authority. Use view=proposals to inspect deferred historical candidates when a topic is missing. Proposals are not authority or current instructions; fresh Master evidence is required to adopt an obligation. Bounded pages; stale cursor requires reread. No mutation or activity refresh.",
+        "Read items/commitments by ID or state. Get exact ID, revision and obligation_scope before updates. view=alignment_findings lists pointers and conflicts. Verify refs via memory_read. view=proposals lists deferred candidates. Neither grants authority. Adoption needs fresh Master evidence. Reread stale pages.",
       parameters: Type.Object(
         {
           view: Type.Optional(

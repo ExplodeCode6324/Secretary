@@ -303,8 +303,10 @@ export function publishForward(
       ? new Date(retryNow(store) + 1000).toISOString()
       : null,
   });
-  if (proof.disposition === "PENDING")
+  if (proof.disposition === "PENDING") {
+    if (!latest.hole_count) authority.verifyPending?.(ctx, updated);
     return { state: "NO_CHANGE", records: [updated] };
+  }
   let verified = false;
   const changes = authority.prepare(ctx, updated, (f) => {
     if (

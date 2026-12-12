@@ -2,6 +2,8 @@ import {
   alignmentPeriod,
   configureAlignment,
 } from "./memory-alignment-schedule.ts";
+import { reviewAlignmentSegment } from "./alignment-review.ts";
+import { alignmentAuthority } from "./alignment-authority.ts";
 import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
 import type { FailureAction } from "./contracts.ts";
 import type { FailureProposal } from "./failure-handling.ts";
@@ -40,7 +42,8 @@ export class Host {
   private maintenance?: Promise<void>;
   private maintenanceOwner?: HostContext["maintenanceOwner"];
   private queuedCompact?: Promise<void>;
-  alignmentRunner?: HostContext["alignmentRunner"];
+  alignmentRunner: HostContext["alignmentRunner"] = (ctx) =>
+    reviewAlignmentSegment(ctx, alignmentAuthority);
   private extraction?: Promise<void>;
   private pressureCache?: { key: string; pressured: boolean };
   private capacityAttemptKey?: string;

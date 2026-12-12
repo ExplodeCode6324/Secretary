@@ -502,11 +502,24 @@ export async function maintain(
     // Preserve its response, selection and cycle; a later maintenance pass takes
     // a fresh snapshot. Only a completed replacement can supersede the old cycle.
     const stale = !freezingSource && publicationStale(error);
+    // The upgrade check itself is free. Once it records an unavailable
+    // original, subsequent failed retries consume normal backoff rounds.
+    // Retiring the old policy after restoration still spends no retry.
+    const round =
+      (latest.retry_round ?? 0) +
+      Number(
+        authorityRecovery &&
+          !stale &&
+          !freezingSource &&
+          pending?.state === "FAILED" &&
+          pending.validation_errors.includes(AUTHORITY_RECOVERY_CHECK),
+      );
     try {
       this.store.commit(
         withCyclePublication(this.store, [
           revise(latest, {
             state: stale ? "STALE" : "FAILED",
+            retry_round: round,
             validation_errors: [
               ...latest.validation_errors,
               ...(authorityRecovery &&
@@ -518,11 +531,7 @@ export async function maintain(
             next_attempt_at:
               freezingSource || stale
                 ? null
-                : maintenanceRetryAt(
-                    this.store,
-                    latest.retry_round ?? 0,
-                    error,
-                  ),
+                : maintenanceRetryAt(this.store, round, error),
           }),
         ]),
         [

@@ -362,6 +362,7 @@ export function authorityVersion(ctx: AlignmentContext, sweep: AlignmentSweep) {
   const work = joined(sweep, active(ctx));
   return digest([
     store.get<Session>("Session", sessionID).runtime_settings_hash,
+    store.all("UserInstructions").map((i) => [i.id, i.revision]),
     work,
     work.active_task_ids.map(
       (id) => store.find<TaskPlan>("TaskPlan", id)?.revision,

@@ -136,6 +136,9 @@ export interface AlignmentAuthority {
     sources: readonly SourceRead[],
     pending: readonly AlignmentFinding[],
   ): AlignmentFinding | undefined;
+  /** Check a pending proof against the current authority before another
+   * discovery lane can refresh the finding and erase its stale lineage. */
+  verifyPending?(ctx: AlignmentContext, finding: AlignmentFinding): void;
   /** Called inside publish(). Revalidate the full proof, target and authority
    * synchronously. Include the resulting finding with any prepared mutations.
    * Separate World admission, when needed, keeps its own operation receipt. */

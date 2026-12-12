@@ -157,11 +157,15 @@ test("busy Main, jump forward/backward, disabled restart and reconfiguration pre
       await app.pump();
       assert.deepEqual(schedule(app), merged);
       assert.equal(app.store.all("AlignmentJob").length, 0);
+      // Start the shutdown while Main still owns the boundary. With the
+      // default product runner, releasing Main first would consume this due.
+      app.host.beginClose();
     } finally {
       barrier.release();
     }
     await draining;
     const pending = schedule(app).pending;
+    assert(pending);
     const disabled = await open();
     assert.equal(schedule(disabled).config_version, 2);
     await tick(disabled);

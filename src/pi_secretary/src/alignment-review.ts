@@ -209,7 +209,7 @@ function acquire(ctx: AlignmentContext) {
       if (old.last_error?.includes("ALIGNMENT_JUDGMENT_INVALID"))
         selection_ref = old.selection_ref; // stable input and repeated-failure fingerprint
       else if (
-        /ALIGNMENT_(DEPENDENCY|SOURCE|FINDING|FORWARD_PROOF)_STALE/.test(
+        /ALIGNMENT_((DEPENDENCY|SOURCE|FINDING|FORWARD_PROOF)_STALE|TARGET_CHANGED)/.test(
           old.last_error ?? "",
         )
       )

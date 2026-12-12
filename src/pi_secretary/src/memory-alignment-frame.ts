@@ -11,6 +11,10 @@ import type {
   ObjectRef,
 } from "./contracts.ts";
 import { hash, shapeDefinition, type Store, type Stored } from "./store.ts";
+import {
+  AlignmentStale,
+  type AlignmentForwardProof,
+} from "./memory-alignment-contract.ts";
 import { stableID } from "./execution-utils.ts";
 
 export const alignmentScheduleID = (sessionID: string) =>
@@ -80,6 +84,73 @@ export function validateAlignmentFrame(
       store.find(type, key)) as T | undefined;
   }
   for (const row of rows) {
+    if (
+      row.record_type === "MemoryDeltaReceipt" &&
+      row.origin === "ALIGNMENT"
+    ) {
+      // Validate the *actual* journal predecessor at commit and replay. A
+      // caller cannot attach a proof built before an intervening source frame.
+      const finding = rows.find(
+        (r) =>
+          r.record_type === "AlignmentFinding" &&
+          r.id === row.alignment_finding_id,
+      );
+      const memory = rows.find(
+        (r) =>
+          r.record_type === "Consciousness" && r.session_id === row.session_id,
+      );
+      if (
+        row.actor !== "HOST" ||
+        row.revision !== 1 ||
+        finding?.record_type !== "AlignmentFinding" ||
+        finding.session_id !== row.session_id ||
+        finding.state !== "ADOPTED" ||
+        finding.mutation_receipt_id !== row.id ||
+        finding.target_kind !== row.target_kind ||
+        finding.target_id !== row.target_id ||
+        finding.target_revision !== row.actual_revision ||
+        !finding.forward_ref ||
+        !rows.some(
+          (r) =>
+            r.record_type === "AlignmentJob" &&
+            r.id === finding.job_id &&
+            r.state === "COMMITTED" &&
+            r.lane === "forward-check",
+        ) ||
+        memory?.record_type !== "Consciousness" ||
+        !(row.target_kind === "item"
+          ? rows.some(
+              (r) =>
+                r.record_type === "MemoryItemState" &&
+                r.session_id === row.session_id &&
+                r.id === row.target_id &&
+                r.item.last_receipt_id === row.id,
+            )
+          : memory.commitments?.some(
+              (c) => c.id === row.target_id && c.last_receipt_id === row.id,
+            )) ||
+        !txn.log_records.some(
+          (e) =>
+            e.actor === "HOST" &&
+            e.scope.session_id === row.session_id &&
+            e.event_type === "memory.delta.committed" &&
+            store.read<{ receipt_id: string }>(e.payload).receipt_id === row.id,
+        )
+      )
+        throw Error("ALIGNMENT_DELTA_NOT_ATOMIC");
+      const proof = store.read<AlignmentForwardProof>(finding.forward_ref);
+      if (
+        proof.version !== 1 ||
+        proof.disposition !== "CONFIRMED" ||
+        proof.finding_key !== finding.finding_key ||
+        proof.dependencies_hash !== finding.dependencies_ref.sha256 ||
+        proof.from_sequence !== finding.source_sequence ||
+        proof.upper_event_sequence !== store.eventSequence ||
+        proof.journal_sequence !== txn.sequence - 1 ||
+        proof.journal_digest !== txn.previous_digest
+      )
+        throw new AlignmentStale("ALIGNMENT_FORWARD_BOUNDARY");
+    }
     if (
       row.record_type !== "AlignmentJob" &&
       row.record_type !== "AlignmentSchedule" &&

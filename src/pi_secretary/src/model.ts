@@ -73,6 +73,35 @@ export const fixtureStream: StreamFn = (model, context) => {
     .filter((m) => m.role === "system")
     .map((m) => JSON.stringify(m))
     .join(" ");
+  // The offline provider only acknowledges slices. Semantic repairs require
+  // a scripted fixture or a genuine provider judgment.
+  if (
+    context.messages.some(
+      (m) =>
+        m.role === "system" &&
+        contentText(m.content).startsWith("ALIGNMENT_V1."),
+    )
+  ) {
+    const packet = JSON.parse(contentText(latest!.content)) as {
+      sources: { key: string }[];
+    };
+    return replyStream(
+      [
+        {
+          type: "text",
+          text: JSON.stringify({
+            assessments: packet.sources.map(({ key }) => ({
+              id: key,
+              verdict: "uncertain",
+              reason: "offline fixture",
+            })),
+            proposals: [],
+          }),
+        },
+      ],
+      model,
+    );
+  }
   // Offline extraction protocol only; never used by roleModel/live streams.
   if (system.includes("COMMITMENT_EXTRACTION:"))
     return replyStream([{ type: "text", text: '{"quotes":[]}' }], model);

@@ -15,6 +15,8 @@ import {
   fixtureModel,
   type AgentMessage,
 } from "../../../src/pi_secretary/src/model.ts";
+import { alignmentSchedule } from "../../../src/pi_secretary/src/memory-alignment-schedule.ts";
+import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
 import { putEvidence } from "../../../src/pi_secretary/src/evidence.ts";
 import {
@@ -210,7 +212,11 @@ async function saveOldResponse(
   );
   return saved;
 }
-async function seedJob(app: App, mode: "progress" | "final" | "extract") {
+async function seedJob(
+  app: App,
+  mode: "progress" | "final" | "extract",
+  round = 3,
+) {
   const cs = memory(app);
   const delta = app.store
     .events("main.message")
@@ -262,7 +268,7 @@ async function seedJob(app: App, mode: "progress" | "final" | "extract") {
     ],
     memory_version: 2,
     attempt: 1,
-    retry_round: 3,
+    retry_round: round,
     source_start_sequence: cs.covered_event_sequence ?? 0,
     source_end_sequence: app.store.events("input.handled").at(-1)!.sequence,
     mode: "WORKING_MEMORY",
@@ -671,3 +677,98 @@ for (const stage of ["SUMMARIZING", "COMMITTING", "REBUILDING"] as const)
       { model },
     );
   });
+
+test("#145 / R5-1: unfinished v4 owner with missing original consumes bounded ordinary retries and recovers through v5", async (t) => {
+  const previous = process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS;
+  process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS = "5";
+  t.after(() => {
+    if (previous === undefined)
+      delete process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS;
+    else process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS = previous;
+  });
+  const stream = countStream({
+    main: () => textReply("noted"),
+    summary: freshReply,
+  });
+  await withApp(
+    "issue145-v4-",
+    stream.stream,
+    async ({ app }) => {
+      await prepare(app);
+      const { store, host } = app;
+      const { job, response } = await seedJob(app, "final", 0);
+      const original = store
+        .all<Input>("Input")
+        .find((i) => i.producer === "MASTER")!;
+      const bytes = store.bytes.bind(store);
+      let ms = Date.now();
+      retryRuntime.set(store, { now: () => ms });
+      const current = () => store.get<CompactionJob>("CompactionJob", job.id);
+      store.bytes = (ref) => {
+        if (ref.sha256 === original.payload.sha256)
+          throw Object.assign(Error("unavailable original"), {
+            code: "ENOENT",
+          });
+        return bytes(ref);
+      };
+      try {
+        for (const [round, minutes] of [5, 30, 120, 0].entries()) {
+          await host.compact(false);
+          const failed = current();
+          assert.equal(
+            failed.state,
+            "FAILED",
+            failed.validation_errors.join("\n"),
+          );
+          assert.equal(failed.retry_round, round);
+          assert.equal(
+            failed.next_attempt_at,
+            minutes ? new Date(ms + 60000 * minutes).toISOString() : null,
+          );
+          assert(!cycles(app).some((c) => c.proof_ref));
+          ms += minutes ? minutes * 60000 - 1 : 86400000;
+          await host.compact(false);
+          assert.equal(current().revision, failed.revision);
+          ms++;
+        }
+        assert.equal(stream.counts.summary, 0);
+        assert.equal(store.events("notification.queued").length, 1);
+      } finally {
+        store.bytes = bytes;
+      }
+      await host.compact();
+      assert.equal(current().state, "STALE");
+      assert.deepEqual(
+        store.get<ModelCall>("ModelCall", response.id),
+        response,
+      );
+      await app.pump();
+      await host.settingsIdle();
+      const schedule = alignmentSchedule(store, host.sessionID);
+      assert(schedule.last_job_id);
+      assert.equal(current().state, "STALE");
+      const cycle = cycles(app).find((c) => c.owner_id === job.id)!;
+      assert.equal(cycle.superseded_by, null);
+      assert.equal(cycle.proof_ref, null);
+      for (const source of job.source_event_ids)
+        assert.deepEqual(
+          store.completedMaintenanceForSource(host.sessionID, source),
+          [],
+        );
+      ms += 600000;
+      await host.compact(false);
+      const fresh = store.all<CompactionJob>("CompactionJob").at(-1)!;
+      assert.equal(fresh.policy_id, "bounded-summary-v5");
+      assert.equal(
+        fresh.state,
+        "COMMITTED",
+        fresh.validation_errors.join("\n"),
+      );
+      assert.equal(
+        cycles(app).find((c) => c.owner_id === job.id)?.state,
+        "SUPERSEDED",
+      );
+    },
+    { model },
+  );
+});

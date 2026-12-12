@@ -470,4 +470,20 @@ const prepare: AlignmentAuthority["prepare"] = (ctx, f, assertForward) => {
   }
 };
 
-export const alignmentAuthority: AlignmentAuthority = { observe, prepare };
+export const alignmentAuthority: AlignmentAuthority = {
+  observe,
+  prepare,
+  verifyPending(ctx, finding) {
+    owner(ctx);
+    const { p, ev } = authenticate(ctx, finding);
+    if (dependencies(ctx, p, ev).ref.sha256 === finding.dependencies_ref.sha256)
+      return;
+    // #146 can commit before the review frame. Its durable operation must
+    // still be rebound, never dispatched again or discarded as stale.
+    if (p.change === "world") {
+      const batch = worldBatch(ctx, finding, p, ev);
+      if (batch && existingWorld(ctx, batch)) return;
+    }
+    throw new AlignmentStale("ALIGNMENT_DEPENDENCY_STALE");
+  },
+};

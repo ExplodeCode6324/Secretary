@@ -19,7 +19,7 @@ import {
   activityHistoryFor,
   type HistoricalActivity,
 } from "../../../src/pi_secretary/src/activity-history.ts";
-import { base, id, hash } from "../../../src/pi_secretary/src/store.ts";
+import { base, id, hash, revise } from "../../../src/pi_secretary/src/store.ts";
 import {
   fixtureModel,
   replyStream,
@@ -31,6 +31,8 @@ import {
 } from "../../../src/pi_secretary/src/memory-alignment-schedule.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import type {
+  Consciousness,
+  MemoryItemState,
   AlignmentJob,
   AlignmentFinding,
   AlignmentSweep,
@@ -427,10 +429,15 @@ async function segment(ctx: AlignmentContext) {
     forward_ref: null,
   };
   ctx.checkpoint({
-    lane: "history",
+    lane: "forward-check",
     stage: "READ",
     sweep_id: sweep.id,
-    selection_ref: store.put({ version: 1, lane: "history", refs, sweep }),
+    selection_ref: store.put({
+      version: 1,
+      lane: "forward-check",
+      refs,
+      sweep,
+    }),
     read_ref: store.put({
       version: 1,
       reads: refs.map((ref, i) => ({
@@ -459,10 +466,62 @@ async function segment(ctx: AlignmentContext) {
     }),
   });
   return {
-    publish: () => ({
-      state: "COMMITTED" as const,
-      records: [sweep, finding, adopted, receipt],
-    }),
+    publish: () => {
+      const cs = store.all<Consciousness>("Consciousness")[0];
+      const row: MemoryItemState = {
+        ...base(receipt.target_id),
+        schema_version: 1,
+        record_type: "MemoryItemState",
+        session_id: sessionID,
+        state: "OPEN",
+        item: {
+          item_id: receipt.target_id,
+          tier: "ACTIVE",
+          revision: 2,
+          summary: "fixture",
+          constraints: [secret],
+          decisions: [],
+          goals: [],
+          open_questions: [],
+          task_refs: [],
+          unfulfilled_commitments: [],
+          source_refs: [deps],
+          last_activity_at: null,
+          pending_owner: null,
+          last_receipt_id: receipt.id,
+        },
+      };
+      adopted.forward_ref = store.put({
+        version: 1,
+        finding_key: adopted.finding_key,
+        dependencies_hash: deps.sha256,
+        from_sequence: 0,
+        upper_event_sequence: store.eventSequence,
+        journal_sequence: store.sequence,
+        journal_digest: store.digest,
+        disposition: "CONFIRMED",
+        coverage_ref: deps,
+      });
+      return {
+        state: "COMMITTED" as const,
+        records: [
+          sweep,
+          finding,
+          adopted,
+          receipt,
+          row,
+          revise(cs, { items: [row.item] }),
+        ],
+        events: [
+          store.event(
+            "memory.delta.committed",
+            { receipt_id: receipt.id },
+            { session_id: sessionID, task_id: null, execution_id: null },
+            "HOST",
+          ),
+        ],
+      };
+    },
   };
 }
 

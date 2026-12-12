@@ -1232,9 +1232,20 @@ test("HOST progress with alignment origin cannot use the Main Task projection re
     // Fault injection isolates the one discriminator, keeping ID, quote,
     // sequence, linkage, revision, source set and actor identical.
     const altered = revise(receipt, { origin: "ALIGNMENT" });
-    h.store.commit([altered]);
-    assert.throws(apply, /MEMORY_STALE_SOURCE/);
-    h.store.commit([revise(altered, { origin: "HOST" })]);
+    assert.throws(
+      () => h.store.commit([altered]),
+      /ALIGNMENT_DELTA_NOT_ATOMIC/,
+    );
+    const find = h.store.find.bind(h.store);
+    h.store.find = ((type, key) =>
+      type === "MemoryDeltaReceipt" && key === receipt.id
+        ? { ...receipt, origin: "ALIGNMENT" }
+        : find(type, key)) as typeof h.store.find;
+    try {
+      assert.throws(apply, /MEMORY_STALE_SOURCE/);
+    } finally {
+      h.store.find = find;
+    }
     assert.equal(apply().revision, row.revision! + 1);
   }));
 
