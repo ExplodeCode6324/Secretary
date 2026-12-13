@@ -1,6 +1,6 @@
 # #125 · 首个连续任务的时间、负载与有限窗口联调
 
-2026-12-13 HKT · [English plan](fix_20261213_issue125_integration.en.md) · [本轮记录](#记录与交付) · [验收正文](https://github.com/ExplodeCode6324/Secretary/issues/125) · [#145 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [首版 #126](https://github.com/ExplodeCode6324/Secretary/issues/126)
+2026-12-13 HKT · [English plan](fix_20261213_issue125_integration.en.md) · [R1 复核与处置](evidence/issue125-integration/plan-review.md) · [本轮记录](#记录与交付) · [验收正文](https://github.com/ExplodeCode6324/Secretary/issues/125) · [#145 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [首版 #126](https://github.com/ExplodeCode6324/Secretary/issues/126)
 
 ## 决策与证据边界
 
@@ -21,24 +21,44 @@ Core `ExplodeCode6324/Secretary` 的 `codex/issue125-integration` 从远端 `mai
 本轮工程选择为一位 Master 在一个工作域串行跟进一项公开技术资料研究，期间有短交互、待通知的承诺、限时提醒、材料更正及次日式接续。使用非部署 Mac，Apple M2 8 核、16 GiB、macOS 15.8.2 arm64、Node 22.22.0、npm 10.9.4、独占 PG 18.6。记录运行前磁盘、冷启动及恢复时的就绪耗时、RSS、日志条数、输入数/字节、CAS 与 PG 大小。所选历史取自可验证工作量，未读取持久实例，结论限于实测规模。
 
 - **产品条件 D**。一个普通 default AGENT 任务，复用 [#127 问题与独立预期](../../test_case/online/issue127/oracle.ts) 的 HTTP 429、公开 IETF 查询、一个命中页、两项核验及同一执行的一次追问。再用一条受限 strict 任务验证审批接续。期间在任务忙时交一条无依赖输入，完成后复查积压。公开检索只发既定公开标题词，不外发私有材料。长期事项按 [#145 固定材料](evidence/issue145-consciousness-alignment/wp0-cases.json) 的 T4 四批长文和 T5 静默段，另设以下冻结变体。长历史复用 #7 L.dev[0] 的 45 条有序历史与 1 个问题，在同一导入域上补重启与回查。该 45+1 轨迹只走 K 的脚本传输，增加的恢复探针单列，不外发历史题包。D 的自然工作量、脚本历史和并发压力分列。各条轨迹新建域，要求连续的步骤始终在原域同一血缘中。只报完成的实际历史规模。
-- **D 的初始配置**。五角色各 100,000 的有效窗，按 #145 的 Main/摘要/对齐输出上限 8,192、Task/提取 4,096、常规请求 4,096、摘要首轮/重试 4,096/8,192、工具 4,096、安全 5%、压缩目标/正常/强制 0.30/0.60/0.80。保留产品近期保护和 World 预留，profile on、recall shadow，核对显式读取。普通维护按产品 8 轮或 60 秒、最小间隔 120 秒及容量规则。对齐独立设 `SECRETARY_ALIGNMENT_PERIOD_SECONDS=120`，使一轮普通最小间隔内也能观察到期。该值是试用配置，未配置时产品不开启，5 秒限于另列的竞争专项。复测 #145 原条件时将 65,536、shadow/off 等差异单列。校准条件 K 使用 #7 自带角色配置，不能拿 K 的脚本证据充当 D 实测。
+- **D 的初始配置**。Main、Task、摘要、提取、对齐各 100,000 的有效窗，按 #145 的 Main/摘要/对齐输出上限 8,192、Task/提取 4,096、常规请求 4,096、摘要首轮/重试 4,096/8,192、工具 4,096、安全 5%、压缩目标/正常/强制 0.30/0.60/0.80。保留产品近期保护和 World 预留，profile on、recall shadow，核对显式读取。普通维护按产品 8 轮或 60 秒、最小间隔 120 秒及容量规则。对齐独立设 `SECRETARY_ALIGNMENT_PERIOD_SECONDS=120`，使一轮普通最小间隔内也能观察到期。该值是试用配置，未配置时产品不开启，5 秒限于另列的竞争专项。复测 #145 原条件时将 65,536、shadow/off 等差异单列。校准条件 K 使用 #7 自带角色配置，不能拿 K 的脚本证据充当 D 实测。
 - **判据**。先记录每条输入、触发和重启的预计处理机会。忙时在首个可服务的安全边界让出，交互不等待整轮历史审阅。default 无人工解锁即可交付可查结果，strict 仅按实际权限等待。按阶段报告排队、首响应、完成、任务时延、最老待办年龄、分段速度和重试。对比任务前、忙时、结束、连续两次固定到期和重启后。静默保留正常 pump，覆盖至少一次对进入时冻结前缀的完整检查及下一轮续接。若到第二次到期仍有积压，单列当时未完成量，在原定下一次合法重试/本轮前缀检查结束再核对，后续恢复不抹去原值。到期可合并，须有游标进展和唯一发布，普通维护、提取、索引须追上该批，不能持续增长、饥饿或靠无限 drain 消化。缺合法机会记未决。恢复须原域可用、工作可续、无重复效果和有效义务丢失。记录实耗及最坏值，不假设 Master 指定秒数或缓存比例，不按累计调用、token、费用或整场时长截断。
+
+### 首用候选与 D 的差异
+
+下表是提交 #126 核验的工程候选。未读取部署设置，未替 Master 选定生产 provider 或周期。交付时按实际运行回填配置与差异，未核实或不同的部署路径标为 `NOT_TESTED`，不能仅凭 D 放行。
+
+| 项目 | 首个用途拟用的产品条件 | D 的证据界限 |
+| --- | --- | --- |
+| 主机与隔离 | 上述 Mac、PG、单工作域，实际部署主机待 #126 确认 | 隔离 Mac 验 Seatbelt。Linux Landlock 历史依据为 [#146 首轮记录](evidence/issue146-task-mode-world-admission/verification.md) 与 [PR #177 Linux CI](https://github.com/ExplodeCode6324/Secretary/actions/runs/48570910200/job/149238356992)（`9ee4d74`）。本候选 Linux 另报，Mac 不代验。 |
+| 模型与启动 | [生产入口](../operations.md) 使用支持的 provider，具体服务与模型版本待确认。现有 `modelConfig` 明确拒绝 OpenCode | D 用 Hermes 的 OpenCode Go 账户、DeepSeek V4.1 Flash 和 `App.open` 测试注入。生产启动、提供方等价性及部署端实效均未测。 |
+| 窗口与预算 | 拟沿用上列 100,000 窗及各角色输出、工具、安全、World、压缩与召回参数 | D 逐角色核实最终预算与请求。实际部署未核，不用 K 或目录上限补证。 |
+| 对齐与普通维护 | 拟用上列 120 秒对齐与普通维护规则。未配置对齐则关闭 | D 显式设 120 秒。#126 核对实际值及启用状态，不同值另测。 |
 
 ## 工作包与执行顺序
 
-每包一独立 session，同时至多三个执行者。复杂实现和集成由 Master 指定的 6.3 Astra 子代理处理，准备、文档与归档等由适配模型子代理处理。调度在收到交付后核对覆盖，缺口退回处理。共用检出串行提交或独立检出后由执行者集成，禁止交叉改写同一文件。
+每包一独立 session，同时至多三个执行者。复杂实现和集成由 Master 指定的 6.3 Astra 子代理处理，准备、文档与归档等由适配模型子代理处理。此执行者选择来自 Master 本轮直接指示，6.3 Astra 不在注册表的常规执行者名单中。调度在收到交付后核对覆盖，缺口退回处理。共用检出串行提交或独立检出后由执行者集成，禁止交叉改写同一文件。
 
 | 包 | 输入 → 产物与验收 |
 | --- | --- |
-| A · Core 投影 | 从 `input-origin.ts`、`input-projection.ts`、`context-projection.ts`、`historical-inputs.ts` 追踪已处理 ENVIRONMENT 的持久身份、维护证明、投影和后续真实组装。先存 #7 同型首错，再最小修复。交付产品差异、投影/重启/负例测试和回执。 |
+| A · Core 投影 | 从 `input-origin.ts`、`input-projection.ts`、`context-projection.ts`、`historical-inputs.ts` 追踪已处理 ENVIRONMENT 的持久身份、维护证明、投影和后续真实组装。按下文 A 包合同保留 #7 同型首错，确认缺陷后才做最小修复。交付产品差异、投影/重启/负例测试和回执。 |
 | B · 时间与权限 | 在 `test_case/offline/issue125/` 加必要的跨进程 Core/PG 集成检查。用现有调度/业务时钟和受控传输检验下文 1–3、5 的精确边界、反例和失败恢复，交付可执行用例、断言、首错及原始日志摘要。 |
 | C · 真实验证准备 | 在 `test_case/online/issue125/` 复用 #127、#145 专题驱动、隔离 PG、脱敏与核对工具。交付 D 固定输入、独立预期、处理机会、分角色捕获、恢复和只读重算命令。先用模拟传输演练同域中断与防重。只写 Core 专题验证，通用入口归 benchmark。 |
-| D · 候选集成 | A/B/C 互不改共享文件，可并行。三者验收后由 D 集成，解决冲突与跨包缺口，跑定向回归，冻结干净 Core 提交 S、构建/依赖/配置摘要和完整清单。其他包发现的产品缺陷由单一执行者修改，禁止并行改同一模块。 |
+| D · 候选集成 | A/B/C 互不改共享文件，可并行。三者验收后由 D 集成，解决冲突与跨包缺口，跑定向回归，冻结干净 Core 提交 S、构建/依赖/配置摘要和完整清单。S 必须包含 A 的最终投影合同。A 一旦再变，重建 S 和 H 的关联，重新冻结并运行 E、F 的完整链。其他包发现的产品缺陷由单一执行者修改，禁止并行改同一模块。 |
 | E · 窗口校准 | S 与 #7 正常入口，交付下文 4 的三臂逐窗表、导入复测、校准配置、密封重算与 benchmark 候选 H。只改校准所需配置、固定版本和必要观察缺口。 |
 | F · 产品实测 | 在 S 上按下文 1–3、5 执行 D 条件，补长材料后的产品恢复及证据核对。交付实际模型、任务、两周期、冷读、静默、负载和逐项结果。E 与 F 串行，避免共用机器、PG/VM 和测量负载互扰。共同窗口未决时仍完成独立 D 验证。 |
-| G · 交付 | 收齐 E/F 和受影响复测后，逐条核对九项验收、提交、CI 状态、档案和缺测，形成 #8/#126 可核查的材料及本地送审包。仅有工具通过或样例通过不能确认整项可用。 |
+| G · 交付 | 收齐 E/F 和受影响复测后，逐条核对九项验收、提交、CI 状态、档案和缺测，形成 #8/#126 可核查的材料及本地送审包。核对 A 最后变更后 E/F 的新冻结与全链回执，缺项不得通过。仅有工具通过或样例通过不能确认整项可用。 |
 
 ## 逐项检查
+
+### A 包的产品合同与停止条件
+
+按[原文退出合同](../memory-and-prompts.md#原文退出与历史找回)先复现阻断，逐条验证类型、覆盖证明、实际索引和裁剪原因。区分 #7 worker 的 `host.accept` 文本和 `scope-import.ts` 的操作通知。若窗口问题源于适配、材料或预留，交 E 纠正相应项。若现行产品有意要求材料常驻、无法维持来源/授权不变量或需要扩大合同，保留证据，暂停该变更并交 Master 决定。
+
+- 仅考虑正常 `host.accept` 接收、具备可验证命令回执和同域 HOST 事件的普通 ENVIRONMENT 纯文本。按持久生产者、会话、输入 ID、完整标签、原始负载摘要与收到时间逐一核对。无标签、来源不唯一、损坏和同文不同源不能借文本匹配取得资格。不依赖题号、正文前缀或测试标志。
+- 不扩大到 `scope-import-result:` 操作回执、TIMER、SCHEDULER、反馈、附件、`failure_action` 或其他宿主通知。保留 `scope-import-invariants.ts` 中终态、通知原子性、幂等和恢复语义，以及 `main-loop.ts` 对非 MASTER 附件/失败动作的拒绝。`input-origin.ts`、`attachment-form.ts` 与 `memory-summary.ts` 保持 HOST 标记和提取排除，不得赋予 Master 引文、约束、审批、记忆准入或新工作权限。真实 Scope 导入成功、拒绝及换进程用例单测。
+- 只有 `HANDLED` 且原件在当时已发布的完整周期来源证明中可逐条核对、PG 检索已追平、当前轮/近期尾部/输入窗口/工具组保护都已解除，才可从新请求退出。对应提取已合并或按现有合同明确无需提取，不把 HOST 文本送入承诺提取。保留原件、次序和冷读。无证据或索引落后不得新增退出。
+- `exitedInputs` 以当时的覆盖集合减去保留集合重建退出。不得对旧快照套用更宽的识别规则。用可验证的新旧策略分界或等效显式证明，覆盖旧回执重放、新旧混链、普通整理、Settings、重启与未发布证明反例。旧回执不凭升级新增退出或撤销合法退出。同步现行双语合同。需要数据迁移时停交 Master。
 
 ### 1. 业务时间、任务与来源
 
@@ -81,12 +101,17 @@ BENCHMARK_DISABLE_TARGET=1 BENCHMARK_DISABLE_JUDGE=1 npm run benchmark -- measur
 
 基线 `diagnostics_schema_version="4"`、`capability_version=4`。通过 API v1 `diagnostics/{overview,calls,memory,memory-receipts,maintenance,alignment,recall}` 核对同一水位。记录身份、分页/恢复游标和重启关联，水位变化重新取完整快照。静止时重复读取核对无写入、drain、重试或进度变化。用独立实际请求、源读取、宿主效果与原始记录核验。缺失记 UNKNOWN/UNRESOLVED，不支持与未测分列。按 Main、Task、摘要、提取、对齐及实际辅助角色，分稳定追加、无差异检查、内容更新、退出、重启报告最终请求估算、prompt、cached/uncached、输出/推理、调用和延迟。缓存计入占用，同模型同配置同材料比较。必要读取、纠正和滚动不得延后，不填冗余前缀。
 
-运行前另存私有冻结与 SHA-256。核对 S/H、Pi、锁文件、提示、角色配置、策略版本、输入/预期隔离、机器、采样/推理、日期、请求 ID、传输超时和重试。D 仅可使用 Master 指定的本机 Hermes OpenCode 有余额 API 和 DeepSeek V4.1 Flash，通过 App.open 的 ModelConfig 注入隔离测试传输，保留正常角色、预算和工具链。生产 modelConfig 拒绝 OpenCode（RETIRED_LIVE_PROVIDER），保持此限制，不能据此宣称生产启动已支持。先核对可用余额对应的服务线路、账户授权与隔离凭据引用，再验证公布标识、请求及实际返回身份。区分余额与订阅额度，不能从旧 Go 结果或本机默认配置推定授权线路。准备包于 12 月 13 日 13:38 UTC 核实本机 Hermes Go 账户的认证目录列有 `deepseek-v4.1-flash`（DeepSeek V4.1 Flash 1017），目录上下文 1,000,000、输出 384,000。该证据仅证明目录准入。用该授权线路做首次生成探针，记录可得的计费来源，不能凭目录推断额外用量开关或余额。独立探针与 workload 分开，身份不符停止核实。不替换成 Hermes 裁判、旧直连 DeepSeek、其他付费模型或自动回退。发送前持久预留，保留响应和传输首错，未决先对账，只有证实未发送或正常业务重试才能派发。无进展和网络故障按现有合同处理。
+运行前另存私有冻结与 SHA-256。核对 S/H、Pi、锁文件、提示、角色配置、策略版本、输入/预期隔离、机器、采样/推理、日期、请求 ID、传输超时和重试。生产 `modelConfig` 的 `RETIRED_LIVE_PROVIDER` 限制保持不变。
+
+1. **首次探针前**。Master 明确准用本机 Hermes 原 OpenCode 账户、原官方 Go 路由、DeepSeek V4.1 Flash，包括现有余额及恢复后的额度。[Go 官方说明](https://opencode.ai/docs/console/go/#usage-beyond-limits)允许已启用 Use balance 的同一工作区在额度用尽时继续消耗余额。探针本身也可能扣费。先核实匹配的账户、工作区、隔离凭据引用、原始服务地址与模型，不用历史默认值猜测。准备包于 12 月 13 日 13:38 UTC 查到认证目录列有 `deepseek-v4.1-flash`（DeepSeek V4.1 Flash 1017），上下文 1,000,000、输出 384,000。仅证明目录准入。
+2. **适配核对**。`App.open` 注入 main、task 两份测试 ModelConfig。Host 的 Main、摘要、提取、对齐共用 main 模型/流，Scheduler 的 Task 使用 task。按实际请求角色分别检查 `streamBudgets`、角色限制、摘要重试与对齐推理设置。两份 `model.api` 均须为 `openai-completions` 或 `openai-responses`，否则 `roleModel` 报 `CAPACITY_UNSUPPORTED_ADAPTER`，停止派发。保留正常预算、工具与最终请求校验。
+3. **计费与身份**。在探针前、探针后及每次冻结负载前，从同工作区已有只读 Console 的 Billing/Go 页面或可用官方用量接口核对时间、可见余额、额度及 Use balance 状态。保存私有摘要，记录实际响应可得的计费来源、usage 和粗估费用，缺失标 UNKNOWN。账户授权和身份明确时，不要求精确扣费证明或仅余额计费。单独冻结最小生成探针，比对公布、请求及返回模型和服务身份；通过后才派发负载，逐次复核。
+4. **停发**。账户、服务或模型身份不明，权限被拒、余额不足或额度阻断时，停止相关派发，保留首错与未决，报告调度。仅在原授权条件恢复且防重复核对通过后续办。禁止开通、调整计费/隐私设置、充值、换账户、改走其他服务、Hermes 裁判、旧直连 DeepSeek、其他模型或自动回退。发送前持久预留，保留响应和传输首错，未决先对账，只有证实未发送或正常业务重试才能派发。无进展和网络故障按现有合同处理。
 
 ## 记录与交付
 
-- **回归**。两库分别 `npm run check`。Core 用独立 PG 和 `node --import tsx --test --test-concurrency=1` 运行新增 #125 及受影响的 #23 wakeups/crash、#123 容量/诊断、#124 条件/竞态、#147 投影/恢复、#144 来源与 PG、#145 调度/水位、#146 模式与 World、#129/#127 结果/执行测试。benchmark 定向运行 `measurement-v3-{f,s,m,n,i,i-stop,l}.test.ts` 及改动相关项，脏检出负例与预检错时。保留跳过分母。本机 Mac、Linux、线上和托管必需 CI 分列，以准确版本验收。
+- **回归**。两库分别 `npm run check`。Core 用独立 PG 和 `node --import tsx --test --test-concurrency=1` 运行新增 #125 及受影响的 #23 wakeups/crash、`test_case/offline/issue113/{import,flow,recovery}.test.ts`、#123 容量/诊断、#124 条件/竞态、#147 投影/恢复、#144 来源与 PG、#145 调度/水位、#146 模式与 World、#129/#127 结果/执行测试。benchmark 定向运行 `measurement-v3-{f,s,m,n,i,i-stop,l}.test.ts` 及改动相关项，脏检出负例与预检错时。保留跳过分母。本机 Mac、Linux、线上和托管必需 CI 分列，以准确版本验收。
 - **恢复与归档**。专用非部署检出与 `.local/benchmark/`，仅启停自建资源。凭据留在私有测试目录 0700/0600。保留 journal/CAS、原域 PG 备份、源引用、请求和恢复台账。停机核验后，本地打 tar.gz、校验清单，确认配置的私有 NAS 已挂载再复制、回读摘要，在隔离副本验证恢复、引用、状态及禁派发重算。回退用对应版本和整套快照。绝不移动或清除未知、活动、混合域及凭据。
 - **验收与复核**。在 `docs/fix/evidence/issue125-integration/` 回链两版计划，记录每包实际命令、文件、版本、九项覆盖、首次失败、重试、未测、归档回执及独立 Claude 计划/实施复核意见与处置。当前用途阻断最小修复后重新冻结，复测受影响整条链，不拼接版本。仅文档追加可核实产品/驱动树不变后沿用。新范围、迁移或不可逆操作交 Master 决定。公开仅脱敏摘要。同步现行双语文档与索引，执行 `npm run docs:check`、`git diff --check`。#8 接收候选、配置、权限/准入、窗口、策略、诊断版本、机会、回执与阻断，#126 接收本用途结论与归档索引。调度验收后交独立 reviewer 审查本地 PR 的准确 HEAD，追加改动重审。CI、Master 终审、合并、部署和关闭分别登记。
 
-**P · 计划交付**。中英文计划与索引通过 `npm run docs:check` 和 `git diff --check`。独立复核待办。P 未运行产品和窗口校准。
+**P · 计划交付**。中英文计划与索引通过 `npm run docs:check` 和 `git diff --check`。P 未运行产品和窗口校准。R1 要求修改，修订版待回审。
