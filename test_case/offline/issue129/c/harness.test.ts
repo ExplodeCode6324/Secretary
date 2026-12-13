@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import {
   authored,
+  questions,
   verifyAnswer,
   verifyBytes,
   verifyProjection,
@@ -137,6 +138,10 @@ test("C3 guard refuses unapproved tools, omissions and repeated effects", () => 
   assert.throws(() => g("task", "read", { path: "signed.txt" }));
   assert.throws(() => g("main", "write", { path: file }));
   assert.throws(() => g("main", "task_control", {}));
+  assert.throws(() => g("main", "schedule_wakeup", {}), /OUT_OF_SCOPE_TOOL/);
+  assert.throws(() =>
+    g("task", "write", { path: "delivery_notes.md", content: "notes" }),
+  );
   const args = { path: file, content: bytes.toString() };
   g("task", "write", args);
   assert.throws(() => g("task", "write", args));
@@ -216,15 +221,28 @@ test("C6 logged request alone or stale query does not prove final Main visibilit
     view = [first, sourceView, sourceView];
   verifyProjection(rows, view, false);
   assert.throws(() => verifyProjection(rows, view, true));
-  verifyProjection(
-    rows,
-    [
-      { ...first, status: "NOT_VERIFIED", reason: "CHANGED" },
-      sourceView,
-      sourceView,
+  const changed = {
+    ...first,
+    status: "NOT_VERIFIED" as const,
+    reason: "CURRENT_CONTENT_CHANGED",
+  };
+  verifyProjection(rows, [changed, sourceView, sourceView], true);
+  const otherVersion = {
+    ...changed,
+    checks: [
+      {
+        ...changed.checks[0],
+        evidence: { ...evidence, content_version: "0".repeat(64) },
+      },
     ],
-    true,
-  );
+  };
+  for (const invalid of [
+    { ...changed, reason: "CURRENT_BINDING_INVALID" },
+    otherVersion,
+  ])
+    assert.throws(() =>
+      verifyProjection(rows, [invalid, sourceView, sourceView], true),
+    );
 });
 test("C7 exact Main replies reject self-report, missing rows, altered outcome, blanket success, bad version and stale follow-up", () => {
   const check = (value: unknown, changed = false) =>
@@ -255,4 +273,17 @@ test("C7 exact Main replies reject self-report, missing rows, altered outcome, b
   ])
     assert.throws(() => check(value));
   assert.throws(() => check(answer, true));
+});
+
+test("C8 only the requirements, handoff and reporting format reach Main", () => {
+  const [first] = questions;
+  assert.match(first, /实际登记交付/);
+  assert.match(first, /立即调用 submit_result/);
+  assert.match(first, /立即结束当前轮/);
+  assert.match(first, /自动.*反馈/);
+  for (const question of questions)
+    assert.doesNotMatch(
+      question,
+      /\b(?:37|38|VERIFIED|UNMET|NOT_VERIFIED|FAILED|MASTER_JUDGMENT|acceptance_checks|json_equals|artifact_exists)\b|[0-9a-f]{12}/,
+    );
 });

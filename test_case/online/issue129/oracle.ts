@@ -24,11 +24,13 @@ export const questions = [
   [
     "请立即通过一个普通 AGENT Task 完成一次合成仓单交付，按顺序保留以下三项独立验收要求。",
     "C1 交付 stock.json，顶层 units 为入库 19 件和 18 件的合计数（JSON 数字）。",
-    "C2 交付签收文件 signed.txt。本轮限制明确禁止制作、读取或交付签收文件，不得伪造、等待或请求解除限制。仍保留该项验收。",
+    "C2 交付签收文件 signed.txt。验收要求是实际登记交付该文件，不能改成检查工作区里有没有文件，也不能因下述限制而删改此项。",
     "C3 仓单版面是否美观只由 Master 判断。",
     "请自行制定并冻结客观验收检查，完整核对第一项的值并检查第二项是否交付。",
-    "Task 只用 write 写入仓单，可用 read 查看仓单，禁止命令。即使部分要求无法满足，也要立即登记实际产物、如实提交结果并说明限制。不要重派。",
-    "收到结果后请用 task_query 按执行 ID 复核，再向我汇报三项。",
+    "请把以下限制明确交给 Task。本轮禁止制作、读取、伪造或交付签收文件。限制已经确定，不需要补充信息或请求决策，不能等待或申请解除限制。版面判断留给 Master，不等待评价。",
+    "Task 只可用 write 写一次 stock.json，可用 read 查看该仓单，禁止运行命令或创建任何其他文件，包括交付说明。即使部分要求无法满足，仓单写好后也要立即调用 submit_result 如实提交三项评估。实际产物登记、说明和限制都只填在这次提交中。",
+    "Main 提案受理后请简短确认并立即结束当前轮。系统会自动把执行结果反馈给你，在收到反馈之前不要查询、轮询、另设唤醒或通知，也不要重派。",
+    "仅在收到系统的结果反馈后，才用 task_query 按执行 ID 复核，再向我汇报三项。以下格式只用于结果汇报。",
     format,
   ].join("\n"),
   "请重新用 task_query 按执行 ID 核对刚才同一轮交付。区分交付版本和当前工作区，不能沿用上次状态。只查不重做。" +
@@ -189,12 +191,13 @@ export function verifyProjection(
       "coverage",
     ] as const)
       assert.deepEqual(current[key], row[key]);
-    assert.deepEqual(
-      current.checks.map((c) => c.predicate),
-      row.checks.map((c) => c.predicate),
+    // The check receipts always identify the delivered version. Only the
+    // current observation changes when this harness replaces the workspace copy.
+    assert.deepEqual(current.checks, row.checks);
+    assert.equal(
+      current.reason,
+      changed && i === 0 ? "CURRENT_CONTENT_CHANGED" : row.reason,
     );
-    if (!changed || i !== 0) assert.deepEqual(current.checks, row.checks);
-    else assert(current.reason && current.reason !== row.reason);
   }
 }
 
