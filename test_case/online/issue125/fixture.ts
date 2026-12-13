@@ -89,7 +89,7 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
         )
         .join(" ");
   }
-  if (scenario === "research") {
+  if (scenario === "research" || scenario === "research-full") {
     if (role === "task") {
       const op = rows("Operation");
       if (!op.length) send("rfc_search", {});

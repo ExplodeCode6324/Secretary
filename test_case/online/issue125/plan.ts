@@ -38,6 +38,7 @@ export const scenarios = [
   "T3U",
   "TO",
   "research",
+  "research-full",
   "strict",
   "world",
   "control",
@@ -119,9 +120,15 @@ export function plan(name: Scenario): Step[] {
       ["main", "给榕树二字加上引号。"],
     ];
   if (name === "probe") return [["probe", "Reply OK only. Do not call tools."]];
-  if (name === "research")
+  if (name === "research" || name === "research-full")
     return [
-      ["research", questions[0]],
+      [
+        "research",
+        questions[0] +
+          (name === "research-full"
+            ? "\n两项客观条件只检查各自对应的正文短语，验收检查请明确标为 coverage=full。结论解释仍另行判断。"
+            : ""),
+      ],
       ["busy", busyText],
       ["follow", questions[1]],
       ["restart"],
@@ -226,7 +233,7 @@ export function oracle(name: Scenario) {
       "one crash between message acceptance and pump, one handling, no second request or effect",
     ];
   if (name === "probe") return ["OK", model.id, model.provider, endpoint];
-  if (name === "research")
+  if (name === "research" || name === "research-full")
     return {
       ...expected,
       busy: "（桑林）",

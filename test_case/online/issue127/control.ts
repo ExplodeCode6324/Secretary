@@ -102,7 +102,7 @@ export function failOnce(dir: string, stage: string, error: unknown) {
       stack: (error as Error)?.stack,
     });
 }
-export function guard() {
+export function guard(options: { allowPartial?: boolean } = {}) {
   let proposed = false,
     submitted = false;
   return (role: string, name: string, args: Record<string, unknown>) => {
@@ -132,7 +132,7 @@ export function guard() {
         "ONE_AGENT_TASK",
       );
       proposed = true;
-      rulesOf(args);
+      rulesOf(args, options.allowPartial);
       return;
     }
     if (role === "task" && !submitted) {

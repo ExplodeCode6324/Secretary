@@ -115,6 +115,31 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
   return calls.sort((a, b) => a.q.sequence - b.q.sequence);
 }
 
+export function localNotice(
+  role: string,
+  args: Record<string, unknown>,
+  targets: number,
+  dispatches: number,
+) {
+  assert.equal(role, "main");
+  assert.equal(targets, 0, "EXTERNAL_PUSH_TARGET");
+  assert.equal(dispatches, 0, "EXTERNAL_PUSH_DISPATCH");
+  assert.deepEqual(Object.keys(args), ["message"]);
+  assert(typeof args.message === "string" && args.message.trim());
+}
+
+export function strictTool(name: string, args: Record<string, unknown>) {
+  if (name === "write")
+    assert.deepEqual(args, {
+      path: "strict.txt",
+      content: "STRICT_APPROVED_OK",
+    });
+  else {
+    assert.equal(name, "submit_result");
+    assert.deepEqual(args.artifacts, ["strict.txt"]);
+  }
+}
+
 export function capture(args: {
   app: () => App;
   dir: string;
@@ -129,7 +154,9 @@ export function capture(args: {
     saved = audit(root, args.freeze);
   assert(Boolean(args.key) !== Boolean(args.simulate));
   const slots = new Set(saved.map((x) => x.q.call.logical_key));
-  const check = guard(),
+  // Product admission permits partial checks. The independent final oracle
+  // still requires full coverage and both VERIFIED results.
+  const check = guard({ allowPartial: true }),
     progress = new Guard();
   let stopped = false;
   const healthy = () => assert(!stopped, "TRANSPORT_STOPPED");
@@ -302,19 +329,24 @@ export function capture(args: {
         });
         for (const item of done.content)
           if (item.type === "toolCall") {
-            if (args.scenario === "research")
+            if (
+              item.name === "MasterInteract" &&
+              ["strict", "world"].includes(args.scenario)
+            )
+              localNotice(
+                role,
+                item.arguments,
+                store.all("PushTarget").length,
+                store.all("PushDispatch").length,
+              );
+            else if (
+              args.scenario === "research" ||
+              args.scenario === "research-full"
+            )
               check(role, item.name, item.arguments);
-            else if (role === "task" && args.scenario === "strict") {
-              if (item.name === "write")
-                assert.deepEqual(item.arguments, {
-                  path: "strict.txt",
-                  content: "STRICT_APPROVED_OK",
-                });
-              else {
-                assert.equal(item.name, "submit_result");
-                assert.deepEqual(item.arguments.artifacts, ["strict.txt"]);
-              }
-            } else
+            else if (role === "task" && args.scenario === "strict")
+              strictTool(item.name, item.arguments);
+            else
               assert(
                 role === "main" &&
                   [

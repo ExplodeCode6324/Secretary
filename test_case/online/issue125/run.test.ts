@@ -5,7 +5,11 @@ import path from "node:path";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { digest, hash, seal } from "../issue145/common.ts";
-import { parse, audit } from "./wire.ts";
+import { parse, audit, strictTool, localNotice } from "./wire.ts";
+import { resumable } from "./recovery.ts";
+import { guard } from "../issue127/control.ts";
+import { rulesOf, questions } from "../issue127/oracle.ts";
+import { proposal } from "../../offline/issue127/d/samples.ts";
 import { model, endpoint, scenarios, plan, oracle, config } from "./plan.ts";
 import { consume, freeze } from "./control.ts";
 
@@ -130,4 +134,49 @@ test("one-shot simulated freeze, unknown token, accelerated or crash live modes 
   assert.throws(() => consume(dir, token), /RUN_ALREADY_RESERVED/);
   assert.throws(() => freeze(dir, "cut", true));
   assert.throws(() => freeze(dir, "cold", true, {}, true));
+});
+
+test("strict write is exact and local notification cannot target an external channel", () => {
+  const a = { path: "strict.txt", content: "STRICT_APPROVED_OK" };
+  strictTool("write", a);
+  assert.throws(() => strictTool("write", { ...a, path: "other.txt" }));
+  assert.throws(() => strictTool("write", { ...a, content: a.content + "\n" }));
+  assert.throws(() => strictTool("bash", a));
+  const message = { message: "Need UI approval" };
+  localNotice("main", message, 0, 0);
+  assert.throws(() => localNotice("task", message, 0, 0));
+  assert.throws(() =>
+    localNotice("main", { ...message, channel: "external" }, 0, 0),
+  );
+  assert.throws(() => localNotice("main", message, 1, 0));
+  assert.throws(() => localNotice("main", message, 0, 1));
+});
+
+test("research can admit partial checks without relaxing final scoring or public search", () => {
+  const partial = structuredClone(proposal);
+  partial.acceptance_checks[0].coverage = "partial";
+  assert.throws(
+    () => guard()("main", "task_propose", partial),
+    /INCOMPLETE_CHECKS/,
+  );
+  const admit = guard({ allowPartial: true });
+  admit("main", "task_propose", partial);
+  assert.throws(() => admit("main", "task_propose", partial), /ONE_AGENT_TASK/);
+  assert.throws(() => rulesOf(partial), /INCOMPLETE_CHECKS/);
+  const other = structuredClone(partial);
+  other.acceptance_checks[0].checks = [
+    { kind: "rfc_page_contains", text: "Retry-After", query: "Not authorized" },
+  ];
+  assert.throws(
+    () => guard({ allowPartial: true })("main", "task_propose", other),
+    /UNAPPROVED_SEARCH/,
+  );
+  assert.equal(plan("research")[0][1], questions[0]);
+  assert.equal(
+    plan("research-full")[0][1]?.toString().startsWith(questions[0]),
+    true,
+  );
+  assert.deepEqual(plan("research-full").slice(1), plan("research").slice(1));
+  assert.deepEqual(oracle("research-full"), oracle("research"));
+  assert(!resumable("research-full"));
 });

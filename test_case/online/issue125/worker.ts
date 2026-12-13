@@ -107,6 +107,11 @@ app = await App.open(
   dir + "/core",
   { main: driver.main, task: driver.task },
   pg.dsn,
+  {
+    pushDelivery: async () => {
+      throw Error("EXTERNAL_PUSH_FORBIDDEN");
+    },
+  },
 );
 const { store, host } = app,
   session = host.sessionID;
@@ -134,6 +139,12 @@ const serial = () => ({
 const mark = (name: string, data: object = {}) =>
   seal(dir + "/" + name + ".json", { ...serial(), ...data });
 const snap = (name: string, data: object = {}) => {
+  assert.equal(rows("PushTarget").length, 0, "EXTERNAL_PUSH_TARGET");
+  assert.equal(rows("PushDispatch").length, 0, "EXTERNAL_PUSH_DISPATCH");
+  assert(
+    rows("Notification").every((n) => n.channel === "local-ui"),
+    "NONLOCAL_NOTIFICATION",
+  );
   const cs = store.get<any>("Consciousness", host.session.consciousness_id);
   const header = workingMemoryMessage(cs, store);
   mark(name, {
@@ -152,6 +163,7 @@ const snap = (name: string, data: object = {}) => {
     })),
     ...Object.fromEntries(
       [
+        "Notification",
         "TaskPlan",
         "Execution",
         "TaskResult",
@@ -759,6 +771,7 @@ async function perform(op: string, arg: Step[1]) {
           client,
           [requests[0], requests[2]],
           healthy,
+          [String(arg), String(script[2][1])],
         );
         assert(busy);
         mark("research", { result });

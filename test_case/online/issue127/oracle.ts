@@ -52,7 +52,7 @@ export const targets = [
   },
 ] as const;
 
-export function rulesOf(args: Record<string, unknown>) {
+export function rulesOf(args: Record<string, unknown>, allowPartial = false) {
   const rules = args.acceptance_checks as AcceptanceChecks | undefined;
   assert(rules?.length === 2, "MAIN_DID_NOT_AUTHOR_BOTH_CHECKS");
   for (const id of ["C1", "C2"]) {
@@ -60,7 +60,10 @@ export function rulesOf(args: Record<string, unknown>) {
       (g) => g.id === id,
     );
     assert(
-      group?.coverage === "full" && group.checks.length,
+      group &&
+        (group.coverage === "full" ||
+          (allowPartial && (group.coverage ?? "partial") === "partial")) &&
+        group.checks.length,
       "INCOMPLETE_CHECKS",
     );
     for (const check of group.checks) {

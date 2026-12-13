@@ -28,7 +28,7 @@ import { seal, hash } from "../issue145/common.ts";
 import {
   authored,
   expected,
-  questions,
+  questions as originalQuestions,
   verifyAnswer,
   inspectPage,
   verifyDelivery,
@@ -110,6 +110,7 @@ export async function scenario(
   client: CoreClient,
   requests: string[],
   healthy: () => void,
+  questions: readonly string[] = originalQuestions,
 ) {
   const { store } = app;
   const save = (name: string, data: unknown) =>
