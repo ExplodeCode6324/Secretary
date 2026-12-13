@@ -116,10 +116,13 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
     async (app) => {
       const event = original(app, "😀中".repeat(5000));
       eventID = event.event_id;
-      // Reserve first-turn tool-call overhead for the expanded domain-tool schema.
+      // Offset the 4,679 additional Main prompt and tool bytes in #129.
+      // Keep the original 64 KiB window and a nearly full first request.
       // The large requested page must shrink or use the captured-result
       // continuation when its identity metadata itself cannot fit.
-      app.host.accept("Read evidence, then say done. " + "x".repeat(24000));
+      app.host.accept(
+        "Read evidence, then say done. " + "x".repeat(24_000 - 4_679),
+      );
       await app.host.drain();
       assert.equal(
         app.host.session.state,
@@ -155,6 +158,7 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
     (model, context) => {
       const budget = requestBudget(model, context.messages);
       assert(budget.estimated_tokens <= budget.usable_input_tokens);
+      if (requests === 0) assert(budget.occupancy > 0.9);
       requests++;
       return replyStream(
         context.messages.at(-1)?.role === "user"

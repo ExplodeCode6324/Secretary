@@ -10,7 +10,10 @@ import type { InputProjectionReceipt } from "../../../src/pi_secretary/src/input
 import type { CompactionJob } from "../../../src/pi_secretary/src/contracts.ts";
 testPostgres(
   "E1: 200 actual Host rounds stay within request budget and use a bounded original-input window",
-  (dsn) => {
+  (dsn, t) => {
+    // At 64 KiB the World reserve, Main tools and #129 instructions alone
+    // exceed normal pressure. Pin a window where compaction can cross 60%.
+    const contextWindow = 73_728;
     let sends = 0;
     const stream: StreamFn = (m, c, o) => {
       const b = requestBudget(m, c.messages, { maxTokens: o?.maxTokens });
@@ -38,8 +41,8 @@ testPostgres(
           .all<CompactionJob>("CompactionJob")
           .filter((j) => j.mode === "CONTEXT_COMPACTION");
         assert(jobs.length > 0);
-        // The required World reserve plus system/tool anchors exceed the old
-        // 30% target at 64 KiB. Preserve those anchors and report the limit.
+        // Required anchors still exceed the 30% target. Preserve them and
+        // report the limit even when the final request is below normal.
         assert.equal(jobs.at(-1)!.target_reached, false);
         const last = app.store.read<any>(
           app.store.events("context.compacted").at(-1)!.payload,
@@ -48,12 +51,17 @@ testPostgres(
           last.reason,
           "PRESERVED_INPUT_OR_ACTIVE_PROTOCOL_EXCEEDS_TARGET",
         );
+        t.diagnostic(
+          `Last compaction: ${last.before.estimated_tokens} -> ${last.after.estimated_tokens} of ${last.after.usable_input_tokens} usable`,
+        );
+        assert.equal(last.after.effective_context_window, contextWindow);
+        assert(last.before.occupancy >= 0.6);
         assert(last.after.occupancy > 0.3 && last.after.occupancy < 0.6);
         assert(last.after.estimated_tokens < last.before.estimated_tokens);
         assert(sends >= 200);
       },
       stream,
-      { ...fixtureModel, contextWindow: 65536 },
+      { ...fixtureModel, contextWindow },
     );
   },
 );
