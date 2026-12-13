@@ -108,9 +108,9 @@ One search per run returned one hit. One GET fetched that page each time. Both o
 
 ## AC6 · [benchmark #8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8) 冻结输入 / Freeze inputs
 
-采用 e2 准确提交，保留 e1 归因。下表为各提交的 Git 对象。问题、预期、端点和两条外发目标见 [oracle.ts](../../../../test_case/online/issue127/oracle.ts)，环境为 [control.ts](../../../../test_case/online/issue127/control.ts) 覆盖 [#145 基础环境](../issue145-consciousness-alignment/wp0-cases.json)。上下文 65,536，World recall shadow、profile off，更新轮数 100。模型工具 rfc_search、rfc_read、task_propose、submit_result、task_query 和 memory_read 走标准入口。锁定 parse5 7.3.0、Pi AI 0.87.0。安装锁 SHA-256 `72174a9f8b997928fa3f54579a74e9cf1154515ef4eb0918df51036811f941f5`。
+下表保留 e1/e2 实测冻结的准确 Git 对象供归因。后继代码候选及实测复用范围见[本地交接](local-pr.md#benchmark-8-冻结交接--benchmark-8-freeze-handoff)。问题、预期、端点和两条外发目标见 [oracle.ts](../../../../test_case/online/issue127/oracle.ts)，环境为 [control.ts](../../../../test_case/online/issue127/control.ts) 覆盖 [#145 基础环境](../issue145-consciousness-alignment/wp0-cases.json)。上下文 65,536，World recall shadow、profile off，更新轮数 100。模型工具 rfc_search、rfc_read、task_propose、submit_result、task_query 和 memory_read 走标准入口。锁定 parse5 7.3.0、Pi AI 0.87.0。安装锁 SHA-256 `72174a9f8b997928fa3f54579a74e9cf1154515ef4eb0918df51036811f941f5`。
 
-Use the exact e2 commit for the handoff, retaining e1 for attribution. Git objects are listed below. Use the linked oracle and the harness overrides of the #145 base environment. Context 65,536, World recall shadow, profile off, memory update interval 100 turns. Standard research, proposal, submission, query and memory tools above. Pinned parser, Pi AI and installed lock digest above.
+The table preserves the exact Git objects for attribution of the e1/e2 live freezes. The local handoff records the follow-on code candidate and scope for reusing this evidence. Use the linked oracle and the harness overrides of the #145 base environment. Context 65,536, World recall shadow, profile off, memory update interval 100 turns. Standard research, proposal, submission, query and memory tools above. Pinned parser, Pi AI and installed lock digest above. [Local handoff](local-pr.md#benchmark-8-冻结交接--benchmark-8-freeze-handoff)
 
 | Git path or file under src/pi_secretary/src | e1 | e2 |
 | --- | --- | --- |
