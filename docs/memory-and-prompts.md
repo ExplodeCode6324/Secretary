@@ -25,6 +25,10 @@ Host 在领取输入批次前完成自动选取和原件展开，再随领取保
 
 [执行提示词](../src/pi_secretary/src/task-prompt.ts) 使用 `secretary.agent-task.v1` 结构，包含本轮目标、约束、验收项、`task_mode`（`default` / `strict`）、OS 沙箱隔离声明（`isolation.world_access=false`）、任务材料、Scope 与恢复回执；角色画像和 World 召回不会复制到 Task 提示包中，Task 如需额外背景材料由 Main 通过自身读取后显式传入。执行器工具包含 `guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`（支持 `kind` 分类）。摘要与 Settings 复用 [summary](../src/pi_secretary/src/summary.ts) 和 [settings-memory](../src/pi_secretary/src/settings-memory.ts) 的固定来源整理流程。
 
+Main 在提案中为可客观检查的验收项冻结 `acceptance_checks`，包括受限制的交付。执行器按有效提案提交 `met` 与证据线索，任一 `met=false` 须如实报 `FAILED`，已完成且允许的产物仍可登记。主观项使用 `MASTER_JUDGMENT`。`artifact_exists` 核对本执行登记的交付，检查本身不授予读取、制作或交付权限。
+
+Main 提案后结束当前轮，沿系统反馈接收结果。报告前用 `task_query` 核对逐项状态、检查范围和缺项，并对照 Master 原要求补报提案遗漏。持久反馈、摘要和保存的工具结果保留原观察时点。追问当前状态时发起新查询，分别报告交付版与当前状态。任务终态或收到汇报只说明相应流程已结束，复合承诺仍按原义务及其证据判断。
+
 ## 工作记忆与维护
 
 `Consciousness` 保存当前工作记忆条目（`WorkItem`）、承诺账本与覆盖引用；`MemoryExtractionJob` 保存冻结来源、事件身份、分段进度与重试时间。`CHECKPOINT` 保存恢复上下文，`MODEL_REQUEST` 保存预算投影后的请求。

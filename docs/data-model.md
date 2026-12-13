@@ -6,6 +6,12 @@
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
 
+## Task 逐项证据
+
+[TaskProposal](data/TaskProposal.md) 可冻结每项的 [AcceptanceChecks](data/AcceptanceChecks.md)。执行器的 [CriterionAssessment](data/CriterionAssessment.md) 保留在结果详情。`pointers` 指向产物相对路径、正式材料范围或 Operation ID。宿主独立核对后在 [TaskResult](data/TaskResult.md) 保存 [CriterionResult](data/CriterionResult.md)，绑定 Task、Execution、结果 ID、有效提案与结果详情 SHA-256。每条 [CheckReceipt](data/CheckReceipt.md) 保存实际谓词、结果、原因及可用的 [CheckEvidence](data/CheckEvidence.md)。产物和材料证据绑定内容摘要和十进制字节数字符串。操作证据绑定参数摘要、状态及可用的回执版本。
+
+持久行记录交付时判定与 `checked_at`。只读 `CriterionView` 通过 `delivery_status` 保留该判定，通过 `status` 和 `observed_at` 表示本次观察。重读发现证据失效时降级受影响行。工作区副本的改写使当前文件判定失效，仍可报告可读交付版的历史判定。详见[逐项结果与证据 API](api/v1/README.md#逐项结果与证据)。
+
 ## 有来源的事项与承诺状态
 
 普通事项的权威状态保存在新增的 `MemoryItemState` 记录中（按稳定 `item_id` 记录会话、生命周期与完整 `item`），每次有来源增量同时写入一条 `MemoryDeltaReceipt`（`operation_id`、`payload_hash`、目标、预期与实际 revision、来源事件、`semantic_at`、执行者与变更类型）。两者都是既有 Store/journal 合同内的附加记录，不做外部存储迁移，旧记录无需回填即可继续读取。

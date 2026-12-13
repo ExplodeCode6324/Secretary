@@ -4,7 +4,7 @@
 
 ## 1. 本轮决定和基线
 
-2026-12-13，ExplodeCode6324/Secretary，`codex/issue129-task-evidence` → `main`。计划起点与远端 main 均为 `b4fd38db282083342447684fb3cd4a6f6569607d`（#145 经 PR #185 合入），Pi 固定 `16787ad5b2dc748047f314ca1bfe7708f30f54f3`。本轮仅送审计划。构建、程序测试、真实派发和独立复核均待执行。按 Master 本轮授权和[复核流程](../../workflows/review.md)推进，完整 benchmark 不设门槛。
+2026-12-13，ExplodeCode6324/Secretary，`codex/issue129-task-evidence` → `main`。计划起点与远端 main 均为 `b4fd38db282083342447684fb3cd4a6f6569607d`（#145 经 PR #185 合入），Pi 固定 `16787ad5b2dc748047f314ca1bfe7708f30f54f3`。初次送审只覆盖计划。当前候选、实测与待办见第 5 节。按 Master 本轮授权和[复核流程](../../workflows/review.md)推进，完整 benchmark 不设门槛。
 
 交付给 Main 的每一项结论都应能回答「本轮要求是什么、执行器说了什么、程序读到了什么、还缺什么、何时对哪个版本成立」。继续沿用 Task / Execution、Operation、Task Log、TaskResult 与现有引用。#146 负责模式与接续，#144 负责回源，#145 负责周期对齐。本轮不改变这些权限或作业，不实现 #127 搜索与网页读取、#128 外部编码试验、#130 语义裁判或 Watchdog。benchmark #7/#8 分别负责测量与正式配对复测。无部署、数据迁移或新评分系统。
 
@@ -42,3 +42,11 @@
 实测前冻结提交、Pi、配置与脚本摘要、合成要求、预期、模型/端点、请求标识、授权及重试边界。只用独立测试凭据（私有目录 0700、文件 0600），禁止敏捷数据、凭据、服务、别名和根目录启停。保留首错、实际服务身份、时长、调用与可得用量，未知单列。失败先核实效果，按原恢复路径接续；修复后新冻结复测，不覆盖旧证据。停机核验归属，仅归档本轮独立数据，按工作流检查挂载、私有 tar.gz 清单、散列及恢复方法；未知、混合或活动数据保留。恢复用新隔离目录及匹配版本重开，旧程序回退只用兼容数据或变更前副本，不覆写新日志。
 
 后续在 `docs/fix/evidence/issue129-task-evidence/` 留下脱敏构建、测试、复核及交接记录并双向链接。调度整体验收后由独立 reviewer 复核准确 HEAD，记录各轮意见与处置、所需 CI、Master 终审、合并及合并后 CI，分别登记关闭与部署状态。向 #127 交付读取合同，向 #125/#126 移交候选与未测边界。
+
+## 5. 当前候选与验收
+
+计划 `0549df5` 的 [Claude Code 复核](evidence/issue129-task-evidence/plan-review.md)为 `PASS_READY_FOR_MASTER`，六项意见作为实施条件。Master 已授权按工作流完成本轮。本轮实际实现、编译、首错及定向复测见 [A 合同](evidence/issue129-task-evidence/a-contracts.md)、[B 核验](evidence/issue129-task-evidence/b-verification.md)、[C 验收工具](evidence/issue129-task-evidence/c-harness.md) 与 [D 读取](evidence/issue129-task-evidence/d-queries.md)。
+
+真实运行绑定各自冻结。e1（`ed87c1f`）和 e2（`40f0a5f`）均失败并保留。e3（`7ccbcc7`）通过一次真实部分交付和两轮汇报，交付版仍可核验，工作区改写后当前结论降级。中间受理确认与 M2 有两处表述错误。最终候选定向 215/215，旧候选 213/213、提示修订 39/39、C 修订 8/8 各自登记，详见[候选验收矩阵](evidence/issue129-task-evidence/acceptance.md)及[本地 PR 送审材料](evidence/issue129-task-evidence/local-pr.md)。
+
+双语文档随候选交付，API 手册提供 #127 读取样例。归档回执、独立实现复核、托管 CI、Master 终审、合并、合并后 CI、关闭与部署按实际状态补记。完整 benchmark 按本轮范围未运行。

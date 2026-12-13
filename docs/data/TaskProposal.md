@@ -32,6 +32,7 @@
 | `task_mode_revision` | integer | 否 |  {"minimum": 1, "maximum": 9007199254740991} |
 | `task_mode_updated_at` | Time 或 null | 否 |  关联：[Time](Time.md) |
 | `task_mode_updated_by` | MASTER_UI / MAIN / CORE 或 null | 否 |  |
+| `acceptance_checks` | AcceptanceChecks | 否 |  关联：[AcceptanceChecks](AcceptanceChecks.md) |
 
 ## 组合约束
 

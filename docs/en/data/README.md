@@ -56,14 +56,14 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
 | [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
 | [CompactionJob](CompactionJob.md) | 26 | Fixed-scope summary job; new inputs do not join its coverage set. |
-| [TaskProposal](TaskProposal.md) | 26 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
+| [TaskProposal](TaskProposal.md) | 27 | The main session only proposes tasks; model claims such as authorized or grant are not accepted. |
 | [TaskPlan](TaskPlan.md) | 29 | id is task_id; save the plan before idempotently creating its directory. dispatch starts the agent when runnable. |
 | [Execution](Execution.md) | 35 | Execution lifecycle and short-term retention are independent; terminal history cannot return to RUNNING. |
 | [Dispatch](Dispatch.md) | 20 | Fixed Scheduler -> worker dispatch; a repeated attempt_id returns the existing receipt without starting another process. |
 | [WorkerReceipt](WorkerReceipt.md) | 15 | PID is only a clue; check worker_instance/attempt, never infer process identity from PID alone. |
 | [Checkpoint](Checkpoint.md) | 18 | The host saves original context plus continuation instructions; recovery does not execute historical tools. |
 | [Artifact](Artifact.md) | 6 |  |
-| [TaskResult](TaskResult.md) | 17 | Full results become queryable before summary feedback; PARTIAL/UNKNOWN does not mean execution has ended. |
+| [TaskResult](TaskResult.md) | 18 | Full results become queryable before summary feedback; PARTIAL/UNKNOWN does not mean execution has ended. |
 | [Feedback](Feedback.md) | 19 | Short conclusion and execution reference; details are already saved when the main session reads them. |
 | [DecisionRequest](DecisionRequest.md) | 19 | Ordinary decisions use TaskControl; authorization has a separate interface. |
 | [ActionScope](ActionScope.md) | 6 |  |
@@ -140,3 +140,11 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [AlignmentJob](AlignmentJob.md) | 34 |  |
 | [AlignmentFinding](AlignmentFinding.md) | 28 |  |
 | [AlignmentPublication](AlignmentPublication.md) | 17 |  |
+| [AcceptanceCheck](AcceptanceCheck.md) | 0 |  |
+| [CriterionChecks](CriterionChecks.md) | 3 |  |
+| [AcceptanceChecks](AcceptanceChecks.md) | 0 |  |
+| [EvidencePointer](EvidencePointer.md) | 0 |  |
+| [CriterionAssessment](CriterionAssessment.md) | 4 |  |
+| [CheckEvidence](CheckEvidence.md) | 0 |  |
+| [CheckReceipt](CheckReceipt.md) | 4 |  |
+| [CriterionResult](CriterionResult.md) | 14 |  |
