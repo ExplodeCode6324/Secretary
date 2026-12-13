@@ -35,7 +35,13 @@ export const limits = {
   request_ms: 90000,
   transport_retries: 0,
 };
-export const env = { ...corpus.env, SECRETARY_MEMORY_UPDATE_TURNS: "100" };
+export const env = {
+  ...corpus.env,
+  SECRETARY_MEMORY_UPDATE_TURNS: "100",
+  // e1 exhausted 4096 tokens in reasoning. Use the already frozen summary
+  // role ceiling on its first attempt, keeping the same request limits.
+  SECRETARY_COMPACTION_OUTPUT_TOKENS: "8192",
+};
 export function preflight(
   label: string,
   branch: string,

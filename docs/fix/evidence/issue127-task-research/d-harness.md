@@ -60,3 +60,12 @@ After checking ownership, stop receipts and NAS mount, privately archive all run
 ```sh
 env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/online/issue127/restore.ts "$LABEL" "$FOLDER"
 ```
+
+## e1 后的摘要预算修订 / Summary budget after e1
+
+- 只读复查 E 的 `c3dc3855dee6a6c6adbb323fe954037c97e5b588` 实测 e1。9/9 请求体摘要、冻结绑定和返回 SSE 均可核对。第 9 次为 summary，HTTP 200、`deepseek-flash` low、完整 [DONE]，但 `finish_reason=length`。有效预算和实际 max_tokens 均为 4096，4096 个输出 token 全部用于推理，正文为空。保留首错、原始未决标记和 E 的后续核清记录，e1 仍为 FAILED。前八条的工具参数与原始 SSE 一致。
+- Read-only inspection of E's live e1 on the commit above verified all nine request hashes, freeze bindings and response streams. Request nine was a summary. HTTP 200, deepseek-flash low and complete [DONE] ended with finish_reason=length. The effective budget and wire max_tokens were both 4096. Reasoning consumed all 4096 completion tokens, leaving no summary text. Preserve the original provisional debit flag and E's later reconciliation. e1 stays FAILED. The eight preceding responses matched their streamed tool arguments.
+- [预算计算](../../../../src/pi_secretary/src/budget.ts) 的首次摘要读取 SECRETARY_COMPACTION_OUTPUT_TOKENS。仅在 [D 配置](../../../../test_case/online/issue127/control.ts) 将其从 4096 调至 8192，与原 summary 角色上限和二次预算一致。新旧冻结配置逐项对照、summaryOutputBudget 与 requestBudget 离线核算均一致。模型请求最多 24 次、搜索及网页各 1 次、时限、低推理、零传输重试、题目和判据不变。产品未改。
+- The first summary uses SECRETARY_COMPACTION_OUTPUT_TOKENS. D alone raises this value from 4096 to 8192, matching the preexisting summary role ceiling and second-attempt budget. Compared the frozen configurations and recomputed summaryOutputBudget and requestBudget offline. Unchanged controls include the 24 model request cap, one search and page GET, deadlines, low reasoning, zero transport retries, questions and scoring. No product change.
+- 用上节命令重跑 D1–D11，11/11 通过。npm run check 与配置格式检查通过。新编号 d7 演练 FIXTURE_ONLY，11591 ms，模拟 SSE 14 次、模拟 HTTP 2 次，0 外调、0 未决。逐一核对实际请求体和有效预算，3 次 summary 均为 8192，其他 11 次均为 4096。恢复四表一致，两库已停机。实测修订效果 NOT_TESTED，交 E 新编号重新冻结，并将 d7 纳入归档。
+- Repeated D1–D11 with the commands above, 11/11 passed. Type and configuration formatting checks passed. Fresh d7 FIXTURE_ONLY took 11591 ms with 14 simulated streams, two simulated HTTP calls, zero external calls and zero unresolved requests. Wire limits matched effective budgets on all calls, 8192 on three summaries and 4096 on the remaining eleven. Four restored tables matched and both clusters stopped. Live impact remains NOT_TESTED. E should refreeze under a new ID and include d7 in archival.
