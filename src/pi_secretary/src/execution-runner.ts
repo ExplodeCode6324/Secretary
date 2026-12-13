@@ -1,3 +1,5 @@
+import { TaskEvidence } from "./task-evidence.ts";
+import { criterionResults } from "./task-verification.ts";
 import { taskFeedback } from "./task-feedback.ts";
 import { isDeepStrictEqual } from "node:util";
 import { previewsFor } from "./preview.ts";
@@ -51,7 +53,6 @@ type ExecutionRunnerContext = Pick<
   | "proposalFor"
   | "rootFor"
   | "running"
-  | "safePath"
   | "scopes"
   | "setState"
   | "settleUnknownExecution"
@@ -574,8 +575,9 @@ export function finish(
     ? this.store.put({ guidance: guidance.summary(eid, settlement) })
     : null;
   const ref = this.store.put(detail);
-  const agentDetail =
-    this.proposalFor(e).executor.kind === "AGENT" ? detail : undefined;
+  const proposal = this.proposalFor(e);
+  const agentDetail = proposal.executor.kind === "AGENT" ? detail : undefined;
+  const writes = new TaskEvidence(this.store, e);
   const structured = (
     agentDetail as {
       structured_result?: { summary: string; limitations: string[] };
@@ -611,21 +613,22 @@ export function finish(
       content: a.content,
       workspace_path: a.path,
       ...(a.description !== undefined ? { description: a.description } : {}),
-      producing_operation_id:
-        this.store
-          .indexed<Operation>("Operation", "scope.execution_id", [eid])
-          .find(
-            (o) =>
-              o.scope.execution_id === eid &&
-              o.state === "SUCCEEDED" &&
-              o.action.resource === this.safePath(e, a.path),
-          )?.id ?? null,
+      producing_operation_id: writes.producer(a.path, a.content),
     })),
     detail_ref: ref,
     needs_action: state !== "SUCCEEDED",
     verified_by: "NOT_VERIFIED",
     observed_at: now(),
   };
+  const proposalRef =
+    e.proposal_ref ??
+    this.store.taskPlanAt(e.task_id, e.plan_revision).proposal_ref;
+  r.criterion_results = criterionResults(
+    new TaskEvidence(this.store, e),
+    proposal,
+    proposalRef.sha256,
+    r,
+  );
   const changes: Stored[] = [
     ...receiptChanges,
     ...settlement,
