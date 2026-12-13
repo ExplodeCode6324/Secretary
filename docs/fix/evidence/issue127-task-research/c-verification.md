@@ -35,3 +35,19 @@ npx tsx --test --test-concurrency=1 test_case/offline/issue127/c/verification.te
 4. B 加强授权前置校验后，C 将重复读取和伪命中改为直接注入测试 Store 的反例，缺搜索或无命中不再制造读取。改后 `npm run check` 通过，C **22/22**，0 跳过。 / To accommodate B's stronger gates, injected duplicate and mismatched reads directly into the test Store and omitted reads for absent search or zero hits. Types passed and C passed **22/22**, no skips.
 
 NOT_TESTED · C 使用真实 Store、CAS、事件、Main 工具及 CoreClient，合成响应与模型流。真实联网、真实模型、集成提交验收、全量回归、整体记忆性能及部署均未在 C 执行。 / Real Store, CAS, events, Main tools and CoreClient with synthetic responses and model streams. No live provider, model, integrated-commit acceptance, full suite, overall memory performance or deployment in C.
+
+## E1 后的 C 修订 / C revision after E1
+
+调度回报 E1 的 C2 锚点多写了一个词，完整原文未命中，保留原判 `UNMET`。Main 系统与 `task_propose` 提示现在要求，读到原文前只选确信在相关段落逐字出现且有辨识度的最短术语，禁止预测相邻文字。保留全部验收及交付要求，仍须读取并引用完整依据。C6 检查两处提示及题目词泄漏，C8 用合成样例验证多写一词时交付和复查仍为 `FAIL/UNMET`。未修改谓词、核验或评分逻辑。
+
+The scheduler reported that E1's second anchor added a word absent from the complete page. Its `UNMET` verdict stands. Main and the proposal tool now require the shortest distinctive term known verbatim in the relevant passage before seeing the source, with no guessed extension. All criteria, delivery requirements and full supporting quotations remain required. C6 checks both prompts for this guidance and question leakage. C8 preserves `FAIL/UNMET` on delivery and recheck of an overextended synthetic phrase. Predicates, verification and grading are unchanged.
+
+```sh
+npx tsx --test --test-concurrency=1 test_case/offline/issue127/c/verification.test.ts test_case/offline/runtime/instructions.test.ts
+npx prettier --check src/pi_secretary/src/{instructions,main-tools}.ts test_case/offline/issue127/c/verification.test.ts
+npm run check
+```
+
+首次 30/31。运行中调整了 Main 提示措辞，SIGKILL 恢复用例在重开时触发 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`。固定提示后重跑 **31/31**（C 23、指令 8），0 跳过。格式和类型检查通过。C 未重跑真实模型，后续效果待 E 新冻结。
+
+First run 30/31. Main wording changed during the run and the SIGKILL recovery fixture raised `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` on reopen. With stable prompts, **31/31** passed (C 23, instructions 8), zero skips. Formatting and types passed. C did not rerun live models. E will evaluate behavior under a new freeze.

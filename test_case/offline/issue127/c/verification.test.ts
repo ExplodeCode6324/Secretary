@@ -603,7 +603,30 @@ test("C6 public-only, verbatim anchors, external provenance and read coordinates
     const descriptions = Object.fromEntries(
       tools(f).map((t) => [t.name, t.description]),
     );
-    assert.match(BASE_SYSTEM, /verbatim/);
+    for (const prompt of [BASE_SYSTEM, descriptions.task_propose]) {
+      assert.match(
+        prompt,
+        /shortest distinctive term[^.]*sure[^.]*verbatim in the relevant passage/,
+      );
+      assert.doesNotMatch(prompt, /Retry-After|Status Codes|429|6585/i);
+    }
+    assert.match(BASE_SYSTEM, /Never predict or append surrounding words/);
+    assert.match(
+      BASE_SYSTEM,
+      /Keep all acceptance criteria and delivery requirements intact/,
+    );
+    assert.match(
+      BASE_SYSTEM,
+      /read and quote the complete supporting statement for each criterion/,
+    );
+    assert.match(
+      descriptions.task_propose,
+      /Never extend it with guessed words/,
+    );
+    assert.match(
+      descriptions.task_propose,
+      /Require the full supporting quotation/,
+    );
     assert.match(
       BASE_SYSTEM,
       /Never send conversation, credentials, files, original materials or private identifiers/,
@@ -643,4 +666,21 @@ test("C7 same-task continuation cannot borrow the original execution's search an
     assert.equal(observe()[0].status, "VERIFIED");
     assert.equal(readLogSource(store, ref.event_id).body, original);
     assert.equal(store.events("operation.dispatched").length, 2);
+  }));
+
+test("C8 a guessed extra word still fails the frozen anchor at delivery and recheck", () =>
+  fixture(async (f) => {
+    const { rows, observe } = await delivered(f, { text: anchor + " daily" });
+    for (const row of [rows[0], observe()[0]]) {
+      assert.equal(row.status, "UNMET");
+      assert.equal(row.checks[0].outcome, "FAIL");
+      assert.equal(row.checks[0].reason, "QUOTE_NOT_FOUND");
+      const evidence = row.checks[0].evidence;
+      assert(evidence?.kind === "rfc_page");
+      assert.equal(evidence.offset, undefined);
+      assert.equal(
+        readLogSource(f.app.store, evidence.event_id).body,
+        original,
+      );
+    }
   }));
