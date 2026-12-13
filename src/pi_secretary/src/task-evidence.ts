@@ -17,6 +17,9 @@ import type {
   TaskResult,
 } from "./contracts.ts";
 import { scopeOf } from "./execution-utils.ts";
+import { RfcEvidence, RfcUnavailable } from "./rfc-evidence.ts";
+import { matchRfcPage } from "./rfc-page.ts";
+import { proposalRfcQuery, rfcQuery } from "./rfc-request.ts";
 import type { Store } from "./store.ts";
 
 const MiB = 1024 * 1024;
@@ -26,8 +29,10 @@ export function verificationBudget(bytes = 32 * MiB) {
 
 class Unavailable extends Error {}
 export function evidenceReason(error: unknown) {
-  if (error instanceof Unavailable) return error.message;
+  if (error instanceof Unavailable || error instanceof RfcUnavailable)
+    return error.message;
   if (error instanceof Error) {
+    if (error.message === "INVALID_RFC_RECEIPT") return error.message;
     if (error.message === "CORRUPT_OBJECT") return "OBJECT_CORRUPT";
     if (error.message === "OBJECT_SYMLINK") return "UNSAFE_OBJECT";
     switch ((error as NodeJS.ErrnoException).code) {
@@ -84,6 +89,25 @@ export class TaskEvidence {
     private execution: Execution,
     private budget = verificationBudget(),
   ) {}
+
+  private rfc() {
+    return new RfcEvidence(
+      this.store,
+      this.execution,
+      <T>(ref: ObjectRef) => this.json<T>(ref),
+      (ref, media) => this.bytes(ref, media),
+    );
+  }
+  rfcSearch(query: string) {
+    return this.rfc().search(query);
+  }
+  private pages = new Map<string, ReturnType<RfcEvidence["page"]>>();
+  rfcPage(query: string, operationID: string) {
+    const key = query + ":" + operationID;
+    if (!this.pages.has(key))
+      this.pages.set(key, this.rfc().page(query, operationID));
+    return this.pages.get(key)!;
+  }
 
   private bytes(ref: ObjectRef, media: string) {
     if (
@@ -166,6 +190,50 @@ export class TaskEvidence {
     let evidence: CheckEvidence | undefined;
     const wrap = (result: Result) => ({ predicate, ...result });
     try {
+      if (predicate.kind === "rfc_page_contains") {
+        const query = proposalRfcQuery(proposal);
+        if (!query || query !== rfcQuery(predicate.query))
+          return wrap(unknown("RFC_QUERY_UNBOUND"));
+        const pointers =
+          claim?.pointers?.filter((p) => p.kind === "operation") ?? [];
+        if (!pointers.length)
+          return wrap(receipt("FAIL", "RFC_POINTER_NOT_DELIVERED"));
+        if (pointers.length !== 1)
+          return wrap(unknown("AMBIGUOUS_OPERATION_POINTER"));
+        try {
+          const operation_id = pointers[0].operation_id;
+          const {
+            page,
+            receipt: saved,
+            event_id,
+          } = this.rfcPage(query, operation_id);
+          const span = matchRfcPage(page, predicate.text);
+          return wrap(
+            compare(!!span, "QUOTE_NOT_FOUND", {
+              kind: "rfc_page",
+              source: "EXTERNAL",
+              url: saved.url,
+              operation_id,
+              event_id,
+              search_operation_id: saved.search_operation_id,
+              extractor: saved.extractor,
+              ...version(saved.text_ref),
+              ...span,
+            }),
+          );
+        } catch (error) {
+          if (
+            error instanceof RfcUnavailable &&
+            [
+              "RFC_SEARCH_NOT_DELIVERED",
+              "RFC_NO_HITS",
+              "RFC_READ_NOT_DELIVERED",
+            ].includes(error.message)
+          )
+            return wrap(receipt("FAIL", error.message));
+          throw error;
+        }
+      }
       if (predicate.kind === "operation_stdout")
         return wrap(this.operation(predicate, claim));
       if (predicate.kind === "material_contains") {
