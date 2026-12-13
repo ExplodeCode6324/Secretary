@@ -23,8 +23,9 @@ import { failuresFor, type FailureProposal } from "./failure-handling.ts";
 import { Type } from "typebox";
 import { activitiesFor } from "./activity.ts";
 import { requestBudget } from "./budget.ts";
-import type { Feedback, Input, Notification } from "./contracts.ts";
-import { stableID } from "./execution-utils.ts";
+import type { Execution, Feedback, Input, Notification } from "./contracts.ts";
+import { scopeOf, stableID } from "./execution-utils.ts";
+import { assertMatterScope } from "./master-attention.ts";
 import type { HostContext } from "./host-context.ts";
 import { result } from "./main-tool-result.ts";
 import { tool, type AgentTool } from "./model.ts";
@@ -484,31 +485,34 @@ export function tools(
       name: "task_query",
       label: "Query tasks",
       description:
-        "Discover tasks with readable goals and continuation eligibility, read task baseline/latest requirements and results by task_id, or exact execution details by execution_id. Supply at most one ID.",
+        "Discover tasks, read latest requirements/results by task_id, or exact round by execution_id. Supply at most one ID. Query afresh for current status. Compare result.criterion_results to Master's request. delivery_status/checked_at describe the delivered version, status/observed_at the new observation. checks cover only their predicates. Inspect uncovered, limitations and verification_blockers. Continue capacity slices via memory_read.",
       parameters: Type.Object({
         failure_key: Type.Optional(Type.String()),
         task_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
         execution_id: Type.Optional(Type.Union([Type.String(), Type.Null()])),
       }),
-      execute: async (_call, args) =>
-        result(
-          args.failure_key
-            ? args.task_id || args.execution_id
-              ? (() => {
-                  throw Error("ONE_TARGET_REQUIRED");
-                })()
-              : failures.mainView(
-                  args.failure_key,
-                  this.sessionID,
-                  loopID,
-                  this.scheduler,
-                )
-            : this.scheduler.query(
-                this.sessionID,
-                args.task_id,
-                args.execution_id,
-              ),
-        ),
+      execute: async (_call, args) => {
+        if (args.failure_key) {
+          if (args.task_id || args.execution_id)
+            throw Error("ONE_TARGET_REQUIRED");
+          return result(
+            failures.mainView(
+              args.failure_key,
+              this.sessionID,
+              loopID,
+              this.scheduler,
+            ),
+          );
+        }
+        const data = this.scheduler.query(
+          this.sessionID,
+          args.task_id,
+          args.execution_id,
+        );
+        return "result" in data && data.result
+          ? boundedToolResult.call(this, data, data.result.execution_id)
+          : result(data);
+      },
     }),
     tool({
       name: "task_control",
@@ -690,7 +694,17 @@ export function tools(
           const saved = this.store.read<{
             ref: import("./contracts.ts").ObjectRef;
             sources?: SourceRef[];
+            execution_id?: string;
           }>(event.payload);
+          if (saved.execution_id) {
+            const execution = this.store.get<Execution>(
+              "Execution",
+              saved.execution_id,
+            );
+            if (execution.retention_state === "RETIRED")
+              throw Error("MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: retired");
+            assertMatterScope(this.store, this.sessionID, scopeOf(execution));
+          }
           const currentSources = [];
           for (const ref of saved.sources ?? []) {
             const current = readSource(this.store, ref, 0, 1);
@@ -716,17 +730,22 @@ export function tools(
           const body = Array.from(this.store.bytes(saved.ref).toString());
           const offset = args.offset ?? 0,
             length = args.length ?? 2000;
-          return this.memoryToolResult({
-            source: "tool_result",
-            captured_result: true,
-            current_sources: currentSources,
-            event_id: event.event_id,
-            status: offset + length < body.length ? "sliced" : "ready",
-            offset,
-            body: body.slice(offset, offset + length).join(""),
-            total_length: body.length,
-            next_offset: offset + length < body.length ? offset + length : null,
-          });
+          return boundedToolResult.call(
+            this,
+            {
+              source: "tool_result",
+              captured_result: true,
+              current_sources: currentSources,
+              event_id: event.event_id,
+              status: offset + length < body.length ? "sliced" : "ready",
+              offset,
+              body: body.slice(offset, offset + length).join(""),
+              total_length: body.length,
+              next_offset:
+                offset + length < body.length ? offset + length : null,
+            },
+            saved.execution_id,
+          );
         }
         if (args.source === "world_pending") {
           if (!this.world)
@@ -1052,6 +1071,18 @@ export function tools(
 }
 
 export function memoryToolResult(this: MainToolsContext, value: unknown) {
+  return boundedToolResult.call(this, value);
+}
+
+function boundedToolResult(
+  this: MainToolsContext,
+  value: unknown,
+  executionID?: string,
+) {
+  const payload = structuredClone(value) as Record<string, any>;
+  // A saved slice may itself exceed the next turn's capacity. Retain the
+  // execution binding through every continuation, including those slices.
+  const taskQuery = executionID && !payload.captured_result;
   const messages = this.agent?.state.messages ?? this.history();
   const assistant = messages.findLast((m) => m.role === "assistant");
   const call =
@@ -1059,10 +1090,13 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
       ? assistant.content.findLast(
           (c) =>
             c.type === "toolCall" &&
-            ["memory_read", "memory_search", "memory_list"].includes(c.name),
+            (taskQuery
+              ? c.name === "task_query"
+              : ["memory_read", "memory_search", "memory_list"].includes(
+                  c.name,
+                )),
         )
       : undefined;
-  const payload = structuredClone(value) as Record<string, any>;
   // Budget the serialized continuation, including escaped JSON inside the tool
   // envelope. Do not estimate the raw payload with a fixed 512-byte deduction.
   const fits = () => {
@@ -1071,7 +1105,12 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
       {
         role: "toolResult",
         toolCallId: call?.type === "toolCall" ? call.id : "memory",
-        toolName: call?.type === "toolCall" ? call.name : "memory_read",
+        toolName:
+          call?.type === "toolCall"
+            ? call.name
+            : taskQuery
+              ? "task_query"
+              : "memory_read",
         content: result(payload).content,
         isError: false,
         timestamp: Date.now(),
@@ -1086,7 +1125,9 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
     "main.memory.continuation",
     {
       ref: this.store.put(JSON.stringify(value), "application/json"),
-      sources: continuationSources(value),
+      ...(executionID
+        ? { execution_id: executionID }
+        : { sources: continuationSources(value) }),
     },
     { session_id: this.sessionID, task_id: null, execution_id: null },
     "MAIN",
@@ -1098,6 +1139,17 @@ export function memoryToolResult(this: MainToolsContext, value: unknown) {
     offset: 0,
     length: 2000,
   };
+  // Shortening text/value would change what a VERIFIED predicate asserted.
+  if (taskQuery)
+    return result({
+      status: "tool_result_capacity",
+      execution_id: executionID,
+      complete: false,
+      truncated: true,
+      continuation,
+      reason:
+        "Read all saved JSON slices with memory_read source=tool_result. This is a historical observation, use a fresh task_query for current state.",
+    });
   payload.continuation = continuation;
   payload.truncated = true;
   payload.complete = false;

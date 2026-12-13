@@ -1,7 +1,7 @@
 import { bindChecks, validateChecks } from "./acceptance-checks.ts";
 import { canonical } from "./api/protocol.ts";
 import { allocateTaskTitle } from "./task-identity.ts";
-import { currentArtifactPath } from "./artifact-path.ts";
+import { boundResult, visibleProposal } from "./task-result-view.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -859,10 +859,10 @@ export function query(
     } catch (error) {
       reason = (error as Error).message;
     }
-    const result = latest?.result_id
-      ? this.store.get<TaskResult>("TaskResult", latest.result_id)
-      : null;
-    const effective = latest ? this.proposalFor(latest) : null;
+    const details = detail && latest ? this.detail(latest.id) : null;
+    const observed = details && "result" in details ? details : null;
+    const effective =
+      detail && latest ? visibleProposal(this.store, p, latest) : null;
     const accepted = this.store.logs.findLast(
       (l) =>
         l.event_type === "task.request.accepted" &&
@@ -898,18 +898,11 @@ export function query(
             baseline,
             effective_proposal: effective,
             proposal_ref: latest?.proposal_ref ?? p.proposal_ref,
-            result:
-              result && latest
-                ? {
-                    ...result,
-                    artifacts: result.artifacts.map((a) => ({
-                      ...a,
-                      result_id: result.id,
-                      ...currentArtifactPath(a, latest),
-                    })),
-                  }
-                : result,
-            details: latest ? this.detail(latest.id) : null,
+            result: observed?.result ?? null,
+            details,
+            ...(observed?.verification_blockers
+              ? { verification_blockers: observed.verification_blockers }
+              : {}),
             decisions: this.store
               .all<DecisionRequest>("DecisionRequest")
               .filter(
@@ -918,7 +911,11 @@ export function query(
               )
               .map((d) => ({ ...d, kind: decisionKindOf(d) })),
           }
-        : { result_summary: result?.summary ?? null }),
+        : {
+            result_summary: latest
+              ? (boundResult(this.store, latest)?.summary ?? null)
+              : null,
+          }),
     };
   };
   if (taskID) {

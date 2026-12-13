@@ -1,4 +1,6 @@
 import { guidanceFor } from "./guidance.ts";
+import { observeResult } from "./task-result-view.ts";
+import { evidenceReason, TaskEvidence } from "./task-evidence.ts";
 import { currentArtifactPath } from "./artifact-path.ts";
 import { Scopes } from "./scopes.ts";
 import type {
@@ -39,9 +41,16 @@ export function detail(this: RetentionContext, eid: string) {
         .all<ArchiveManifest>("ArchiveManifest")
         .find((a) => a.execution_id === eid),
     };
-  const result = e.result_id
-    ? this.store.get<TaskResult>("TaskResult", e.result_id)
-    : null;
+  const { result, verification_blockers } = observeResult(this.store, plan, e);
+  let detail: unknown = null,
+    detailIssue: string | undefined;
+  if (result) {
+    try {
+      detail = new TaskEvidence(this.store, e).json(result.detail_ref);
+    } catch (error) {
+      detailIssue = evidenceReason(error);
+    }
+  }
   const guidance = guidanceFor(this.store).summary(eid);
   return {
     ...identity,
@@ -57,11 +66,9 @@ export function detail(this: RetentionContext, eid: string) {
           })),
         }
       : null,
-    detail: e.result_id
-      ? this.store.read(
-          this.store.get<TaskResult>("TaskResult", e.result_id).detail_ref,
-        )
-      : null,
+    detail,
+    ...(detailIssue ? { detail_unavailable_reason: detailIssue } : {}),
+    ...(verification_blockers.length ? { verification_blockers } : {}),
   };
 }
 

@@ -242,6 +242,13 @@ export function deliverFeedback(this: MainLoopContext) {
         JSON.stringify({
           summary: f.summary,
           feedback_kind: f.kind,
+          ...(f.kind === "RESULT"
+            ? {
+                reported_at: f.created_at,
+                verification:
+                  "Historical summary. Use task_query with this execution_id for criterion_results before reporting.",
+              }
+            : {}),
           ...(f.authorization_id
             ? { authorization_id: f.authorization_id }
             : {}),

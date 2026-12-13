@@ -62,7 +62,12 @@ import {
   errorOf,
 } from "./api/protocol.ts";
 import { commandRoute } from "./api/routes.ts";
-import type { Receipt } from "./api/contracts.ts";
+import type { Receipt, Result } from "./api/contracts.ts";
+import {
+  observeResult,
+  observationBudget,
+  visibleProposal,
+} from "./task-result-view.ts";
 import { SyncService } from "./sync-service.ts";
 import { Notifications } from "./notification-service.ts";
 import type { PageKey } from "./api/protocol.ts";
@@ -81,6 +86,32 @@ import {
   taskModeApiView,
   type TaskMode,
 } from "./task-mode.ts";
+// Only drop whole rows. A predicate, its evidence and the verdict travel
+// together. Account for the actual JSON envelope, including omission notices.
+function fitResults<T extends { result: Result | null }>(
+  data: T | { items: T[] },
+) {
+  const capacity = 256 * 1024;
+  const size = () =>
+    Buffer.byteLength(JSON.stringify({ api_version: "1", data }));
+  let excess = size() - capacity;
+  if (excess <= 0) return true;
+  const items = "items" in data ? data.items : [data];
+  for (const { result } of items.slice().reverse()) {
+    const rows = result?.criterion_results;
+    if (!result || !rows?.length) continue;
+    const total = rows.length;
+    while (rows.length && excess > 0) {
+      excess -=
+        Buffer.byteLength(JSON.stringify(rows.pop())) + (rows.length ? 1 : 0);
+      result.criterion_results_unavailable_reason = "RESPONSE_BYTE_LIMIT";
+      result.criterion_results_omitted = total - rows.length;
+      if (excess <= 0 || !rows.length) excess = size() - capacity;
+    }
+    if (excess <= 0) return true;
+  }
+  return false;
+}
 export type OwnerPrincipal = Readonly<{
   kind: "local-owner";
   owner_id: string;
@@ -1173,8 +1204,8 @@ export class ApplicationService {
         latest = ids.at(-1),
         e = latest ? this.execution(latest) : null;
       const baseline = store.read<TaskProposal>(p.proposal_ref),
-        effective = e ? scheduler.proposalFor(e) : null;
-      return project({
+        effective = e ? visibleProposal(store, p, e) : null;
+      const view = project({
         id: p.id,
         title: p.title!,
         ...scheduler.scopes.workspaceView(p, e),
@@ -1212,8 +1243,10 @@ export class ApplicationService {
           .slice(0, 100)
           .map((r) => ({ request_id: r.request_id, due_at: r.due_at })),
         pending_request_count: p.pending_requests?.length ?? 0,
-        result: e?.result_id ? this.result(e.result_id) : null,
+        ...this.result(p, e),
       });
+      if (!fitResults(view)) throw new ApiError("RESPONSE_TOO_LARGE", 503);
+      return view;
     }
     if (parts[0] === "tasks" && parts[2] === "requests" && parts.length === 3) {
       const p = this.task(target),
@@ -1243,11 +1276,25 @@ export class ApplicationService {
       parts.length === 3
     ) {
       this.task(target);
-      const page = this.page(path, this.executionIDs.get(target) ?? [], q);
-      return {
-        ...page,
-        items: page.items.map((id) => this.executionView(id as string)),
-      };
+      const ids = this.executionIDs.get(target) ?? [];
+      const page = this.page(path, ids, q);
+      const budget = observationBudget();
+      const items = page.items.map((id) =>
+        this.executionView(id as string, budget),
+      );
+      let data = { ...page, items };
+      while (!fitResults(data)) {
+        if (data.items.length <= 1)
+          throw new ApiError("RESPONSE_TOO_LARGE", 503);
+        const limit = Math.floor(data.items.length / 2);
+        const shorter = new URLSearchParams(q);
+        shorter.set("limit", String(limit));
+        data = {
+          ...this.page(path, ids, shorter),
+          items: items.slice(0, limit),
+        };
+      }
+      return data;
     }
     if (parts[0] === "task-requests" && parts.length === 2) {
       const r = scheduler.requestStatus(target);
@@ -1265,8 +1312,11 @@ export class ApplicationService {
           : {}),
       });
     }
-    if (parts[0] === "executions" && parts.length === 2)
-      return this.executionView(target);
+    if (parts[0] === "executions" && parts.length === 2) {
+      const view = this.executionView(target);
+      if (!fitResults(view)) throw new ApiError("RESPONSE_TOO_LARGE", 503);
+      return view;
+    }
     if (path === "decisions")
       return this.page(
         path,
@@ -1718,27 +1768,48 @@ export class ApplicationService {
   private sourceView(ref: ObjectRef) {
     return { ...project(ref), event_ids: [], locator_state: "unavailable" };
   }
-  private result(resultID: string) {
-    const r = this.app.store.get<TaskResult>("TaskResult", resultID);
+  private result(
+    plan: TaskPlan,
+    e: Execution | null,
+    budget = observationBudget(),
+  ) {
+    if (!e) return { result: null };
+    const { result: r, verification_blockers } = observeResult(
+      this.app.store,
+      plan,
+      e,
+      budget,
+    );
+    if (!r)
+      return {
+        result: null,
+        ...(verification_blockers.length ? { verification_blockers } : {}),
+      };
     return {
-      id: r.id,
-      ...this.app.scheduler.scopes.workspaceView(
-        this.task(r.task_id),
-        this.execution(r.execution_id),
-      ),
-      revision: String(r.revision),
-      outcome: r.outcome,
-      summary: r.summary,
-      limitations: r.limitations,
-      artifact_ids: r.artifacts.map((a) => a.artifact_id),
-      needs_action: r.needs_action,
-      verified_by: r.verified_by,
-      observed_at: r.observed_at,
+      result: {
+        id: r.id,
+        ...this.app.scheduler.scopes.workspaceView(plan, e),
+        ...(r.criterion_results
+          ? { criterion_results: r.criterion_results }
+          : {
+              criterion_results_unavailable_reason:
+                r.criterion_results_unavailable_reason,
+            }),
+        revision: String(r.revision),
+        outcome: r.outcome,
+        summary: r.summary,
+        limitations: r.limitations,
+        artifact_ids: r.artifacts.map((a) => a.artifact_id),
+        needs_action: r.needs_action,
+        verified_by: r.verified_by,
+        observed_at: r.observed_at,
+      },
     };
   }
-  private executionView(executionID: string) {
+  private executionView(executionID: string, budget = observationBudget()) {
     const e = this.execution(executionID);
     const plan = this.task(e.task_id);
+    const observation = this.result(plan, e, budget);
     return project({
       id: e.id,
       revision: e.revision,
@@ -1752,12 +1823,15 @@ export class ApplicationService {
       waiting_kind: waitingKindOf(e),
       external_session: e.external_session ?? null,
       retention_state: e.retention_state,
-      failure: e.state === "FAILED" ? this.masterAttention.failure(e) : null,
+      failure:
+        e.state === "FAILED" && e.retention_state !== "RETIRED"
+          ? this.masterAttention.failure(e)
+          : null,
       last_activity_at: e.last_activity_at,
       waiting_request_ids: e.waiting_request_ids,
       unknown_operation_ids: e.unknown_operation_ids,
       cancel_requested: e.cancel_requested,
-      result: e.result_id ? this.result(e.result_id) : null,
+      ...observation,
     });
   }
   private timeline(path: string, q: URLSearchParams) {
