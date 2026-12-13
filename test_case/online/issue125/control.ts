@@ -17,6 +17,7 @@ import { budgetConfig } from "../../../src/pi_secretary/src/budget.ts";
 import { inputWindowConfig } from "../../../src/pi_secretary/src/input-projection.ts";
 import {
   config,
+  alignmentProfile,
   model,
   endpoint,
   plan,
@@ -189,6 +190,7 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
         allowRedirect: false,
         timeoutMs: 120000,
         reasoning: "low",
+        alignment: alignmentProfile,
         sampling: "adapter defaults",
         service: "OpenCode Go",
         announced: "DeepSeek V4.1 Flash 1017",

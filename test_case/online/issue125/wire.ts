@@ -22,7 +22,21 @@ import { guard } from "../issue127/control.ts";
 import { model, endpoint, type Scenario } from "./plan.ts";
 import type { fixture } from "./fixture.ts";
 
-export function parse(wire: string) {
+export function verifyThinking(
+  role: string,
+  body: Record<string, any>,
+  alignmentOff: boolean,
+) {
+  if (alignmentOff && role === "alignment") {
+    assert.equal(body.thinking?.type, "disabled");
+    assert(!("reasoning_effort" in body), "DISABLED_EFFORT");
+    assert(!body.tools?.length);
+  } else {
+    assert.equal(body.thinking?.type, "enabled");
+    assert.equal(body.reasoning_effort, "low");
+  }
+}
+export function parse(wire: string, disabled = false) {
   const data = wire
     .split(/\r?\n/)
     .filter((l) => l.startsWith("data:"))
@@ -69,6 +83,17 @@ export function parse(wire: string) {
     "SSE_CHOICES",
   );
   const usage = frames.at(-1).usage ?? null;
+  if (disabled) {
+    assert(
+      choices.every((c) => !c.delta?.reasoning_content),
+      "UNEXPECTED_REASONING_CONTENT",
+    );
+    for (const value of [
+      usage?.completion_tokens_details?.reasoning_tokens,
+      usage?.opencode?.tokens?.reasoning,
+    ])
+      if (value != null) assert.equal(value, 0, "UNEXPECTED_REASONING_USAGE");
+  }
   if (usage?.opencode?.billing_source != null)
     assert(
       ["go", "balance"].includes(usage.opencode.billing_source),
@@ -224,7 +249,7 @@ export function capture(args: {
             assert.equal(p.model, model.id);
             assert.equal(p.stream, true);
             assert.equal(p.stream_options?.include_usage, true);
-            assert.equal(p.thinking?.type, "enabled");
+            verifyThinking(role, p, true);
             const headers = new Headers(init.headers);
             assert.equal(
               headers.get("x-opencode-session"),
@@ -263,9 +288,7 @@ export function capture(args: {
                 p.max_tokens <=
                   (["task", "extraction"].includes(role) ? 4096 : 8192),
             );
-            assert.equal(p.reasoning_effort, "low");
             assert.equal(budget.safety_margin_tokens, 5000);
-            if (role === "alignment") assert(!p.tools?.length);
             const event = store.events("model.payload").findLast((e) => {
               const t = store.read<any>(e.payload);
               return (
@@ -338,7 +361,7 @@ export function capture(args: {
           wire = bytes.toString();
         assert(Buffer.from(wire).equals(bytes));
         assert.equal(http, 200);
-        const parsed = parse(wire);
+        const parsed = parse(wire, role === "alignment");
         assert.equal(done.provider, model.provider);
         assert.equal(done.model, model.id);
         assert(!["error", "aborted"].includes(done.stopReason));

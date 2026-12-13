@@ -7,10 +7,21 @@ import { questions, expected } from "../issue127/oracle.ts";
 
 const piCatalog = getModel("opencode-go", "deepseek-v4.1-flash");
 assert.equal(piCatalog.baseUrl, "https://opencode.ai/zen/go/v1");
-// Keep the Pi catalog entry and adapter. Pin the current official Go path
-// in this test injection only. Neither the old route nor a redirect is used.
+// F2 keeps the catalog identity and adapter. The official Go path and
+// independently verified thinking toggle are test-only. Only Core's alignment
+// role requests off. The catalog itself still declares that setting unavailable.
+assert.equal(piCatalog.thinkingLevelMap?.off, null);
+export const alignmentProfile = {
+  reasoning: "off",
+  catalogOff: piCatalog.thinkingLevelMap?.off,
+  probeResult:
+    "4e41eddfb32d352816d45f9389e1062345b751db7f94b3a64aaac122053d4994",
+  claimResult:
+    "6b1323cd335a117da7f61c7878d1c506e008dbc7340fb0318363e446a53aa6c1",
+} as const;
 export const model = {
   ...piCatalog,
+  thinkingLevelMap: { ...piCatalog.thinkingLevelMap, off: "none" },
   baseUrl: "https://opencode.ai/inference/go/openai/v1",
 };
 export const endpoint =
@@ -22,7 +33,7 @@ assert(
 assert(
   model.contextWindow === 1_000_000 &&
     model.maxTokens === 384_000 &&
-    model.thinkingLevelMap?.off === null,
+    model.thinkingLevelMap.off === "none",
 );
 
 export const scenarios = [

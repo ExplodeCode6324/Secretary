@@ -11,7 +11,14 @@ import {
   strictTool,
   localNotice,
   DispatchBarrier,
+  verifyThinking,
 } from "./wire.ts";
+import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import { roleModel } from "../../../src/pi_secretary/src/model.ts";
+import {
+  requestBudget,
+  streamBudgets,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { resumable } from "./recovery.ts";
 import { guard } from "../issue127/control.ts";
 import { rulesOf, questions } from "../issue127/oracle.ts";
@@ -220,4 +227,77 @@ test("closing stops admission, waits for both response and timeout, never retrie
   await assert.rejects(timedOut, /TIMEOUT/);
   await close;
   assert(done);
+});
+
+test("F2 adapter disables thinking only on alignment and leaves F1 receipts readable", async () => {
+  const low = { thinking: { type: "enabled" }, reasoning_effort: "low" };
+  const off = { thinking: { type: "disabled" } };
+  verifyThinking("alignment", low, false);
+  assert.throws(() => verifyThinking("alignment", off, false));
+  assert.throws(() => verifyThinking("alignment", low, true));
+  assert.throws(() =>
+    verifyThinking("alignment", { ...off, reasoning_effort: "none" }, true),
+  );
+  assert.throws(() =>
+    verifyThinking("alignment", { ...off, tools: [{}] }, true),
+  );
+  assert.throws(() => verifyThinking("main", off, true));
+  assert.throws(
+    () =>
+      parse(
+        wire(envelope()).replace(
+          '"reasoning_content":null',
+          '"reasoning_content":"reason"',
+        ),
+        true,
+      ),
+    /UNEXPECTED_REASONING_CONTENT/,
+  );
+  assert.throws(
+    () =>
+      parse(
+        wire(envelope()).replace(
+          '"billing_source":"go"',
+          '"billing_source":"go","tokens":{"reasoning":1}',
+        ),
+        true,
+      ),
+    /UNEXPECTED_REASONING_USAGE/,
+  );
+  for (const role of [
+    "main",
+    "task",
+    "summary",
+    "extraction",
+    "alignment",
+  ] as const) {
+    const ctx = normalizeContext({
+      messages: [{ role: "user", content: "OK", timestamp: 1 }],
+    });
+    streamBudgets.set(
+      ctx,
+      requestBudget(model, ctx.messages, { role, maxTokens: 4096 }),
+    );
+    const adapter = roleModel(
+      model,
+      "fixture",
+      role === "task" ? "task" : "main",
+    );
+    const bodies: Record<string, any>[] = [];
+    const stream = await adapter.stream(model, ctx, {
+      sessionId: "fixture",
+      fetch: async (url, init) => {
+        assert.equal(String(url), endpoint);
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(wire(envelope()), {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    await stream.result();
+    assert.equal(bodies.length, 1);
+    verifyThinking(role, bodies[0], true);
+    assert.equal(bodies[0].model, model.id);
+    assert.equal(bodies[0].max_tokens, 4096);
+  }
 });

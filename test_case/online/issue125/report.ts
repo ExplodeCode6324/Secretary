@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
-import { audit } from "./wire.ts";
+import { audit, verifyThinking, parse } from "./wire.ts";
 import { endpoint } from "./plan.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
@@ -527,6 +527,11 @@ export function report(dir: string, sha: string) {
         q.call.scope.execution_id ?? q.call.scope.session_id ?? q.session,
       );
       assert.equal(body.stream_options?.include_usage, true);
+      // Replay F1 with its original low-only contract.
+      const off = snapshot.transport.alignment?.reasoning === "off";
+      verifyThinking(q.role, body, off);
+      if (off && q.role === "alignment")
+        assert.deepEqual(parse(r.wire, true), r.parsed);
     }
     assert.deepEqual(j.get(payload.payload_ref), body);
     const call = j.latest("ModelCall").find((c) => c.id === q.call.id)!;
