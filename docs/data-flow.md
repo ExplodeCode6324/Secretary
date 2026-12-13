@@ -52,10 +52,12 @@ flowchart LR
 - **等待分类、恢复与原生会话交接**：`DecisionRequest.kind`（`INFO_REQUIRED`/`EXTERNAL_CONDITION`/`GUIDANCE_CONFLICT`/`MASTER_DECISION`）与执行视图 `waiting_kind`（`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`/`NONE`）将普通信息/外部条件问题与权限审批、未知效果明确区分。重启恢复时 `CANCEL_REQUESTED` 在进程已停且无未知操作时正确收束为 `CANCELLED`（有未知效果或进程未停保持 `RESULT_UNKNOWN`，核验/裁定后按取消意图收束），终态不复活。支持续跑的 `PROGRAM` 返回会话句柄时持久化到 `Execution.external_session`，续跑自动透传 `resume_session_id` 并暴露原生 `resume_command`，同时保持 `task_mode` 与 World 隔离。
 - **执行中指导（Guidance）**：Master 或 Main（经 `task_control(action=guide)`）可向未结束的 AGENT Execution 提交精确指导。宿主注入后进入下一次模型请求，执行器通过 `guidance_receipt` 返回采纳或冲突结论，未处理即触发 `GUIDANCE_NOT_PROCESSED` 失败。
 - **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档，保留 `FAILED` 历史与血缘关系并继承 `task_mode`。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。
-- **结果与留存**：执行器调用 `submit_result` 提交逐项自评（当前固定 `verified_by=NOT_VERIFIED`）及带说明的 CAS 产物快照；执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
+- **结果与留存。** 执行器调用 `submit_result` 提交逐项自评和带说明的 CAS 产物快照。指导结论确定后，宿主按冻结检查生成逐项结果，与终态、事件和反馈一起提交。整体 `verified_by=NOT_VERIFIED`，逐项结果独立呈现。执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。
+
+Main 提案结束后由原有反馈流程唤醒。Main 读取本轮执行，依据逐项判定、未覆盖部分和 Master 原要求给出结果。追问当前情况时重新查询。读取保持派发、交付和终态稳定。字段与容量见[逐项结果与证据 API](api/v1/README.md#逐项结果与证据)。
 
 **当前已知缺陷与修复计划**：
-- `TaskResult` 尚无逐项客观核验机制（均为 `NOT_VERIFIED`），将在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 交付。
+- 客观检查限于冻结谓词。材料命中只证明指定原文范围，主观质量留给 Master。
 - Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
 
 ## 记忆维护与设置

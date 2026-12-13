@@ -16,7 +16,11 @@ import { base, hash, revise, type Store } from "./store.ts";
 import { stableID, terminal } from "./execution-utils.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { sourceRefs } from "./task-planning.ts";
-import { effectiveTaskMode, parseTaskMode, type TaskMode } from "./task-mode.ts";
+import {
+  effectiveTaskMode,
+  parseTaskMode,
+  type TaskMode,
+} from "./task-mode.ts";
 
 export type FailureProposal = {
   title_candidate?: string | null;
@@ -31,6 +35,7 @@ export type FailureProposal = {
   materials?: string[] | null;
   constraints?: string[] | null;
   acceptance_criteria?: string[] | null;
+  acceptance_checks?: TaskProposal["acceptance_checks"];
   deadline?: string | null;
   task_mode?: TaskMode | null;
 };
@@ -155,6 +160,14 @@ export class Failures {
         goal: p.goal,
         constraints: p.constraints,
         acceptance: p.acceptance_criteria,
+        ...(p.acceptance_checks
+          ? {
+              acceptance_checks: p.acceptance_checks,
+              // The old "sources" digest de-duplicates material, losing M positions.
+              source_versions:
+                p.source_context_refs?.map((r) => r.sha256) ?? [],
+            }
+          : {}),
         preconditions: p.preconditions,
         deadline: p.deadline,
         executor: p.executor,
@@ -550,6 +563,9 @@ export class Failures {
         program_id: original.executor.program_id,
         constraints: original.constraints,
         acceptance_criteria: original.acceptance_criteria,
+        ...(original.acceptance_checks
+          ? { acceptance_checks: original.acceptance_checks }
+          : {}),
         deadline: original.deadline,
         task_mode: effectiveTaskMode(target.task, original).task_mode,
       };

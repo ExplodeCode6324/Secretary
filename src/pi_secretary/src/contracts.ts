@@ -153,6 +153,47 @@ export type TaskModeSource =
   | "MASTER_EXPLICIT"
   | "MAIN_DERIVED"
   | "LEGACY_NORMALIZED";
+export type AcceptanceCheck =
+  | {
+      kind: "artifact_exists";
+      path: string;
+    }
+  | {
+      kind: "text_contains";
+      path: string;
+      text: string;
+    }
+  | {
+      kind: "json_object";
+      path: string;
+    }
+  | {
+      kind: "json_field";
+      path: string;
+      field: string;
+    }
+  | {
+      kind: "json_equals";
+      path: string;
+      field: string;
+      value: string | number | boolean | null;
+    }
+  | {
+      kind: "material_contains";
+      material: string;
+      text: string;
+    }
+  | {
+      kind: "operation_stdout";
+      command: string;
+      stdout: string;
+      timeout?: number;
+    };
+/**
+ * @minItems 1
+ * @maxItems 100
+ */
+export type AcceptanceChecks = CriterionChecks[];
 /**
  * Plan 状态由领域模块推进，见 docs/state-machines.md
  */
@@ -251,6 +292,45 @@ export type ExecutionState =
  * Retention 状态由领域模块推进，见 docs/state-machines.md
  */
 export type RetentionState = "HOT" | "ARCHIVE_PENDING" | "RETIRED";
+export type EvidencePointer =
+  | {
+      kind: "artifact";
+      path: string;
+    }
+  | {
+      kind: "material";
+      material: string;
+      start: number;
+      end: number;
+    }
+  | {
+      kind: "operation";
+      operation_id: ID;
+    };
+export type CheckEvidence =
+  | {
+      kind: "artifact";
+      artifact_id: ID;
+      path: string;
+      content_version: string;
+      bytes: string;
+    }
+  | {
+      kind: "material";
+      material: string;
+      content_version: string;
+      bytes: string;
+      start?: number;
+      end?: number;
+    }
+  | {
+      kind: "operation";
+      operation_id: ID;
+      parameters_version: string;
+      state: string;
+      content_version?: string;
+      bytes?: string;
+    };
 /**
  * 短结论与执行引用；主会话读到时详情已保存。
  */
@@ -960,6 +1040,7 @@ export interface TaskProposal {
   task_mode_revision?: number;
   task_mode_updated_at?: Time | null;
   task_mode_updated_by?: ("MASTER_UI" | "MAIN" | "CORE") | null;
+  acceptance_checks?: AcceptanceChecks;
 }
 /**
  * 运行前提只引用已登记检查器，禁止运行模型提交的表达式。
@@ -985,6 +1066,15 @@ export interface FeedbackPolicy {
    * @minItems 0
    */
   milestones: string[];
+}
+export interface CriterionChecks {
+  id: string;
+  coverage?: "full" | "partial";
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  checks: AcceptanceCheck[];
 }
 /**
  * id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。
@@ -1226,6 +1316,10 @@ export interface TaskResult {
   verified_by: "PROGRAM_CHECK" | "MAIN_REVIEW" | "NOT_VERIFIED";
   observed_at: Time;
   scope_id?: ID | null;
+  /**
+   * @minItems 1
+   */
+  criterion_results?: CriterionResult[];
 }
 export interface Artifact {
   artifact_id: ID;
@@ -1237,6 +1331,45 @@ export interface Artifact {
    * Task model explanation; NOT_VERIFIED. Absent for legacy results.
    */
   description?: string;
+}
+export interface CriterionResult {
+  id: string;
+  requirement: string;
+  task_id: ID;
+  execution_id: ID;
+  result_id: ID;
+  proposal_version: string;
+  detail_version: string;
+  claim: CriterionAssessment | null;
+  coverage: "full" | "partial" | "none";
+  /**
+   * @minItems 0
+   * @maxItems 8
+   */
+  checks: CheckReceipt[];
+  status: "VERIFIED" | "CLAIMED" | "UNMET" | "NOT_VERIFIED";
+  reason: string;
+  /**
+   * @minItems 0
+   */
+  uncovered: string[];
+  checked_at: Time;
+}
+export interface CriterionAssessment {
+  id: string;
+  met: boolean | "MASTER_JUDGMENT";
+  evidence: string;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  pointers?: EvidencePointer[];
+}
+export interface CheckReceipt {
+  predicate: AcceptanceCheck;
+  outcome: "PASS" | "FAIL" | "NOT_VERIFIED";
+  reason: string;
+  evidence: CheckEvidence | null;
 }
 /**
  * 普通决定通过 TaskControl；授权走独立接口。

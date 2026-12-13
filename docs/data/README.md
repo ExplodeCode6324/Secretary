@@ -52,14 +52,14 @@
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 26 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
-| [TaskProposal](TaskProposal.md) | 26 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
+| [TaskProposal](TaskProposal.md) | 27 | 主会话只提出任务；不接受 authorized、grant 等模型声明。 |
 | [TaskPlan](TaskPlan.md) | 29 | id 即 task_id；先保存计划再建幂等目录，agent 在可执行时由 dispatch 拉起。 |
 | [Execution](Execution.md) | 35 | 执行生命周期与短期留存是独立维度；终结历史不可回到 RUNNING。 |
 | [Dispatch](Dispatch.md) | 20 | Scheduler -> worker 固定分派；重复 attempt_id 返回既有回执，不重新起进程。 |
 | [WorkerReceipt](WorkerReceipt.md) | 15 | PID 仅线索；核对 worker_instance/attempt，不能凭 PID 判断同一进程。 |
 | [Checkpoint](Checkpoint.md) | 18 | 宿主保存原 context + 接续说明；恢复不执行历史工具。 |
 | [Artifact](Artifact.md) | 6 |  |
-| [TaskResult](TaskResult.md) | 17 | 完整结果先可查询，再反馈简要结论；PARTIAL/UNKNOWN 不意味着执行已结束。 |
+| [TaskResult](TaskResult.md) | 18 | 完整结果先可查询，再反馈简要结论；PARTIAL/UNKNOWN 不意味着执行已结束。 |
 | [Feedback](Feedback.md) | 19 | 短结论与执行引用；主会话读到时详情已保存。 |
 | [DecisionRequest](DecisionRequest.md) | 19 | 普通决定通过 TaskControl；授权走独立接口。 |
 | [ActionScope](ActionScope.md) | 6 |  |
@@ -136,3 +136,11 @@
 | [AlignmentJob](AlignmentJob.md) | 34 |  |
 | [AlignmentFinding](AlignmentFinding.md) | 28 |  |
 | [AlignmentPublication](AlignmentPublication.md) | 17 |  |
+| [AcceptanceCheck](AcceptanceCheck.md) | 0 |  |
+| [CriterionChecks](CriterionChecks.md) | 3 |  |
+| [AcceptanceChecks](AcceptanceChecks.md) | 0 |  |
+| [EvidencePointer](EvidencePointer.md) | 0 |  |
+| [CriterionAssessment](CriterionAssessment.md) | 4 |  |
+| [CheckEvidence](CheckEvidence.md) | 0 |  |
+| [CheckReceipt](CheckReceipt.md) | 4 |  |
+| [CriterionResult](CriterionResult.md) | 14 |  |

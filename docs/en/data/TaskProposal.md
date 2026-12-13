@@ -36,6 +36,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `task_mode_revision` | integer | No |  {"minimum": 1, "maximum": 9007199254740991} |
 | `task_mode_updated_at` | Time or null | No |  Related: [Time](Time.md) |
 | `task_mode_updated_by` | MASTER_UI / MAIN / CORE or null | No |  |
+| `acceptance_checks` | AcceptanceChecks | No |  Related: [AcceptanceChecks](AcceptanceChecks.md) |
 
 ## Combined constraints
 

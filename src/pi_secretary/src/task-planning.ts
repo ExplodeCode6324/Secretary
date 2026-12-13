@@ -1,5 +1,7 @@
+import { bindChecks, validateChecks } from "./acceptance-checks.ts";
+import { canonical } from "./api/protocol.ts";
 import { allocateTaskTitle } from "./task-identity.ts";
-import { currentArtifactPath } from "./artifact-path.ts";
+import { boundResult, visibleProposal } from "./task-result-view.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -63,6 +65,7 @@ export function propose(
     materials?: string[] | null;
     constraints?: string[] | null;
     acceptance?: string[] | null;
+    acceptance_checks?: TaskProposal["acceptance_checks"];
     deadline?: string | null;
     preconditions?: Precondition[] | null;
     task_mode?: TaskMode | null;
@@ -71,6 +74,8 @@ export function propose(
   } = {},
 ): TaskPlan {
   const parsedMode = parseTaskMode(options.task_mode);
+  if (options.acceptance_checks !== undefined)
+    validateChecks(options.acceptance_checks);
   const {
     task_mode_actor: modeActor,
     master_input_present: masterInputPresent,
@@ -96,6 +101,12 @@ export function propose(
       .filter(([, v]) => v != null)
       .sort(([a], [b]) => a.localeCompare(b)),
   );
+  // Leave old fingerprints byte-for-byte intact. Nested JSON object order
+  // must not split identical check requests across Main and API replays.
+  if (cleanedOptions.acceptance_checks)
+    normalized.acceptance_checks = JSON.parse(
+      canonical(cleanedOptions.acceptance_checks),
+    );
   const fingerprint = hash(
     JSON.stringify({ version: 2, goal, options: normalized, sessionID }),
   );
@@ -115,7 +126,8 @@ export function propose(
     cleanedOptions.title_candidate != null ||
     cleanedOptions.reuse ||
     cleanedOptions.scopeID != null ||
-    cleanedOptions.task_mode != null
+    cleanedOptions.task_mode != null ||
+    cleanedOptions.acceptance_checks !== undefined
       ? []
       : [
           legacyOptions,
@@ -184,7 +196,8 @@ export function propose(
       )
     : null;
   if (program && program.state !== "ENABLED") throw Error("PROGRAM_DISABLED");
-  if (program) assertProgramAdapterCapabilities(program, resolvedMode.task_mode);
+  if (program)
+    assertProgramAdapterCapabilities(program, resolvedMode.task_mode);
   options = cleanedOptions;
   const safety: SafetyRule = {
     record_type: "SafetyRule",
@@ -210,6 +223,9 @@ export function propose(
     session_id: sessionID,
     goal,
     constraints: options.constraints ?? [],
+    ...(options.acceptance_checks
+      ? { acceptance_checks: options.acceptance_checks }
+      : {}),
     acceptance_criteria: options.acceptance ?? [
       "Return a saved, queryable result and evidence",
     ],
@@ -259,7 +275,6 @@ export function propose(
     reuse_task_id: null,
     ...resolvedMode,
   };
-  shape(proposal);
   if (options.parent) {
     const parent = this.store.get<Execution>("Execution", options.parent);
     if (!terminal(parent) || parent.retention_state === "RETIRED")
@@ -284,6 +299,8 @@ export function propose(
         this.store.get<TaskResult>("TaskResult", parent.result_id).detail_ref,
       );
   }
+  bindChecks(proposal);
+  shape(proposal);
   const taskID = id();
   const plan: TaskPlan = {
     schema_version: 1,
@@ -574,17 +591,23 @@ export function continueTask(
     )
       throw Error("INVALID_PROGRAM_PARAMETERS");
   }
-  const sources = [
-    ...new Map(
-      [
-        ...this.sourceRefs(original),
-        ...(options.materials ?? []).map((t) =>
-          this.store.put(t, "text/plain"),
-        ),
-      ].map((ref) => [ref.sha256, ref]),
-    ).values(),
-  ];
-  const refs = [...sources];
+  // Preserve *positions*, including duplicates already present before a
+  // continuation. For legacy parents retain the existing normalization
+  // (sourceRefs excludes derived checkpoints and result details).
+  const sources = original.source_context_refs
+    ? [...original.source_context_refs]
+    : [
+        ...new Map(
+          this.sourceRefs(original).map((r) => [r.sha256, r]),
+        ).values(),
+      ];
+  const seen = new Set(sources.map((r) => r.sha256));
+  for (const text of options.materials ?? []) {
+    const ref = this.store.put(text, "text/plain");
+    if (!seen.has(ref.sha256)) sources.push(ref);
+    seen.add(ref.sha256);
+  }
+  const refs: TaskProposal["context_refs"] = [];
   if (parent.checkpoint_id) {
     const cp = this.store.get<Checkpoint>("Checkpoint", parent.checkpoint_id);
     if (cp.raw_context) refs.push(cp.raw_context);
@@ -611,7 +634,7 @@ export function continueTask(
         })),
     }),
   );
-  for (const ref of refs) this.store.bytes(ref);
+  for (const ref of [...sources, ...refs]) this.store.bytes(ref);
   this.store.get<SafetyRule>("SafetyRule", original.safety_rule_id);
   const proposal: TaskProposal = {
     ...original,
@@ -638,7 +661,12 @@ export function continueTask(
       interval_seconds: null,
       anchor_at: null,
     },
-    context_refs: [...new Map(refs.map((r) => [r.sha256, r])).values()],
+    context_refs: [
+      ...sources,
+      ...new Map(
+        refs.filter((r) => !seen.has(r.sha256)).map((r) => [r.sha256, r]),
+      ).values(),
+    ],
     source_context_refs: sources,
     parent_execution_id: parent.id,
     reuse_task_id: p.id,
@@ -648,6 +676,10 @@ export function continueTask(
     task_mode_updated_at: nextMode.task_mode_updated_at,
     task_mode_updated_by: nextMode.task_mode_updated_by,
   };
+  if (options.acceptance_checks)
+    proposal.acceptance_checks = options.acceptance_checks;
+  else if (options.acceptance != null) delete proposal.acceptance_checks;
+  bindChecks(proposal);
   shape(proposal);
   const ref = this.store.put(proposal);
   const pending = {
@@ -827,10 +859,10 @@ export function query(
     } catch (error) {
       reason = (error as Error).message;
     }
-    const result = latest?.result_id
-      ? this.store.get<TaskResult>("TaskResult", latest.result_id)
-      : null;
-    const effective = latest ? this.proposalFor(latest) : null;
+    const details = detail && latest ? this.detail(latest.id) : null;
+    const observed = details && "result" in details ? details : null;
+    const effective =
+      detail && latest ? visibleProposal(this.store, p, latest) : null;
     const accepted = this.store.logs.findLast(
       (l) =>
         l.event_type === "task.request.accepted" &&
@@ -866,18 +898,11 @@ export function query(
             baseline,
             effective_proposal: effective,
             proposal_ref: latest?.proposal_ref ?? p.proposal_ref,
-            result:
-              result && latest
-                ? {
-                    ...result,
-                    artifacts: result.artifacts.map((a) => ({
-                      ...a,
-                      result_id: result.id,
-                      ...currentArtifactPath(a, latest),
-                    })),
-                  }
-                : result,
-            details: latest ? this.detail(latest.id) : null,
+            result: observed?.result ?? null,
+            details,
+            ...(observed?.verification_blockers
+              ? { verification_blockers: observed.verification_blockers }
+              : {}),
             decisions: this.store
               .all<DecisionRequest>("DecisionRequest")
               .filter(
@@ -886,7 +911,11 @@ export function query(
               )
               .map((d) => ({ ...d, kind: decisionKindOf(d) })),
           }
-        : { result_summary: result?.summary ?? null }),
+        : {
+            result_summary: latest
+              ? (boundResult(this.store, latest)?.summary ?? null)
+              : null,
+          }),
     };
   };
   if (taskID) {

@@ -83,6 +83,35 @@ On task creation, `TaskCommand.title_candidate` (up to 1,024 UTF-8 bytes) provid
 - `GET task-browser/suggestions?selector_kind=auto&selector=...&limit=20`: Returns bounded completion suggestions with titles, states, and recent execution rounds.
 - `GET task-browser/resolve?selector_kind=title&selector=...&execution_round=<N>&purpose=browse|guidance`: Read-only resolution to exact immutable IDs and snapshot revisions; `purpose=guidance` excludes ended, cancelling, `PROGRAM`, and `RESULT_UNKNOWN` targets.
 
+### Criterion results and evidence
+
+`POST /api/v1/task-requests` keeps its `acceptance` string array, and Main’s `task_propose` uses `acceptance_criteria`. Both accept `acceptance_checks`. Each group binds its `id` to a criterion in this execution and may set `coverage: full|partial` (default `partial`). A request allows up to 100 groups, with 1–8 required checks per group and at most 32 KiB of UTF-8 JSON for the array. File or field presence alone cannot qualify for `full` coverage. See the [API schema](../../../api/v1/schema.json) and [internal acceptance checks](../../data/AcceptanceChecks.md).
+
+For a C1 requirement that delivers `report.json` with its own top-level field `total` equal to the number 42, add these fields to the task request.
+
+```json
+{
+  "acceptance": ["Deliver report.json with numeric total 42"],
+  "acceptance_checks": [{
+    "id": "C1",
+    "coverage": "full",
+    "checks": [{"kind": "json_equals", "path": "report.json", "field": "total", "value": 42}]
+  }]
+}
+```
+
+File predicates include `artifact_exists`, `text_contains`, `json_object`, `json_field` and `json_equals`. They address only registered relative paths and delivered bytes from this execution. `material_contains` reads formal materials such as `M1` from the effective proposal. `operation_stdout` checks this execution’s exact `command`, `stdout`, `timeout` (seconds, default 120) and durable receipt. Its scope is the command and its observable output. Task runs commands through `bash`, using the persisted mode and existing authorization.
+
+`result.criterion_results` in `GET /api/v1/tasks/{id}`, `GET /api/v1/executions/{id}` and `GET /api/v1/tasks/{id}/executions` uses the same read-only observation as Main. `VERIFIED` requires an affirmative assessment, full objective coverage and all required checks passing. Admitted or confirmed failures yield `UNMET`. An affirmative claim alone yields `CLAIMED`. Partial coverage, unavailable sources, check errors and judgment reserved for Master keep `NOT_VERIFIED`. Execution `outcome` and overall `verified_by` are separate from row status.
+
+Use `delivery_status`, `checked_at` and `checks[].predicate` when citing the delivered version. Use `status`, `reason`, `uncovered` and `observed_at` for the current observation. Editing or deleting a workspace file can invalidate the current verdict while the original delivery can still be cited by version. When no result is available, read `waiting_kind` and available `verification_blockers`. Retired executions provide only permitted historical references. Each request shares a 32 MiB evidence reading budget and a separate 16 MiB workspace hashing budget. At the 256 KiB response limit the API omits whole rows and signals `criterion_results_omitted` and `criterion_results_unavailable_reason=RESPONSE_BYTE_LIMIT`. Execution lists continue with their existing cursor.
+
+Legacy results without rows return `LEGACY_NO_EVIDENCE` when the proposal can be read, with `delivery_status` and `checked_at` both `null`. Unreadable proposals may give `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`. Older strict DTO readers may reject the added fields. Rules participate in request fingerprints and failure requirement comparisons. REDO retains the original requirements. A continuation can inherit rules from the latest eligible parent when the criteria array is omitted. Replacing the array without sending rules clears the old rules. Each execution is checked anew.
+
+#### #127 source spans
+
+Supply authorized sources as formal proposal materials, then read criterion results against the execution and effective `proposal_version`. `CheckEvidence` for `material_contains` identifies the `material` such as `M1`, `content_version` (SHA-256), `bytes` and an available half-open UTF-8 byte span `[start,end)`. Use that version to locate the excerpt and compare `checks[].outcome`, `coverage` and `uncovered` against the original research requirements. An excerpt match establishes the text within the span. Credibility and the inference from the source still require judgment. See `sourceView` in the [synthetic contract sample](../../../../test_case/offline/issue129/a/samples.ts) and its [read tests](../../../../test_case/offline/issue129/d/queries.test.ts).
+
 ### Task streaming reads
 
 SSE emits independent metadata-only Task preview frames (up to 64 KiB with epoch/version, exact task/execution/ModelCall/attempt, and status—no body), unaffected by Main transient volume. Clients fetch the last page with `position=latest` and read tails exposing `body_offset`/`body_length`/`thinking_offset`/`thinking_length` (up to 32,768 UTF-16 units per region), using `persistence=transient` and `preview_status` to separate live previews from durable text.
@@ -111,7 +140,7 @@ SSE emits independent metadata-only Task preview frames (up to 64 KiB with epoch
 ## Upcoming contract evolution and current limitations
 
 - Notification bodies are bounded inline text with no separate body-paging route; `wakeups` has no public creation endpoint.
-- `ConditionResult` now carries optional `reason_code` and `error_fingerprint` and distinguishes `UNKNOWN` diagnostics ([#124](https://github.com/ExplodeCode6324/Secretary/issues/124)); commitment terminal semantics are in [memory and prompts](../../memory-and-prompts.md), while [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) still plans per-item objective verification fields on `TaskResult`.
+- `ConditionResult` supports `reason_code` and `error_fingerprint` to distinguish `UNKNOWN` diagnostics ([#124](https://github.com/ExplodeCode6324/Secretary/issues/124)). See [memory and prompts](../../memory-and-prompts.md) for commitment terminal states.
 
 Historical versioned verification records are in [API verification](../../../api/v1/verification.md) and [sync verification](../../../api/v1/issue9-verification.md).
 

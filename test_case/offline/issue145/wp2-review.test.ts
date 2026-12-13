@@ -674,8 +674,13 @@ test("R3-N3 real missing last CAS remains pending across restart; classified wit
 test("long Unicode original crosses request and process boundaries without advancing the completed count; last slice reverses cancellation", () =>
   fixture(async (h) => {
     const key = "SECRETARY_ALIGNMENT_INPUT_TOKENS",
-      old = process.env[key];
+      windowKey = "SECRETARY_ALIGNMENT_CONTEXT_WINDOW",
+      old = process.env[key],
+      oldWindow = process.env[windowKey];
     try {
+      // The safety margin depends on the context window, even with a fixed
+      // input cap. Pin both for the original multi-slice packing boundary.
+      process.env[windowKey] = "65536";
       process.env[key] = "38400";
       const body =
         "cancel old order\n" +
@@ -716,6 +721,8 @@ test("long Unicode original crosses request and process boundaries without advan
     } finally {
       if (old === undefined) delete process.env[key];
       else process.env[key] = old;
+      if (oldWindow === undefined) delete process.env[windowKey];
+      else process.env[windowKey] = oldWindow;
     }
   }));
 

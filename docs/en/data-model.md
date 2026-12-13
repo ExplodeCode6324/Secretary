@@ -10,6 +10,12 @@ See [local image attachments](api/v1/attachments.md) for the import ledger, visi
 
 See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.
 
+## Task criterion evidence
+
+[TaskProposal](data/TaskProposal.md) can freeze per-criterion [AcceptanceChecks](data/AcceptanceChecks.md). Executor [CriterionAssessment](data/CriterionAssessment.md) stays in the result detail. Its `pointers` identify leads by artifact relative path, formal material span or Operation ID. After independent checks, Core stores [CriterionResult](data/CriterionResult.md) rows in [TaskResult](data/TaskResult.md), bound to the Task, Execution, result ID, effective proposal and detail SHA-256 digests. Each [CheckReceipt](data/CheckReceipt.md) stores the predicate, outcome, reason and available [CheckEvidence](data/CheckEvidence.md). Artifact and material evidence identify the content digest and decimal byte-count string. Operation evidence identifies the parameter digest, state and available receipt version.
+
+Persisted rows record the delivery verdict and `checked_at`. The read-only `CriterionView` carries that verdict as `delivery_status` and reports this observation through `status` and `observed_at`. Missing or invalid evidence downgrades affected rows. A workspace-only change invalidates the current-file verdict while a readable delivery version can still support its historical verdict. See the [criterion evidence API](api/v1/README.md#逐项结果与证据).
+
 ## Sourced item and commitment state
 
 Authoritative state for ordinary items lives in the new `MemoryItemState` record (session, lifecycle and the complete `item`, keyed by the stable `item_id`), and every sourced delta also writes one `MemoryDeltaReceipt` (`operation_id`, `payload_hash`, target, expected and actual revision, source events, `semantic_at`, actor and change type). Both are additive records inside the existing Store/journal contract, require no external storage migration, and legacy records stay readable without backfill.

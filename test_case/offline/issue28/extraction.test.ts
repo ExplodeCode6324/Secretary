@@ -47,7 +47,11 @@ testPostgres(
             now: () => clock,
             wait: async () => {},
           });
-          await turn(app, "Synthetic extraction evidence " + "x".repeat(24000));
+          // Offset #129's 4,679 additional Main prompt and tool bytes while
+          // keeping the original model capacity and extraction retry path.
+          const evidence =
+            "Synthetic extraction evidence " + "x".repeat(24_000 - 4_679);
+          await turn(app, evidence);
           await app.host.compact();
           const context = app.store.get<Context>(
             "Context",
@@ -60,7 +64,7 @@ testPostgres(
                 memory(app),
                 app.store.read(context.raw_context),
               ),
-            ).includes("Synthetic extraction evidence"),
+            ).includes(evidence),
           );
           const job = app.store.all<MemoryExtractionJob>(
             "MemoryExtractionJob",

@@ -74,6 +74,8 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 
 [状态目录](../src/state_machine/catalog.json) 定义了 `Execution`、`Operation`、`Input` 与 `Authorization` 的状态机；`Store` 在提交和重放时校验前三者的状态迁移，其余记录由领域模块守卫。World 变更与 Scope 导入都在单笔 journal 事务内原子消费授权并写入记录与回执。日志检索、timeline、任务消息与活动索引均可从 journal/CAS 重建。完整约束见[系统不变量](invariants.md)。
 
+[task-verification](../src/pi_secretary/src/task-verification.ts) 在终态提交时读取自评和绑定证据，写入 `TaskResult.criterion_results`。[task-result-view](../src/pi_secretary/src/task-result-view.ts) 为 Main 与 API 提供只读观察，分列交付版本与当前工作区结论，沿用 Task、Execution、Scope 和 Operation 边界。
+
 ## Scope 导入事务与 Shared 工作区
 
 ### Scope 导入
@@ -101,7 +103,7 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 - **条件诊断与事项/承诺语义（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 本轮实现）**：前置条件检查已区分 `MET`、`NOT_MET`、`UNKNOWN` 与 `reason_code`、`error_fingerprint`，摘要保留稳定 `item_id` 与真实来源时间，一般承诺可由当前轮有来源增量完成或取消；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现将摘要覆盖、完整处理证明和实际 Main 请求中的退出观察分别持久化或诊断。实现与验证状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入宿主空闲调度，周期默认未配置。独立对齐记录沿用 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 的双源读取合同。候选中的局部回归已记录，真实语义验收待完成。更广的词法、释义和历史检索边界继续跟踪在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
-- **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。
+- **带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**仍待接入 Task 搜索与网页读取。逐项核验覆盖已登记产物、正式材料和现有操作回执。研究来源的授权、获取及集成验收归 #127，主观质量由 Master 判断。
 - **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

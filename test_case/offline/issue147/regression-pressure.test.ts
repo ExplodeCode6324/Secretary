@@ -88,8 +88,8 @@ function toolPair(messages: unknown[], callID: string) {
 testPostgres(
   "20 successive source batches progress through real request pressure and authorized repair",
   async (dsn, t) => {
-    // Fixed before the first send. Use the same Main capacity as the normal
-    // fixture, and a smaller extraction-role window to make packing reachable.
+    // Keep the original Main and extraction windows independent of the
+    // default fixture so both admission and extraction pressure remain real.
     const config = {
       SECRETARY_MAIN_CONTEXT_WINDOW: "65536",
       SECRETARY_EXTRACTION_CONTEXT_WINDOW: "16384",
@@ -110,6 +110,11 @@ testPostgres(
       const role = roleOf(context.messages);
       const budget = streamBudgets.get(context);
       assert(budget, `${role} has a production request-budget receipt`);
+      if (role === "main" || role === "extraction")
+        assert.equal(
+          budget.effective_context_window,
+          role === "main" ? 65_536 : 16_384,
+        );
       assert(
         budget.estimated_tokens <= budget.usable_input_tokens,
         `${role} sent an oversized request`,
@@ -328,7 +333,10 @@ testPostgres(
           };
           const filler = (n: number) =>
             "Routine record of a completed shipping check. ".repeat(n);
-          const oversized = filler(300);
+          // Main's Task evidence instructions and schemas add 4,679 bytes.
+          // Trim 105 repetitions (4,830 bytes) from each oversized payload.
+          // Both must still fail extraction, and only batch 8 must block Main.
+          const oversized = filler(195);
           assert(
             !extractionFits(
               fixtureModel,
@@ -420,7 +428,7 @@ testPostgres(
             "later completed cycles do not close the earlier hole",
           );
 
-          append(8, filler(390));
+          append(8, filler(285));
           const sent = script.counts.main;
           await host.drain();
           assert.equal(

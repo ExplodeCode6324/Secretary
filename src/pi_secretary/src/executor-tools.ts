@@ -1,3 +1,4 @@
+import { assessmentTool, validateAssessment } from "./acceptance-checks.ts";
 import { taskFeedback } from "./task-feedback.ts";
 import { guidanceFor } from "./guidance.ts";
 import { describedArtifacts } from "./artifact-path.ts";
@@ -81,20 +82,14 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
       name: "submit_result",
       label: "Submit structured task result",
       description:
-        "Finish task with assessments for every C1..Cn criterion, evidence, limitations and existing workspace artifact paths. Each nonempty artifact list requires exactly one artifact_descriptions entry per path. Does not independently verify semantic correctness.",
+        "Assess every C1..Cn exactly once with evidence. If any met=false, outcome MUST be FAILED, including when a known restriction prevents delivery. MASTER_JUDGMENT is for subjective criteria only. Include summary and limitations. Even on FAILED, register all completed, permitted artifacts by existing workspace path with one matching artifact_descriptions entry each. Assessments are claims.",
       parameters: Type.Object({
         outcome: Type.Union([
           Type.Literal("SUCCEEDED"),
           Type.Literal("FAILED"),
         ]),
         summary: Type.String({ minLength: 1 }),
-        criteria: Type.Array(
-          Type.Object({
-            id: Type.String(),
-            met: Type.Boolean(),
-            evidence: Type.String({ minLength: 1 }),
-          }),
-        ),
+        criteria: Type.Array(assessmentTool),
         artifacts: Type.Array(Type.String(), { maxItems: 32 }),
         artifact_descriptions: Type.Optional(
           Type.Array(
@@ -119,7 +114,12 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           expected.some((id) => !args.criteria.some((c) => c.id === id))
         )
           throw Error("INCOMPLETE_ACCEPTANCE_ASSESSMENT");
-        if (args.outcome === "SUCCEEDED" && args.criteria.some((c) => !c.met))
+        for (const assessment of args.criteria)
+          validateAssessment(proposal, assessment);
+        if (
+          args.outcome === "SUCCEEDED" &&
+          args.criteria.some((c) => c.met === false)
+        )
           throw Error("UNMET_ACCEPTANCE_CRITERION");
         const effects = this.store
           .all<Operation>("Operation")
@@ -282,7 +282,11 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           ),
           stableID(e.id + ":bash:" + call),
         );
-        if (op.receipt) return jsonTool(this.store.read(op.receipt));
+        if (op.receipt)
+          return jsonTool({
+            ...this.store.read<object>(op.receipt),
+            operation_id: op.id,
+          });
         if (op.state !== "AUTHORIZED") {
           if (op.state !== "WAIT_AUTH") throw Error("SHELL_NOT_DISPATCHABLE");
           this.setState(e.id, "WAIT_AUTH", {
@@ -292,7 +296,7 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
         }
         const result = await this.applyShell(op, this.running.get(e.id)!);
         return jsonTool(
-          result,
+          { ...result, operation_id: op.id },
           ["RESULT_UNKNOWN", "WAIT_AUTH"].includes(
             this.store.get<Execution>("Execution", e.id).state,
           ),

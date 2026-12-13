@@ -79,6 +79,35 @@ POST 使用 `application/json`（上限 1 MiB）并携带 UUID `request_id`。`o
 - `GET task-browser/suggestions?selector_kind=auto&selector=...&limit=20`：返回带标题、状态及近期执行轮次的补全建议。
 - `GET task-browser/resolve?selector_kind=title&selector=...&execution_round=<N>&purpose=browse|guidance`：只读解析为精确不可变 ID 与当前版本；`guidance` 用途会过滤已结束、取消中、`PROGRAM` 与 `RESULT_UNKNOWN` 目标。
 
+### 逐项结果与证据
+
+`POST /api/v1/task-requests` 保留 `acceptance` 字符串数组，Main 的 `task_propose` 使用 `acceptance_criteria`。两个入口均可传 `acceptance_checks`。每组用 `id` 绑定本轮 C 编号，可指定 `coverage: full|partial`（缺省 `partial`）。请求最多 100 组，每组 1–8 条必需检查，检查数组合计最多 32 KiB UTF-8 JSON。仅文件或字段存在的规则不得标为 `full`。见 [API Schema](schema.json) 和[内部验收检查](../../data/AcceptanceChecks.md)。
+
+例如，验收项 C1 要求交付 `report.json` 且自有顶层字段 `total` 等于数字 42，可在任务请求中加入以下字段。
+
+```json
+{
+  "acceptance": ["Deliver report.json with numeric total 42"],
+  "acceptance_checks": [{
+    "id": "C1",
+    "coverage": "full",
+    "checks": [{"kind": "json_equals", "path": "report.json", "field": "total", "value": 42}]
+  }]
+}
+```
+
+文件谓词支持 `artifact_exists`、`text_contains`、`json_object`、`json_field` 和 `json_equals`，仅对本执行登记的相对路径及交付字节检查。`material_contains` 读取有效提案中 `M1` 等正式材料。`operation_stdout` 只核对本执行的精确 `command`、`stdout` 和 `timeout`（秒，缺省 120）及持久回执，证明范围限于该次命令与输出。执行命令仍通过 Task 的 `bash`、持久模式和既有授权。
+
+`GET /api/v1/tasks/{id}`、`GET /api/v1/executions/{id}` 和 `GET /api/v1/tasks/{id}/executions` 的 `result.criterion_results` 共用 Main 查询的只读观察。`VERIFIED` 要求肯定自评、完整客观覆盖且全部必需检查通过。明确未满足或已知检查失败为 `UNMET`，仅肯定自评为 `CLAIMED`，部分覆盖、缺来源、检查出错和待 Master 判断均保留 `NOT_VERIFIED`。执行 `outcome` 与整体 `verified_by` 独立于行状态。
+
+以 `delivery_status`、`checked_at` 和 `checks[].predicate` 引用交付版；以 `status`、`reason`、`uncovered` 和 `observed_at` 表述当前观察。改写或删除工作区文件可使当前结论退回待核验，仍可按版本陈述原交付。无结果时读取 `waiting_kind` 与可用的 `verification_blockers`。退役执行仅提供允许的历史定位。查询按请求共享 32 MiB 证据读取预算和独立的 16 MiB 当前文件散列预算。响应上限 256 KiB，按整行省略并返回 `criterion_results_omitted` 与 `criterion_results_unavailable_reason=RESPONSE_BYTE_LIMIT`；执行列表沿原游标续页。
+
+旧版无逐项证据的结果在提案可读时返回 `LEGACY_NO_EVIDENCE`，`delivery_status` 与 `checked_at` 均为 `null`。提案不可读时可返回 `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`。新增字段可能被旧版严格 DTO 拒绝。新增规则参与请求指纹及失败要求比对；REDO 保留原要求。接续省略验收数组时可沿用最新有效父执行的规则；替换验收数组却省略规则会清除原规则。每轮重新核验。
+
+#### #127 读取来源范围
+
+把本轮获准来源作为正式提案材料传入，按执行与有效 `proposal_version` 读取逐项结果。`material_contains` 的 `CheckEvidence` 给出 `material`（如 `M1`）、`content_version`（SHA-256）、`bytes` 和可用的 UTF-8 半开字节区间 `[start,end)`。按相同版本定位原文，比对 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求。片段匹配只证明原文内容，可信度和主张推论仍需判断。可复用[合成合同样例](../../../test_case/offline/issue129/a/samples.ts)中的 `sourceView`，以及[读取测试](../../../test_case/offline/issue129/d/queries.test.ts)。
+
 ### Task 流式阅读
 
 SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version、精确 task/execution/ModelCall/attempt 与状态，不含正文），不受 Main 暂态体积影响。客户端按 `position=latest` 拉取最后一页任务消息，正文末尾接口暴露 `body_offset`/`body_length`/`thinking_offset`/`thinking_length`（每区上限 32,768 UTF-16 单元），`persistence=transient` 与 `preview_status` 区分暂态与落盘内容。
@@ -107,7 +136,7 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 ## 后续合同演进与当前限制
 
 - 通知正文仅提供有界内联文本，暂无独立正文分页端点；`wakeups` 暂无公开创建端点。
-- `ConditionResult` 已新增可选 `reason_code` 与 `error_fingerprint` 并区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)），承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)；[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 仍计划扩展 `TaskResult` 逐项客观核验字段。
+- `ConditionResult` 支持 `reason_code` 与 `error_fingerprint`，区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)）。承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)。
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 

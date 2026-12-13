@@ -898,9 +898,6 @@
   "- **双源召回与固定周期对齐缺失（计划在 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144)、[#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 修复）**：日志检索目前仅支持单串 `ILIKE` 时间倒序查询，普通维护尚未读取 World 与原始日志，且尚无固定周期的 Consciousness 双向回源对齐。": [
     "- **Missing unified dual-source recall and fixed-period reconciliation (planned in [#144](https://github.com/ExplodeCode6324/Secretary/issues/144), [#145](https://github.com/ExplodeCode6324/Secretary/issues/145))**: Log search currently supports only single-string `ILIKE` ordered by timestamp, ordinary maintenance does not yet read World and raw logs, and fixed-period bidirectional Consciousness reconciliation is not yet implemented."
   ],
-  "- **任务逐项客观核验与外部研究能力缺失（计划在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)、[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 实现）**：当前 `TaskResult` 验收项均为执行器自报的 `NOT_VERIFIED`，Task 也尚未接入搜索与网页读取工具。": [
-    "- **Missing item-level objective verification and external research tools (planned in [#129](https://github.com/ExplodeCode6324/Secretary/issues/129), [#127](https://github.com/ExplodeCode6324/Secretary/issues/127))**: `TaskResult` items are currently executor self-reports marked `NOT_VERIFIED`, and Task executors do not yet include web search or page reading tools."
-  ],
   "- **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。": [
     "- **Startup replay and storage growth (tracked in [#130](https://github.com/ExplodeCode6324/Secretary/issues/130))**: `Store` replays the full journal into memory at startup; `Context` shares message blobs, but model requests and provider payloads still persist full snapshots."
   ],
@@ -997,9 +994,6 @@
   "- **任务接续**：`reuse_task_id + parent_execution_id` 在同一 `TaskPlan` 下创建即时接续，要求父执行为最新、已终结且未归档。新 `Execution` 固定本轮提案与当时工作根，保留旧记录。": [
     "- **Task continuation**: `reuse_task_id + parent_execution_id` creates an immediate follow-up execution under the same `TaskPlan`, requiring the parent execution to be the latest, terminal, and non-archived run. The new `Execution` freezes its proposal and current workspace root while preserving earlier records."
   ],
-  "- **结果与留存**：执行器调用 `submit_result` 提交逐项自评（当前固定 `verified_by=NOT_VERIFIED`）及带说明的 CAS 产物快照；执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。": [
-    "- **Results and retention**: Executors call `submit_result` with per-item self-assessments (currently `verified_by=NOT_VERIFIED`) and described CAS artifact snapshots; executions stay `HOT` for 48 hours by default before [retention](../src/pi_secretary/src/retention.ts) archives eligible runs."
-  ],
   "**当前已知缺陷与修复计划**：": [
     "**Current known defects and planned fixes**:"
   ],
@@ -1008,9 +1002,6 @@
   ],
   "- `task-triggers.ts` 的前置条件检查异常目前统一返回 `NOT_MET`、未区分 `UNKNOWN` 与具体故障原因，将在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复。": [
     "- Precondition check errors in `task-triggers.ts` currently collapse into `NOT_MET` without distinguishing `UNKNOWN` diagnostics; planned in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124)."
-  ],
-  "- `TaskResult` 尚无逐项客观核验机制（均为 `NOT_VERIFIED`），将在 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 交付。": [
-    "- `TaskResult` has no item-level objective verification yet (all items stay `NOT_VERIFIED`); planned in [#129](https://github.com/ExplodeCode6324/Secretary/issues/129)."
   ],
   "- Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。": [
     "- Task executors do not yet have external web search or page reading tools (planned in [#127](https://github.com/ExplodeCode6324/Secretary/issues/127)); external coding agent PROGRAM integration is tracked in [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)."
@@ -2315,9 +2306,6 @@
   "`GET memory/summary` 的事项返回 `state`、`revision`、`progress`，`updated_at` 在无可证来源时间时为 `null`；`GET memory/commitments` 返回 `source_event_ids`、`revision`、`progress` 与 `last_activity_at`。`POST memory/commitments/{id}/resolve` 由宿主在同一事务内写入 `consciousness.master_resolved` 事件与 `MASTER_UI` 回执。owner 只读的 `GET diagnostics/memory` 与 `GET diagnostics/memory-receipts` 提供有界权威状态、来源引用与回执历史，字段与游标语义见[诊断合同](diagnostics-contract.md)。": [
     "Items in `GET memory/summary` return `state`, `revision` and `progress`, and `updated_at` is `null` when no source time can be proved; `GET memory/commitments` returns `source_event_ids`, `revision`, `progress` and `last_activity_at`. `POST memory/commitments/{id}/resolve` has the host write the `consciousness.master_resolved` event and the `MASTER_UI` receipt in one transaction. The owner-only read routes `GET diagnostics/memory` and `GET diagnostics/memory-receipts` expose bounded authoritative state, source references and receipt history; fields and cursor semantics are in the [diagnostic contract](diagnostics-contract.md)."
   ],
-  "- `ConditionResult` 已新增可选 `reason_code` 与 `error_fingerprint` 并区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)），承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)；[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 仍计划扩展 `TaskResult` 逐项客观核验字段。": [
-    "- `ConditionResult` now carries optional `reason_code` and `error_fingerprint` and distinguishes `UNKNOWN` diagnostics ([#124](https://github.com/ExplodeCode6324/Secretary/issues/124)); commitment terminal semantics are in [memory and prompts](../../memory-and-prompts.md), while [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) still plans per-item objective verification fields on `TaskResult`."
-  ],
   "## 事项与承诺状态观察": [
     "## Observing item and commitment state"
   ],
@@ -2920,5 +2908,68 @@
   ],
   "新普通摘要计划遇到已列在 `constraint_additions`、但缺于返回结果中唯一匹配事项的约束数组的字符串时，宿主记录 `SUMMARY_INVALID_CONSTRAINT_ADDITION`。同一分片下次重试的 `previous_error` 会用固定说明要求把原字符串填进对应的 `items[].constraints`，并保留新增条目和逐字引文。宿主收到修正后会核验来源和授权。": [
     "In a new ordinary summary plan, the host records `SUMMARY_INVALID_CONSTRAINT_ADDITION` if a string listed in `constraint_additions` is missing from the constraints array of the unique matching returned item. The next retry for the same segment includes fixed `previous_error` guidance to copy the exact string into the matching `items[].constraints` and retain the addition entry and verbatim quote. The host checks the source and authority when it receives the correction."
+  ],
+  "- **带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**仍待接入 Task 搜索与网页读取。逐项核验覆盖已登记产物、正式材料和现有操作回执。研究来源的授权、获取及集成验收归 #127，主观质量由 Master 判断。": [
+    "- **Source-backed research ([#127](https://github.com/ExplodeCode6324/Secretary/issues/127))** still needs Task search and web reading. Criterion checks cover registered artifacts, formal materials and existing operation receipts. #127 owns source authorization, retrieval and integration acceptance. Master judges subjective quality."
+  ],
+  "[task-verification](../src/pi_secretary/src/task-verification.ts) 在终态提交时读取自评和绑定证据，写入 `TaskResult.criterion_results`。[task-result-view](../src/pi_secretary/src/task-result-view.ts) 为 Main 与 API 提供只读观察，分列交付版本与当前工作区结论，沿用 Task、Execution、Scope 和 Operation 边界。": [
+    "[task-verification](../src/pi_secretary/src/task-verification.ts) reads assessments and bound evidence at terminal commit and writes `TaskResult.criterion_results`. [task-result-view](../src/pi_secretary/src/task-result-view.ts) provides read-only observations for Main and the API, with separate delivery and current workspace verdicts under existing Task, Execution, Scope and Operation boundaries."
+  ],
+  "- **结果与留存。** 执行器调用 `submit_result` 提交逐项自评和带说明的 CAS 产物快照。指导结论确定后，宿主按冻结检查生成逐项结果，与终态、事件和反馈一起提交。整体 `verified_by=NOT_VERIFIED`，逐项结果独立呈现。执行默认 HOT 留存 48 小时，满期且满足条件后由 [retention](../src/pi_secretary/src/retention.ts) 归档。": [
+    "- **Results and retention.** The executor calls `submit_result` with criterion assessments and described CAS artifacts. After guidance settles, Core applies the frozen checks and commits the rows with the terminal state, event and feedback. Overall `verified_by=NOT_VERIFIED` and each row has its own status. Executions stay HOT for 48 hours by default before [retention](../src/pi_secretary/src/retention.ts) archives eligible records."
+  ],
+  "- 客观检查限于冻结谓词。材料命中只证明指定原文范围，主观质量留给 Master。": [
+    "- Objective checks cover the frozen predicates. A material match establishes the specified source span. Master judges subjective quality."
+  ],
+  "Main 提案结束后由原有反馈流程唤醒。Main 读取本轮执行，依据逐项判定、未覆盖部分和 Master 原要求给出结果。追问当前情况时重新查询。读取保持派发、交付和终态稳定。字段与容量见[逐项结果与证据 API](api/v1/README.md#逐项结果与证据)。": [
+    "The existing feedback path wakes Main after its proposal turn ends. Main reads the execution and reports criterion verdicts and gaps against Master’s original request. It queries afresh for current status on follow-up. Reads leave dispatch, delivery and terminal state unchanged. See the [criterion evidence API](api/v1/README.md#逐项结果与证据) for fields and limits."
+  ],
+  "Main 在提案中为可客观检查的验收项冻结 `acceptance_checks`，包括受限制的交付。执行器按有效提案提交 `met` 与证据线索，任一 `met=false` 须如实报 `FAILED`，已完成且允许的产物仍可登记。主观项使用 `MASTER_JUDGMENT`。`artifact_exists` 核对本执行登记的交付，检查本身不授予读取、制作或交付权限。": [
+    "Main freezes `acceptance_checks` for objective criteria, including restricted deliverables. The executor submits `met` assessments and evidence leads against that proposal. Any `met=false` requires a truthful `FAILED` result, and permitted completed artifacts can still be registered. Use `MASTER_JUDGMENT` for subjective criteria. `artifact_exists` checks registered delivery for this execution and grants no authority to read, create or deliver a file."
+  ],
+  "Main 提案后结束当前轮，沿系统反馈接收结果。报告前用 `task_query` 核对逐项状态、检查范围和缺项，并对照 Master 原要求补报提案遗漏。持久反馈、摘要和保存的工具结果保留原观察时点。追问当前状态时发起新查询，分别报告交付版与当前状态。任务终态或收到汇报只说明相应流程已结束，复合承诺仍按原义务及其证据判断。": [
+    "Main ends the proposal turn and receives the result through system feedback. Before reporting, use `task_query` to inspect each verdict, checked scope and gap. Compare with Master’s original request to surface omissions from the proposal. Durable feedback, summaries and saved tool results keep their original observation time. Query afresh on current-status follow-up and distinguish the delivery version from current status. A terminal task or a delivered report only establishes the corresponding workflow state. Evaluate compound commitments against the original obligations and their evidence."
+  ],
+  "## Task 逐项证据": [
+    "## Task criterion evidence"
+  ],
+  "[TaskProposal](data/TaskProposal.md) 可冻结每项的 [AcceptanceChecks](data/AcceptanceChecks.md)。执行器的 [CriterionAssessment](data/CriterionAssessment.md) 保留在结果详情。`pointers` 指向产物相对路径、正式材料范围或 Operation ID。宿主独立核对后在 [TaskResult](data/TaskResult.md) 保存 [CriterionResult](data/CriterionResult.md)，绑定 Task、Execution、结果 ID、有效提案与结果详情 SHA-256。每条 [CheckReceipt](data/CheckReceipt.md) 保存实际谓词、结果、原因及可用的 [CheckEvidence](data/CheckEvidence.md)。产物和材料证据绑定内容摘要和十进制字节数字符串。操作证据绑定参数摘要、状态及可用的回执版本。": [
+    "[TaskProposal](data/TaskProposal.md) can freeze per-criterion [AcceptanceChecks](data/AcceptanceChecks.md). Executor [CriterionAssessment](data/CriterionAssessment.md) stays in the result detail. Its `pointers` identify leads by artifact relative path, formal material span or Operation ID. After independent checks, Core stores [CriterionResult](data/CriterionResult.md) rows in [TaskResult](data/TaskResult.md), bound to the Task, Execution, result ID, effective proposal and detail SHA-256 digests. Each [CheckReceipt](data/CheckReceipt.md) stores the predicate, outcome, reason and available [CheckEvidence](data/CheckEvidence.md). Artifact and material evidence identify the content digest and decimal byte-count string. Operation evidence identifies the parameter digest, state and available receipt version."
+  ],
+  "持久行记录交付时判定与 `checked_at`。只读 `CriterionView` 通过 `delivery_status` 保留该判定，通过 `status` 和 `observed_at` 表示本次观察。重读发现证据失效时降级受影响行。工作区副本的改写使当前文件判定失效，仍可报告可读交付版的历史判定。详见[逐项结果与证据 API](api/v1/README.md#逐项结果与证据)。": [
+    "Persisted rows record the delivery verdict and `checked_at`. The read-only `CriterionView` carries that verdict as `delivery_status` and reports this observation through `status` and `observed_at`. Missing or invalid evidence downgrades affected rows. A workspace-only change invalidates the current-file verdict while a readable delivery version can still support its historical verdict. See the [criterion evidence API](api/v1/README.md#逐项结果与证据)."
+  ],
+  "[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 新增可选提案检查及结果行。新版可读旧记录，历史结果缺证据时仍待核验。写入新提案或结果字段后，旧版严格读取器可能拒绝该数据。回退时停止对应 Core，保留升级后的副本，在独立位置恢复升级前的完整快照并验证启动与重放。API 客户端使用与服务匹配的 [v1 Schema](api/v1/schema.json)。": [
+    "[#129](https://github.com/ExplodeCode6324/Secretary/issues/129) adds optional proposal checks and result rows. The new version reads legacy records, and historical outcomes without evidence remain unverified. Older strict readers may reject data after the new proposal or result fields are written. For rollback, stop the affected Core, preserve the upgraded copy, restore the complete pre-upgrade snapshot to an independent location and verify startup and replay. API clients use the [v1 schema](api/v1/schema.json) matching the server."
+  ],
+  "### 逐项结果与证据": [
+    "### Criterion results and evidence"
+  ],
+  "`POST /api/v1/task-requests` 保留 `acceptance` 字符串数组，Main 的 `task_propose` 使用 `acceptance_criteria`。两个入口均可传 `acceptance_checks`。每组用 `id` 绑定本轮 C 编号，可指定 `coverage: full|partial`（缺省 `partial`）。请求最多 100 组，每组 1–8 条必需检查，检查数组合计最多 32 KiB UTF-8 JSON。仅文件或字段存在的规则不得标为 `full`。见 [API Schema](schema.json) 和[内部验收检查](../../data/AcceptanceChecks.md)。": [
+    "`POST /api/v1/task-requests` keeps its `acceptance` string array, and Main’s `task_propose` uses `acceptance_criteria`. Both accept `acceptance_checks`. Each group binds its `id` to a criterion in this execution and may set `coverage: full|partial` (default `partial`). A request allows up to 100 groups, with 1–8 required checks per group and at most 32 KiB of UTF-8 JSON for the array. File or field presence alone cannot qualify for `full` coverage. See the [API schema](schema.json) and [internal acceptance checks](../../data/AcceptanceChecks.md)."
+  ],
+  "例如，验收项 C1 要求交付 `report.json` 且自有顶层字段 `total` 等于数字 42，可在任务请求中加入以下字段。": [
+    "For a C1 requirement that delivers `report.json` with its own top-level field `total` equal to the number 42, add these fields to the task request."
+  ],
+  "文件谓词支持 `artifact_exists`、`text_contains`、`json_object`、`json_field` 和 `json_equals`，仅对本执行登记的相对路径及交付字节检查。`material_contains` 读取有效提案中 `M1` 等正式材料。`operation_stdout` 只核对本执行的精确 `command`、`stdout` 和 `timeout`（秒，缺省 120）及持久回执，证明范围限于该次命令与输出。执行命令仍通过 Task 的 `bash`、持久模式和既有授权。": [
+    "File predicates include `artifact_exists`, `text_contains`, `json_object`, `json_field` and `json_equals`. They address only registered relative paths and delivered bytes from this execution. `material_contains` reads formal materials such as `M1` from the effective proposal. `operation_stdout` checks this execution’s exact `command`, `stdout`, `timeout` (seconds, default 120) and durable receipt. Its scope is the command and its observable output. Task runs commands through `bash`, using the persisted mode and existing authorization."
+  ],
+  "`GET /api/v1/tasks/{id}`、`GET /api/v1/executions/{id}` 和 `GET /api/v1/tasks/{id}/executions` 的 `result.criterion_results` 共用 Main 查询的只读观察。`VERIFIED` 要求肯定自评、完整客观覆盖且全部必需检查通过。明确未满足或已知检查失败为 `UNMET`，仅肯定自评为 `CLAIMED`，部分覆盖、缺来源、检查出错和待 Master 判断均保留 `NOT_VERIFIED`。执行 `outcome` 与整体 `verified_by` 独立于行状态。": [
+    "`result.criterion_results` in `GET /api/v1/tasks/{id}`, `GET /api/v1/executions/{id}` and `GET /api/v1/tasks/{id}/executions` uses the same read-only observation as Main. `VERIFIED` requires an affirmative assessment, full objective coverage and all required checks passing. Admitted or confirmed failures yield `UNMET`. An affirmative claim alone yields `CLAIMED`. Partial coverage, unavailable sources, check errors and judgment reserved for Master keep `NOT_VERIFIED`. Execution `outcome` and overall `verified_by` are separate from row status."
+  ],
+  "以 `delivery_status`、`checked_at` 和 `checks[].predicate` 引用交付版；以 `status`、`reason`、`uncovered` 和 `observed_at` 表述当前观察。改写或删除工作区文件可使当前结论退回待核验，仍可按版本陈述原交付。无结果时读取 `waiting_kind` 与可用的 `verification_blockers`。退役执行仅提供允许的历史定位。查询按请求共享 32 MiB 证据读取预算和独立的 16 MiB 当前文件散列预算。响应上限 256 KiB，按整行省略并返回 `criterion_results_omitted` 与 `criterion_results_unavailable_reason=RESPONSE_BYTE_LIMIT`；执行列表沿原游标续页。": [
+    "Use `delivery_status`, `checked_at` and `checks[].predicate` when citing the delivered version. Use `status`, `reason`, `uncovered` and `observed_at` for the current observation. Editing or deleting a workspace file can invalidate the current verdict while the original delivery can still be cited by version. When no result is available, read `waiting_kind` and available `verification_blockers`. Retired executions provide only permitted historical references. Each request shares a 32 MiB evidence reading budget and a separate 16 MiB workspace hashing budget. At the 256 KiB response limit the API omits whole rows and signals `criterion_results_omitted` and `criterion_results_unavailable_reason=RESPONSE_BYTE_LIMIT`. Execution lists continue with their existing cursor."
+  ],
+  "旧版无逐项证据的结果在提案可读时返回 `LEGACY_NO_EVIDENCE`，`delivery_status` 与 `checked_at` 均为 `null`。提案不可读时可返回 `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`。新增字段可能被旧版严格 DTO 拒绝。新增规则参与请求指纹及失败要求比对；REDO 保留原要求。接续省略验收数组时可沿用最新有效父执行的规则；替换验收数组却省略规则会清除原规则。每轮重新核验。": [
+    "Legacy results without rows return `LEGACY_NO_EVIDENCE` when the proposal can be read, with `delivery_status` and `checked_at` both `null`. Unreadable proposals may give `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`. Older strict DTO readers may reject the added fields. Rules participate in request fingerprints and failure requirement comparisons. REDO retains the original requirements. A continuation can inherit rules from the latest eligible parent when the criteria array is omitted. Replacing the array without sending rules clears the old rules. Each execution is checked anew."
+  ],
+  "#### #127 读取来源范围": [
+    "#### #127 source spans"
+  ],
+  "把本轮获准来源作为正式提案材料传入，按执行与有效 `proposal_version` 读取逐项结果。`material_contains` 的 `CheckEvidence` 给出 `material`（如 `M1`）、`content_version`（SHA-256）、`bytes` 和可用的 UTF-8 半开字节区间 `[start,end)`。按相同版本定位原文，比对 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求。片段匹配只证明原文内容，可信度和主张推论仍需判断。可复用[合成合同样例](../../../test_case/offline/issue129/a/samples.ts)中的 `sourceView`，以及[读取测试](../../../test_case/offline/issue129/d/queries.test.ts)。": [
+    "Supply authorized sources as formal proposal materials, then read criterion results against the execution and effective `proposal_version`. `CheckEvidence` for `material_contains` identifies the `material` such as `M1`, `content_version` (SHA-256), `bytes` and an available half-open UTF-8 byte span `[start,end)`. Use that version to locate the excerpt and compare `checks[].outcome`, `coverage` and `uncovered` against the original research requirements. An excerpt match establishes the text within the span. Credibility and the inference from the source still require judgment. See `sourceView` in the [synthetic contract sample](../../../test_case/offline/issue129/a/samples.ts) and its [read tests](../../../test_case/offline/issue129/d/queries.test.ts)."
+  ],
+  "- `ConditionResult` 支持 `reason_code` 与 `error_fingerprint`，区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)）。承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)。": [
+    "- `ConditionResult` supports `reason_code` and `error_fingerprint` to distinguish `UNKNOWN` diagnostics ([#124](https://github.com/ExplodeCode6324/Secretary/issues/124)). See [memory and prompts](../../memory-and-prompts.md) for commitment terminal states."
   ]
 }

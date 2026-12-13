@@ -27,6 +27,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `verified_by` | PROGRAM_CHECK / MAIN_REVIEW / NOT_VERIFIED | Yes |  |
 | `observed_at` | Time | Yes |  Related: [Time](Time.md) |
 | `scope_id` | ID or null | No |  Related: [ID](ID.md) |
+| `criterion_results` | array<CriterionResult> | No |  {"minItems": 1} Related: [CriterionResult](CriterionResult.md) |
 
 ## Combined constraints
 
