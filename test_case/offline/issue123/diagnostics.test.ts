@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { DiagnosticsCalls } from "../../../src/pi_secretary/src/api/contracts.ts";
+import {
+  fixtureModel,
+  fixtureStream,
+} from "../../../src/pi_secretary/src/model.ts";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import { serveCore } from "../../../src/pi_secretary/src/api-v1.ts";
 import { diagnosticsQuery } from "../../../src/pi_secretary/src/diagnostics.ts";
@@ -119,6 +124,52 @@ test("owner diagnostics are versioned, read-only, incremental and expose no raw 
     );
   } finally {
     await server.close();
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unfiltered diagnostics retain all maintenance calls and exclude later appends", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue123-pressure-"));
+  const app = await App.open(dir, {
+    model: { ...fixtureModel, contextWindow: 65_536 },
+    stream: fixtureStream,
+  });
+  try {
+    app.host.accept("synthetic input ".repeat(200));
+    await app.host.drain();
+    app.host.accept("second call");
+    await app.host.drain();
+    assert(app.store.events("context.maintenance_decision").length > 0);
+    const ids = () => app.store.all("ModelCall").map((call) => call.id);
+    const frozen = ids();
+    const page = (cursor?: string) =>
+      diagnosticsQuery(
+        app,
+        "diagnostics/calls",
+        new URLSearchParams({ limit: "1", ...(cursor && { cursor }) }),
+      ) as DiagnosticsCalls;
+    let current = page();
+    app.host.accept("new call after page boundary");
+    await app.host.drain();
+    assert(ids().length > frozen.length);
+    const roles = [];
+    for (const [index, id] of frozen.entries()) {
+      if (index > 0) {
+        assert(current.next_cursor);
+        current = page(current.next_cursor);
+      }
+      assert.deepEqual(
+        current.items.map((call) => call.id),
+        [id],
+      );
+      roles.push(current.items[0].role);
+    }
+    assert.equal(current.next_cursor, null);
+    assert.equal(roles.filter((role) => role === "main").length, 2);
+    assert(roles.includes("summary"));
+    assert(roles.includes("extraction"));
+  } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -29,8 +29,9 @@ export const fixtureModel: Model<Api> = {
   reasoning: false,
   input: ["text"],
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  // Fixture capacity accommodates the complete World context reserve and batch tool.
-  contextWindow: 65536,
+  // The fixture counts UTF-8 bytes. Keep short Main turns below normal
+  // maintenance pressure with the full World reserve and Task check schemas.
+  contextWindow: 73_728,
   maxTokens: 4096,
 };
 export function replyStream(
