@@ -29,7 +29,7 @@ import {
   Guard,
   manifest,
 } from "../issue145/common.ts";
-import { capacityOpportunity } from "./opportunity.ts";
+import { capacityOpportunity, dispositionGap } from "./opportunity.ts";
 import { resumable } from "./recovery.ts";
 import { inspect } from "../issue145/pg.ts";
 import { credential, location, verify } from "./control.ts";
@@ -611,6 +611,11 @@ async function ordinary(count: number) {
   await until(
     () => {
       if (enough() && host.withdrawalIdle) return true;
+      const unresolved = dispositionGap(app, scenario, target, count);
+      if (unresolved) {
+        mark("gap-" + step, unresolved);
+        return true;
+      }
       if (
         host.withdrawalIdle &&
         (rows("MaintenanceCycle").some((c) => c.state === "TERMINAL_FAILED") ||

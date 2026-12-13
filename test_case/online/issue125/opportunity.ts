@@ -5,8 +5,11 @@ import type {
   CompactionJob,
   Consciousness,
   Input,
+  MaintenanceCycle,
+  MemoryExtractionJob,
   Operation,
 } from "../../../src/pi_secretary/src/contracts.ts";
+import type { Scenario } from "./plan.ts";
 import { retryNow } from "../../../src/pi_secretary/src/model-retry.ts";
 
 // One scheduled retry of the failed prefix. Never advance the deadline on
@@ -105,4 +108,117 @@ export async function capacityOpportunity(
   } finally {
     snap("capacity-" + name + "-after", evidence);
   }
+}
+
+// Only the retention observations can continue with an unresolved proposal.
+// A pending boundary explains a gap. It never earns a completion or exit proof.
+export function dispositionGap(
+  app: App,
+  scenario: Scenario,
+  target: number,
+  count: number,
+) {
+  const { host, store } = app;
+  if (
+    !["T1", "T2", "T3", "T3U", "TO"].includes(scenario) ||
+    !host.withdrawalIdle ||
+    host.session.state !== "IDLE" ||
+    store.get<Consciousness>("Consciousness", host.session.consciousness_id)
+      .covered_event_sequence !== target ||
+    store
+      .all<Input>("Input")
+      .some((i) => i.session_id === host.sessionID && i.state !== "HANDLED")
+  )
+    return;
+  const cycles = store
+    .all<MaintenanceCycle>("MaintenanceCycle")
+    .filter((c) => c.session_id === host.sessionID && c.state !== "SUPERSEDED");
+  const pending = cycles.filter((c) => c.state !== "COMPLETE");
+  const reason = "PROPOSAL_DISPOSITION_REQUIRED";
+  if (
+    !pending.length ||
+    cycles.some((c) => c.owner_type !== "CompactionJob") ||
+    pending.some(
+      (c) =>
+        c.state !== "PENDING" ||
+        c.reason !== reason ||
+        c.summary_state !== "COMMITTED" ||
+        c.next_attempt_at ||
+        c.proof_ref,
+    )
+  )
+    return;
+  const summaries = store
+    .all<CompactionJob>("CompactionJob")
+    .filter(
+      (j) => j.session_id === host.sessionID && j.mode === "WORKING_MEMORY",
+    );
+  const extracted = store
+    .all<MemoryExtractionJob>("MemoryExtractionJob")
+    .filter((j) => j.session_id === host.sessionID);
+  if (
+    summaries.some(
+      (j) => !["COMMITTED", "STALE"].includes(j.state) || j.next_attempt_at,
+    ) ||
+    store
+      .all<Operation>("Operation")
+      .some((o) => o.state === "RESULT_UNKNOWN" || o.effect === "UNKNOWN") ||
+    extracted.some(
+      (j) =>
+        j.state !== "SUCCEEDED" ||
+        !j.merged ||
+        j.merge_error ||
+        j.next_attempt_at ||
+        j.merge_next_attempt_at,
+    )
+  )
+    return;
+  for (const c of pending) {
+    if (
+      !summaries.some(
+        (j) =>
+          j.id === c.owner_id &&
+          j.state === "COMMITTED" &&
+          j.source_start_sequence === c.source_start_sequence &&
+          j.source_end_sequence === c.source_end_sequence,
+      )
+    )
+      return;
+    const jobs = extracted.filter((j) => c.extraction_job_ids.includes(j.id));
+    if (
+      jobs.length !== c.extraction_job_ids.length ||
+      !c.required_source_keys.every((key) =>
+        jobs.some((j) => j.source_keys.includes(key)),
+      )
+    )
+      return;
+  }
+  // A later prefix may already be complete while the earlier gap still
+  // explains a shortfall in the number of distinct completed boundaries.
+  const completed = [
+    ...new Set(
+      cycles
+        .filter((c) => c.state === "COMPLETE")
+        .map((c) => c.source_end_sequence),
+    ),
+  ];
+  if (
+    !cycles.some((c) => c.source_end_sequence === target) ||
+    new Set(cycles.map((c) => c.source_end_sequence)).size < count ||
+    (completed.includes(target) && completed.length >= count)
+  )
+    return;
+  return {
+    reason,
+    target,
+    count,
+    completedCount: completed.length,
+    completed,
+    pending: pending.map((c) => ({
+      cycle: c.id,
+      owner: c.owner_id,
+      upper: c.source_end_sequence,
+      firstError: c.first_error,
+    })),
+  };
 }

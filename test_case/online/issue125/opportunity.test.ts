@@ -20,7 +20,14 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
-import { capacityOpportunity } from "./opportunity.ts";
+import {
+  countStream,
+  memory,
+  summaryReply,
+  textReply,
+  workingCycles,
+} from "../../offline/issue147/helpers/regression-harness.ts";
+import { capacityOpportunity, dispositionGap } from "./opportunity.ts";
 import { strictGoal } from "./plan.ts";
 import { strictTool } from "./wire.ts";
 
@@ -228,5 +235,85 @@ test("strict Task may read only its own exact, successfully approved creation", 
     assert.throws(() => tool("read", { ...read, offset: 0 }));
     assert.throws(() => tool("bash", { command: "cat strict.txt" }));
     assert.throws(() => strictTool("read", read, app, id()));
+  });
+});
+
+test("proposal-only retention gap keeps its original upper pending across unrelated work", async () => {
+  const script = countStream({ main: () => textReply("ok") });
+  await isolated(script.stream, async (app) => {
+    const { host, store } = app;
+    const turn = async (text: string, constraints: string[]) => {
+      const item_id = memory(app).items[0]?.item_id;
+      script.script.summary = () =>
+        summaryReply([
+          {
+            ...(item_id ? { item_id } : {}),
+            tier: "ACTIVE",
+            summary: "Constraint topic",
+            constraints,
+            goals: [],
+            decisions: [],
+            open_questions: [],
+            unfulfilled_commitments: [],
+            task_refs: [],
+            pending_owner: "MAIN",
+          },
+        ]);
+      host.accept(text);
+      await host.drain();
+      await app.pump();
+      await host.settingsIdle();
+      return store.events("input.handled").at(-1)!.sequence;
+    };
+    const saved = { ...process.env };
+    try {
+      process.env.SECRETARY_MEMORY_UPDATE_TURNS = "1";
+      process.env.SECRETARY_MEMORY_MIN_INTERVAL_SECONDS = "0";
+      const original = ["budget <= 300"];
+      const first = await turn("seed budget <= 300", original);
+      assert.equal(dispositionGap(app, "T3", first, 1), undefined);
+      const target = await turn(
+        "explicit budget <= 300 replaced by budget <= 450",
+        [...original, "budget <= 450"],
+      );
+      const [complete, pending] = workingCycles(app);
+      assert.equal(complete.state, "COMPLETE");
+      assert.equal(pending.reason, "PROPOSAL_DISPOSITION_REQUIRED");
+      const before = store.sequence;
+      const gap = dispositionGap(app, "T3", target, 1)!;
+      assert.equal(gap.reason, pending.reason);
+      assert.deepEqual(gap.completed, [first]);
+      assert.equal(gap.completedCount, 1);
+      assert.equal(gap.pending[0].cycle, pending.id);
+      assert.equal(dispositionGap(app, "T3", target + 1, 1), undefined);
+      assert.equal(dispositionGap(app, "T3", target, 3), undefined);
+      for (const other of [
+        "T4",
+        "T5",
+        "cold",
+        "control",
+        "settings",
+        "unrelated",
+      ] as const)
+        assert.equal(dispositionGap(app, other, target, 1), undefined);
+      assert.equal(store.sequence, before);
+      const last = await turn("unrelated greeting", original);
+      assert.deepEqual(dispositionGap(app, "T3", last, 3)?.completed, [
+        first,
+        last,
+      ]);
+      assert.equal(dispositionGap(app, "T3", last, 2), undefined);
+      assert.equal(workingCycles(app)[1].state, "PENDING");
+      assert.equal(workingCycles(app)[1].proof_ref, null);
+      assert.deepEqual(memory(app).items[0].constraints, original);
+      host.accept("new pending input");
+      assert.equal(dispositionGap(app, "T3", last, 3), undefined);
+      script.script.extraction = () => textReply("bad JSON");
+      const later = await turn("new material for extraction", original);
+      assert.equal(workingCycles(app).at(-1)?.reason, "EXTRACTION_PENDING");
+      assert.equal(dispositionGap(app, "T3", later, 4), undefined);
+    } finally {
+      process.env = saved;
+    }
   });
 });

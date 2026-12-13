@@ -32,3 +32,19 @@ npm run docs:check
 本地定向测试 26/26，无跳过。类型与文档检查通过，797 份 Markdown、6,309 条本地链接，翻译同步。候选全链、真实计时和独立复核待集成。
 
 Local checks passed with 26/26 targeted tests, no skips, clean type checks, 797 Markdown files, 6,309 links and current translations. Integrated live timing and independent review remain pending.
+
+## S4 后续 · 待处置提案 / Pending proposals
+
+`16adad0` 和 `ed77328` 的 Git tree 相同。f09 原封存仍为 INCOMPLETE。与独立回执核对关闭摘要及冻结摘要，逐件核验目标、首错、中断快照和摘要候选的清单哈希。T3 第 2 步目标上界 151。上界 49 完成。49–151 首次摘要超过候选限制（2,125 / 2,048 字节），原定重试后摘要提交，提取合并。白露事项仍有一份未处置的候选约束，另有独立待批的 World 请求，无已写入的 World 事实。两个输入均已处理。没有下一次自动修复机会时，旧驱动仍一直等到 `NO_PROGRESS_ORDINARY`。
+
+仅 T1、T2、T3、T3U 和 TO 的普通保留观测适用。Host 空闲、全部输入已处理、目标摘要已覆盖且提取已合并，所有未完成周期仅因 `PROPOSAL_DISPOSITION_REQUIRED` 待审，且无其他普通阶段可重试时，在 `gap-<step>.json` 记录目标、所需数量、实际完成数与上界、待审周期及首错。后续目标已完成但早期待审造成数量不足时，同样单列。仍按原计划逐步执行。无需审批的后续输入可继续，待审保留原保护，不能折算完成、退出或修复。T4、cold、T5 和竞争用例的必需条件不变。T3 实测需新冻结、新域。
+
+The S4 tree matched the local delivery. The original f09 seal stays incomplete. The summary for 49–151 initially exceeded the candidate limit, then committed on retry. Extraction merged. An unresolved constraint held this cycle pending independently of World authorization. Only boundary 49 was complete. Waiting for automatic disposition led to the original no-progress failure.
+
+The five retention scenarios above may record a proposal-only gap at an idle, fully summarized and merged boundary. A later completed target can still have a count shortfall due to an earlier pending boundary. The gap preserves both actual and required counts, source boundaries, pending owners and first errors. Continue the original steps without approval, release of protected material or completion credit. Cold use, two-cycle evidence, silence and contention prerequisites remain unchanged. Re-freeze T3 in a new domain.
+
+已用上文两个 #125 测试文件验证。新增用例在独立 App 中缩短普通维护间隔，重现提案待审、无关输入继续和后续提取失败，核对无权威变化、无提前证明。私有只读回放按 f09 中断快照模拟 Host 空闲，快照未提供 Operation 行，另测 UNKNOWN。命中上界 151 的缺口，16 个扰动反例均未放行。未恢复原域。
+
+The isolated fixture shortens ordinary timing. It checks pending proposals, later independent work and a subsequent extraction failure. A read-only snapshot test assumed an idle Host and omitted unavailable Operation rows. It identified the 151 gap and rejected 16 negative controls including UNKNOWN. No original domain was resumed.
+
+本次 #125 定向测试 16/16，无跳过。类型与文档检查通过。Targeted #125 tests passed 16/16 with no skips. Type and documentation checks passed.
