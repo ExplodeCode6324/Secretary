@@ -82,7 +82,7 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
       name: "submit_result",
       label: "Submit structured task result",
       description:
-        "Finish task with assessments for every C1..Cn criterion, evidence, limitations and existing workspace artifact paths. Each nonempty artifact list requires exactly one artifact_descriptions entry per path. Does not independently verify semantic correctness.",
+        "Assess every C1..Cn exactly once with evidence. If any met=false, outcome MUST be FAILED, including when a known restriction prevents delivery. MASTER_JUDGMENT is for subjective criteria only. Include summary and limitations. Even on FAILED, register all completed, permitted artifacts by existing workspace path with one matching artifact_descriptions entry each. Assessments are claims.",
       parameters: Type.Object({
         outcome: Type.Union([
           Type.Literal("SUCCEEDED"),

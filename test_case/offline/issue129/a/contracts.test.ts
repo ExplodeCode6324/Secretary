@@ -616,3 +616,75 @@ test("A11: public and persisted predicates, pointers and receipts remain compati
   ] as const)
     assert.deepEqual(internal.$defs[key], api.$defs[key], key);
 });
+
+test("A12: Main and Task tool descriptions retain blocked delivery criteria and require a truthful first outcome", () =>
+  fixture(async (f) => {
+    const { BASE_SYSTEM } =
+      await import("../../../../src/pi_secretary/src/instructions.ts");
+    const { EXECUTOR_SYSTEM } =
+      await import("../../../../src/pi_secretary/src/task-prompt.ts");
+    const propose = f.app.host["tools"](id()).find(
+      (t) => t.name === "task_propose",
+    )!;
+    for (const prompt of [BASE_SYSTEM, propose.description]) {
+      assert.match(prompt, /acceptance_checks/);
+      assert.match(
+        prompt,
+        /objectively checkable[^,]*, including [^.]*restrict/i,
+      );
+      assert.match(
+        prompt,
+        /artifact_exists[^\n]*only this execution's registered delivery/,
+      );
+      assert.match(prompt, /presence[^.]*partial|partial[^.]*presence/i);
+    }
+    const e = await seeded(f);
+    const submit = f.app.scheduler["tools"](e).find(
+      (t) => t.name === "submit_result",
+    )!;
+    for (const prompt of [EXECUTOR_SYSTEM, submit.description]) {
+      assert.match(prompt, /every C1\.\.Cn exactly once/);
+      assert.match(prompt, /any met=false, outcome MUST be FAILED/);
+      assert.match(prompt, /known restriction/);
+      assert.match(prompt, /Even on FAILED, register [^.]*permitted/);
+      assert.match(prompt, /MASTER_JUDGMENT/);
+    }
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const root = f.app.scheduler.rootFor(e);
+    const file = "report.json";
+    fs.writeFileSync(path.join(root, file), '{"total":42}');
+    const call = id();
+    const args = validateToolArguments(submit, {
+      type: "toolCall",
+      name: submit.name,
+      id: call,
+      arguments: JSON.parse(
+        JSON.stringify({
+          outcome: "FAILED",
+          summary: "Partial delivery",
+          criteria: claims,
+          artifacts: [file],
+          artifact_descriptions: [
+            { path: file, description: "The requested report" },
+          ],
+          limitations: ["The other delivery is restricted"],
+        }),
+      ),
+    });
+    await submit.execute(call, args);
+    const result = f.app.store.get<TaskResult>(
+      "TaskResult",
+      latest(f).result_id!,
+    );
+    assert.equal(result.outcome, "FAILED");
+    assert.deepEqual(
+      result.criterion_results?.map((row) => row.status),
+      ["VERIFIED", "UNMET", "NOT_VERIFIED"],
+    );
+    assert.deepEqual(
+      result.artifacts.map((a) => a.workspace_path),
+      [file],
+    );
+    assert.equal(f.app.store.all("Operation").length, 0);
+  }));
