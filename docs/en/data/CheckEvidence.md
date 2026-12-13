@@ -115,6 +115,73 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
         "state"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rfc_page"
+        },
+        "source": {
+          "const": "EXTERNAL"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://datatracker\\.ietf\\.org/doc/html/rfc[1-9][0-9]{0,8}$"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "event_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "search_operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "extractor": {
+          "const": "rfc-pre-v1"
+        },
+        "content_version": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,15})$"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "end_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "url",
+        "operation_id",
+        "event_id",
+        "search_operation_id",
+        "extractor",
+        "content_version",
+        "bytes"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -227,6 +294,73 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
         "operation_id",
         "parameters_version",
         "state"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rfc_page"
+        },
+        "source": {
+          "const": "EXTERNAL"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://datatracker\\.ietf\\.org/doc/html/rfc[1-9][0-9]{0,8}$"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "event_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "search_operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "extractor": {
+          "const": "rfc-pre-v1"
+        },
+        "content_version": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,15})$"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "end_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "url",
+        "operation_id",
+        "event_id",
+        "search_operation_id",
+        "extractor",
+        "content_version",
+        "bytes"
       ],
       "additionalProperties": false
     }

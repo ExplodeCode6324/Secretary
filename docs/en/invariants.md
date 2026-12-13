@@ -81,6 +81,9 @@ The constraints below are enforced by Core host code, with implementation entryp
 25. **Independent review grants no exit eligibility. Repairs bind verified forward evidence.** Historical repairs and their publication frame both bind the same session’s preceding journal sequence, digest and event bound. Ordinary summary coverage, complete-processing proof, search index readiness and review progress remain separate. Alignment completion cannot replace a failed ordinary cycle or release originals from Main context.
     See [alignment-forward](../../src/pi_secretary/src/alignment-forward.ts) and [memory-alignment-frame](../../src/pi_secretary/src/memory-alignment-frame.ts). Regressions cover [publication and recovery](../../test_case/offline/issue145/wp4-product.test.ts) and the [four watermarks](../../test_case/offline/issue145/wp4-watermarks-pg.test.ts).
 
+26. **RFC dispatch and evidence bind to one execution.** A read requires a verified hit obtained for the effective proposal in that execution. Dispatch is durably recorded before the request. Reconcile a dispatched operation without an outcome as `RESULT_UNKNOWN` and do not reissue it in that execution. Page verification and explicit reread require its operation chain, version and CAS originals.
+    See [rfc-execution](../../src/pi_secretary/src/rfc-execution.ts) and [rfc-evidence](../../src/pi_secretary/src/rfc-evidence.ts), with [execution and recovery tests](../../test_case/offline/issue127/b/execution.test.ts) and [verification and reread tests](../../test_case/offline/issue127/c/verification.test.ts).
+
 See [local image attachments](api/v1/attachments.md) for quota reservations, immutable CAS bindings, K=0 residency, and safe withdrawal constraints.
 
 See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

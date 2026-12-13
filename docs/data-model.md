@@ -12,6 +12,10 @@
 
 持久行记录交付时判定与 `checked_at`。只读 `CriterionView` 通过 `delivery_status` 保留该判定，通过 `status` 和 `observed_at` 表示本次观察。重读发现证据失效时降级受影响行。工作区副本的改写使当前文件判定失效，仍可报告可读交付版的历史判定。详见[逐项结果与证据 API](api/v1/README.md#逐项结果与证据)。
 
+RFC 回执沿用 [Operation](data/Operation.md) 的 `receipt` 引用和 `operation.result` 事件。回执以 `EXTERNAL` 来源绑定 provider、规范查询、URL、起止时间、状态及搜索命中链。`raw_ref` 指向保留的响应字节，成功读页另有 `text_ref`，指向按 `rfc-pre-v1` 提取的正文。两者为独立 CAS 对象。已知失败保留状态与受限原始字节供对账。
+
+`rfc_page` 核验证据绑定搜索与读取操作、网页结果事件、提取版本和正文摘要。正文按文档顺序解码并以 LF 连接各 pre 块。比对时忽略结构可识别的页眉页脚并折叠 Unicode 空白，按区分大小写的字面值取第一处命中。`start/end` 是 UTF-8 半开字节区间，`offset/end_offset` 是 Unicode 码点半开区间，均指向保存的同版正文。核验与回读重查原始响应、正文和链路，缺失或退役状态按当前留存返回。见[字段定义](data/CheckEvidence.md)和[回读方式](memory-and-prompts.md#原文退出与历史找回)。
+
 ## 有来源的事项与承诺状态
 
 普通事项的权威状态保存在新增的 `MemoryItemState` 记录中（按稳定 `item_id` 记录会话、生命周期与完整 `item`），每次有来源增量同时写入一条 `MemoryDeltaReceipt`（`operation_id`、`payload_hash`、目标、预期与实际 revision、来源事件、`semantic_at`、执行者与变更类型）。两者都是既有 Store/journal 合同内的附加记录，不做外部存储迁移，旧记录无需回填即可继续读取。

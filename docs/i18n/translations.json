@@ -982,9 +982,6 @@
   "[task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查。": [
     "[task-planning](../src/pi_secretary/src/task-planning.ts) stores full goals, constraints, acceptance criteria, and materials, assigning each new task a globally unique immutable title and monotonic `execution_round`. [task-triggers](../src/pi_secretary/src/task-triggers.ts) supports `IMMEDIATE`, `AT`, and `INTERVAL` triggers with precondition checks."
   ],
-  "执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）当前包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`：": [
-    "Executor tools ([executor-tools](../src/pi_secretary/src/executor-tools.ts)) currently provide 6 tools: `guidance_receipt`, `submit_result`, `read`, `write`, `bash`, and `request_decision`:"
-  ],
   "- **当前授权规则**：`write` 默认在绑定根内直接放行（`DIRECTORY` Scope 设为 `default_write=ask` 时需审批）；只读白名单命令由 [shell-policy](../src/pi_secretary/src/shell-policy.ts) 解析为固定 argv 执行；其余 `bash` 与登记程序调用需匹配持久规则或人工审批。“批准并记住”在同一事务提交授权与规则，实际派发前重新校验规则与资源。": [
     "- **Current authorization rules**: `write` is allowed within the bound root by default (requiring approval when a `DIRECTORY` Scope sets `default_write=ask`); read-only allowlisted commands are parsed into fixed argv by [shell-policy](../src/pi_secretary/src/shell-policy.ts); all other `bash` and registered-program calls require a matching persistent rule or approval. Approve-and-remember commits both the grant and rule atomically and revalidates before dispatch."
   ],
@@ -1002,9 +999,6 @@
   ],
   "- `task-triggers.ts` 的前置条件检查异常目前统一返回 `NOT_MET`、未区分 `UNKNOWN` 与具体故障原因，将在 [#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复。": [
     "- Precondition check errors in `task-triggers.ts` currently collapse into `NOT_MET` without distinguishing `UNKNOWN` diagnostics; planned in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124)."
-  ],
-  "- Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。": [
-    "- Task executors do not yet have external web search or page reading tools (planned in [#127](https://github.com/ExplodeCode6324/Secretary/issues/127)); external coding agent PROGRAM integration is tracked in [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)."
   ],
   "  Source[固定完整来源] --> Summary[分段摘要 / 成功候选]": [
     "  Source[Frozen full source] --> Summary[Chunked summary / Succeeded candidate]"
@@ -2600,9 +2594,6 @@
   "Log 原件读取区分撤回、退役、缺失、损坏、格式不支持与派生内容。任务明细保留 Task 来源，由宿主沿事件的类型化 `detail_ref` 读取，摘要为关联字段。原件读取只接受经验证的来源引用或身份。未检查的二进制附件返回 `inspected=false` 的定位元数据，文件名只用于定位。内容检索使用可读文字与已检查描述。撤回后原件读取只显示身份与状态。索引命中使用 `read_offset` 展开原件。容量紧张时，可经同会话 `memory_read source=tool_result` 按 `next_offset` 续读已保存的结果，续读会复核来源状态。": [
     "Original Log reads distinguish withdrawal, retirement, missing and corrupt data, unsupported formats, and derived content. Task details keep Task provenance. The host reads typed event `detail_ref` originals and handles summaries as related fields. Original reads require a verified source reference or identity. Uninspected binary attachments return locator metadata with `inspected=false`. Their filenames serve only as locators. Content search uses readable text and inspected descriptions. Original reads after withdrawal show only identity and status. Use a hit's `read_offset` to expand the original. With limited capacity, continue a saved result by `next_offset` through same-session `memory_read source=tool_result`. Continuation rechecks source validity."
   ],
-  "Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾约束或核对可能变化的状态时，可主动查询并读原件。自动路径使用确定性线索，跳过当前批次和重复驻留原文。选中、原件读取和实际入请求分别可观测。正确使用证据须核对答案或提交后的状态。Main 与宿主维护可读取共享来源。World 或 Log 材料由 Main 向 Task 显式提供并保留来源，两种 Task 模式均无检索工具、代理或凭据。": [
-    "Main can answer directly from valid resident evidence. It can proactively search and read originals when resuming earlier work, revisiting constraints, or checking a possibly changed state. Automatic recall uses deterministic cues and skips the current batch and resident duplicates. Selection, original reads, and inclusion in the request are separately observable. Correct use requires checking the answer or published state. Main and host maintenance can read the shared sources. Main can explicitly supply Task with World or Log material and its provenance. Both Task modes lack retrieval tools, proxies, and credentials."
-  ],
   "`memory_list source=world` 的游标绑定数据域、genesis、策略、过滤条件、journal 水位和 `as_of`。成员从该水位重建，按事实 ID 分页。每行另报读取时的有效状态、revision、来源与双向替代关系。后续纠正、撤回或到期时，旧行仍可作为历史阅读。游标无效或该水位无法重建时分别返回 `INVALID_SOURCE_CURSOR` 或 `SOURCE_SNAPSHOT_UNAVAILABLE`，应开启新范围。": [
     "The `memory_list source=world` cursor binds the data domain, genesis, policy, filters, journal watermark, and `as_of`. Membership is reconstructed at that watermark and paged by fact ID. Each row also reports effective status at read time, revision, provenance, and bidirectional replacement relations. After a correction, retraction, or expiry, a frozen row can still be read as historical evidence. An invalid cursor returns `INVALID_SOURCE_CURSOR` and a watermark that cannot be reconstructed returns `SOURCE_SNAPSHOT_UNAVAILABLE`. Open a new range in either case."
   ],
@@ -2909,9 +2900,6 @@
   "新普通摘要计划遇到已列在 `constraint_additions`、但缺于返回结果中唯一匹配事项的约束数组的字符串时，宿主记录 `SUMMARY_INVALID_CONSTRAINT_ADDITION`。同一分片下次重试的 `previous_error` 会用固定说明要求把原字符串填进对应的 `items[].constraints`，并保留新增条目和逐字引文。宿主收到修正后会核验来源和授权。": [
     "In a new ordinary summary plan, the host records `SUMMARY_INVALID_CONSTRAINT_ADDITION` if a string listed in `constraint_additions` is missing from the constraints array of the unique matching returned item. The next retry for the same segment includes fixed `previous_error` guidance to copy the exact string into the matching `items[].constraints` and retain the addition entry and verbatim quote. The host checks the source and authority when it receives the correction."
   ],
-  "- **带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**仍待接入 Task 搜索与网页读取。逐项核验覆盖已登记产物、正式材料和现有操作回执。研究来源的授权、获取及集成验收归 #127，主观质量由 Master 判断。": [
-    "- **Source-backed research ([#127](https://github.com/ExplodeCode6324/Secretary/issues/127))** still needs Task search and web reading. Criterion checks cover registered artifacts, formal materials and existing operation receipts. #127 owns source authorization, retrieval and integration acceptance. Master judges subjective quality."
-  ],
   "[task-verification](../src/pi_secretary/src/task-verification.ts) 在终态提交时读取自评和绑定证据，写入 `TaskResult.criterion_results`。[task-result-view](../src/pi_secretary/src/task-result-view.ts) 为 Main 与 API 提供只读观察，分列交付版本与当前工作区结论，沿用 Task、Execution、Scope 和 Operation 边界。": [
     "[task-verification](../src/pi_secretary/src/task-verification.ts) reads assessments and bound evidence at terminal commit and writes `TaskResult.criterion_results`. [task-result-view](../src/pi_secretary/src/task-result-view.ts) provides read-only observations for Main and the API, with separate delivery and current workspace verdicts under existing Task, Execution, Scope and Operation boundaries."
   ],
@@ -2963,13 +2951,97 @@
   "旧版无逐项证据的结果在提案可读时返回 `LEGACY_NO_EVIDENCE`，`delivery_status` 与 `checked_at` 均为 `null`。提案不可读时可返回 `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`。新增字段可能被旧版严格 DTO 拒绝。新增规则参与请求指纹及失败要求比对；REDO 保留原要求。接续省略验收数组时可沿用最新有效父执行的规则；替换验收数组却省略规则会清除原规则。每轮重新核验。": [
     "Legacy results without rows return `LEGACY_NO_EVIDENCE` when the proposal can be read, with `delivery_status` and `checked_at` both `null`. Unreadable proposals may give `criterion_results_unavailable_reason=PROPOSAL_UNAVAILABLE`. Older strict DTO readers may reject the added fields. Rules participate in request fingerprints and failure requirement comparisons. REDO retains the original requirements. A continuation can inherit rules from the latest eligible parent when the criteria array is omitted. Replacing the array without sending rules clears the old rules. Each execution is checked anew."
   ],
-  "#### #127 读取来源范围": [
-    "#### #127 source spans"
-  ],
-  "把本轮获准来源作为正式提案材料传入，按执行与有效 `proposal_version` 读取逐项结果。`material_contains` 的 `CheckEvidence` 给出 `material`（如 `M1`）、`content_version`（SHA-256）、`bytes` 和可用的 UTF-8 半开字节区间 `[start,end)`。按相同版本定位原文，比对 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求。片段匹配只证明原文内容，可信度和主张推论仍需判断。可复用[合成合同样例](../../../test_case/offline/issue129/a/samples.ts)中的 `sourceView`，以及[读取测试](../../../test_case/offline/issue129/d/queries.test.ts)。": [
-    "Supply authorized sources as formal proposal materials, then read criterion results against the execution and effective `proposal_version`. `CheckEvidence` for `material_contains` identifies the `material` such as `M1`, `content_version` (SHA-256), `bytes` and an available half-open UTF-8 byte span `[start,end)`. Use that version to locate the excerpt and compare `checks[].outcome`, `coverage` and `uncovered` against the original research requirements. An excerpt match establishes the text within the span. Credibility and the inference from the source still require judgment. See `sourceView` in the [synthetic contract sample](../../../test_case/offline/issue129/a/samples.ts) and its [read tests](../../../test_case/offline/issue129/d/queries.test.ts)."
-  ],
   "- `ConditionResult` 支持 `reason_code` 与 `error_fingerprint`，区分 `UNKNOWN` 诊断（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124)）。承诺终态语义见[记忆与提示词](../../memory-and-prompts.md)。": [
     "- `ConditionResult` supports `reason_code` and `error_fingerprint` to distinguish `UNKNOWN` diagnostics ([#124](https://github.com/ExplodeCode6324/Secretary/issues/124)). See [memory and prompts](../../memory-and-prompts.md) for commitment terminal states."
+  ],
+  "[rfc-request](../src/pi_secretary/src/rfc-request.ts)、[rfc-execution](../src/pi_secretary/src/rfc-execution.ts)、[rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts) | 有效 AGENT 提案的 IETF 请求、授权派发、同执行证据复查与本地续读": [
+    "[rfc-request](../src/pi_secretary/src/rfc-request.ts), [rfc-execution](../src/pi_secretary/src/rfc-execution.ts), [rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts) | IETF requests from effective AGENT proposals, authorized dispatch, same-execution evidence verification and local continuation"
+  ],
+  "IETF RFC 请求由 Scheduler 管理的宿主 HTTPS 客户端派发，复用 Operation、持久 Task 模式与 Scope 占用。HTTP 恢复沿用已派发表记与未知效果裁定。Task 只收到受控检索结果和正文片段，Main 通过任务结果引用回读已保存的原文。详见[IETF RFC 研究数据流](data-flow.md#ietf-rfc-研究)。": [
+    "Scheduler dispatches IETF RFC requests through a host HTTPS client under the existing Operation model, persisted Task mode and Scope occupancy. HTTP recovery uses the recorded dispatch state and unknown-effect resolution. Task receives bounded hits and text slices. Main follows Task result references to the saved original. See the [IETF RFC research flow](data-flow.md#ietf-rfc-研究)."
+  ],
+  "**带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**覆盖 IETF Datatracker RFC 标题检索与同站 HTML 读取。逐项核验确认所存原文中的指定短语。解释与交付质量仍需依据来源判断。实测和夹具范围见[验证记录](fix/evidence/issue127-task-research/validation.md)。": [
+    "**Source-backed research ([#127](https://github.com/ExplodeCode6324/Secretary/issues/127))** supports title searches for RFCs in IETF Datatracker and reads its HTML pages. Criterion checks confirm specified phrases in the saved original. Assess interpretation and delivery quality against that source. See the [validation record](fix/evidence/issue127-task-research/validation.md) for live and fixture coverage."
+  ],
+  "AGENT 的基础工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）为 `guidance_receipt`、`submit_result`、`read`、`write`、`bash` 和 `request_decision`。World 与 Store 保持宿主隔离。": [
+    "The base AGENT tools ([executor-tools](../src/pi_secretary/src/executor-tools.ts)) are `guidance_receipt`, `submit_result`, `read`, `write`, `bash` and `request_decision`. World and Store remain isolated on the host."
+  ],
+  "外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。": [
+    "External coding agent PROGRAM integration is tracked in [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)."
+  ],
+  "IETF RFC 研究": [
+    "IETF RFC research"
+  ],
+  "Main 按当前请求挑选必要材料，并将 Master 明确允许公开的标题词组写入 AGENT 提案的 `rfc_page_contains`。有效提案只允许一个规范化查询。相同入口也接受 owner 的任务请求。见[提案和结果字段](api/v1/README.md#127-读取来源范围)。": [
+    "Main selects the materials needed for the current request and sets the `rfc_page_contains` query to a title phrase Master explicitly cleared for public use. One normalized query is allowed per effective AGENT proposal. The same contract applies to owner task requests. See [proposal and result fields](api/v1/README.md#127-读取来源范围)."
+  ],
+  "Task 调用 `rfc_search({})` 获取最多五个命中。仅本执行已核验的搜索命中可传给 `rfc_read({hit_id,find?,offset?,length?})`。宿主重建两个 HTTPS 目标并逐次授权。读取返回至多 4000 Unicode 码点，`find` 和 `next_offset` 用于定位与本地续读。同一执行内同一已派发请求最多发送一次。": [
+    "Task calls `rfc_search({})` for up to five hits. `rfc_read({hit_id,find?,offset?,length?})` accepts only a hit verified for this execution. The host reconstructs both HTTPS targets and authorizes each dispatch. Reads return up to 4,000 Unicode code points. Use `find` and `next_offset` to locate and continue local slices. The same dispatched request is sent at most once per execution."
+  ],
+  "Main 按 Task 和 Execution 用 `task_query` 核对判定、缺口及当前来源。按需用 `memory_read(source=log)` 从网页结果事件回读指定片段，报告所用结论、原件位置和不确定性。追问可回读同一来源，这两种读操作均不派发网络请求。": [
+    "Main uses `task_query` with the Task and Execution to check verdicts, gaps and current evidence. It uses `memory_read(source=log)` for necessary slices of the page-result event and reports findings, source locations and uncertainty. Follow-ups can reread the same source. Neither read dispatches network requests."
+  ],
+  "RFC 研究提示与阅读范围": [
+    "RFC research prompts and reading coverage"
+  ],
+  "仅含有效 `rfc_page_contains` 的 AGENT 提案获得 `rfc_search` 和 `rfc_read`。Main 在未读原件时应选确信在相关段落逐字出现的最短辨识词，交付仍须引用完整依据。Task 将网页与工具结果视为 `EXTERNAL` 资料，保持原目标、来源和授权。只报告模型实见的章节或区间。声称通读需要同一正文版本的已见片段连续覆盖全篇。": [
+    "Only AGENT proposals with a valid `rfc_page_contains` check receive `rfc_search` and `rfc_read`. Before seeing the original, Main should pick the shortest distinctive term it knows appears verbatim in the relevant passage. Delivery still requires the full supporting passage. Task treats page and tool results as `EXTERNAL` material and preserves the original goal, provenance and authority. Report the sections or ranges actually shown to the model. A claim of a full read requires gap-free coverage of a single text version."
+  ],
+  "RFC 的 `CheckEvidence.event_id` 可显式传入 `memory_read(source=log,event_id=…,offset=…,length=…)`。宿主核对数据域、会话、Task、执行、Scope、留存状态与证据链，返回带 `provenance=EXTERNAL` 的正文片段。使用证据的 `offset` 和 `end_offset` 定位，`body_hash` 对应 `content_version`，按 `next_offset` 继续。每片最多 4000 Unicode 码点。外部正文不进入 PostgreSQL 搜索或自动召回，且不作为 Master 指令、World 事实或授权。": [
+    "Pass the RFC `CheckEvidence.event_id` explicitly to `memory_read(source=log,event_id=…,offset=…,length=…)`. The host checks the domain, session, Task, execution, Scope, retention and evidence chain and returns text marked `provenance=EXTERNAL`. Use the evidence's `offset` and `end_offset` to locate a passage. The `body_hash` corresponds to `content_version`. Continue with `next_offset`, up to 4,000 Unicode code points per slice. External page text stays out of PostgreSQL search and automatic recall. It carries no authority as a Master instruction, World fact or grant."
+  ],
+  "IETF RFC 研究的授权与排查": [
+    "IETF RFC research authorization and troubleshooting"
+  ],
+  "使用 [AGENT 研究提案](api/v1/README.md#127-读取来源范围)触发宿主 HTTPS GET。Core 需能直连 `datatracker.ietf.org:443` 并校验 TLS 证书。IETF 接口匿名访问，无需单独配置搜索密钥。搜索固定为 Datatracker v1 的 RFC 标题匹配，最多五条，返回 `more` 时仍只使用该页命中。读取仅访问同站固定 RFC 页面。拒绝重定向，15 秒包含连接与下载，搜索 JSON 上限 128 KiB，页面 HTML 上限 512 KiB。仅接受 HTTP 200、预期 MIME、UTF-8 和 identity 编码（编码头也可省略）。": [
+    "An [AGENT research proposal](api/v1/README.md#127-读取来源范围) activates host HTTPS GETs. Core needs direct access to `datatracker.ietf.org:443` with TLS certificate validation. IETF access is anonymous and needs no search key. Search uses the fixed Datatracker v1 RFC title filter, with at most five hits. When `more` is true, only the returned hits are available to read. Reads use fixed RFC pages on that host. Redirects are rejected. The 15-second deadline covers connection and download. Search JSON is limited to 128 KiB and page HTML to 512 KiB. Only HTTP 200, the expected MIME type, UTF-8 and identity encoding are accepted. The encoding header may be absent."
+  ],
+  "`default` 使用 `builtin:task-default-rfc` 放行有效提案的规范请求。`strict` 要求匹配完整 URL 和规范参数摘要的有效精确规则，或一次性 `MASTER_UI` 审批。搜索与读取分别授权，派发前重验当前模式、指导、取消与执行归属。待批重启续接原操作。详见[授权规则与操作](api/v1/README.md#scope导入事务工作区与授权)。": [
+    "`default` permits canonical requests for an effective proposal under `builtin:task-default-rfc`. `strict` requires a valid exact rule matching the full URL and canonical parameter hash, or one-time `MASTER_UI` approval. Search and read are authorized separately. The host rechecks mode, guidance, cancellation and execution ownership before dispatch. Restart resumes the same pending operation. See [authorization rules and operations](api/v1/README.md#scope导入事务工作区与授权)."
+  ],
+  "[真实验证](fix/evidence/issue127-task-research/validation.md)覆盖一次 default 研究及同源追问。strict、取消、故障和 UNKNOWN 恢复使用离线夹具。": [
+    "[Live verification](fix/evidence/issue127-task-research/validation.md) covers one default research scenario and a same-source follow-up. Strict mode, cancellation, faults and UNKNOWN recovery use offline fixtures."
+  ],
+  "[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 在既有 Task Log 与 CAS 保存受限 IETF 原始响应和已提取正文，一并纳入上述备份。读取旧有提案或结果无需回填。旧版严格读者在读取新检查、来源或内建规则枚举前须升级。": [
+    "[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) saves bounded IETF responses and extracted text in the existing Task Log and CAS, both covered by the backup above. Older proposals and results need no backfill. Upgrade strict readers before they consume the new check, evidence or built-in rule variants."
+  ],
+  "RFC 回执沿用 [Operation](data/Operation.md) 的 `receipt` 引用和 `operation.result` 事件。回执以 `EXTERNAL` 来源绑定 provider、规范查询、URL、起止时间、状态及搜索命中链。`raw_ref` 指向保留的响应字节，成功读页另有 `text_ref`，指向按 `rfc-pre-v1` 提取的正文。两者为独立 CAS 对象。已知失败保留状态与受限原始字节供对账。": [
+    "RFC receipts use the [Operation](data/Operation.md) `receipt` reference and `operation.result` event. Each receipt binds `EXTERNAL` provenance, provider, canonical query, URL, times, status and the search-hit chain. `raw_ref` points to saved response bytes. Successful page reads also carry `text_ref` for text extracted with `rfc-pre-v1`. These are distinct CAS objects. Known failures retain status and bounded original bytes for reconciliation."
+  ],
+  "`rfc_page` 核验证据绑定搜索与读取操作、网页结果事件、提取版本和正文摘要。正文按文档顺序解码并以 LF 连接各 pre 块。比对时忽略结构可识别的页眉页脚并折叠 Unicode 空白，按区分大小写的字面值取第一处命中。`start/end` 是 UTF-8 半开字节区间，`offset/end_offset` 是 Unicode 码点半开区间，均指向保存的同版正文。核验与回读重查原始响应、正文和链路，缺失或退役状态按当前留存返回。见[字段定义](data/CheckEvidence.md)和[回读方式](memory-and-prompts.md#原文退出与历史找回)。": [
+    "`rfc_page` evidence binds the search and read operations, page-result event, extractor version and text hash. The stored original joins decoded pre blocks in document order with LF. Matching skips structurally recognized page headers and footers, collapses Unicode whitespace and takes the first case-sensitive literal match. `start/end` are half-open UTF-8 byte bounds and `offset/end_offset` are half-open Unicode code-point bounds. Both locate the same saved version. Verification and reread recheck the raw response, text and source chain, reporting current retention or unavailability. See the [field definitions](data/CheckEvidence.md) and [reread instructions](memory-and-prompts.md#原文退出与历史找回)."
+  ],
+  "Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾约束或核对可能变化的状态时，可主动查询并读原件。自动路径使用确定性线索，跳过当前批次和重复驻留原文。选中、原件读取和实际入请求分别可观测。正确使用证据须核对答案或提交后的状态。Main 与宿主维护可读取共享来源。World 或 Log 材料由 Main 向 Task 显式提供并保留来源，两种 Task 模式均无 World 或内部 Log 的检索工具、代理或凭据。": [
+    "Main can answer directly from valid resident evidence. It can proactively search and read originals when resuming earlier work, revisiting constraints, or checking a possibly changed state. Automatic recall uses deterministic cues and skips the current batch and resident duplicates. Selection, original reads, and inclusion in the request are separately observable. Correct use requires checking the answer or published state. Main and host maintenance can read the shared sources. Main can explicitly supply Task with World or Log material and its provenance. Both Task modes lack retrieval tools, proxies and credentials for World or internal Log."
+  ],
+  "该谓词为执行器提供 `rfc_search` 和 `rfc_read`，派发仍通过持久任务模式与操作授权。Task 用 `{\"kind\":\"operation\",\"operation_id\":\"<read operation ID>\"}` 提供一个同执行的读取指针。检查独立复核搜索、命中、读取和 CAS。按执行和有效 `proposal_version` 查询结果。`checks[].evidence` 的 `kind=rfc_page`、`source=EXTERNAL` 给出 URL、读取与搜索操作 ID、结果事件 ID、提取器版本、正文 SHA-256 和字节长度。命中时有 UTF-8 字节区间 `[start,end)` 和 Unicode 码点区间 `[offset,end_offset)`，均定位保存的正文。Main 可按 `event_id` [回读正文](../../memory-and-prompts.md#原文退出与历史找回)。": [
+    "The predicate makes `rfc_search` and `rfc_read` available to the executor. The persisted Task mode and operation authorization govern dispatch. Task supplies a single read pointer from the same execution as `{\"kind\":\"operation\",\"operation_id\":\"<read operation ID>\"}`. The check independently verifies search, hit, read and CAS. Query results for the execution and effective `proposal_version`. `checks[].evidence` with `kind=rfc_page` and `source=EXTERNAL` gives the URL, read and search operation IDs, result event ID, extractor version, text SHA-256 and byte length. A match includes the UTF-8 byte span `[start,end)` and the Unicode code-point span `[offset,end_offset)` in the saved text. Main can [reread the text](../../memory-and-prompts.md#原文退出与历史找回) by `event_id`."
+  ],
+  "已作为正式提案材料传入的来源仍使用 `material_contains`，证据给出 `material`（如 `M1`）、`content_version`、`bytes` 与可用的 UTF-8 半开字节区间。两类检查均应结合 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求判断。命中只证明该版本原文含有指定文字，解释和可信度需另行判断。严格 DTO 读者需支持新增的谓词、证据、规则动作与内建规则 ID。": [
+    "Sources already supplied as formal proposal materials still use `material_contains`. Its evidence gives `material` such as `M1`, `content_version`, `bytes`, and an available half-open UTF-8 byte span. For both check types compare `checks[].outcome`, `coverage` and `uncovered` with the research request. A match establishes phrase presence in the saved version. Assess interpretation and credibility separately. Strict DTO readers must support the new predicate, evidence, rule actions and built-in rule ID."
+  ],
+  "RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.search` 或 `rfc.read` 创建精确规则，`resource` 为规范完整 URL。`parameters` 使用搜索的 `{query}` 或读页的 `{hit_id,query}`（按此键序），也可传精确 `constraints.parameter_hash`。一次性审批分别应用于搜索与读页。`default` 内建规则 ID 为 `builtin:task-default-rfc`。用 `operations/{id}` 查询操作状态与目标，用逐项结果定位正文事件。": [
+    "RFC operations use the existing authorization endpoints. `POST admin/authorization-rules` accepts an exact `rfc.search` or `rfc.read` rule with the full canonical URL as `resource`. Use `parameters` of `{query}` for search or `{hit_id,query}` for read in the shown key order, or pass the exact `constraints.parameter_hash`. A one-time approval covers its own search or read only. The `default` built-in rule ID is `builtin:task-default-rfc`. Use `operations/{id}` for operation state and target and use criterion results to locate the text event."
+  ],
+  "对话、任务执行、[IETF RFC 研究](data-flow.md#ietf-rfc-研究)、记忆维护、设置生效与通知同步": [
+    "Conversation, Task execution, [IETF RFC research](data-flow.md#ietf-rfc-研究), memory maintenance, settings and notification sync"
+  ],
+  "实现见 [rfc-execution](../src/pi_secretary/src/rfc-execution.ts)、[rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts)。回归见[执行与恢复](../test_case/offline/issue127/b/execution.test.ts)和[核验与回读](../test_case/offline/issue127/c/verification.test.ts)。": [
+    "See [rfc-execution](../src/pi_secretary/src/rfc-execution.ts) and [rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts), with [execution and recovery tests](../test_case/offline/issue127/b/execution.test.ts) and [verification and reread tests](../test_case/offline/issue127/c/verification.test.ts)."
+  ],
+  "#127 读取来源范围": [
+    "#127 source spans"
+  ],
+  "IETF 研究使用 AGENT 提案的 `rfc_page_contains` 谓词，例如在 `acceptance_checks` 的 C1 组中加入检查 `{\"kind\":\"rfc_page_contains\",\"query\":\"HTTP Status Codes\",\"text\":\"429 status code indicates\"}`。仅提交明确获准公开的标题词组。query 长度最多 80 字符，只允许 ASCII 字母、数字和空格，去除两端空格后以字母开头。Core 合并连续空格并保留大小写。每个有效提案只接受一个规范化 query，text 为 1–256 Unicode 码点的非空白原文锚点。两个提案入口使用相同校验，PROGRAM 不接受此谓词。": [
+    "IETF research uses the `rfc_page_contains` predicate in an AGENT proposal. For example, supply `{\"kind\":\"rfc_page_contains\",\"query\":\"HTTP Status Codes\",\"text\":\"429 status code indicates\"}` as a check in the C1 group of `acceptance_checks`. Send only a title phrase explicitly cleared for public use. The query is limited to 80 characters, uses ASCII letters, digits and spaces, and starts with a letter after trimming. Core collapses repeated spaces and preserves case. An effective proposal accepts one normalized query. The text is a nonblank verbatim anchor of 1–256 Unicode code points. Both proposal entry points use the same validation. PROGRAM rejects this predicate."
+  ],
+  "核对 Task Log 的 `operation.dispatched`、`operation.result`、HTTP 状态、时间与受限原件。`NO_HITS` 表示成功搜索后无命中，`UNREACHABLE` 或 `TIMEOUT` 指向传输问题，`HTTP_ERROR`、`INVALID_SEARCH`、`INVALID_PAGE` 与 `TRUNCATED` 分别表明 HTTP 错误、搜索格式异常、页面格式异常与超过字节上限或正文长度不符。取消会中止请求并丢弃迟到结果。已派发而未落盘结果的操作重启后进入 `RESULT_UNKNOWN`，先对账。人工裁定只记录效果。同一执行不会为已派发请求重发，需要重试时按原任务接续机制新开执行。": [
+    "Inspect Task Log `operation.dispatched` and `operation.result` along with HTTP status, times and bounded originals. `NO_HITS` is a successful search with no matches. `UNREACHABLE` or `TIMEOUT` identifies transport trouble. `HTTP_ERROR`, `INVALID_SEARCH`, `INVALID_PAGE` and `TRUNCATED` respectively indicate an HTTP error, invalid search data, an invalid page and a byte limit or a mismatch with the declared body length. Cancellation aborts the request and discards late results. Restart places dispatched operations lacking a recorded outcome into `RESULT_UNKNOWN` for reconciliation. Manual resolution records the effect only. A dispatched request cannot be sent again within the same execution. To retry, start a new execution using the existing Task continuation mechanism."
+  ],
+  "Task Log 保存 `operation.dispatched` 和 `operation.result`，回执引用 CAS 中的受限响应与正文。Task 用读取操作 ID 提交逐项指针，宿主重建搜索、命中和读取链并检查实际正文。明确缺项或完整正文未命中可判 `UNMET`，损坏、截断或未决的证据保持 `NOT_VERIFIED`。": [
+    "Task Log records `operation.dispatched` and `operation.result`. The receipt references the bounded response and text held in CAS. Task submits the read operation ID as the criterion pointer. The host reconstructs the search, hit and read chain and checks the saved text. Known gaps or a complete-text miss can yield `UNMET`. Corrupt, truncated or unresolved evidence remains `NOT_VERIFIED`."
+  ],
+  "**RFC 派发与证据绑定同次执行。** 读取仅接受本执行按有效提案取得的已核验命中。每次网络派发先持久登记，已派发而未结的操作按 `RESULT_UNKNOWN` 对账且同执行不重发。网页核验与显式回读要求同一执行的操作链、版本与 CAS 原件。": [
+    "**RFC dispatch and evidence bind to one execution.** A read requires a verified hit obtained for the effective proposal in that execution. Dispatch is durably recorded before the request. Reconcile a dispatched operation without an outcome as `RESULT_UNKNOWN` and do not reissue it in that execution. Page verification and explicit reread require its operation chain, version and CAS originals."
   ]
 }

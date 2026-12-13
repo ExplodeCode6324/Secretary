@@ -77,6 +77,9 @@
 25. **独立审阅不授予退出，修复必须绑定已核验的前向证据。** 历史修复及其发布帧同时绑定同会话的前序 journal 序号、摘要和事件上界。普通摘要覆盖、完整处理证明、检索水位和审阅进度各自记录。对齐完成不替代现有失败周期，也不将原件释放出 Main 上下文。
     实现见 [alignment-forward](../src/pi_secretary/src/alignment-forward.ts)、[memory-alignment-frame](../src/pi_secretary/src/memory-alignment-frame.ts)。回归见[发布与恢复](../test_case/offline/issue145/wp4-product.test.ts)、[四水位](../test_case/offline/issue145/wp4-watermarks-pg.test.ts)。
 
+26. **RFC 派发与证据绑定同次执行。** 读取仅接受本执行按有效提案取得的已核验命中。每次网络派发先持久登记，已派发而未结的操作按 `RESULT_UNKNOWN` 对账且同执行不重发。网页核验与显式回读要求同一执行的操作链、版本与 CAS 原件。
+    实现见 [rfc-execution](../src/pi_secretary/src/rfc-execution.ts)、[rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts)。回归见[执行与恢复](../test_case/offline/issue127/b/execution.test.ts)和[核验与回读](../test_case/offline/issue127/c/verification.test.ts)。
+
 图片附件的容量预留、不可变 CAS 绑定、K=0 驻留与安全撤回约束见[本地图片附件](api/v1/attachments.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
