@@ -1,7 +1,16 @@
-import { completedProofs, proofSources } from "./maintenance-cycle.ts";
+import {
+  completedProofs,
+  proofSources,
+  type CycleSource,
+} from "./maintenance-cycle.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { attachmentMessage, attachmentForm } from "./attachment-form.ts";
-import { isHostNoticeMessage } from "./input-origin.ts";
+import {
+  isHostNoticeMessage,
+  environmentDelivery,
+  handledEnvironmentText,
+  plainInputMessage,
+} from "./input-origin.ts";
 import { contentText, type Api, type Model } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "./model.ts";
 import type {
@@ -25,12 +34,13 @@ import {
 } from "./attachment-form.ts";
 
 export type CoverageSnapshot = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   session_id: string;
   journal_sequence: number;
   journal_digest: string;
   settings_application_id?: string;
   cycle_proof_refs?: ObjectRef[];
+  environment_input_ids?: string[];
 };
 export type InputProjectionReceipt = {
   version: 1 | 2;
@@ -66,28 +76,27 @@ export function inputMessage(
       AgentMessage,
       { role: "user" }
     >;
-  return {
-    role: "user",
-    content: store.bytes(input.payload).toString(),
-    timestamp: Date.parse(input.received_at),
-    secretary_input: {
-      version: 1,
-      session_id: input.session_id,
-      input_id: input.id,
-      content_sha256: input.payload.sha256,
-    },
-  } as Extract<AgentMessage, { role: "user" }>;
+  return plainInputMessage(input, store.bytes(input.payload).toString());
 }
 function inputs(store: Store, sessionID: string) {
   return store
     .indexed<Input>("Input", "session_id", [sessionID])
-    .filter((i) => i.session_id === sessionID && i.producer === "MASTER");
+    .filter(
+      (i) =>
+        i.session_id === sessionID &&
+        (i.producer === "MASTER" || i.producer === "ENVIRONMENT"),
+    );
 }
 // Untagged legacy messages require a unique occurrence identity. Text alone is never authority.
 function identify(
   store: Store,
   sessionID: string,
   message: AgentMessage,
+  proof?: {
+    snapshot: CoverageSnapshot;
+    source?: CycleSource;
+    candidates: Set<string>;
+  },
 ): Input | undefined {
   if (message.role !== "user" || isVerifiedTurnContextMessage(store, message))
     return;
@@ -110,13 +119,38 @@ function identify(
       tag.version === 1 &&
       tag.session_id === sessionID &&
       input?.session_id === sessionID &&
-      input.producer === "MASTER" &&
       !input.attachments?.length &&
       tag.content_sha256 === input.payload.sha256 &&
       hash(text) === input.payload.sha256 &&
       message.timestamp === Date.parse(input.received_at)
-    )
-      return input;
+    ) {
+      if (input.producer === "MASTER") return input;
+      if (
+        input.producer !== "ENVIRONMENT" ||
+        (proof &&
+          (!proof.candidates.has(input.id) ||
+            proof.source?.extraction_key !== null))
+      )
+        return;
+      const original =
+        !proof && input.state === "CLAIMED"
+          ? environmentDelivery(store, input)
+          : handledEnvironmentText(
+              store,
+              input,
+              proof?.snapshot.journal_sequence,
+            );
+      // Settings may use an occurrence key. Both paths need the exact tagged
+      // main.message CAS, never the legacy fingerprint that omits the tag.
+      if (
+        original &&
+        hash(JSON.stringify(message)) === original.message.payload.sha256 &&
+        (!proof ||
+          proof.source?.id === original.message.event_id ||
+          /^[a-f0-9]{64}:[1-9][0-9]*$/.test(proof.source?.id ?? ""))
+      )
+        return input;
+    }
     return;
   }
   const candidates = store
@@ -165,11 +199,20 @@ function coveredInputs(
   const cached = cache.get(key);
   if (cached) return cached;
   const result = new Set<string>();
-  const observe = (message: AgentMessage) => {
-    const input = identify(store, snapshot.session_id, message);
+  // Older snapshots deliberately stay MASTER-only. Their coverage minus
+  // window calculation must never infer an exit for an unconsidered producer.
+  const candidates = new Set(
+    snapshot.version === 3 ? snapshot.environment_input_ids : [],
+  );
+  const observe = (message: AgentMessage, source?: CycleSource) => {
+    const input = identify(store, snapshot.session_id, message, {
+      snapshot,
+      source,
+      candidates,
+    });
     if (input && input.state !== "WITHDRAWN") result.add(input.id);
   };
-  if (snapshot.version === 2) {
+  if (snapshot.version === 2 || snapshot.version === 3) {
     for (const ref of snapshot.cycle_proof_refs ?? [])
       for (const source of proofSources(
         store,
@@ -177,7 +220,7 @@ function coveredInputs(
         snapshot.session_id,
         snapshot.journal_sequence,
       ))
-        observe(store.read<AgentMessage>(source.message_ref));
+        observe(store.read<AgentMessage>(source.message_ref), source);
     cache.set(key, result);
     if (cache.size > 256) cache.delete(cache.keys().next().value!);
     return result;
@@ -326,13 +369,17 @@ function rewrite(
   messages: AgentMessage[],
   keep: (input: Input, index: number) => boolean,
   pending?: SettingsSource,
+  identities = new Map<AgentMessage, Input | undefined>(),
 ): AgentMessage[] {
   const historical = pending
     ? new Map(
         messages
           .filter(
             (m) =>
+              !pending.retained_ref &&
+              pending.anchors.length > 0 &&
               m.role === "user" &&
+              !("secretary_input" in m) &&
               m.content === historicalMasterText(pending.anchors),
           )
           .map((m) => [m, pending.anchors]),
@@ -357,7 +404,9 @@ function rewrite(
           ]
         : [];
     }
-    const input = identify(store, sessionID, message);
+    if (!identities.has(message))
+      identities.set(message, identify(store, sessionID, message));
+    const input = identities.get(message);
     return !input || keep(input, index) ? [message] : [];
   });
 }
@@ -424,7 +473,10 @@ function exitedInputs(
     const snapshot = store.read<CoverageSnapshot>(current.coverage_ref);
     if (
       snapshot.session_id !== value.session_id ||
-      snapshot.journal_sequence > current.considered_journal_sequence
+      snapshot.journal_sequence > current.considered_journal_sequence ||
+      (snapshot.version === 3 &&
+        (current.version !== 2 ||
+          snapshot.journal_sequence !== current.considered_journal_sequence))
     )
       throw Error("INPUT_PROJECTION_SOURCE_MISMATCH");
     const coverage = coveredInputs(store, snapshot),
@@ -480,16 +532,24 @@ export function selectInputProjection(args: {
 }): { messages: AgentMessage[]; receiptRef?: ObjectRef } {
   const { store, consciousness: cs, model, protectedFromIndex, pending } = args;
   const protectedIDs = new Set<string>();
+  const identities = new Map<AgentMessage, Input | undefined>();
+  const occurrences = new Map<string, number>();
   rewrite(
     store,
     cs.session_id,
     cs.id,
     args.messages,
     (i, index) => {
+      // The active request can report a claimed occurrence as resident.
+      // It is never a source in this receipt until handling completes.
+      if (i.producer === "ENVIRONMENT" && i.state !== "HANDLED") return true;
       if (index >= protectedFromIndex) protectedIDs.add(i.id);
+      if (i.producer === "ENVIRONMENT")
+        occurrences.set(i.id, (occurrences.get(i.id) ?? 0) + 1);
       return true;
     },
     pending?.source,
+    identities,
   );
   const previous = receipt(store, cs);
   const oldExits = previous ? exitedInputs(store, previous) : new Set<string>();
@@ -500,6 +560,7 @@ export function selectInputProjection(args: {
     args.messages,
     (i) => !oldExits.has(i.id),
     pending?.source,
+    identities,
   );
   if (!args.searchReady)
     return { messages, receiptRef: cs.input_projection_ref };
@@ -511,8 +572,15 @@ export function selectInputProjection(args: {
     ).length
   )
     return { messages, receiptRef: cs.input_projection_ref };
+  // Explicit candidates prevent absent, ambiguous or malformed occurrences
+  // from becoming silent exits when the receipt is replayed after restart.
+  const candidates = [...occurrences].flatMap(([id, n]) =>
+    n === 1 && !oldExits.has(id) ? [id] : [],
+  );
   const snapshot: CoverageSnapshot = {
-    version: 2,
+    ...(candidates.length
+      ? { version: 3 as const, environment_input_ids: candidates }
+      : { version: 2 as const }),
     session_id: cs.session_id,
     journal_sequence: store.sequence,
     journal_digest: store.digest,
@@ -534,6 +602,7 @@ export function selectInputProjection(args: {
       return true;
     },
     pending?.source,
+    identities,
   );
   const config = inputWindowConfig(),
     selected = new Set<string>();
@@ -545,6 +614,7 @@ export function selectInputProjection(args: {
     (i, index) =>
       protectedIDs.has(i.id) || i.state !== "HANDLED" || !coverage.has(i.id),
     pending?.source,
+    identities,
   );
   const baseBudget = requestBudget(model, mandatory);
   const allowance = Math.min(
@@ -573,6 +643,7 @@ export function selectInputProjection(args: {
         !coverage.has(i.id) ||
         trial.has(i.id),
       pending?.source,
+      identities,
     );
     const cost =
       requestBudget(model, next).estimated_tokens - baseBudget.estimated_tokens;
@@ -589,13 +660,20 @@ export function selectInputProjection(args: {
       !coverage.has(i.id) ||
       selected.has(i.id),
     pending?.source,
+    identities,
   );
   // Protected IDs are resident too; otherwise applying this receipt could drop
   // a protected turn immediately after selecting it.
   const value: InputProjectionReceipt = {
     version: 2,
     session_id: cs.session_id,
-    policy_id: hash(JSON.stringify({ config, budget: baseBudget.policy_id })),
+    policy_id: hash(
+      JSON.stringify({
+        config,
+        budget: baseBudget.policy_id,
+        ...(snapshot.version === 3 ? { coverage: 3 } : {}),
+      }),
+    ),
     considered_journal_sequence: store.sequence,
     coverage_ref: store.put(snapshot),
     window_input_ids: [...new Set([...selected, ...protectedIDs])],

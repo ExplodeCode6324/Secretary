@@ -149,6 +149,8 @@ The ordinary extraction plan allows up to 64 groups. Deterministic `COMPLETE_SOU
 
 Exited text remains retrievable from the journal and CAS. A v2 receipt binds frozen cycle proofs, the retention window and a published predecessor receipt. While search is unavailable, verified historical exits still apply and new exits pause. Ordinary cropping still requires summary coverage to be ready. Complete processing is evaluated per source, so earlier unfinished sources can remain resident after later sources exit.
 
+After the same Main session handles plain `ENVIRONMENT` text from an ordinary `host.accept` call, it can search and read slices of the original `input.accepted` event. The host verifies the command receipt, a unique HOST acceptance event in the same transaction, the original payload, receipt time, complete input tag and delivered `main.message`. The message projection stays derived. Matching text, missing tags, a summary prefix or a historical Master wrapper cannot substitute for that evidence. Summaries still label this material as a HOST notice. It cannot supply commitment extraction, Master quotes, constraints, authorization, memory admission or instructions for new work. Scope import results, timers, scheduler feedback, attachments and failure actions retain their existing rules.
+
 | Tool | Current read behavior |
 | --- | --- |
 | `memory_state` | Bounded read of item and commitment authority by ID, kind or state (at most 20 entries and 16 KiB per page, cursor bound to the revision, stale cursors require a reread), returning revision, obligation scope and source linkage; writes no record and refreshes no activity |

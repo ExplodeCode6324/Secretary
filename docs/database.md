@@ -186,7 +186,7 @@ application_id uuid PRIMARY KEY,
 
 `mem.document` 保存原文、独立 Task 摘要及各自的规范化文本。原件身份与关联用于去除重复 Task 投影并处理撤回。`mem.chunk` 保留分块投影。`mem.unavailable` 记录缺失、退役、格式受限等覆盖空洞。`mem.checkpoint` 绑定数据域、策略版本与 journal 摘要。这些表均可从 journal/CAS 重建。
 
-策略 2 以转义的 `ILIKE` 为字面模式，以 NFKC、词项覆盖、中文双字和无歧义别名为词法模式。搜索在一个只读 `REPEATABLE READ` 事务内捕获检查点和结果，再按当前权威复核命中。排序使用整篇正文，支持分块相距较远的匹配。检索片段的偏移指向原始字段，Task 摘要命中用 `read_offset` 回读原件。
+策略 3 在 `input.handled` 事务的水位索引同域已核验的普通 HOST 文本，保留 `input.accepted` 原事件的身份与顺序。旧索引从 journal/CAS 重建。字面模式继续使用转义的 `ILIKE`，词法模式使用 NFKC、词项覆盖、中文双字和无歧义别名。搜索在一个只读 `REPEATABLE READ` 事务内捕获检查点和结果，再按当前权威复核命中。排序使用整篇正文，支持分块相距较远的匹配。检索片段的偏移指向原始字段，Task 摘要命中用 `read_offset` 回读原件。
 
 现有索引通过幂等初始化，并在策略或覆盖不匹配时重建。查询报告实际读取的索引水位、来源上界及不完整状态。PostgreSQL 故障时仍可确定性列举和读取 World 与 Log 原件。退役、撤回、不可读或派生内容按来源合同处理。
 
