@@ -8,9 +8,9 @@
 
 `ExplodeCode6324/Secretary` · `codex/issue129-task-evidence` → `main` · 目标基线 / Base `b4fd38db282083342447684fb3cd4a6f6569607d`
 
-当时产品候选及 e3 冻结为 `7ccbcc7ce1521180a4573497560042ea939d572f`，此后追加中英文文档与证据。送独立 reviewer 时在私有回执中记录实际检出的完整 HEAD，并用 `git diff --name-status 7ccbcc7..HEAD` 核对后续范围。当前为本地 PR 材料，待准确 HEAD 独立复核及托管 CI。
+e3 冻结和 E 全组定向回归对应 `7ccbcc7ce1521180a4573497560042ea939d572f`。此后仅追加双语文档和证据至 `894fabb`，R1 在该版本给出 `PASS_PENDING_CI`。按意见在 `00bdb9b694b4a91800abe9e2038af5703b700e8f` 修订分页，`48ec6ff` 记录验证。准确 R2 HEAD、复核范围和结论以独立回执为准，托管 CI 以 PR 的同版本运行记录为准。
 
-Product candidate and e3 freeze `7ccbcc7ce1521180a4573497560042ea939d572f` were followed by bilingual documentation and evidence. Record the full checked-out HEAD in the independent review receipt and verify the later scope with `git diff --name-status 7ccbcc7..HEAD`. This local package is pending independent review of the exact HEAD and hosted CI.
+The e3 freeze and full targeted E suite used `7ccbcc7ce1521180a4573497560042ea939d572f`. Bilingual docs and evidence followed at `894fabb`, where R1 returned `PASS_PENDING_CI`. The paging revision is `00bdb9b694b4a91800abe9e2038af5703b700e8f`, with verification recorded in `48ec6ff`. Use the independent R2 receipt for its exact reviewed HEAD, scope and verdict and the PR’s hosted runs for CI on that revision.
 
 ## 变更与复核入口 / Changes and review entry points
 
@@ -33,4 +33,10 @@ git diff --check b4fd38d...HEAD
 
 [Final targeted regression](regress-final.md) passed 215/215 at `7ccbcc7`. Its first preflight stopped before database setup due to the copied output-directory assumption, which was corrected. [Earlier regression](regress.md) records `ed87c1f`'s 213/213 and an offline rehearsal. The [prompt retest](a-contracts.md#e2-后提示修订--prompt-revision-after-e2) records `7e80426`'s 39/39, and [C](c-harness.md) records 8/8 on its revised harness. Live [e1](live-e1.md) and [e2](live-e2.md) failed. [e3](live-e3.md) passed one live case on `7ccbcc7` with two intermediate wording errors. The matrix covers denominators, first failures, recovery and untested scope.
 
-本地核对记录提交后进入独立 reviewer 复核。归档恢复、托管 CI、Master 终审、合并及结项使用各自回执。 / After the local evidence is committed, an independent reviewer checks the candidate. Archive restore, hosted CI, Master’s decision, merge and issue closure have separate receipts.
+[R1 实施复核](implementation-review.md)覆盖原候选。分页修订后 D8b 从 0/1 到 1/1，定向回归 29/29，无跳过。交付时已确认的缺项读取 `delivery_status`。 `json_equals` 通过证明交付值匹配 Main 的预期。独立推导或语义仍需另有证据。[分页复测](d-queries.md#r1--缩页保留逐项证据--retain-evidence-when-shortening-a-page)
+
+[另记的归档回执](archive.md)覆盖历史包与最终回归包的 NAS 验读、恢复及首错。R2、托管 CI、Master 终审、合并及结项使用各自回执。
+
+[R1 implementation review](implementation-review.md) covered the original candidate. The paging fix moved D8b from 0/1 to 1/1 and passed the 29/29 targeted group with zero skips. Use `delivery_status` for gaps confirmed at delivery. A passing `json_equals` shows that delivery matched Main’s expected value. Independent derivation and meaning require their own evidence. [Paging regression](d-queries.md#r1--缩页保留逐项证据--retain-evidence-when-shortening-a-page)
+
+The [archive receipt](archive.md) records NAS readback, restore and the first failure for the historical and final regression packages. R2, hosted CI, Master’s decision, merge and closure have separate records.

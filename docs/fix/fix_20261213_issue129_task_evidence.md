@@ -49,4 +49,6 @@
 
 真实运行绑定各自冻结。e1（`ed87c1f`）和 e2（`40f0a5f`）均失败并保留。e3（`7ccbcc7`）通过一次真实部分交付和两轮汇报，交付版仍可核验，工作区改写后当前结论降级。中间受理确认与 M2 有两处表述错误。最终候选定向 215/215，旧候选 213/213、提示修订 39/39、C 修订 8/8 各自登记，详见[候选验收矩阵](evidence/issue129-task-evidence/acceptance.md)及[本地 PR 送审材料](evidence/issue129-task-evidence/local-pr.md)。
 
-双语文档随候选交付，API 手册提供 #127 读取样例。归档回执、独立实现复核、托管 CI、Master 终审、合并、合并后 CI、关闭与部署按实际状态补记。完整 benchmark 按本轮范围未运行。
+双语文档随候选交付，API 手册提供 #127 读取样例。[独立 R1](evidence/issue129-task-evidence/implementation-review.md)审阅 `894fabb`，结论为 `PASS_PENDING_CI`。采纳分页意见，`00bdb9b` 修订后 D8b 从 0/1 到 1/1，定向 29/29。保留历史交付判定及客观检查范围的两项解释。[私有归档回执](evidence/issue129-task-evidence/archive.md)已核查两包的 NAS 读回与恢复。
+
+R2 按独立回执所列的准确 HEAD、范围与结论判定，托管 CI 以关联 PR 的同版本运行记录为准。Master 终审、合并、合并后 CI、关闭与部署另记。完整 benchmark 按本轮范围未运行。
