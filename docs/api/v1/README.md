@@ -129,6 +129,8 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 - **工作区投影**：任务详情、执行/结果视图与任务浏览返回 `scope_kind`（`SHARED`/`NONE`/`DIRECTORY`）、`scope_name` 与 `workspace_info`（宿主机绝对 `path`、`root_kind`、`location=CORE_HOST`、`availability=planned|verified|unavailable`、`reason`）。
 - **授权与效果裁定**：`POST authorizations/{id}/decision` 校验 `expected_revision` 与 `display_hash`，支持 `APPROVE`/`REJECT`/`REVOKE`；`APPROVE` 可附 `remember`（如 shell `{prefix_tokens:2,expires_at:null}` 或 write `{path_prefix:"src",expires_at:null}`）同事务生成持久规则，`POST admin/authorization-rules/{id}/disable` 停用规则。`POST operations/{id}/verify-write` 按绑定根核验写入，`POST operations/{id}/resolve` 裁定 `RESULT_UNKNOWN`（`APPLIED`/`NOT_APPLIED`/`PARTIAL`/`UNVERIFIED`）。
 
+Task 执行落盘为 `CANCELLED` 时，同一事务将该执行仍在 `WAIT_AUTH` 或 `AUTHORIZED` 的未派发 `file.write`、`shell.run`、`program.run`、`rfc.search` 和 `rfc.read` 操作置为 `CANCELLED`，并关闭其未使用审批。因执行指导而被取代的操作，其未使用审批也会关闭。待批或已批未用的审批更新为 `REVOKED`，已到期则为 `EXPIRED`。关闭后提交新的 `APPROVE` 会被拒绝，即使携带 `remember` 或使用当前 revision。已创建的长期规则按其有效期和独立停用接口管理。
+
 RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.search` 或 `rfc.read` 创建精确规则，`resource` 为规范完整 URL。`parameters` 使用搜索的 `{query}` 或读页的 `{hit_id,query}`（按此键序），也可传精确 `constraints.parameter_hash`。一次性审批分别应用于搜索与读页。`default` 内建规则 ID 为 `builtin:task-default-rfc`。用 `operations/{id}` 查询操作状态与目标，用逐项结果定位正文事件。
 
 ## 增量同步、通知与唤醒

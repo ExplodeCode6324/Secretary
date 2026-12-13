@@ -87,6 +87,8 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 | 提醒与推送 | `GET wakeups`；`POST wakeups/{id}/cancel`；推送配置见[服务端推送](api/v1/push.md) |
 | 程序与管理 | `POST admin/programs`、`admin/world/migrate`、`core/stop` |
 
+取消 Task 执行可用 `POST executions/{id}/cancel`。随执行进入 `CANCELLED` 而关闭的未用审批会从 Master 待办移除。可用 `GET executions/{id}` 和 `GET authorizations/{id}` 核对状态。已派发且效果未知的操作仍须对账。见[取消后的审批状态](api/v1/README.md#scope导入事务工作区与授权)。
+
 `DIRECTORY` Scope 绑定已有物理根目录，创建与修改时检查重叠与占用冲突；`default_write=ask` 关闭默认根内写入放行。以下示例向运行中的 Core 登记仓库内置合成程序：
 
 ```sh

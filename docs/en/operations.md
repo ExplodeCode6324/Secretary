@@ -91,6 +91,8 @@ All write POSTs require a UUID `request_id`; retries for the same intent reuse t
 | Wakeups & push | `GET wakeups`; `POST wakeups/{id}/cancel`; see [server push](api/v1/push.md) |
 | Programs & admin | `POST admin/programs`, `admin/world/migrate`, `core/stop` |
 
+Use `POST executions/{id}/cancel` to cancel a Task execution. Unused approvals closed when the execution reaches `CANCELLED` disappear from Master attention. Check status with `GET executions/{id}` and `GET authorizations/{id}`. Reconcile any dispatched operation whose effect is still unknown. See [approval state after cancellation](api/v1/README.md#scopes-import-transactions-workspaces-and-authorization).
+
 A `DIRECTORY` Scope binds an existing physical root and checks for overlaps and active occupancy on creation/updates; `default_write=ask` disables default root write allowance. Example registering the bundled synthetic program:
 
 ```sh

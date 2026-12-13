@@ -3043,5 +3043,11 @@
   ],
   "**RFC 派发与证据绑定同次执行。** 读取仅接受本执行按有效提案取得的已核验命中。每次网络派发先持久登记，已派发而未结的操作按 `RESULT_UNKNOWN` 对账且同执行不重发。网页核验与显式回读要求同一执行的操作链、版本与 CAS 原件。": [
     "**RFC dispatch and evidence bind to one execution.** A read requires a verified hit obtained for the effective proposal in that execution. Dispatch is durably recorded before the request. Reconcile a dispatched operation without an outcome as `RESULT_UNKNOWN` and do not reissue it in that execution. Page verification and explicit reread require its operation chain, version and CAS originals."
+  ],
+  "取消 Task 执行可用 `POST executions/{id}/cancel`。随执行进入 `CANCELLED` 而关闭的未用审批会从 Master 待办移除。可用 `GET executions/{id}` 和 `GET authorizations/{id}` 核对状态。已派发且效果未知的操作仍须对账。见[取消后的审批状态](api/v1/README.md#scope导入事务工作区与授权)。": [
+    "Use `POST executions/{id}/cancel` to cancel a Task execution. Unused approvals closed when the execution reaches `CANCELLED` disappear from Master attention. Check status with `GET executions/{id}` and `GET authorizations/{id}`. Reconcile any dispatched operation whose effect is still unknown. See [approval state after cancellation](api/v1/README.md#scope导入事务工作区与授权)."
+  ],
+  "Task 执行落盘为 `CANCELLED` 时，同一事务将该执行仍在 `WAIT_AUTH` 或 `AUTHORIZED` 的未派发 `file.write`、`shell.run`、`program.run`、`rfc.search` 和 `rfc.read` 操作置为 `CANCELLED`，并关闭其未使用审批。因执行指导而被取代的操作，其未使用审批也会关闭。待批或已批未用的审批更新为 `REVOKED`，已到期则为 `EXPIRED`。关闭后提交新的 `APPROVE` 会被拒绝，即使携带 `remember` 或使用当前 revision。已创建的长期规则按其有效期和独立停用接口管理。": [
+    "When a Task execution commits `CANCELLED`, the same transaction marks its undispatched `file.write`, `shell.run`, `program.run`, `rfc.search` and `rfc.read` operations in `WAIT_AUTH` or `AUTHORIZED` as `CANCELLED` and closes their unused approvals. It also closes unused approvals for operations superseded by guidance. Pending and approved-but-unused approvals become `REVOKED`, or `EXPIRED` if past their deadline. A new `APPROVE` after closure is rejected even with `remember` or the current revision. Existing persistent rules follow their own expiry and disable endpoint."
   ]
 }
