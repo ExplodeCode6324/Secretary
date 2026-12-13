@@ -31,3 +31,24 @@ git diff --cached --check
 - 首错按发生顺序保留。首次回归 4 个文件因 Pi 子仓库本地工作区链接指向未构建的 `pi-ai/dist` 而未加载，另外 2 项通过。将该子仓库本检出的未跟踪依赖目录移到私有忽略目录保留，使用与 CI 相同的根锁定依赖。重跑 60/61，旧来源 REDO 未解除提醒。恢复旧来源规范化并保留正式引用位置后修复。新测试初次编译有两处 TS2322，Pi 要求 JSON 入参，已按实际序列化边界传入。
 - First failures were retained locally. Four suites initially failed to load because local Pi workspace links shadowed the pinned package with a missing build. Two tests passed. The ignored nested dependency directory was moved aside locally, leaving the CI-style root dependencies. The rerun passed 60/61. Legacy REDO retained a reminder because inherited sources had been discarded. Restoring legacy normalization while preserving formal source positions fixed it. Initial compilation of new fixtures also produced two TS2322 errors. Passing JSON-serialized tool arguments at the wire boundary fixed them.
 - A 仅覆盖合同、提案与声明提交。B 的客观核验和持久化、D 的有效性投影及记忆回归、真实模型、PG、完整 benchmark、CI、部署均为本包 `NOT_TESTED`。 / A covers contracts, proposals and submission. Verification and persistence, freshness projections and memory regressions, live models, PostgreSQL, full benchmark, CI and deployment remain outside this package’s evidence.
+
+## e2 后提示修订 / Prompt revision after e2
+
+2026-12-13 · e2 `40f0a5fb8b3c30a5fd2f078bf35524782412455d` → `7e804260e73c483626af2ba92a549452941a6094`.
+
+- **e2 仍为 FAILED。** Main 漏掉受限交付的登记检查。Task 首次提交含 `met=false` 却报 SUCCEEDED，Core 拒绝并返回 `UNMET_ACCEPTANCE_CRITERION`。第二次请求被单次提交保护挡下，未执行。工作区写入没有形成登记交付。
+- **e2 remains FAILED.** Main omitted the registration check for a restricted delivery. Core rejected the first SUCCEEDED submission containing a false assessment. The single-submission guard prevented a second invocation. Workspace writes alone produced no registered delivery.
+- 本次仅调整 Main 和 Task 的工具说明与系统提示，并新增 A12 回归。逐项保留客观检查，包括受限交付。`artifact_exists` 仅核对本执行登记产物，不授予访问权。任何 `met=false` 都要求 FAILED，仍登记允许且已完成的产物。无专用题目或标准答案。合同、执行授权、判定器、单次保护和预算不变。系统提示参与运行时摘要，后续验收须用新冻结。
+- The two tool descriptions and system prompts now retain checks for every objectively checkable criterion, including blocked deliveries. Registration checks address only this execution's registered artifacts and confer no access. A false assessment requires FAILED even for an expected restriction. Permitted completed work still ships. No scenario answers, contract changes, authorization changes, oracle changes, guard or budget changes. Prompt hashes change, so the next live trial needs a new freeze.
+
+```sh
+npm run check
+npx prettier --check src/pi_secretary/src/{instructions,main-tools,task-prompt,executor-tools}.ts test_case/offline/issue129/a/contracts.test.ts
+npx tsx --test --test-concurrency=1 test_case/offline/{issue129/a/contracts,issue129/b/artifacts,issue129/d/queries,runtime/instructions}.test.ts
+npx tsx --test --test-name-pattern=A12 test_case/offline/issue129/a/contracts.test.ts
+npx tsx --test --test-name-pattern='SIGKILL after draft save' test_case/offline/runtime/instructions.test.ts
+```
+
+首次组合 37/39。A12 正则误将 `C1..Cn` 的点视作句末，已修正。组合测试运行中对 Main 提示的编辑造成父子进程运行时摘要不一致，崩溃恢复触发 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`。固定源码后两个单项分别 1/1，组合重跑 39/39，无跳过。编译和格式通过。A12 核对实际工具说明与系统提示，并用合成自评和允许的文件验证首次 FAILED 提交仍分别得到 VERIFIED、UNMET 和 NOT_VERIFIED。未外调，真实模型是否采纳仍为 `NOT_TESTED`。
+
+The initial group passed 37/39. A12 misread the dots in the criterion range as a sentence boundary. Its assertion was corrected. Editing the Main prompt during the run produced different parent and child runtime hashes in crash recovery, correctly blocking the upgrade. With unchanged sources each isolated retest passed 1/1, and the full group passed 39/39 without skips. Type and formatting checks passed. A12 checks both tools and prompts, then submits synthetic assessments once with a permitted fixture file and confirms the three distinct delivery statuses above. Live model adherence remains untested in this revision. No provider requests were sent.
