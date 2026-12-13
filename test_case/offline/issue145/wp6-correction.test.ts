@@ -20,7 +20,9 @@ import {
   textReply,
 } from "../issue147/helpers/regression-harness.ts";
 import {
+  assertBelowMaintenance,
   fixture,
+  maintenanceFixture,
   input,
   until,
   findings,
@@ -308,7 +310,7 @@ test("malformed proposals, invalid verdicts and unoffered IDs elicit fixed hints
 });
 
 test("older independent evidence survives newer progress and a fresh Master source can reinstate the original value", () =>
-  fixture(async (app, s) => {
+  maintenanceFixture(async (app, s) => {
     const { store } = app;
     const original = "Use violet",
       revised = "Use silver",
@@ -339,6 +341,7 @@ test("older independent evidence survives newer progress and a fresh Master sour
     store.commit([
       revise(memory(app), { items: [item], memory_updated_at: activity }),
     ]);
+    assertBelowMaintenance(app);
     const row = () =>
       memory(app).items.find((i) => i.item_id === item.item_id)!;
     const replace = async (
@@ -382,6 +385,7 @@ test("older independent evidence survives newer progress and a fresh Master sour
     assert.deepEqual(row().decisions, [revised]);
     assert.equal(memory(app).memory_updated_at, activity);
     const fresh = await input(app, "Reinstate the initial choice. " + original);
+    assertBelowMaintenance(app);
     await replace(fresh, revised, original);
     assert.deepEqual(row().decisions, [original]);
     assert.deepEqual(row().constraints, [qualifier]);
