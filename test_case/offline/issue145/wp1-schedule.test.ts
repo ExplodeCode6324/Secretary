@@ -1,5 +1,6 @@
 import test from "node:test";
 import { refused } from "./helpers/http-refusal.ts";
+import { assertBelowMaintenance, maintenanceModel } from "./helpers/wp4.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -95,7 +96,11 @@ const signal = () => {
 
 async function fixture(
   run: (
-    open: (seconds?: string, stream?: StreamFn) => Promise<App>,
+    open: (
+      seconds?: string,
+      stream?: StreamFn,
+      model?: typeof fixtureModel,
+    ) => Promise<App>,
     dir: string,
   ) => Promise<void>,
 ) {
@@ -108,11 +113,11 @@ async function fixture(
   };
   try {
     set("10");
-    await run(async (seconds, stream = fixtureStream) => {
+    await run(async (seconds, stream = fixtureStream, model = fixtureModel) => {
       await app?.close();
       app = undefined;
       set(seconds);
-      app = await App.open(dir, { model: fixtureModel, stream });
+      app = await App.open(dir, { model, stream });
       return app;
     }, dir);
   } finally {
@@ -649,7 +654,7 @@ test("Main and Settings preempt resumed work; a stopped schedule retains the own
 
 test("full refresh delegates its own Settings transaction without waiting for itself or admitting alignment", () =>
   fixture(async (open) => {
-    const app = await open("5");
+    const app = await open("5", fixtureStream, maintenanceModel);
     const { host, store } = app;
     host.accept("fixture refresh");
     await host.drain();
@@ -691,6 +696,7 @@ test("full refresh delegates its own Settings transaction without waiting for it
       store.all<SettingsApplication>("SettingsApplication").at(-1)?.state,
       "APPLIED",
     );
+    assertBelowMaintenance(app);
     await tick(app);
     assert.equal(aligned, 1);
   }));

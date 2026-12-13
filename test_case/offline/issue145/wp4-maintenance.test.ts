@@ -6,7 +6,6 @@ import type {
   CompactionJob,
   Input,
 } from "../../../src/pi_secretary/src/contracts.ts";
-import { fixtureModel } from "../../../src/pi_secretary/src/model.ts";
 import {
   requestBudget,
   budgetConfig,
@@ -31,7 +30,9 @@ import {
   summaryReply,
 } from "../issue147/helpers/regression-harness.ts";
 import {
+  assertBelowMaintenance,
   fixture,
+  maintenanceFixture,
   tick,
   until,
   input,
@@ -68,8 +69,9 @@ async function apply(app: App) {
   assert.equal(getInstructions(app.store).content, content);
 }
 for (const kind of ["cadence", "pressure"]) {
+  const run = kind === "pressure" ? maintenanceFixture : fixture;
   test(kind + " runs an actual ordinary summary before due alignment", () =>
-    fixture(async (app, s) => {
+    run(async (app, s) => {
       const { host } = app;
       await input(
         app,
@@ -85,7 +87,7 @@ for (const kind of ["cadence", "pressure"]) {
         kind === "pressure"
           ? String(
               Math.ceil(
-                requestBudget(fixtureModel, host.previewContext())
+                requestBudget(host.model, host.previewContext())
                   .estimated_tokens / 0.7,
               ),
             )
@@ -95,7 +97,7 @@ for (const kind of ["cadence", "pressure"]) {
           process.env.SECRETARY_SUMMARY_INPUT_TOKENS = "56000";
           process.env.SECRETARY_EXTRACTION_INPUT_TOKENS = "56000";
           assert(
-            requestBudget(fixtureModel, host.previewContext()).occupancy >=
+            requestBudget(host.model, host.previewContext()).occupancy >=
               budgetConfig().normal,
           );
         }
@@ -114,6 +116,7 @@ for (const kind of ["cadence", "pressure"]) {
         delete process.env.SECRETARY_SUMMARY_INPUT_TOKENS;
         delete process.env.SECRETARY_EXTRACTION_INPUT_TOKENS;
       }
+      if (kind === "pressure") assertBelowMaintenance(app);
       await tick(app);
       assert.equal(reviews(app).length, 1);
       assert(s.order.indexOf("alignment") > s.order.indexOf("extraction"));
@@ -126,7 +129,7 @@ for (const kind of ["extraction", "merge"]) {
     kind +
       " failure yields until due, retry completes before the next alignment and never repeats successful work",
     () =>
-      fixture(async (app, s) => {
+      maintenanceFixture(async (app, s) => {
         const { store, host } = app;
         let fail = true;
         s.ordinary = countStream({
@@ -167,6 +170,7 @@ for (const kind of ["extraction", "merge"]) {
           assert.equal(jobs(app).at(-1)?.merged, true);
           assert.equal(cycles(app)[0].state, "COMPLETE");
         };
+        assertBelowMaintenance(app);
         await tick(app, due);
         assert(observed);
         assert.equal(
@@ -242,7 +246,7 @@ test("terminal extraction cannot release its originals or obstruct effective Set
   }));
 
 test("queued manual full refresh waits for alignment, propagates failure and retries exclusively despite a pending finding", () =>
-  fixture(async (app, s) => {
+  maintenanceFixture(async (app, s) => {
     const { host, store } = app;
     await input(app, rule);
     const cs = memory(app);
@@ -294,6 +298,7 @@ test("queued manual full refresh waits for alignment, propagates failure and ret
     assert.equal(attempts, 2);
     assert.equal(app.settings.applications().at(-1)?.state, "APPLIED");
     assert.equal(reviews(app).length, 1);
+    assertBelowMaintenance(app);
     await tick(app);
     assert(reviews(app).length >= 2);
   }));

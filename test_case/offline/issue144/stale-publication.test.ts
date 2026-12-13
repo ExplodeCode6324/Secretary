@@ -93,8 +93,11 @@ function afterCandidate(app: App, mutate: (job: CompactionJob) => void) {
     app.store.commit = commit;
   };
 }
+// The same compact() may also crop the context after publishing a summary.
 const latest = (app: App) =>
-  app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+  app.store
+    .all<CompactionJob>("CompactionJob")
+    .findLast((job) => job.mode === "WORKING_MEMORY")!;
 
 for (const retract of [false, true])
   test(`normal maintenance preserves a ${retract ? "withdrawn" : "superseded"} saved candidate and completes a fresh cycle`, async () => {
@@ -182,12 +185,13 @@ for (const retract of [false, true])
         "COMMITTED",
         fresh.validation_errors.join("\n"),
       );
+      assert(fresh.supplement_ref);
       assert.notEqual(
-        fresh.supplement_ref?.sha256,
+        fresh.supplement_ref.sha256,
         stale.supplement_ref?.sha256,
       );
       const selected = f.app.store.read<MaintenanceSupplements>(
-        fresh.supplement_ref!,
+        fresh.supplement_ref,
       );
       assert(
         !selected.entries.some(
