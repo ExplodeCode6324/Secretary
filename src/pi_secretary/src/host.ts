@@ -204,11 +204,12 @@ export class Host {
   private proposeTask(args: FailureProposal, call: string, loopID: string) {
     return mainTools.proposeTask.call(this.context, args, call, loopID);
   }
-  private tools(loopID: string, batch?: Input[]): AgentTool[] {
-    return mainTools.tools.call(this.context, loopID, batch);
-  }
-  private memoryToolResult(value: unknown) {
-    return mainTools.memoryToolResult.call(this.context, value);
+  private tools(
+    loopID: string,
+    batch?: Input[],
+    view?: mainTools.ToolBudgetView,
+  ): AgentTool[] {
+    return mainTools.tools.call(this.context, loopID, batch, view);
   }
   private memory() {
     return memoryMaintenance.memory.call(this.context);
@@ -451,7 +452,6 @@ export class Host {
       recoverTools: (...args) => this.recoverTools(...args),
       tools: (...args) => this.tools(...args),
       memoryStatus: (...args) => this.memoryStatus(...args),
-      memoryToolResult: (...args) => this.memoryToolResult(...args),
       completedSequence: (...args) => this.completedSequence(...args),
       pendingSummary: (...args) => this.pendingSummary(...args),
       summaryDue: (...args) => this.summaryDue(...args),

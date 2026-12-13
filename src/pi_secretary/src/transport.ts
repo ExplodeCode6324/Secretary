@@ -87,7 +87,11 @@ export function durableStream(
     checkGuidance?: (context: Parameters<StreamFn>[1], cutoff: number) => void;
     consciousnessRevision?: number | null;
     onPrepared?: (call: ModelCall) => void;
-    onSaved?: (call: ModelCall, response: AssistantMessage) => void;
+    onSaved?: (
+      call: ModelCall,
+      response: AssistantMessage,
+      baseline?: RequestBaseline,
+    ) => void;
     attemptID?: string;
     maxTokens?: number;
     requestKey?: string;
@@ -597,6 +601,7 @@ export function durableStream(
         metadata.onSaved?.(
           store.get<ModelCall>("ModelCall", call.id),
           complete,
+          baseline,
         );
         observe({ type: "saved", id: call.id });
         try {

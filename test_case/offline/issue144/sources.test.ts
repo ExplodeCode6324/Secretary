@@ -311,6 +311,28 @@ test("withdrawal suppresses accepted and attachment/plain projections; no raw fa
     assert.equal(live.attachments?.[0].inspected, false);
     assert.deepEqual(live.original_event_ids, [a.event.event_id]);
     assert.equal(live.derived, true);
+    // A capacity pointer must recheck withdrawal even after a failed slice.
+    const memoryRead = (app.host as any)
+      .tools(id())
+      .find((t: any) => t.name === "memory_read");
+    const readPage = async (args: object) =>
+      JSON.parse((await memoryRead.execute(id(), args)).content[0].text);
+    const prior = process.env.SECRETARY_MAIN_INPUT_TOKENS;
+    let pointer;
+    try {
+      process.env.SECRETARY_MAIN_INPUT_TOKENS = "1800";
+      const first = await readPage({
+        source: "log",
+        event_id: a.event.event_id,
+      });
+      const retry = await readPage(first.continuation);
+      pointer = retry.continuation;
+      assert.deepEqual(pointer, first.continuation);
+    } finally {
+      if (prior === undefined) delete process.env.SECRETARY_MAIN_INPUT_TOKENS;
+      else process.env.SECRETARY_MAIN_INPUT_TOKENS = prior;
+    }
+    assert((await readPage(pointer)).body.includes("private attachment text"));
     const proposed = app.world!.propose(
       {
         version: 1,
@@ -354,6 +376,7 @@ test("withdrawal suppresses accepted and attachment/plain projections; no raw fa
       [withdrawn],
       [store.event("input.withdrawn", withdrawn, scope)],
     );
+    await assert.rejects(readPage(pointer), /SOURCE_UNAVAILABLE: withdrawn/);
     const continued = listSources(store, {
       source: "world",
       limit: 1,
