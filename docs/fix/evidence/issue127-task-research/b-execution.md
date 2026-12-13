@@ -49,3 +49,18 @@ Crash fixtures reopen an exact journal prefix in a disposable Store and retain t
 - 首次类型检查仅 D 并行中的 `control.ts:15` TS2307、`wire.ts:54,57` TS2345，后续一轮 D `harness.test.ts:116` TS2352。最终共享树通过。/ Initial type check saw D's in-progress missing module and string errors. A later check saw the D harness cast error. The final shared-tree check passed.
 - 首次 `npx tsx --test test_case/offline/issue127/b/execution.test.ts` 0/4。三个断言从错误字段读取工具表，另一个少读 API 的 display 层。改读 Pi system.toolsAdded 及 Operation.display.parameters 后 4/4，扩充后 17/17，新增定向 10/10 和 2/2，最终整包见上。/ The first run failed all four tests. Three read tools from the wrong field, one omitted the API display wrapper. Reading the actual Pi and API fields gave 4/4, then 17/17, focused runs 10/10 and 2/2 and the final suite above.
 - NOT_TESTED：真实 IETF/模型、完整研究交付及 Main 追问、全量套件、整体记忆性能、部署。B 未访问真实外部服务或私有凭据。/ Live IETF and model calls, full research delivery and Main follow-up, the full suite, overall memory performance and deployment were outside B. No live external service or private credentials were used by B tests.
+
+## E 首轮反馈修订 / Revision after the first live attempt
+
+调度反馈 `c3dc385` 的首轮真实 Task 声称通读，但模型实际只见 [0,8000) / 17138 码点。此前提示未明确区分宿主已完整取回与模型读过的区间。仅在研究提案的 `task-prompt.ts` 和 `executor-tools.ts` 中补充规则。按需读片段并说明实际章节或区间及缺口，只有同一正文版本的已见片段无遗漏地覆盖 [0,total) 才能声称通读。到达末尾或宿主未截断均不足以证明通读。不添加题目、答案、额外正文或外发。
+
+The scheduler reported that the first live Task at `c3dc385` claimed a full reading after seeing only [0,8000) of 17138 code points. The research prompt and tool description now distinguish host acquisition from passages shown to the model. Read only what is needed and report actual sections or ranges and gaps. Whole-document claims require gap-free coverage of the same version. Neither reaching the end nor successful acquisition establishes this. No scenario details, answers, added body text or extra GETs.
+
+```sh
+npm run check
+npx tsx --test --test-name-pattern='reuses authenticated evidence|legacy assignment' test_case/offline/issue127/b/execution.test.ts
+```
+
+类型检查通过。两次定向测试均 3/3，第二次明确加上 status=OK。每轮替身搜索 2、读页 2。两模式核对实际模型输入，先读 [3,total) 到末尾，重启后再读 [0,2)，仍缺 [2,3)。旧提案无新增提示。仅验证提示送达和片段边界，真实模型能否遵循待 E 重新冻结实测。
+
+Type checking passed. Both focused runs passed 3/3, the second after making status=OK explicit. Two fixture searches and two page requests per run. Both modes checked actual model input. Reading [3,total) to the end and then [0,2) after reopen still leaves [2,3) unseen. Legacy proposals receive no new instruction. This verifies prompt delivery and range boundaries. Live compliance awaits E's next freeze.

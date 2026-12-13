@@ -96,12 +96,14 @@ async function setup(
   const requests: RfcRequest[] = [];
   const tools: string[][] = [];
   const results: string[] = [];
+  const inputs: string[] = [];
   const counter: RfcTransport = async (req, signal) => {
     requests.push(req);
     return transport(req, signal);
   };
   let steps: (() => ReturnType<typeof call>)[] = [];
   const stream: StreamFn = (model, context) => {
+    inputs.push(JSON.stringify(context.messages));
     tools.push(
       context.messages.flatMap((m) =>
         m.role === "system" ? (m.toolsAdded?.map((t) => t.name) ?? []) : [],
@@ -126,6 +128,7 @@ async function setup(
     requests,
     tools,
     results,
+    inputs,
     start: (...calls: typeof steps) => {
       steps = calls;
       return run(f, e, stream);
@@ -195,10 +198,21 @@ for (const mode of ["default", "strict"] as const)
           t.results.slice(0, 2).map((r) => JSON.parse(r).hits),
           [[hit], [hit]],
         );
-        assert.equal(
-          JSON.parse(t.results[2]).text,
-          [...original].slice(3).join(""),
+        // A search at a nonzero offset can reach EOF without ever
+        // showing the prefix. A complete fetch does not close that gap.
+        const tail = JSON.parse(t.results[2]);
+        assert.equal(tail.text, [...original].slice(3).join(""));
+        assert.equal(tail.offset, 3);
+        assert.equal(tail.total, [...original].length);
+        assert.equal(tail.next_offset, null);
+        assert.equal(tail.truncated, false);
+        assert.match(t.inputs[0], /Never claim a full reading/);
+        assert.match(
+          t.inputs[0],
+          /same content_version covers \[0,total\) without gaps/,
         );
+        assert.match(t.inputs[0], /Only returned text counts as read/);
+        assert.doesNotMatch(t.inputs.at(-1)!, /é😀/);
         await t.reopen();
         f.app.scheduler.answer(
           waiting.waiting_request_ids[0],
@@ -209,7 +223,12 @@ for (const mode of ["default", "strict"] as const)
           "SUCCEEDED",
           JSON.stringify(t.results),
         );
-        assert.equal(JSON.parse(t.results.at(-1)!).text, "é😀");
+        const prefix = JSON.parse(t.results.at(-1)!);
+        assert.equal(prefix.text, "é😀");
+        assert.equal(prefix.offset, 0);
+        assert.equal(prefix.next_offset, 2);
+        assert.equal(prefix.content_version, tail.content_version);
+        assert(prefix.next_offset < tail.offset);
         for (const names of t.tools)
           assert.deepEqual(names, [
             "bash",
@@ -289,6 +308,7 @@ test("legacy assignment has no RFC tools", () =>
   fixture(async (f) => {
     const t = await setup(f, "default", fixtureTransport(), false);
     await t.start(fail);
+    assert.doesNotMatch(t.inputs[0], /Never claim a full reading/);
     assert.deepEqual(t.tools[0], [
       "bash",
       "guidance_receipt",
