@@ -31,7 +31,7 @@ Local #145 checks exposed WP1 missing its first alignment job on resume (`NOT_FO
 - #147 独立 PostgreSQL 初次启动因缺少有效 locale 退出，设 `LC_ALL=C` 后首测 0/1，第 5 批出现 `CAPACITY_BLOCKED`（58,381 > 54,067）。第 2、8 批合成填充各减少 105 次重复（4,830 字节），仍要求两次提取失败、第 8 批在派发前拦截及授权重排。首次修订 1/1，再增加逐次核对 Main 65,536 和提取 16,384 有效窗口的断言，仍为 1/1。20 批中 19 完成，1 待定，最终驻留第 4、20 批，压缩 18 次。
 - The first isolated PostgreSQL start lacked a valid locale. With `LC_ALL=C`, #147 initially failed 0/1 at batch 5, `CAPACITY_BLOCKED` (58,381 > 54,067). Batches 2 and 8 each shed 105 repetitions of synthetic padding (4,830 bytes). Both extraction failures, batch 8 pre-dispatch rejection and authorized repacking remain mandatory. The first retest passed 1/1. Adding per-request assertions for the original effective windows of 65,536 Main and 16,384 extraction passed 1/1 again. Of 20 batches, 19 completed, one remained pending and batches 4 and 20 stayed resident after 18 compactions.
 
-## 最终定向验证 / Final targeted verification
+## 首次修订定向验证 / Targeted verification of the first fix
 
 macOS · Node 22.22.0 · `npx tsx --test --test-concurrency=1` · 每行文件相对 `test_case/offline/`，后缀 `.test.ts`。共 23 个文件、182/182 通过，0 失败、取消、跳过或 TODO。 / Paths relative to `test_case/offline/` with suffix `.test.ts`. All 182 tests in 23 files passed with zero failures, cancellations, skips or TODOs.
 
@@ -51,3 +51,43 @@ Static checks passed with `npm run check`, `npx prettier --check` on the three c
 - 在相同 Main 历史替换基线声明测得 #129 带来 4,679 个 UTF-8 请求字节，包含系统指令、检查 schema、提案和查询说明。真实 65,536 窗口仍承担这项输入开销。#125/#126 应在实际请求体上登记字节增量与 provider token 用量，保留有效窗口、角色和请求类型。 / Swapping in the baseline declarations with identical Main history isolated 4,679 additional UTF-8 request bytes from #129’s instructions, check schema, proposal and query descriptions. Live requests at the 65,536 window retain that input overhead. For #125/#126, record request-byte growth and provider token usage from actual payloads, together with effective window, role and request type.
 - 300 ms HTTP pump 可在预览期间推进后台维护并追加写入。修复后离线普通维护线为 37,109.4，诊断投影的两次样本 33,344、34,067 分别约余 3,765、3,042 个估算单位。后续 Main 提示增长会消耗这项余量。留意 #112 API 与 #123 request-stability 的维护触发，压力用例显式固定有效窗口。 / The 300 ms HTTP pump can run background maintenance and append writes during a preview. After the fixture fix, the offline maintenance threshold is 37,109.4. The two observed diagnostics projections of 33,344 and 34,067 leave about 3,765 and 3,042 estimated units respectively. Future Main prompt growth consumes that headroom. Track the trigger in the #112 API and #123 request-stability cases, and pin effective windows in pressure fixtures.
 - `benchmark/worker.ts` 的脚本 fixture 使用共享目录窗口。本次调整可能改变离线压缩频率和上下文保留，跨版本对照须固定或标注 65,536/73,728 口径。真实 provider 路径继续使用各自冻结模型与窗口；完整 benchmark 本轮未运行。 / The scripted fixture in `benchmark/worker.ts` inherits the shared catalog window. The adjustment can change offline compaction and context retention. Pin or label the 65,536 and 73,728 configurations in comparisons across revisions. Live provider runs retain their own frozen model and window. The full benchmark was outside this round.
+
+## 首轮 Linux 补查 / First Linux run and follow-up
+
+[Linux 150921300006](https://github.com/ExplodeCode6324/Secretary/actions/runs/49063800148/job/150921300006) 在 `1ee4894` 的 PR 合并测试提交 `6725522` 上运行。55 分钟后取消，已报告 675 项中有 667 个 `ok`、8 个 `not ok`，全套未完成。404、407 对应前述 #123 两项。末次输出为通过的第 675 项，之后约 35 分钟无测试输出。串行文件顺序指向 `issue145/r1-b1` 首项，单次 pump 后等待对齐回调。普通维护优先时该等待可能无法结束。日志没有直接标明超时用例。
+
+The first Linux job tested PR merge ref `6725522` for `1ee4894`. The job was cancelled at 55 minutes. Of 675 reported cases, 667 passed and eight failed, including the two #123 cases at 404 and 407. The last completed test was 675, followed by about 35 minutes of silence. In serial order, the first case of `issue145/r1-b1` waits for alignment after one pump. Higher-priority maintenance could prevent that callback. The log does not identify the stalled test directly.
+
+| Linux 序号 / Number | 其余首错 / Other first failures under `test_case/offline/` |
+| --- | --- |
+| 610, 611 | `issue144/stale-publication.test.ts:189` 读取新作业的补充引用时缺少对象 / Undefined supplement reference for superseded and withdrawn candidates |
+| 629 | `issue145/closeout-n4.test.ts:65` Main 后多出摘要与提取 / Unexpected summary and extraction after Main |
+| 638 | `issue145/closeout-t3u.test.ts:166` 已有两次维护，预期零次 / Two maintenance cycles instead of zero |
+| 659, 666 | `issue145/merge-assessment.test.ts:58`, `issue145/merge-forward-assessment.test.ts:69` 尚无预期的对齐作业可读 `first_error` / Expected alignment jobs missing when reading `first_error` |
+
+在 `cfcbd9efd509d93b5c9ba1125b5c3c94d96bded9` 上用下述串行入口补跑上表五个完整文件，31/31 通过，再跑 `issue145/r1-b1.test.ts`，19/19 通过。共 50/50，六个文件与首轮一致，未重复统计此前的 182 项。 / On that revision, the five full files in the table passed 31/31 and `issue145/r1-b1.test.ts` passed 19/19 through the serial command below. All six files were unchanged from the first run. These 50/50 checks are separate from the earlier 182.
+
+## 第二轮 CI / Second CI run
+
+`cfcbd9e` · PR 合并测试提交 / Test merge `a687910` · [macOS 916/916](https://github.com/ExplodeCode6324/Secretary/actions/runs/49067228889/job/150932290468) · [Linux 1,893/1,899](https://github.com/ExplodeCode6324/Secretary/actions/runs/49067228889/job/150932290679)。Linux 失败 4 项，原套件跳过 2 项（解释器参数边界与剪贴板竞争）。 / Linux recorded four failures and two existing skips for interpreter arguments and a clipboard race.
+
+修订 `bb49993bb0eab30cfa9e6876ab73da4a674f06ac` 只改动四个测试文件。以下输入估算均采用离线模型的保守 UTF-8 字节计数。 / Revision `bb49993` changed only four test files. The input estimates below use the offline model's conservative UTF-8 byte count.
+
+- **723 · `issue145/wp2-review`**。长 Unicode 首段未超过 4,000 个码点。固定输入上限 38,400 时，窗口 73,728 对应安全余量 3,687，可用 34,713，首读 4,000。仅为该用例固定对齐窗口 65,536，余量 3,277，可用 35,123，首读 8,000。保留跨页、重启、完整原文与末段撤销判定，结束后还原环境。 / The first Unicode read failed the >4,000 code point check. With a 38,400 input cap, a 73,728 window reserved 3,687, left 34,713 and yielded 4,000 code points. Pinning this case's alignment window to 65,536 reserved 3,277, left 35,123 and yielded 8,000. The test retains paging, restart, complete reconstruction and final reversal checks, and restores its environment.
+- **1161 · `issue21/read` S2, 1252 · `issue28/extraction` E5**。两次首请求均为 57,358 > 54,067，派发前按容量拦截。保留原 65,536 窗口，仅从各 24,000 个 ASCII 填充字符中扣减 #129 新增的 4,679 字节。S2 增查首发占用 >90%，继续检查两次请求、缩页及完整 Unicode 续读。E5 现在核对整条原始输入，保留手动重排前后五次提取及合并断言。 / Both first requests correctly stopped before dispatch at 57,358 > 54,067. Both keep 65,536 and offset the extra 4,679 bytes against 24,000 ASCII padding characters. S2 additionally requires >90% occupancy on the first send and still checks two calls, slicing and full Unicode continuation. E5 now checks the entire original input and retains five extraction attempts including manual requeue and merge.
+- **1253 · `issue28/host` E1**。原窗口下最后压缩后的占用不在 30% 至 60% 之间。独立 16 轮探针在 65,536 和 73,728 均从 40,649 压到 34,718，保留相同体量的必要内容。原窗口压缩后仍为 64.21%，新窗口从 65.72% 到 56.13%。本例显式固定 73,728，保留 200 轮、每轮输入、每次发送上限、12 项原文窗口上限、未达到 30% 的原因及压缩后区间，新增压缩前至少 60% 及有效窗口断言。 / Final occupancy missed the 30%–60% band. Separate 16-round probes reduced the same estimate from 40,649 to 34,718 at both windows. The 65,536 case ended at 64.21%. At 73,728 it fell from 65.72% to 56.13%. E1 pins 73,728 and retains all 200 rounds, original input sizes, per-send ceiling, 12-input bound, reason for missing 30% and final occupancy band. It adds assertions for the effective window and at least 60% before compaction.
+
+### 第二轮本地核验 / Local verification for the second run
+
+macOS · Node 22.22.0 · PostgreSQL 18.6 · `CI=true`
+
+```sh
+npx tsx --test --test-concurrency=1 test_case/offline/{issue145/wp2-review,issue21/read,issue28/extraction,issue28/host}.test.ts
+```
+
+- 在干净的 `cfcbd9e` 上启动首测，15/19 通过，完整复现上列四项。E1 已加载原测试后开始改动测试源码。原进程报错栈为 `host.test.ts:51:9`，Node 此时从磁盘读取的行片段为修订版的 `last.reason`。已核对原提交第 51 行和托管日志，均为压缩后占用区间断言。保留首错及此显示偏差。
+- The initial run started on clean `cfcbd9e` and passed 15/19, reproducing all four failures. Edits began after E1 had loaded its original test. The original process reported `host.test.ts:51:9`, but Node fetched the revised line snippet `last.reason` from disk. Both the original revision at line 51 and the hosted log identify the post-compaction occupancy assertion. The original failure and display discrepancy are retained.
+- 复测在 `cfcbd9e` 加四个文件的本地改动上启动，已核对其内容与 `bb49993` 一致。19/19 通过（14 + 3 + 1 + 1），无取消、跳过或 TODO。E1 完成 200 轮，末次压缩在 61,849 可用单位中从 40,654 降至 34,721（65.73% → 56.14%）。首测、探针与复测使用各自独立的私有 Unix 套接字集群，均核对数据目录、无 TCP 监听、测试库清理、停机及 PID 文件和套接字消失。两个 16 轮窗口及另一个 81,920 对照探针不计入 19 项。
+- The retest started with four local edits on `cfcbd9e`, verified against `bb49993`. All 19/19 passed (14 + 3 + 1 + 1), with zero cancellations, skips or TODOs. E1 ran 200 rounds. Its last compaction reduced the estimate from 40,654 to 34,721 of 61,849 usable units (65.73% → 56.14%). The original run, probes and retest used separate private Unix socket clusters. Each verified its data directory, disabled TCP listening, test database cleanup, shutdown and removal of the PID file and socket. The 16-round probes at three windows, including an additional 81,920 comparison, are excluded from the 19.
+- `npm run check`、四个测试文件的 `npx prettier --check`、`git diff --check` 和 `npm run docs:check` 通过。未改动共享夹具、生产逻辑、容量策略或 CI 范围。此次观察符合容量控制预期。真实模型的开销与长期维护频率仍需单独测量，未重新派发或运行完整 benchmark。新提交待独立复核及同版本托管 CI。
+- `npm run check`, `npx prettier --check` on the four files, `git diff --check` and `npm run docs:check` passed. Shared fixtures, production logic, capacity policy and CI scope were unchanged. Observations match the capacity controls. Live overhead and long-run maintenance frequency require separate measurement. No new live runs or full benchmark were performed. The revision awaits independent review and hosted CI on the same candidate.
