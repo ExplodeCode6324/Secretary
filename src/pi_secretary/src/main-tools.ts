@@ -1,3 +1,4 @@
+import { acceptanceChecksTool } from "./acceptance-checks.ts";
 import { fieldContext } from "./memory-field-corrections.ts";
 import {
   maintenanceControl,
@@ -96,6 +97,7 @@ export function proposeTask(
       materials: args.materials ?? undefined,
       constraints: args.constraints ?? undefined,
       acceptance: args.acceptance_criteria ?? undefined,
+      acceptance_checks: args.acceptance_checks,
       deadline: args.deadline ?? undefined,
     }),
     acceptance: this.scheduler.requestStatus(call),
@@ -437,7 +439,7 @@ export function tools(
       name: "task_propose",
       label: "Propose task",
       description:
-        "New: title_candidate required, AGENT default, PROGRAM needs program_id, scope_id omit=Shared. Reuse: reuse_task_id + latest ended parent_execution_id, no title/at/interval; arrays replace. REDO: query IDs, no overrides. Never invent IDs/dates.",
+        "New: title_candidate required, AGENT default, PROGRAM needs program_id, scope_id omit=Shared. Reuse: reuse_task_id + latest ended parent_execution_id, no title/at/interval; arrays replace. REDO: query IDs, no overrides. Never invent IDs/dates. Freeze objective acceptance_checks by C1..Cn, e.g. {id:'C1',coverage:'full',checks:[{kind:'json_equals',path:'report.json',field:'total',value:42}]}. All predicates required. Full only for complete objective checks beyond presence, default partial. M1..Mn are ordered source materials. operation_stdout expects an exact existing bash receipt, timeout default 120. Never run checks here. Replacing criteria clears omitted checks.",
       parameters: Type.Object({
         title_candidate: Type.Optional(
           Type.Union([Type.String(), Type.Null()]),
@@ -463,6 +465,7 @@ export function tools(
         constraints: Type.Optional(
           Type.Union([Type.Array(Type.String()), Type.Null()]),
         ),
+        acceptance_checks: Type.Optional(acceptanceChecksTool),
         acceptance_criteria: Type.Optional(
           Type.Union([Type.Array(Type.String()), Type.Null()]),
         ),

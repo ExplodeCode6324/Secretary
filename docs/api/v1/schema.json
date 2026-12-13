@@ -339,6 +339,9 @@
               "type": "null"
             }
           ]
+        },
+        "acceptance_checks": {
+          "$ref": "#/$defs/AcceptanceChecks"
         }
       },
       "required": [
@@ -1419,6 +1422,23 @@
         },
         "workspace_info": {
           "$ref": "#/$defs/TaskWorkspace"
+        },
+        "criterion_results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CriterionView"
+          },
+          "minItems": 0
+        },
+        "criterion_results_omitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "criterion_results_unavailable_reason": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
         }
       },
       "required": [
@@ -1466,6 +1486,9 @@
         },
         "task_mode_revision": {
           "$ref": "#/$defs/Revision"
+        },
+        "acceptance_checks": {
+          "$ref": "#/$defs/AcceptanceChecks"
         }
       },
       "required": [
@@ -1630,6 +1653,13 @@
               "type": "null"
             }
           ]
+        },
+        "verification_blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VerificationBlocker"
+          },
+          "minItems": 0
         }
       },
       "required": [
@@ -1819,6 +1849,13 @@
               "type": "null"
             }
           ]
+        },
+        "verification_blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VerificationBlocker"
+          },
+          "minItems": 0
         }
       },
       "required": [
@@ -3388,6 +3425,9 @@
           ],
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "acceptance_checks": {
+          "$ref": "#/$defs/AcceptanceChecks"
         }
       },
       "required": [
@@ -3433,6 +3473,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "acceptance_checks": {
+                "$ref": "#/$defs/AcceptanceChecks"
               }
             },
             "required": [
@@ -13170,6 +13213,642 @@
         "sweeps",
         "findings"
       ]
+    },
+    "AcceptanceCheck": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "artifact_exists"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text_contains"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "json_object"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "json_field"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "field": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "field"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "json_equals"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "field": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "number",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "field",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "material_contains"
+            },
+            "material": {
+              "type": "string",
+              "pattern": "^M[1-9][0-9]{0,8}$"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "material",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "operation_stdout"
+            },
+            "command": {
+              "type": "string",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "stdout": {
+              "type": "string",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "timeout": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 3600
+            }
+          },
+          "required": [
+            "kind",
+            "command",
+            "stdout"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CriterionChecks": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^C[1-9][0-9]{0,8}$"
+        },
+        "coverage": {
+          "enum": [
+            "full",
+            "partial"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AcceptanceCheck"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "id",
+        "checks"
+      ],
+      "additionalProperties": false
+    },
+    "AcceptanceChecks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CriterionChecks"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "EvidencePointer": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "artifact"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "material"
+            },
+            "material": {
+              "type": "string",
+              "pattern": "^M[1-9][0-9]{0,8}$"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "material",
+            "start",
+            "end"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "operation"
+            },
+            "operation_id": {
+              "$ref": "#/$defs/ID"
+            }
+          },
+          "required": [
+            "kind",
+            "operation_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CriterionAssessment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^C[1-9][0-9]{0,8}$"
+        },
+        "met": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "MASTER_JUDGMENT"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pointers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidencePointer"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "id",
+        "met",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "CheckEvidence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "artifact"
+            },
+            "artifact_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "content_version": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,15})$"
+            }
+          },
+          "required": [
+            "kind",
+            "artifact_id",
+            "path",
+            "content_version",
+            "bytes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "material"
+            },
+            "material": {
+              "type": "string",
+              "pattern": "^M[1-9][0-9]{0,8}$"
+            },
+            "content_version": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,15})$"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "material",
+            "content_version",
+            "bytes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "operation"
+            },
+            "operation_id": {
+              "$ref": "#/$defs/ID"
+            },
+            "parameters_version": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "state": {
+              "type": "string",
+              "maxLength": 96,
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "content_version": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "bytes": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,15})$"
+            }
+          },
+          "required": [
+            "kind",
+            "operation_id",
+            "parameters_version",
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "CheckReceipt": {
+      "type": "object",
+      "properties": {
+        "predicate": {
+          "$ref": "#/$defs/AcceptanceCheck"
+        },
+        "outcome": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_VERIFIED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "predicate",
+        "outcome",
+        "reason",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "CriterionView": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^C[1-9][0-9]{0,8}$"
+        },
+        "requirement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "task_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "execution_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "result_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "proposal_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail_version": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "claim": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CriterionAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage": {
+          "enum": [
+            "full",
+            "partial",
+            "none"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckReceipt"
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "status": {
+          "enum": [
+            "VERIFIED",
+            "CLAIMED",
+            "UNMET",
+            "NOT_VERIFIED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "uncovered": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "checked_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "VERIFIED",
+                "CLAIMED",
+                "UNMET",
+                "NOT_VERIFIED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Time"
+        }
+      },
+      "required": [
+        "id",
+        "requirement",
+        "task_id",
+        "execution_id",
+        "result_id",
+        "proposal_version",
+        "detail_version",
+        "claim",
+        "coverage",
+        "checks",
+        "status",
+        "reason",
+        "uncovered",
+        "checked_at",
+        "delivery_status",
+        "observed_at"
+      ],
+      "additionalProperties": false
+    },
+    "VerificationBlocker": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        }
+      },
+      "required": [
+        "operation_id",
+        "state",
+        "reason"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [

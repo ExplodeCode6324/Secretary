@@ -96,6 +96,54 @@ export type MessageCommand = {
 };
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "AcceptanceCheck".
+ */
+export type AcceptanceCheck =
+  | {
+      kind: "artifact_exists";
+      path: string;
+    }
+  | {
+      kind: "text_contains";
+      path: string;
+      text: string;
+    }
+  | {
+      kind: "json_object";
+      path: string;
+    }
+  | {
+      kind: "json_field";
+      path: string;
+      field: string;
+    }
+  | {
+      kind: "json_equals";
+      path: string;
+      field: string;
+      value: string | number | boolean | null;
+    }
+  | {
+      kind: "material_contains";
+      material: string;
+      text: string;
+    }
+  | {
+      kind: "operation_stdout";
+      command: string;
+      stdout: string;
+      timeout?: number;
+    };
+/**
+ * @minItems 1
+ * @maxItems 100
+ *
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "AcceptanceChecks".
+ */
+export type AcceptanceChecks = CriterionChecks[];
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "WorldEdit".
  */
 export type WorldEdit = {
@@ -155,6 +203,63 @@ export type RuleCommand = {
 };
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "ID".
+ */
+export type ID = string;
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "EvidencePointer".
+ */
+export type EvidencePointer =
+  | {
+      kind: "artifact";
+      path: string;
+    }
+  | {
+      kind: "material";
+      material: string;
+      start: number;
+      end: number;
+    }
+  | {
+      kind: "operation";
+      operation_id: ID;
+    };
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "CheckEvidence".
+ */
+export type CheckEvidence =
+  | {
+      kind: "artifact";
+      artifact_id: ID;
+      path: string;
+      content_version: string;
+      bytes: string;
+    }
+  | {
+      kind: "material";
+      material: string;
+      content_version: string;
+      bytes: string;
+      start?: number;
+      end?: number;
+    }
+  | {
+      kind: "operation";
+      operation_id: ID;
+      parameters_version: string;
+      state: string;
+      content_version?: string;
+      bytes?: string;
+    };
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "Time".
+ */
+export type Time = string;
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "TimelineItem".
  */
 export type TimelineItem =
@@ -174,16 +279,6 @@ export type OperationDetail = Operation & {
   display: OperationDisplay;
   [k: string]: unknown;
 };
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "ID".
- */
-export type ID = string;
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "Time".
- */
-export type Time = string;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "TaskBrowserRow".
@@ -1136,6 +1231,20 @@ export interface TaskCommand {
   scope_id?: string | null;
   title_candidate?: string | null;
   task_mode?: TaskMode | null;
+  acceptance_checks?: AcceptanceChecks;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "CriterionChecks".
+ */
+export interface CriterionChecks {
+  id: string;
+  coverage?: "full" | "partial";
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  checks: AcceptanceCheck[];
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1309,7 +1418,66 @@ export interface Result {
   scope_kind?: "SHARED" | "NONE" | "DIRECTORY";
   scope_name?: string;
   workspace_info?: TaskWorkspace;
+  /**
+   * @minItems 0
+   */
+  criterion_results?: CriterionView[];
+  criterion_results_omitted?: number;
+  criterion_results_unavailable_reason?: string;
   [k: string]: unknown;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "CriterionView".
+ */
+export interface CriterionView {
+  id: string;
+  requirement: string;
+  task_id: ID;
+  execution_id: ID;
+  result_id: ID;
+  proposal_version: string | null;
+  detail_version: string;
+  claim: CriterionAssessment | null;
+  coverage: "full" | "partial" | "none";
+  /**
+   * @minItems 0
+   * @maxItems 8
+   */
+  checks: CheckReceipt[];
+  status: "VERIFIED" | "CLAIMED" | "UNMET" | "NOT_VERIFIED";
+  reason: string;
+  /**
+   * @minItems 0
+   */
+  uncovered: string[];
+  checked_at: Time | null;
+  delivery_status: ("VERIFIED" | "CLAIMED" | "UNMET" | "NOT_VERIFIED") | null;
+  observed_at: Time;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "CriterionAssessment".
+ */
+export interface CriterionAssessment {
+  id: string;
+  met: boolean | "MASTER_JUDGMENT";
+  evidence: string;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  pointers?: EvidencePointer[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "CheckReceipt".
+ */
+export interface CheckReceipt {
+  predicate: AcceptanceCheck;
+  outcome: "PASS" | "FAIL" | "NOT_VERIFIED";
+  reason: string;
+  evidence: CheckEvidence | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1323,6 +1491,7 @@ export interface Proposal {
   task_mode?: TaskMode;
   task_mode_source?: TaskModeSource;
   task_mode_revision?: Revision;
+  acceptance_checks?: AcceptanceChecks;
   [k: string]: unknown;
 }
 /**
@@ -1361,7 +1530,20 @@ export interface TaskDetail {
   task_mode_revision?: Revision;
   waiting_kind?: WaitingKind;
   external_session?: ExternalSession | null;
+  /**
+   * @minItems 0
+   */
+  verification_blockers?: VerificationBlocker[];
   [k: string]: unknown;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "VerificationBlocker".
+ */
+export interface VerificationBlocker {
+  operation_id: ID;
+  state: string;
+  reason: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1413,6 +1595,10 @@ export interface Execution {
   task_mode_revision?: Revision;
   waiting_kind?: WaitingKind;
   external_session?: ExternalSession | null;
+  /**
+   * @minItems 0
+   */
+  verification_blockers?: VerificationBlocker[];
   [k: string]: unknown;
 }
 /**
@@ -1907,6 +2093,7 @@ export interface TaskRequestStatus {
   scope_id?: string | null;
   title: string;
   execution_round: number | null;
+  acceptance_checks?: AcceptanceChecks;
   [k: string]: unknown;
 }
 /**
@@ -1920,6 +2107,7 @@ export interface PendingRequestPage {
     goal: string;
     constraints: string[];
     acceptance_criteria: string[];
+    acceptance_checks?: AcceptanceChecks;
     [k: string]: unknown;
   }[];
   version: string;

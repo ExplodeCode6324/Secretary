@@ -565,6 +565,8 @@ export class ApplicationService {
           materials: b.materials as string[] | undefined,
           constraints: b.constraints as string[] | undefined,
           acceptance: b.acceptance as string[] | undefined,
+          acceptance_checks:
+            b.acceptance_checks as TaskProposal["acceptance_checks"],
           preconditions: b.preconditions as NonNullable<
             Parameters<typeof scheduler.propose>[3]
           >["preconditions"],
@@ -1184,6 +1186,9 @@ export class ApplicationService {
           goal: baseline.goal,
           constraints: baseline.constraints,
           acceptance_criteria: baseline.acceptance_criteria,
+          ...(baseline.acceptance_checks
+            ? { acceptance_checks: baseline.acceptance_checks }
+            : {}),
           ...taskModeApiView(baseline, p),
         },
         effective_proposal: effective
@@ -1191,6 +1196,9 @@ export class ApplicationService {
               goal: effective.goal,
               constraints: effective.constraints,
               acceptance_criteria: effective.acceptance_criteria,
+              ...(effective.acceptance_checks
+                ? { acceptance_checks: effective.acceptance_checks }
+                : {}),
               ...taskModeApiView(effective, p),
             }
           : null,
@@ -1222,6 +1230,9 @@ export class ApplicationService {
             goal: p.goal,
             constraints: p.constraints,
             acceptance_criteria: p.acceptance_criteria,
+            ...(p.acceptance_checks
+              ? { acceptance_checks: p.acceptance_checks }
+              : {}),
           };
         }),
       };
@@ -1249,6 +1260,9 @@ export class ApplicationService {
         goal: proposal.goal,
         constraints: proposal.constraints,
         acceptance_criteria: proposal.acceptance_criteria,
+        ...(proposal.acceptance_checks
+          ? { acceptance_checks: proposal.acceptance_checks }
+          : {}),
       });
     }
     if (parts[0] === "executions" && parts.length === 2)
