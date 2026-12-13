@@ -1,6 +1,6 @@
 # #127 External research and source verification in Task
 
-[中文计划](fix_20261213_issue127_task_research.md) · [Plan review](evidence/issue127-task-research/plan-review.md) · [Index](README.md) · [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) · [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)
+[中文计划](fix_20261213_issue127_task_research.md) · [Plan review](evidence/issue127-task-research/plan-review.md) · [Local review package](evidence/issue127-task-research/local-pr.md) · [Index](README.md) · [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) · [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)
 
 ## 1. Objective and basis
 

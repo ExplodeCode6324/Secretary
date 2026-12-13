@@ -1,6 +1,6 @@
 # #127 Task 外部研究与来源核验
 
-[English plan](fix_20261213_issue127_task_research.en.md) · [计划复核](evidence/issue127-task-research/plan-review.md) · [索引](README.md) · [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) · [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)
+[English plan](fix_20261213_issue127_task_research.en.md) · [计划复核](evidence/issue127-task-research/plan-review.md) · [本地送审包](evidence/issue127-task-research/local-pr.md) · [索引](README.md) · [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) · [#119](https://github.com/ExplodeCode6324/Secretary/issues/119)
 
 ## 1. 目标和依据
 
