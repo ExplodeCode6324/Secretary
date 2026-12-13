@@ -45,8 +45,31 @@ wrapper 默认读取 `.demo-data/deepseek-credentials.json` 与 `.demo-data/inte
 | `SECRETARY_PROVIDER` / `SECRETARY_MODEL` | 直接启动 Core 时的共享默认值 |
 | `SECRETARY_DATABASE_URL` | PostgreSQL 日志检索与旧库迁移 DSN |
 | `SECRETARY_MAX_WORKERS` | 并发执行槽上限（默认 `2`） |
+| `SECRETARY_ALIGNMENT_PERIOD_SECONDS` | 独立对齐周期（正安全整数秒，默认未配置） |
 
 `start-live.ts` 在默认目录会读取可选的 `.demo-data/live-runtime.json`（支持 `database_url` 与 `local_postgres_data`；环境 `SECRETARY_DATABASE_URL` 优先，未设时若配置了 `local_postgres_data` 则自动用 `pg_ctl` 拉起本地集群）。Core 启动时自动初始化 `mem` 日志检索表结构；`POST /api/v1/admin/world/migrate` 可重试初始化或导入。Core 停止时仅关闭连接，不停止 PostgreSQL。上下文与记忆参数见[记忆与提示词：容量与配置](memory-and-prompts.md#容量与配置)。
+
+## 固定周期对齐的配置与排查
+
+Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `not_configured`，已有作业和游标保留。无效值使启动返回 `BUDGET_CONFIG_INVALID`。变更配置后由同一数据域重启生效。#145 冻结的 5 秒周期只用于隔离测试，生产周期未配置，部署取值需另行验证。
+
+用 owner `GET /api/v1/diagnostics/alignment` 核对配置版本、时间锚点、`next_due_ms`、待处理触发和当前作业，再按 `view=sweeps` 或 `view=findings` 查看审阅进度、空洞和待处置证据。查询仅观察已提交状态。返回 `409 STALE_OR_INVALID_CURSOR` 时从首屏重新查询。`STALE` 的替代关系和首错帮助区分正常重新核验与持续缺证。来源损坏时先保留证据并核对原始引用；一般维护的 owner `repair_source` 只处理符合前置条件的普通周期。 对齐路由没有重试写操作。结果不明的请求先对账，不能盲目重发。
+
+排查到期登记异常时，在私有 journal 中查找 HOST 的 SYSTEM 事件 `alignment.due_registration_failed`，按时间和 `schedule_id` 与已提交调度核对。每个 App 连续故障期间记录首错一次，`error_digest` 保存错误的 SHA-256 摘要。事件写入失败时查 Core 的 stderr，那里会输出同一脱敏信息。恢复后用只读诊断核对下一到期边界和待处理触发，正常 pump 会续跑。
+
+恢复时先启用周期，让正常调度核对当前作业和上个进程的请求。只有当前作业为 `FAILED` 且无下次重试时，本机 owner 才能通过[维护控制](api/v1/README.md#owner-维护控制)提交 `retry_alignment`。对照私有日志核对作业、请求、响应和供应商结果。保留未知扣费和原槽，禁止重发原请求。
+
+关停、超时、断网、流中断、进程退出或 HTTP 终局拒绝后，先核对供应商结果、修复配置或等待限流结束。没有成功响应时，可按下述规则用 `reconcile_interruption` 对账。即使供应商拒绝请求，也须明确确认原请求可能已扣费且新判断可能另计费。正在执行的请求和仍排队的自动重试不可替代。
+
+宿主实际 fetch 收到 400–599 且无生成或用量迹象的拒绝可记为 `transport_refused`。适用于 400、401、403、404、重试耗尽的 429 或 5xx，以及正文读取超时、格式不同或非首次的 402。首次余额不足且具有完整可核验证据时，仍使用下文专用路径。拒绝回执不证明余额不足或免扣费。
+
+核对 `ModelCall.alignment_rejection_status` 和 `alignment_rejection_source`。仅 `fetch` 表示宿主收到 HTTP 响应。`reported` 为错误或 SDK 提示，null 表示无拒绝状态。历史记录缺来源且无宿主 402 原件时，单凭状态数字、外部标记或旧重试时间不能证明 HTTP 拒绝。此类请求与部分响应均按结果未知处理，记为 `transport_interrupted`。旧进程悬空请求记为 `process_interrupted`。
+
+确认已处理本地故障后，无调用的阻塞（包括连续四次无进展）可用 `retry_local` 建立替代作业。若作业已关联 `PREPARED` 调用但从未派发，按调用身份对账，两项 payload 字段填 null，宿主核实没有启动、请求体事件或响应后才记为 `not_sent`。已保存成功响应后的本地阻塞只能用 `resume_saved` 沿原作业复核该响应。
+
+余额恢复后，先用私有台账核对判断阶段的唯一请求、最终请求体与 HTTP 402 余额不足原件。仅限 `PERMANENT` 调用。新记录须有宿主实际 fetch 保存的 `ModelCall.alignment_http_402_ref`，正文必须逐字节一致。未保存拒绝时该字段为 null。只有旧版缺此字段、`INTERRUPTED` 且无响应并带 `DEBIT_REQUIRES_RECONCILIATION` 标记的调用，才接受 owner 已独立核验的外部拒绝。回执分别记为 `transport` 与 `owner`。宿主无法独立证明外部台账来源或扣费情况。拒绝正文和供应商请求标识仅留在私有域。
+
+原文退出、失败提取和 Settings 状态分别查询对应的普通维护、索引和应用记录。对齐覆盖不会推进普通处理证明，也不会代替 Settings 发布或解除原文保留。字段见[对齐诊断](api/v1/diagnostics-contract.md#固定周期对齐观察)。
 
 ## 常用管理
 
@@ -135,4 +158,4 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 
 先读取[维护诊断](api/v1/diagnostics-contract.md#完整维护与实际退出观察)核对具体周期、首错、缺失阶段和下一动作。暂时提取失败按既有退避处理。确定性容量或分段错误使用 owner `replan`，已成功提取的本地合并失败使用 `retry_merge`。来源证据损坏或缺失时，恢复与原 SHA-256 相符的 CAS 对象。已完成周期只恢复原始证据；仍待处置且缺少历史关联的周期可在满足命令前置条件时使用 `repair_source` 核验关联。合法撤回沿用来源认证入口，仅免除该来源的处理义务；完成或取消既有义务仍占用权威总量。
 
-写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。验证使用隔离数据域。真实模型场景另行记录。按 Master 批准范围，本轮完整 benchmark 标记为 `NOT_RUN_BY_MASTER_SCOPE`。
+写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。新版 `AlignmentSchedule` 等记录也要求使用同一完整回退流程，未配置周期时启动仍可能写入调度元数据。完整周期与对齐分别在隔离数据域验证，真实模型场景各自记录。 #147 完整 benchmark 的历史状态为 `NOT_RUN_BY_MASTER_SCOPE`。

@@ -48,7 +48,7 @@
 | [Session](Session.md) | 16 | 逻辑主会话；状态变化由宿主单写，进程停止仍保留。 |
 | [Input](Input.md) | 18 | 外部输入；工具返回不创建此对象。 |
 | [Context](Context.md) | 34 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
-| [ModelCall](ModelCall.md) | 18 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
+| [ModelCall](ModelCall.md) | 21 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 26 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
@@ -125,6 +125,14 @@
 | [ScopeImportProposal](ScopeImportProposal.md) | 6 |  |
 | [ScopeImportParameters](ScopeImportParameters.md) | 5 |  |
 | [MemoryItemState](MemoryItemState.md) | 8 |  |
-| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 17 |  |
+| [MemoryDeltaReceipt](MemoryDeltaReceipt.md) | 20 |  |
 | [MaintenanceCycle](MaintenanceCycle.md) | 26 |  |
 | [MaintenanceControlArguments](MaintenanceControlArguments.md) | 16 |  |
+| [AlignmentDue](AlignmentDue.md) | 5 |  |
+| [AlignmentLane](AlignmentLane.md) | 0 |  |
+| [AlignmentSourceRef](AlignmentSourceRef.md) | 8 |  |
+| [AlignmentSchedule](AlignmentSchedule.md) | 21 |  |
+| [AlignmentSweep](AlignmentSweep.md) | 23 |  |
+| [AlignmentJob](AlignmentJob.md) | 34 |  |
+| [AlignmentFinding](AlignmentFinding.md) | 28 |  |
+| [AlignmentPublication](AlignmentPublication.md) | 17 |  |

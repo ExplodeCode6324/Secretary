@@ -19,7 +19,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `execution_id` | ID or null | Yes |  Related: [ID](ID.md) |
 | `loop_id` | ID | Yes |  Related: [ID](ID.md) |
 | `call_id` | ID | Yes |  Related: [ID](ID.md) |
-| `purpose` | MAIN / TASK / COMPACTION | Yes |  |
+| `purpose` | MAIN / TASK / COMPACTION / ALIGNMENT | Yes |  |
 | `messages` | array<Message> | Yes |  {"minItems": 1} Related: [Message](Message.md) |
 | `raw_context` | ObjectRef | Yes | Original context, reloadable verbatim; provider profile is bound externally. Related: [ObjectRef](ObjectRef.md) |
 | `provider_profile` | string | Yes |  {"minLength": 1} |

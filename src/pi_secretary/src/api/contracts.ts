@@ -22,7 +22,8 @@ export type ApiV1 =
   | GuidanceCommand
   | Guidance
   | GuidancePage
-  | DiagnosticsRecall;
+  | DiagnosticsRecall
+  | DiagnosticsAlignment;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "Json".
@@ -214,6 +215,66 @@ export type WorldClaimKind =
   | "INFERENCE"
   | "THIRD_PARTY_REPORT"
   | "AUTHORIZED_THIRD_PARTY";
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "MaintenanceControlCommand".
+ */
+export type MaintenanceControlCommand =
+  CycleControlCommand | AlignmentRetryCommand;
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "AlignmentRetryCommand".
+ */
+export type AlignmentRetryCommand =
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      payload_event_id: string;
+      payload_sha256: string;
+      http_status: 402;
+      rejection_body: string;
+      rejection_sha256: string;
+      note: string;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "reconcile_interruption";
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      acknowledge_unresolved_debit: true;
+      payload_event_id: string | null;
+      payload_sha256: string | null;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "resume_saved";
+      call_id: string;
+      expected_call_revision: number;
+      request_sha256: string;
+      response_sha256: string;
+    }
+  | {
+      request_id: string;
+      action: "retry_alignment";
+      alignment_job_id: string;
+      expected_job_revision: number;
+      note: string;
+      mode: "retry_local";
+    };
 
 export interface ApiV1Definitions {}
 /**
@@ -271,8 +332,9 @@ export interface DiagnosticsCapability {
   state: "supported";
   allowed: true;
   reason: null;
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
+  alignment_capability_version: 1;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -477,8 +539,8 @@ export interface GuidancePage {
  * via the `definition` "DiagnosticsRecall".
  */
 export interface DiagnosticsRecall {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   recall_capability_version: 1;
   session_id: string;
@@ -649,6 +711,350 @@ export interface RecallReference {
   content_version: string;
   bytes: string;
   media_type: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignment".
+ */
+export interface DiagnosticsAlignment {
+  diagnostics_schema_version: "4";
+  capability_version: 4;
+  watermark: DiagnosticsWatermark;
+  alignment_capability_version: 1;
+  session_id: string;
+  view: "jobs" | "sweeps" | "findings";
+  total: number;
+  next_cursor: string | null;
+  schedule: DiagnosticsAlignmentSchedule;
+  coverage: {
+    summary_covered_event_sequence: string | null;
+    processing: {
+      sequence: string | null;
+      contiguous: boolean;
+    };
+    index: {
+      status: "available" | "unavailable";
+      search_status: string | null;
+      indexed_journal_sequence: string | null;
+    };
+    alignment: DiagnosticsAlignmentSweep | null;
+  };
+  /**
+   * @maxItems 20
+   */
+  jobs: DiagnosticsAlignmentJob[];
+  /**
+   * @maxItems 20
+   */
+  sweeps: DiagnosticsAlignmentSweep[];
+  /**
+   * @maxItems 20
+   */
+  findings: DiagnosticsAlignmentFinding[];
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentSchedule".
+ */
+export interface DiagnosticsAlignmentSchedule {
+  id: string;
+  revision: number;
+  updated_at: string;
+  policy_id: string;
+  domain: string;
+  genesis: string;
+  state: "active" | "not_configured";
+  period_seconds: number | null;
+  config_version: number;
+  config_hash: string;
+  effective_at: string;
+  anchor_at: string | null;
+  next_due_at: string | null;
+  next_due_ms: string | null;
+  pending: DiagnosticsAlignmentDue | null;
+  owner_job_id: string | null;
+  last_job_id: string | null;
+  sweep_id: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentDue".
+ */
+export interface DiagnosticsAlignmentDue {
+  id: string;
+  first_due_at: string;
+  last_due_at: string;
+  config_version: number;
+  coalesced: number;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentSweep".
+ */
+export interface DiagnosticsAlignmentSweep {
+  id: string;
+  revision: number;
+  updated_at: string;
+  policy_id: string;
+  state: "IN_PROGRESS" | "COMPLETE" | "BLOCKED";
+  generation: number;
+  config_version: number;
+  journal_sequence: string;
+  journal_digest: string;
+  upper_event_sequence: string;
+  active_scope_ids: DiagnosticsAlignmentIds;
+  active_task_ids: DiagnosticsAlignmentIds;
+  next_lane: "claim" | "current-work" | "history" | "forward-check";
+  cursor_ref: DiagnosticsMaintenanceRef | null;
+  remaining: {
+    claim: number;
+    "current-work": number;
+    history: number;
+  } | null;
+  holes_ref: DiagnosticsMaintenanceRef | null;
+  hole_count: number;
+  holes: {
+    total: number;
+    /**
+     * @maxItems 20
+     */
+    items: {
+      id: string;
+      lane: "claim" | "current-work" | "history" | "forward-check";
+      status: string | null;
+      offset: number;
+    }[];
+    truncated: boolean;
+  } | null;
+  reviewed_count: number;
+  last_job_id: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentIds".
+ */
+export interface DiagnosticsAlignmentIds {
+  total: number;
+  /**
+   * @maxItems 20
+   */
+  items: string[];
+  truncated: boolean;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsMaintenanceRef".
+ */
+export interface DiagnosticsMaintenanceRef {
+  content_version: string;
+  bytes: string;
+  media_type: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentJob".
+ */
+export interface DiagnosticsAlignmentJob {
+  id: string;
+  revision: number;
+  updated_at: string;
+  policy_id: string;
+  state:
+    | "PENDING"
+    | "READING"
+    | "JUDGING"
+    | "VALIDATING"
+    | "COMMITTED"
+    | "NO_CHANGE"
+    | "STALE"
+    | "FAILED";
+  stage: "FREEZE" | "SELECT" | "READ" | "JUDGE" | "VALIDATE" | "PUBLISH";
+  owner_epoch: string;
+  due: DiagnosticsAlignmentDue;
+  config_version: number;
+  base_revision: number;
+  sweep_id: string | null;
+  lane: ("claim" | "current-work" | "history" | "forward-check") | null;
+  call_id: string | null;
+  selection_ref: DiagnosticsMaintenanceRef | null;
+  read_ref: DiagnosticsMaintenanceRef | null;
+  dependencies_ref: DiagnosticsMaintenanceRef | null;
+  request_ref: DiagnosticsMaintenanceRef | null;
+  result_ref: DiagnosticsMaintenanceRef | null;
+  candidate_ref: DiagnosticsMaintenanceRef | null;
+  publication_ref: DiagnosticsMaintenanceRef | null;
+  publication: {
+    journal_sequence: string;
+    finding_ids: DiagnosticsAlignmentIds;
+    receipt_ids: DiagnosticsAlignmentIds;
+    first_later_main: DiagnosticsAlignmentMain | null;
+  } | null;
+  selected: {
+    total: number;
+    /**
+     * @maxItems 20
+     */
+    items: DiagnosticsAlignmentSource[];
+    truncated: boolean;
+    finding_id: string | null;
+    frozen: {
+      generation: number;
+      journal_sequence: string;
+      journal_digest: string;
+      upper_event_sequence: string;
+      cursor_ref: DiagnosticsMaintenanceRef | null;
+      active_scope_ids: DiagnosticsAlignmentIds;
+      active_task_ids: DiagnosticsAlignmentIds;
+    } | null;
+  } | null;
+  reads: {
+    total: number;
+    /**
+     * @maxItems 20
+     */
+    items: DiagnosticsAlignmentRead[];
+    truncated: boolean;
+    body_count: number;
+  } | null;
+  judgment: {
+    judged_ids: DiagnosticsAlignmentIds;
+    proposal_count: number;
+    requested_count: number | null;
+  } | null;
+  first_error: DiagnosticsAlignmentFailure | null;
+  last_error: DiagnosticsAlignmentFailure | null;
+  failure_fingerprint: string | null;
+  no_progress_count: number;
+  next_attempt_at: string | null;
+  resumes: number;
+  yields: number;
+  replaces_id: string | null;
+  replaced_by: string | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentMain".
+ */
+export interface DiagnosticsAlignmentMain {
+  journal_sequence: string;
+  call_id: string;
+  context_id: string;
+  state: string;
+  projected_consciousness_revision: number | null;
+  request_ref: DiagnosticsMaintenanceRef | null;
+  response_ref: DiagnosticsMaintenanceRef | null;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentSource".
+ */
+export interface DiagnosticsAlignmentSource {
+  source: "world" | "log";
+  id: string | null;
+  revision: number;
+  journal_sequence: string;
+  payload_hash: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentRead".
+ */
+export interface DiagnosticsAlignmentRead {
+  source: "world" | "log";
+  ref: DiagnosticsAlignmentSource | null;
+  status: string;
+  body_hash: string | null;
+  offset: number | null;
+  next_offset: number | null;
+  total_length: number | null;
+  truncated: boolean;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentFailure".
+ */
+export interface DiagnosticsAlignmentFailure {
+  code: string | null;
+  digest: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsAlignmentFinding".
+ */
+export interface DiagnosticsAlignmentFinding {
+  id: string;
+  revision: number;
+  updated_at: string;
+  policy_id: string;
+  state:
+    | "PENDING_FORWARD_CHECK"
+    | "UNRESOLVED"
+    | "ADOPTED"
+    | "REJECTED"
+    | "SUPERSEDED"
+    | "POINTER_ONLY"
+    | "NO_CHANGE";
+  job_id: string;
+  sweep_id: string;
+  finding_key: string;
+  source_refs: {
+    total: number;
+    /**
+     * @maxItems 20
+     */
+    items: DiagnosticsAlignmentSource[];
+    truncated: boolean;
+  };
+  source_sequence: string;
+  quote_hash: string;
+  scope_hash: string;
+  provenance: string | null;
+  target_kind: "item" | "commitment" | "world" | "pointer";
+  target_id: string | null;
+  target_revision: number | null;
+  details_ref: DiagnosticsMaintenanceRef | null;
+  details: {
+    discovery_job_id: string | null;
+    change:
+      | "create"
+      | "field_patch"
+      | "progress"
+      | "waiting"
+      | "partial"
+      | "complete"
+      | "cancel"
+      | "world"
+      | "pointer"
+      | "conflict"
+      | "keep";
+    field: ("summary" | "decisions" | "constraints" | "source_refs") | null;
+    reason_hash: string;
+  } | null;
+  dependencies_ref: DiagnosticsMaintenanceRef | null;
+  forward_ref: DiagnosticsMaintenanceRef | null;
+  forward_upper_sequence: string | null;
+  forward: {
+    from_sequence: string;
+    upper_event_sequence: string;
+    journal_sequence: string;
+    journal_digest: string;
+    disposition: "PENDING" | "UNRESOLVED" | "SUPERSEDED" | "CONFIRMED";
+    coverage_ref: DiagnosticsMaintenanceRef | null;
+    coverage: {
+      remaining: number;
+      hole_count: number;
+    } | null;
+  } | null;
+  next_attempt_at: string | null;
+  mutation_receipt_id: string | null;
+  world_receipt_ref: DiagnosticsMaintenanceRef | null;
+  world: {
+    batch_id: string;
+    operation_id: string;
+    authorization_id: string | null;
+    status:
+      "COMMITTED" | "PENDING" | "APPROVED" | "EXPIRED" | "FAILED" | "REJECTED";
+  } | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -2535,8 +2941,8 @@ export interface DiagnosticsEvidence {
  * via the `definition` "DiagnosticsCall".
  */
 export interface DiagnosticsCall {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   id: string;
   session_id: string | null;
@@ -2564,12 +2970,7 @@ export interface DiagnosticsCall {
   latency_ms: number | null;
   request_evidence: {
     status: "available" | "unavailable";
-    reference: {
-      path: string;
-      sha256: string;
-      bytes: number;
-      media_type: string;
-    } | null;
+    reference: DiagnosticsMaintenanceRef | null;
     semantic: DiagnosticsEvidence | null;
   };
   sources: {
@@ -2589,8 +2990,8 @@ export interface DiagnosticsCall {
  * via the `definition` "DiagnosticsCalls".
  */
 export interface DiagnosticsCalls {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   items: DiagnosticsCall[];
   next_cursor: string | null;
@@ -2600,8 +3001,8 @@ export interface DiagnosticsCalls {
  * via the `definition` "DiagnosticsOverview".
  */
 export interface DiagnosticsOverview {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   session_id: string;
   roles: {
@@ -2636,7 +3037,7 @@ export interface DiagnosticsOverview {
   world?: {
     configured: boolean;
     search_status: string;
-    indexed_journal_sequence: string;
+    indexed_journal_sequence: string | null;
     input_exit: "available" | "disabled_search_not_ready";
   };
 }
@@ -2645,8 +3046,8 @@ export interface DiagnosticsOverview {
  * via the `definition` "DiagnosticsTask".
  */
 export interface DiagnosticsTask {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   task_id: string;
   executions: {
@@ -2668,8 +3069,8 @@ export interface DiagnosticsTask {
  * via the `definition` "DiagnosticsMemory".
  */
 export interface DiagnosticsMemory {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   consciousness_revision: number;
@@ -2704,11 +3105,21 @@ export interface DiagnosticsMemory {
       id: string;
       operation_id: string;
       actor: "MAIN" | "HOST" | "MASTER_UI";
-      change: string;
+      change:
+        | "create"
+        | "progress"
+        | "waiting"
+        | "partial"
+        | "complete"
+        | "cancel"
+        | "reopen"
+        | "field_patch";
       expected_revision: number;
       actual_revision: number;
       source_event_ids: string[];
       semantic_at: string;
+      origin: ("MAIN" | "ALIGNMENT" | "MASTER_UI" | "HOST") | null;
+      alignment_finding_id: string | null;
     }[];
     receipts_truncated: boolean;
   }[];
@@ -2718,8 +3129,8 @@ export interface DiagnosticsMemory {
  * via the `definition` "DiagnosticsMemoryReceipts".
  */
 export interface DiagnosticsMemoryReceipts {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   memory_state_capability_version: 1;
   total: number;
@@ -2728,20 +3139,30 @@ export interface DiagnosticsMemoryReceipts {
     id: string;
     operation_id: string;
     actor: "MAIN" | "HOST" | "MASTER_UI";
-    change: string;
+    change:
+      | "create"
+      | "progress"
+      | "waiting"
+      | "partial"
+      | "complete"
+      | "cancel"
+      | "reopen"
+      | "field_patch";
     expected_revision: number;
     actual_revision: number;
     source_event_ids: string[];
     semantic_at: string;
     target_kind: "item" | "commitment";
     target_id: string;
+    origin: ("MAIN" | "ALIGNMENT" | "MASTER_UI" | "HOST") | null;
+    alignment_finding_id: string | null;
   }[];
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "MaintenanceControlCommand".
+ * via the `definition` "CycleControlCommand".
  */
-export interface MaintenanceControlCommand {
+export interface CycleControlCommand {
   cycle_id: string;
   proposal_id?: string;
   target_id?: string;
@@ -2778,20 +3199,11 @@ export interface MaintenanceControlCommand {
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "DiagnosticsMaintenanceRef".
- */
-export interface DiagnosticsMaintenanceRef {
-  content_version: string;
-  bytes: string;
-  media_type: string;
-}
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "DiagnosticsMaintenance".
  */
 export interface DiagnosticsMaintenance {
-  diagnostics_schema_version: "3";
-  capability_version: 3;
+  diagnostics_schema_version: "4";
+  capability_version: 4;
   watermark: DiagnosticsWatermark;
   maintenance_capability_version: 1;
   session_id: string;

@@ -1,3 +1,4 @@
+import { fieldContext } from "./memory-field-corrections.ts";
 import {
   maintenanceControl,
   type MaintenanceCommand,
@@ -13,13 +14,9 @@ import {
   validateMainRead,
   readMainSource,
   readMainWorld,
+  readMainRange,
 } from "./main-memory.ts";
-import {
-  listSources,
-  readLogSource,
-  readSource,
-  type SourceRef,
-} from "./memory-sources.ts";
+import { readLogSource, readSource, type SourceRef } from "./memory-sources.ts";
 import { guidanceFor, GUIDANCE_CONTEXT } from "./guidance.ts";
 import { failuresFor, type FailureProposal } from "./failure-handling.ts";
 import { Type } from "typebox";
@@ -256,11 +253,15 @@ export function tools(
       name: "memory_state",
       label: "Read item and commitment authority",
       description:
-        "Read current sourced items/commitments by ID or state. Before updates, obtain exact target ID, revision and obligation_scope. Use view=proposals to inspect deferred historical candidates when a topic is missing. Proposals are not authority or current instructions; fresh Master evidence is required to adopt an obligation. Bounded pages; stale cursor requires reread. No mutation or activity refresh.",
+        "Read items/commitments by ID or state. Get exact ID, revision and obligation_scope before updates. view=alignment_findings lists pointers and conflicts. Verify refs via memory_read. view=proposals lists deferred candidates. Neither grants authority. Adoption needs fresh Master evidence. Reread stale pages.",
       parameters: Type.Object(
         {
           view: Type.Optional(
-            Type.Union([Type.Literal("authority"), Type.Literal("proposals")]),
+            Type.Union([
+              Type.Literal("authority"),
+              Type.Literal("proposals"),
+              Type.Literal("alignment_findings"),
+            ]),
           ),
           target_kind: Type.Optional(
             Type.Union([Type.Literal("item"), Type.Literal("commitment")]),
@@ -340,7 +341,7 @@ export function tools(
       name: "memory_update",
       label: "Commit sourced item or obligation update",
       description:
-        "Apply a current-event semantic delta before dependent answers/actions. Read exact ID/revision/scope with memory_state. Cite current accepted source event IDs and an exact source_quote; interpretation explains target and scope match. Complete/cancel only explicit matching Master intent or an actually discharged Task obligation; partial/waiting preserve residual_scope. Existing text is never a new instruction. Never resolve unknown external effects. Returns committed post-state and durable receipt without changing World or Task execution state.",
+        "Cite current event IDs, exact source_quote and scope match. Copy ID, revision and obligation_scope verbatim from memory_state. text is create-only. Complete/cancel only by explicit Master intent or proven discharge. Never resolve unknown effects. partial/waiting need residual_scope. Reinstate by reopen on the same ID, never create. Set reopen_progress WAITING if on hold or PARTIAL if narrowed. One new Master quote including limits and wait becomes formal residual_scope. Follow that scope without asking again. Keep independent terms. Verify post_state.",
       parameters: Type.Object(
         {
           target_kind: Type.Union([
@@ -349,7 +350,7 @@ export function tools(
           ]),
           target_id: Type.Optional(Type.String()),
           target_revision: Type.Integer({ minimum: 0 }),
-          change: Type.Union(
+          change: Type.Enum(
             [
               "create",
               "progress",
@@ -358,7 +359,11 @@ export function tools(
               "complete",
               "cancel",
               "reopen",
-            ].map((v) => Type.Literal(v)),
+            ],
+            { type: "string" },
+          ),
+          reopen_progress: Type.Optional(
+            Type.Enum(["WAITING", "PARTIAL"], { type: "string" }),
           ),
           source_event_ids: Type.Array(Type.String(), {
             minItems: 1,
@@ -613,7 +618,7 @@ export function tools(
         as_of: Type.Optional(Type.String()),
       }),
       execute: async (_call, args) =>
-        this.memoryToolResult(listSources(this.store, args)),
+        this.memoryToolResult(readMainRange(this.store, args)),
     }),
     tool({
       name: "memory_read",
@@ -755,7 +760,7 @@ export function tools(
               readMainWorld(this.store, args.fact_id, args.offset, args.length),
             );
           return this.memoryToolResult(
-            listSources(this.store, {
+            readMainRange(this.store, {
               source: "world",
               subject: args.subject ?? args.subject_id,
               predicate: args.predicate,
@@ -770,7 +775,11 @@ export function tools(
           const { input_projection_ref: _receipt, ...memory } = this.memory();
           const { input_projection_ref: _diagnostic, ...maintenance } =
             this.memoryStatus();
-          return this.memoryToolResult({ ...memory, maintenance });
+          return this.memoryToolResult({
+            ...memory,
+            ...fieldContext(this.store, this.sessionID, memory.items),
+            maintenance,
+          });
         }
         return this.memoryToolResult(
           readLogSource(

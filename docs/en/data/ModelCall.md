@@ -27,7 +27,10 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `logical_key` | Digest | No |  Related: [Digest](Digest.md) |
 | `failure_kind` | TRANSIENT / PERMANENT / CANCELLED / LOCAL | No |  |
 | `retry_at` | Time or null | No |  Related: [Time](Time.md) |
+| `alignment_http_402_ref` | ObjectRef or null | No |  Related: [ObjectRef](ObjectRef.md) |
 | `guidance_cutoff` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
+| `alignment_rejection_status` | integer or null | No |  |
+| `alignment_rejection_source` | fetch / reported or null | No |  |
 
 ## Combined constraints
 

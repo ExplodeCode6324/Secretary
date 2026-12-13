@@ -22,6 +22,16 @@ const scopeImports = await compile(
   "ScopeImportParameters",
   { bannerComment: "", ignoreMinAndMaxItems: true },
 );
+// This CAS proof is validated by name and must never enter the journal mutation union.
+const publication = await compile(
+  JSON.parse(
+    JSON.stringify(schema.$defs.AlignmentPublication, (_, value) =>
+      value?.$ref ? { tsType: value.$ref.split("/").at(-1) } : value,
+    ),
+  ),
+  "AlignmentPublication",
+  { bannerComment: "", ignoreMinAndMaxItems: true },
+);
 fs.writeFileSync(
   new URL("../src/contracts.ts", import.meta.url),
   await format(
@@ -32,6 +42,7 @@ fs.writeFileSync(
       ignoreMinAndMaxItems: true,
     })) +
       "\n" +
+      publication +
       scopeImports +
       "\nexport type Contract = SecretaryDemoV1;\n",
     { parser: "typescript" },

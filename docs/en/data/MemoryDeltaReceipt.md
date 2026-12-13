@@ -26,7 +26,10 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `result_ref` | ObjectRef | Yes |  Related: [ObjectRef](ObjectRef.md) |
 | `semantic_at` | Time | Yes |  Related: [Time](Time.md) |
 | `actor` | MAIN / MASTER_UI / HOST | Yes |  |
-| `change` | create / progress / waiting / partial / complete / cancel / reopen | Yes |  |
+| `change` | create / progress / waiting / partial / complete / cancel / reopen / field_patch | Yes |  |
+| `origin` | MAIN / ALIGNMENT / MASTER_UI / HOST | No |  |
+| `payload_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `alignment_finding_id` | ID | No |  Related: [ID](ID.md) |
 
 ## Combined constraints
 

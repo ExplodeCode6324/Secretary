@@ -4,7 +4,9 @@
 
 ## 版本与权限
 
-所有路由沿用本机 owner Bearer token 与回环地址边界。`diagnostics_schema_version="3"`、`capability_version=3`、journal/event 水位与摘要共同标识一次已提交观察。Task 无权访问诊断端口、World 或 Store。
+所有路由沿用本机 owner Bearer token 与回环地址边界。`GET /api/v1/core` 的 `capabilities.diagnostics`、全部实时诊断响应及调用列表的各调用使用 `diagnostics_schema_version="4"` 与 `capability_version=4`。journal/event 水位与摘要共同标识一次已提交观察。`capabilities.diagnostics` 和对齐路由另报 `alignment_capability_version=1`。Memory、Recall 与 Maintenance 的各自能力仍为 v1。Task 无权访问诊断端口、World 或 Store。
+
+归档读取器按快照自身的 v3/v4 版本解析。v3 只提供当时记录的证据。只支持 v3 的消费者应显式拒绝 v4，实时接口没有隐式降级。v4 调用详情的 `request_evidence.reference` 使用 `content_version`、`bytes`（十进制字符串）和 `media_type`，旧 `sha256` 字段对应 `content_version`。
 
 ```text
 GET /api/v1/diagnostics/overview
@@ -18,6 +20,7 @@ GET /api/v1/diagnostics/maintenance?state=PENDING&limit=20
 GET /api/v1/diagnostics/recall?kind=main&limit=20
 GET /api/v1/diagnostics/recall?id=<owner_id>&view=observations
 GET /api/v1/diagnostics/recall?id=<owner_id>&view=requests
+GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 ```
 
 调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。
@@ -44,15 +47,17 @@ owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=
 
 每页最多 20 个目标、100 条回执；游标失效返回 `STALE_OR_INVALID_CURSOR`，非法过滤返回 `INVALID_QUERY`。响应不含来源正文，查询不写记录、不刷新活动、不调用留存，也不触发维护或任务推进。
 
+对齐修复通过可空的 `origin` 和 `alignment_finding_id` 关联目标与回执。已提交的历史修复回执为 `actor=HOST`、`origin=ALIGNMENT`，字段补丁以 `field_patch` 标识。历史缺字段仍可读取。
+
 ## 后继扩充与升级
 
-`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察。`#145` 跟踪固定周期对齐。benchmark `#7` 迁移新批次只读消费者，`#125` 负责联调，正式评分仍属 benchmark `#8`。新增字段采用可选字段或能力版本升级，历史 unknown 沿用原有含义。
+`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察，`#145` 增加独立对齐诊断。benchmark `#7` 跟踪仓库外只读消费者的 v4 迁移，`#125` 负责联调，正式评分仍属 benchmark `#8`。新增字段采用可选字段或能力版本升级，历史 unknown 沿用原有含义。
 
 预算策略与系统提示词变更会改变 Settings runtimeHash。升级前确认 Main 为 `IDLE` 且无未完成 SettingsApplication，备份完整数据域。首次启动会排队记忆重算。新增记录（含 `MaintenanceCycle`）与 v2 退出结构写入后，旧代码无法安全回放，回退必须恢复升级前完整快照。
 
 ## 完整维护与实际退出观察
 
-`GET /api/v1/diagnostics/maintenance` 在全局版本 3 下返回 `maintenance_capability_version=1`。可按 `state` 或 `id` 过滤，每页最多 20 个周期。游标绑定会话、过滤条件、epoch 和已提交 journal 水位，提交后旧游标返回 `409 STALE_OR_INVALID_CURSOR`。结果提供摘要、提取与合并阶段、必要键及关联、提案处置、首错、来源完整性、摘要与完整处理边界及下一动作。未知计数返回 `null`。连续处理边界保留先前空洞，较晚完整来源仍可独立判定新退出资格。
+`GET /api/v1/diagnostics/maintenance` 在全局 v4 下继续返回 `maintenance_capability_version=1`，仅投影普通 `MaintenanceCycle`（owner 为 `CompactionJob` 或 `SettingsApplication`）。可按 `state` 或 `id` 过滤，每页最多 20 个周期。游标绑定会话、过滤条件、epoch 和已提交 journal 水位，提交后旧游标返回 `409 STALE_OR_INVALID_CURSOR`。结果提供摘要、提取与合并阶段、必要键及关联、提案处置、首错、来源完整性、摘要与完整处理边界及下一动作。未知计数返回 `null`。连续处理边界保留先前空洞，较晚完整来源仍可独立判定新退出资格。
 
 `processing_completion.verified` 表示周期证明与来源均通过核验。新退出资格还受输入状态、保护区及检索水位约束。`actual_exit` 则观察同会话 Main 最终 `model.payload`，最新请求可提供 `resident_input_ids`，与其关联的前一 Main 请求均有证据时才报告 `exited_input_ids`。缺少前一请求时退出差异为 `null`，无法观察最新请求时状态为 `unavailable`、观察为 `unknown`。来源或证明损坏时，下一动作优先为 `OWNER_SOURCE_REPAIR`，表示应恢复可核验的原始证据。已完成周期保持不可变，`repair_source` 仅适用于符合该命令前置条件的未完成或失败周期。此路由只读。
 
@@ -63,3 +68,19 @@ owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=
 响应包含 `session_id`、`view`、`status`、`total`、`next_cursor` 及条目的 `category`、`metadata` 与可空 `reference`。引用给出内容版本、字节数和媒体类型。现有读取证据包括有效模式、触发原因、查询 hash、范围、水位、来源引用、原件切片、Main 注入，以及维护来源、摘要进度与约束授权引用。嵌套列表最多 20 项，省略以 `metadata_truncated` 标记。来源状态反映记录当时的读取。源正文与私有请求仍保存在 CAS。
 
 请求观察通过最终 wire 证据核验冻结载体、工具结果或补充材料。缺失证据记 `unavailable`，超过观察读取上限记 `capacity_unavailable`。命中、选取、原件读取和进入实际请求可分别核查。语义运用须依据答案或发布结果独立判断。诊断仅回读已提交证据，无检索、索引重建、模型调用或状态推进。
+
+## 固定周期对齐观察
+
+`GET /api/v1/diagnostics/alignment` 默认 `view=jobs`，也可查询 `sweeps` 或 `findings`。可按 `id` 及该视图允许的 `state` 过滤，`limit` 为 1–20，默认 20。仅选定的数组包含结果，按首次创建顺序分页。游标绑定会话、epoch、journal 序号及摘要、过滤条件和页位置。更换过滤、重启或提交后用新首屏恢复，失效返回 `409 STALE_OR_INVALID_CURSOR`。无效筛选返回 `INVALID_QUERY`，无效页长返回 `INVALID_LIMIT`，找不到指定 ID 返回 `404 NOT_FOUND`。
+
+`schedule` 提供周期、配置版本、锚点、`next_due_at`、精确十进制 `next_due_ms`、待处理触发、合并计数及当前与上次作业。未配置返回 `not_configured`。这个 GET 即使跨越到期点也只回读已提交记录。
+
+`coverage` 分列四种水位。`summary_covered_event_sequence` 是普通摘要的事件上界。`processing` 是完整处理的连续边界，保留早期空洞。`index` 是 PostgreSQL 检索索引水位。`alignment` 是最近已发布的独立审阅轮转，包含冻结上界、代次、下一路径、游标引用及各发现路径剩余计数。`reviewed_count`、`hole_count` 与有限样本描述选定范围。作业尚未发布的冻结选择见 `jobs[].selected.frozen`。索引不可观察时 `index.indexed_journal_sequence=null`，缺连续处理证明时 `processing.sequence=null`，尚无发布轮转时 `alignment=null`。
+
+`jobs` 分列 `selected`、`reads`、`judgment` 及调用、请求、响应、首错与末错（允许的代码及摘要）、恢复、让出和替代关系。`reads.total` 计入各状态记录，`body_count` 只计携带正文及 hash 的 `ready` 或 `sliced`。`judged_ids` 可含宿主分类的撤回或派生记录。一处切片无法证明整源读完。明示空数组对应零。缺字段、CAS 不可读或单个观察 JSON 超过 16 MiB 时保留引用并返回 `null`。嵌套样本最多 20 项，附总数与截断标记。
+
+调用诊断使用 `role=alignment` 和 `purpose=ALIGNMENT`，概览单独报告对齐预算。对齐调用不进入召回请求、普通维护或 Main 原文驻留／退出观察。实时和重放活动均使用 `kind=alignment`、`scope=maintenance`，终端显示为 memory 活动。
+
+`findings` 给出来源与引文/范围摘要、目标、处置、完整前向核验范围及空洞、修复和 World 回执关联。经核验的 `publication` 给出事务序号、发现和回执关联，以及发布后首个有实测记录的同会话 Main 最终请求与响应引用 `first_later_main`。无证据为 `null`。引用只建立观察顺序，语义使用须独立检查实际答复或动作。请求、候选、异常、引文、World 结果正文与本地路径留在私有位置。
+
+对齐独立删除已答问题时，`details.change` 为 `field_patch`，`details.field` 在 v1 中返回 `null`。通过 `details_ref`、`forward_ref` 和 `mutation_receipt_id` 对照私有证据核查具体操作和已提交结果。等待范围修复的 `details.change` 为 `waiting`。

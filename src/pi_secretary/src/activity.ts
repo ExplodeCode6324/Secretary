@@ -141,7 +141,7 @@ export class Activities {
         execution_id: scope.execution_id,
         scope: scope.execution_id
           ? "background"
-          : kind === "settings" || kind === "compaction"
+          : ["settings", "compaction", "alignment"].includes(kind)
             ? "maintenance"
             : "main",
         kind,
@@ -275,7 +275,7 @@ export class Activities {
         scope:
           execution || kind === "task"
             ? "background"
-            : kind === "settings" || kind === "compaction"
+            : ["settings", "compaction", "alignment"].includes(kind)
               ? "maintenance"
               : "main",
         kind,

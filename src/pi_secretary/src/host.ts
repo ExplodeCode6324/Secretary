@@ -1,3 +1,9 @@
+import {
+  alignmentPeriod,
+  configureAlignment,
+} from "./memory-alignment-schedule.ts";
+import { reviewAlignmentSegment } from "./alignment-review.ts";
+import { alignmentAuthority } from "./alignment-authority.ts";
 import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
 import type { FailureAction } from "./contracts.ts";
 import type { FailureProposal } from "./failure-handling.ts";
@@ -34,6 +40,10 @@ export class Host {
   private agent?: Agent;
   private closing = false;
   private maintenance?: Promise<void>;
+  private maintenanceOwner?: HostContext["maintenanceOwner"];
+  private queuedCompact?: Promise<void>;
+  alignmentRunner: HostContext["alignmentRunner"] = (ctx) =>
+    reviewAlignmentSegment(ctx, alignmentAuthority);
   private extraction?: Promise<void>;
   private pressureCache?: { key: string; pressured: boolean };
   private capacityAttemptKey?: string;
@@ -45,6 +55,7 @@ export class Host {
     readonly world?: World,
     clock: () => number = Date.now,
   ) {
+    const period = alignmentPeriod();
     for (const key of [
       "SECRETARY_MEMORY_UPDATE_TURNS",
       "SECRETARY_MEMORY_UPDATE_SECONDS",
@@ -111,6 +122,7 @@ export class Host {
     }
     restoreExtractions(store, this.sessionID);
     restoreMaintenanceCycles(store, this.sessionID);
+    configureAlignment(store, this.sessionID, period);
     this.wakeups = new Wakeups(store, this.sessionID, clock);
 
     this.context = this.createContext();
@@ -119,6 +131,7 @@ export class Host {
     return (
       !this.active &&
       !this.maintenance &&
+      !this.queuedCompact &&
       !this.extraction &&
       !this.agent &&
       !this.closing &&
@@ -209,8 +222,11 @@ export class Host {
   private pressureKey() {
     return memoryMaintenance.pressureKey.call(this.context);
   }
-  maintainIfNeeded() {
-    return memoryMaintenance.maintainIfNeeded.call(this.context);
+  maintainIfNeeded(allowAlignment = true) {
+    return memoryMaintenance.maintainIfNeeded.call(
+      this.context,
+      allowAlignment,
+    );
   }
   compact(reset = true) {
     return memoryMaintenance.compact.call(this.context, reset);
@@ -255,7 +271,10 @@ export class Host {
     );
   }
 
-  async settingsIdle() {
+  async settingsIdle(forApplication = false) {
+    // A full refresh already waited for the previous Main/extraction. Its own
+    // Settings application must not wait for itself or a drain queued behind it.
+    if (forApplication && this.maintenanceOwner === "refresh") return;
     await this.active;
     await this.maintenance;
     await this.extraction;
@@ -291,11 +310,15 @@ export class Host {
     );
   }
 
-  async close() {
+  beginClose() {
     this.closing = true;
+  }
+  async close() {
+    this.beginClose();
     this.agent?.abort();
     await this.active;
     await this.maintenance;
+    await this.queuedCompact?.catch(() => {});
     await this.extraction;
   }
 
@@ -333,6 +356,21 @@ export class Host {
       },
       set closing(value) {
         owner.closing = value;
+      },
+      get maintenanceOwner() {
+        return owner.maintenanceOwner;
+      },
+      set maintenanceOwner(value) {
+        owner.maintenanceOwner = value;
+      },
+      get alignmentRunner() {
+        return owner.alignmentRunner;
+      },
+      get queuedCompact() {
+        return owner.queuedCompact;
+      },
+      set queuedCompact(value) {
+        owner.queuedCompact = value;
       },
       get maintenance() {
         return owner.maintenance;

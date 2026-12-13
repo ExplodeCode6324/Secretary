@@ -22,7 +22,10 @@
 | `result_ref` | ObjectRef | 是 |  关联：[ObjectRef](ObjectRef.md) |
 | `semantic_at` | Time | 是 |  关联：[Time](Time.md) |
 | `actor` | MAIN / MASTER_UI / HOST | 是 |  |
-| `change` | create / progress / waiting / partial / complete / cancel / reopen | 是 |  |
+| `change` | create / progress / waiting / partial / complete / cancel / reopen / field_patch | 是 |  |
+| `origin` | MAIN / ALIGNMENT / MASTER_UI / HOST | 否 |  |
+| `payload_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `alignment_finding_id` | ID | 否 |  关联：[ID](ID.md) |
 
 ## 组合约束
 

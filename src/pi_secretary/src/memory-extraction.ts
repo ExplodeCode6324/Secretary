@@ -106,6 +106,45 @@ export async function extractionRequest({
   return parseExtractionResponse(answers[0]);
 }
 
+/** Pure checks shared by ordinary extraction and the host history path.
+ * The latter has no extraction job and must independently prove the speaker,
+ * complete wording and continuing force of a proposed promise. */
+export function validExtractionQuote(
+  quote: unknown,
+  originals?: readonly string[],
+): boolean {
+  return (
+    typeof quote === "string" &&
+    !!quote.trim() &&
+    quote.length <= 1200 &&
+    (!originals || originals.some((text) => text.includes(quote)))
+  );
+}
+
+export function explicitAssistantPromise(body: string, quote: string) {
+  if (!validExtractionQuote(quote, [body])) return false;
+  const start = body.indexOf(quote);
+  if (start !== body.lastIndexOf(quote)) return false;
+  // Reject clauses cut out of an example, a condition or a compound promise.
+  if (
+    (start && !/[.!?。！？\n]\s*$/u.test(body.slice(0, start))) ||
+    (!/[.!?。！？]\s*$/u.test(quote) &&
+      !/^\s*(?:[.!?。！？\n]|$)/u.test(body.slice(start + quote.length)))
+  )
+    return false;
+  if (
+    /[?？“”「」`"]|\b(?:example|hypothetical|pretend|might|maybe|would|won't|not|never|already|suppose|imagine)\b|例如|举例|示例|假设|也许|不会|已经|不再|并非/iu.test(
+      quote,
+    )
+  )
+    return false;
+  // A conservative speaker/future check. The semantic judge must also
+  // establish applicability, acceptance, scope and absence of later discharge.
+  return /\b(?:I|we)(?:['’]ll|\s+(?:will|shall|promise to|commit to|undertake to))\s+\p{L}|我(?:们)?(?:会|将|承诺|保证|答应|负责|稍后|随后|明天|届时).+|(?:je|nous) (?:m['’]engage à|promets de|vais|allons) |(?:私[はが]|必ず).*(?:します|いたします|ます)/iu.test(
+    quote,
+  );
+}
+
 export function parseExtractionResponse(answer: AssistantMessage): string[] {
   if (
     answer.role !== "assistant" ||
@@ -123,10 +162,7 @@ export function parseExtractionResponse(answer: AssistantMessage): string[] {
     !("quotes" in parsed) ||
     !Array.isArray(parsed.quotes) ||
     parsed.quotes.length > 16 ||
-    parsed.quotes.some(
-      (quote: unknown) =>
-        typeof quote !== "string" || !quote.trim() || quote.length > 1200,
-    )
+    parsed.quotes.some((quote: unknown) => !validExtractionQuote(quote))
   )
     throw Error("COMMITMENT_EXTRACTION_INVALID_QUOTES");
   return parsed.quotes as string[];
@@ -523,7 +559,7 @@ export function mergeExtraction(store: Store, job: MemoryExtractionJob) {
         .filter((t): t is string => !!t)
     : [];
   const rejectedQuotes = job.quotes.filter(
-    (q) => !original.some((t) => t.includes(q)),
+    (q) => !validExtractionQuote(q, original),
   );
   const unresolvedQuotes = job.quotes.filter(
     (quote) =>

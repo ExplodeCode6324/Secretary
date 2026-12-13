@@ -42,7 +42,7 @@ export function mainActivity(
     if (a.kind === "tool") tool = { kind: "tool", ...entry };
     else if (a.kind === "model")
       model = { kind: "thinking", ...entry, label: entry.label || "正在思考" };
-    else if (a.kind === "compaction" || a.kind === "settings")
+    else if (["compaction", "settings", "alignment"].includes(a.kind ?? ""))
       memory = { kind: "memory", ...entry };
   }
   const active = tool ?? reply ?? model ?? memory;

@@ -1,6 +1,6 @@
 # Core API v1
 
-Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 111 个端点（72 GET / 39 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
+Core 为本机 owner 提供命令、查询与增量同步接口。[操作表](operations.json)共登记 115 个端点（75 GET / 40 POST），[JSON Schema](schema.json)、[OpenAPI 3.1](openapi.json) 与 [TypeScript DTO](../../../src/pi_secretary/src/api/contracts.ts) 定义公开合同。[CoreClient](../../../src/pi_secretary/src/core-client.ts) 封装端点发现与请求调用；[样例](examples.json)与 [Swift 解码示例](decode-examples.swift)展示字符串精度、Unicode 与扩展字段处理。
 
 ## 连接与认证
 
@@ -111,12 +111,22 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 
-容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。
+容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4；`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史 v3 读取及四种覆盖水位见[固定周期对齐观察](diagnostics-contract.md#固定周期对齐观察)。
 
 ## owner 维护控制
 
-`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。
+`POST /api/v1/memory/maintenance/control` 使用本机 owner Bearer 认证与标准命令回执，Main 为 `CAPACITY_BLOCKED` 时仍可调用。普通周期的通用字段为 `request_id`、`cycle_id`、`expected_cycle_revision`、`expected_memory_revision`、`action`、`source_quote` 和 `note`。同键同意图沿用已受理回执，同键不同意图或过期 revision 会被拒绝。字段结构见 [Schema](schema.json) 和[操作清单](operations.json)。
 
 提案动作 `link_current`、`reject`、`defer`、`adopt_into_authority` 需要 `proposal_id` 和冻结来源的原文引文。涉及现有目标时带 `target_id`、`target_revision`。`adopt_into_authority` 通过 `authority_action` 指定创建事项或承诺，或增加、撤回、原子替换约束。原子替换提交 `old_constraint` 与 `value`。owner 显式决定由宿主记录，独立于候选原文的来源核验。
 
 修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。
+
+同一 POST 的 `action=retry_alignment` 仅限本机 owner，使用独立的 [AlignmentRetryCommand](schema.json)。所有分支都带新 UUID `request_id`、非空 `note`、当前 `alignment_job_id` 和 `expected_job_revision`。涉及调用时另带 `call_id`、`expected_call_revision` 和 `request_sha256`（ModelCall 的 request）。版本为整数，摘要为原件的小写十六进制 SHA-256。分支字段互斥，不混入普通周期字段。
+
+中断或终局拒绝对账用 `mode=reconcile_interruption`。必须显式提交 `acknowledge_unresolved_debit=true`，并用私有台账核对 `payload_event_id`（对应的 model.payload 事件）与 `payload_sha256`（最终请求体）。仅当该调用尚无已提交的 payload 事件时，两者都填 null。操作回执和决定事件保留未决扣费确认。请求只指定最后一次尝试。宿主核对整条尝试链及可用的 HTTP 证据。客户端不得在此分支自报状态或提交拒绝正文。
+
+无调用的本地阻塞用 `mode=retry_local`，省略调用和 payload 字段。已有成功响应但本地校验阻塞时用 `mode=resume_saved`，加上 `response_sha256`，省略 payload 字段。只恢复原作业的本地校验。
+
+首个尝试的余额不足专用核验省略 `mode`，必须提供 `payload_event_id`、`payload_sha256`、`http_status`（402）、`rejection_body`（完整 UTF-8 拒绝正文，最多 4096 字节）及 `rejection_sha256`。正文仅接受 JSON error 对象，code 和 type 均为 `insufficient_balance_error`，message 含 `request_id: <UUID>`，param 省略或为 null。
+
+成功受理返回 202，`resource_ids` 包含作业与 Operation。替代时还包含新作业和调度，封存悬空调用时包含该 ModelCall。用相同参数和原 `request_id` 获取同一回执，或从诊断核对 `replaced_by`。身份、版本或证据冲突须重新核对。受理时不派发，后续工作由正常调度决定。前置条件和旧记录边界见[运维说明](../../operations.md#固定周期对齐的配置与排查)。

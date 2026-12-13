@@ -40,6 +40,12 @@
 
 普通维护只读有效 World 和关联原件。维护可引用具备当前 Master 证据的已提交事实来校验 Consciousness 约束。pending、失效事实和非 Master 回报仅供背景或历史阅读。World 可疑不一致保留有来源的待核查事项。
 
+## 固定周期对齐中的 World
+
+配置周期的对齐可将当前有效 World 和关联原始 Log 与现有记忆核对，也可用独立枚举检测遗漏。过期、撤回、冲突或不可读的材料保留处置或缺口。有效修改先完成限定范围的前向校验，包含冻结后新增的相关原件。读取结果不授予写权限。
+
+对齐只把 `ASSERT`、`CORRECT` 和 `RETRACT` 提案提交给既有 #146 准入。纠正或撤回须提供已核验的目标及版本。真实 Master 原话与推断、第三方、竞争候选各自保留来源和审批规则。宿主按稳定操作身份重绑既有回执，重复发现不会重新创建审批。World 提交有单独回执。若该提交改变记忆修复依赖，记忆发布前重新核验。
+
 ## 升级导入与恢复
 
 旧版 SQL World 域升级前，须在旧二进制上结清所有待处理 World 命令、Settings 应用与未导出 outbox，并完整备份数据目录与数据库。新版启动时先做预检，再在单个 `REPEATABLE READ` 只读事务中读取旧 `wm` 表并将原表归档至 CAS 清单，校验通过后在单笔 journal 帧中提交角色锚点、保留原 ID 与历史状态的实体/断言及 `WorldGenesis`。全新数据域或无旧 World 历史的数据域直接执行空初始化。
@@ -50,4 +56,4 @@
 
 `#112`（journal+CAS World 存储）、`#113`（Scope 导入原子事务）、`#114`（Shared 工作区投影）与 `#146`（Task `default|strict` 模式、OS 沙箱 World 隔离、分层有来源 World 准入与版本安全撤销）均已交付。与 World 相关的后续改进跟踪在：
 - [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 的共享来源合同已接入 Main 与普通维护。模式、原件展开与维护权限见[记忆与提示词](memory-and-prompts.md)。
-- [#145](https://github.com/ExplodeCode6324/Secretary/issues/145)：固定周期双向对齐 Consciousness、World 与原始日志。
+- [#145](https://github.com/ExplodeCode6324/Secretary/issues/145) 已接入固定周期双向对齐。测试及验收状态见[活动索引](fix/README.md)。

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { fieldContext } from "./memory-field-corrections.ts";
 import {
   createMaintenanceSupplements,
   readMaintenanceSupplements,
@@ -41,6 +43,8 @@ import { presentedNotification } from "./notification-service.ts";
 import { base, hash, id, now, revise, type Store } from "./store.ts";
 import {
   SUMMARY_POLICY,
+  SUMMARY_SYSTEM,
+  ORDINARY_SUMMARY_SYSTEM,
   assertSummaryAuthorityPolicy,
   createSummaryPlan,
   runSummary,
@@ -252,17 +256,24 @@ export async function maintain(
     const fragments = supplements
       ? supplementFragments(this.store, supplements)
       : [];
-    const plan =
-      saved?.plan ??
-      createSummaryPlan({
+    let plan = saved?.plan;
+    if (!plan) {
+      const authorities = summaryAuthorities(
+        this.store,
+        frozen.items,
+        sources,
+        fragments,
+      );
+      // One frozen prompt covers every segment. Reserve World guidance only
+      // when the plan actually supplies a MASTER_WORLD authority.
+      plan = createSummaryPlan({
+        ordinary: true,
+        system: authorities.some((a) => a.kind === "MASTER_WORLD")
+          ? ORDINARY_SUMMARY_SYSTEM
+          : SUMMARY_SYSTEM,
         model: this.model,
         supplements: fragments,
-        authorities: summaryAuthorities(
-          this.store,
-          frozen.items,
-          sources,
-          fragments,
-        ),
+        authorities,
         refs: [sourceRef, evidence],
         items: frozen.items,
         commitments: migrateCommitments(frozen),
@@ -279,6 +290,7 @@ export async function maintain(
           }),
         })),
         extra: {
+          ...fieldContext(this.store, this.sessionID, frozen.items),
           runtime_tasks: tasks,
           source_end_sequence: sourceEnd,
           delivered_notifications: this.store
@@ -306,6 +318,7 @@ export async function maintain(
             .slice(-12),
         },
       });
+    }
     const commitmentsBefore = saved?.commitments ?? migrateCommitments(frozen);
     if (!saved && !job.final_candidate_ref) {
       job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
@@ -335,6 +348,7 @@ export async function maintain(
     const candidate = job.final_candidate_ref
       ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
       : await runSummary({
+          ordinary: true,
           store: this.store,
           model: this.model,
           stream: this.stream,
@@ -405,7 +419,25 @@ export async function maintain(
     assertSummaryAuthorityPolicy(this.store, plan, job.source_event_ids);
     revalidateConstraintChanges(this.store, candidate.constraint_retractions);
     revalidateConstraintChanges(this.store, candidate.constraint_additions);
-    const items = structuredClone(candidate.items);
+    // Carrying a frozen obligation into later segments is not an update.
+    // Compare the full host copy before stripping metadata. Earlier model
+    // proposals and explicit edits must survive a later omission or restart.
+    const items = structuredClone(
+      candidate.items.filter((item) => {
+        const id = item.item_id;
+        if (
+          !item.obligation_scope ||
+          !plan.item_evidence?.[id] ||
+          candidate.constraint_additions?.some((c) => c.item_id === id) ||
+          candidate.constraint_retractions?.some((c) => c.item_id === id)
+        )
+          return true;
+        return !isDeepStrictEqual(
+          item,
+          frozen.items.find((i) => i.item_id === id),
+        );
+      }),
+    );
     enqueueExtractions({
       store: this.store,
       sessionID: this.sessionID,
@@ -444,6 +476,8 @@ export async function maintain(
     );
     items.forEach((item) => {
       item.unfulfilled_commitments = [];
+      const at = plan.item_evidence?.[item.item_id]?.semantic_at;
+      if (at) item.semantic_at = at;
     });
     const merged = mergeMemoryCandidate(
       this.store,
@@ -502,11 +536,24 @@ export async function maintain(
     // Preserve its response, selection and cycle; a later maintenance pass takes
     // a fresh snapshot. Only a completed replacement can supersede the old cycle.
     const stale = !freezingSource && publicationStale(error);
+    // The upgrade check itself is free. Once it records an unavailable
+    // original, subsequent failed retries consume normal backoff rounds.
+    // Retiring the old policy after restoration still spends no retry.
+    const round =
+      (latest.retry_round ?? 0) +
+      Number(
+        authorityRecovery &&
+          !stale &&
+          !freezingSource &&
+          pending?.state === "FAILED" &&
+          pending.validation_errors.includes(AUTHORITY_RECOVERY_CHECK),
+      );
     try {
       this.store.commit(
         withCyclePublication(this.store, [
           revise(latest, {
             state: stale ? "STALE" : "FAILED",
+            retry_round: round,
             validation_errors: [
               ...latest.validation_errors,
               ...(authorityRecovery &&
@@ -518,11 +565,7 @@ export async function maintain(
             next_attempt_at:
               freezingSource || stale
                 ? null
-                : maintenanceRetryAt(
-                    this.store,
-                    latest.retry_round ?? 0,
-                    error,
-                  ),
+                : maintenanceRetryAt(this.store, round, error),
           }),
         ]),
         [

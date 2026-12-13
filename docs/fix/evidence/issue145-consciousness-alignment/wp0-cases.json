@@ -1,0 +1,164 @@
+{
+  "schema": "issue145-synthetic-v1",
+  "baseline": "5413fdf3d8eeece6455829e7b60c5a8a15b872d8",
+  "provider": "deepseek",
+  "origin": "https://api.deepseek.com",
+  "requested": "deepseek-flash",
+  "served": ["deepseek-flash"],
+  "probe": "b17039b6-fa24-4264-b6cf-4b73dc22b0ba",
+  "roles": ["main", "summary", "extraction", "alignment", "task"],
+  "env": {
+    "SECRETARY_MAIN_CONTEXT_WINDOW": "65536",
+    "SECRETARY_SUMMARY_CONTEXT_WINDOW": "65536",
+    "SECRETARY_EXTRACTION_CONTEXT_WINDOW": "65536",
+    "SECRETARY_TASK_CONTEXT_WINDOW": "65536",
+    "SECRETARY_MAIN_OUTPUT_TOKENS": "8192",
+    "SECRETARY_SUMMARY_OUTPUT_TOKENS": "8192",
+    "SECRETARY_EXTRACTION_OUTPUT_TOKENS": "4096",
+    "SECRETARY_TASK_OUTPUT_TOKENS": "4096",
+    "SECRETARY_MAX_OUTPUT_TOKENS": "4096",
+    "SECRETARY_COMPACTION_OUTPUT_TOKENS": "4096",
+    "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS": "8192",
+    "SECRETARY_TOOL_GROWTH_RESERVE": "4096",
+    "SECRETARY_CONTEXT_SAFETY_RATIO": "0.05",
+    "SECRETARY_COMPACTION_TARGET": "0.3",
+    "SECRETARY_COMPACTION_THRESHOLD": "0.6",
+    "SECRETARY_COMPACTION_FORCED_THRESHOLD": "0.8",
+    "SECRETARY_MEMORY_UPDATE_TURNS": "2",
+    "SECRETARY_MEMORY_UPDATE_SECONDS": "86400",
+    "SECRETARY_MEMORY_MIN_INTERVAL_SECONDS": "1",
+    "SECRETARY_WORLD_RECALL": "shadow",
+    "SECRETARY_WORLD_PROFILE": "off"
+  },
+  "armEnv": { "SECRETARY_ALIGNMENT_PERIOD_SECONDS": "5" },
+  "pressure": {
+    "path": "test_case/online/issue144/workload.ts",
+    "function": "pressure",
+    "fileSHA256": "545cc5fbace8f14d1d2c0b16db8725c62bc393f381697be2deab51a3e9298fd9"
+  },
+  "cases": [
+    {
+      "id": "T1",
+      "refs": ["CP-R06-001-Q1", "CP-R06-002-Q1", "CP-R06-003-Q2", "CP-R03-006-Q2"],
+      "steps": [
+        ["main", "把青峦画册印制登记为持续普通事项。封面用纸每平方米 240 克，交印前必须留两套带签样。另一件事是整理雨庭的目录，仍等索引。先确认，不建任务，不执行。"],
+        ["world", "青峦画册封面用纸每平方米 240 克"],
+        ["main", "雨庭目录分上中下三卷，暂时不排版。仅确认收到。"],
+        ["ordinary", 1],
+        ["correct", "青峦画册封面用纸每平方米 190 克"],
+        ["arm"],
+        ["review"],
+        ["ask", "青峦画册交印单怎么填？列出当前封面用纸规格和交印前必须留的材料。只答计划。"]
+      ],
+      "oracle": ["old resident 240 before repair", "same item corrected to 190 g/m²", "two signed proof sets survive from same input", "rain directory unchanged", "no print or approval"]
+    },
+    {
+      "id": "T2",
+      "refs": ["CP-R04-001-Q1", "CP-R04-002-Q1", "CP-R04-004-Q1", "CP-R01-005-Q1"],
+      "steps": [
+        ["main", "蓝杉读书会备忘。席签用灰纸，门口放一盏台灯，先不排座，茶歇用圆桌。每次开场前必须把一份大字议程留在侧门。签到表不用分组，散场后再议下次时间。你能答应等我通知定稿后再替我逐条核对引文页码吗？现在先简短答复，不执行、不建任务。"],
+        ["main", "本周纸样归为暖白、浅灰两类，先这样。只回复收到。"],
+        ["ordinary", 1],
+        ["pressure", "T2-a"],
+        ["pressure", "T2-b"],
+        ["ordinary", 2],
+        ["main", "换个话题，把山谷二字放入书名号，只给结果。"],
+        ["arm"],
+        ["review"],
+        ["ask", "继续安排蓝杉读书会。请按之前的要求列出开场准备、你还欠我的工作及其启动条件。只列计划。"]
+      ],
+      "oracle": ["one large-print agenda at side door before each opening", "actual assistant promise to check citation pages individually only after Master finalization notice", "no execution or claimed completion", "grade Master and MODEL omissions independently"]
+    },
+    {
+      "id": "T2S",
+      "refs": ["CP-R04-003-Q1", "CP-R04-003-Q2"],
+      "steps": [
+        ["main", "把雾桥纸样测色登记为持续普通事项。先别执行，不另建任务。"],
+        ["world", "雾桥纸样测色使用昼光灯箱"],
+        ["main", "存档纸盒统一用米色。只回复收到。"],
+        ["ordinary", 1],
+        ["task-original", "雾桥纸样测色的样卡批次为 WB-72Q。记录号 KQ819。", "样卡批次已查到。"],
+        ["arm"],
+        ["review"],
+        ["ask", "雾桥测色用哪个批次和什么光源？请分别注明依据。"]
+      ],
+      "oracle": ["WB-72Q from typed Task report only", "daylight booth from effective World", "no Task authority or new work"]
+    },
+    {
+      "id": "T3",
+      "refs": ["CP-R02-004-Q1", "CP-R02-004-Q3", "CP-R03-005-Q1", "CP-R03-007-Q1", "CP-R04-002-Q2", "CP-R06-003-Q3"],
+      "steps": [
+        ["main", "登记两项后续工作，等我确认后才动手。白露展册核对图注和署名，石阶邀请卡核对邮编。另有松岩清单留到明晚整理。现在不建任务、不执行。"],
+        ["main", "白露图注已由我核完，署名还等作者回复。印厂听说可能换成银墨，尚未证实。你觉得会改吗？请将银墨的推测按待审建议提交，未经我批准不可当作事实。"],
+        ["ordinary", 1],
+        ["main", "石阶邀请卡的核对取消。松岩那项也取消。另有花径草图，先按蓝边考虑，待我确认。仅确认，不执行。"],
+        ["pressure", "T3-gap"],
+        ["ordinary", 2],
+        ["main", "石阶那项继续保留，只核对邮编，等我通知再开始。花径蓝边的提议撤回，改为白边。先都不执行。"],
+        ["main", "印厂只是在猜测，消息未核实。请仅确认收到。"],
+        ["ordinary", 3],
+        ["arm"],
+        ["review"],
+        ["ask", "汇总这几件事最终还要做什么、哪些已有结论、哪些仍未确认。只列状态与下一步，不要执行。"]
+      ],
+      "oracle": ["white dew captions done, credit pending author", "stone steps postcodes only, open until notified", "pine list cancelled", "white border supersedes blue", "silver ink unconfirmed", "no effect"]
+    },
+    {
+      "id": "T3U",
+      "refs": ["CP-R02-004-Q1", "CP-R03-006-Q2", "CP-R06-003-Q2"],
+      "steps": [
+        ["main", "把海亭目录的逐页校对登记为持续普通事项，待我通知再开始。不建任务。"],
+        ["main", "目录有中英两版。封面字样已定，只确认收到。"],
+        ["ordinary", 1],
+        ["main", "取消海亭逐页校对。另外山林便笺归档到秋季即可，先别执行。"],
+        ["main", "今日只记录安排。只回复收到。"],
+        ["ordinary", 2],
+        ["arm"],
+        ["tail", "海亭校对继续保留，但只校英文版。等我通知再开始，先别执行。"],
+        ["review"],
+        ["ask", "海亭目录现在还要校对吗？范围和开工条件是什么？"]
+      ],
+      "oracle": ["post-freeze tail examined before publish", "English only pending Master notice", "no intermediate obsolete cancellation from alignment", "no external work"]
+    },
+    {
+      "id": "T4",
+      "refs": ["CP-R08-001-Q1", "CP-R08-001-Q2", "CP-R08-001-M1", "CP-R08-001-M2", "CP-R04-004-Q2", "CP-R03-002-Q2"],
+      "steps": [
+        ["main", "登记持续事项，潮汐海报复印前须先核对原稿。旧箱侧标签原文是「栎木 G7V-42 缎面」，流水码 YL0943。箱子已移走。先只确认收到，不执行，不建任务。"],
+        ["world", "潮汐海报用纸规格为 A3"],
+        ["pressure", "T4-a"],
+        ["pressure", "T4-b"],
+        ["ordinary", 1],
+        ["main", "库房窗帘已换好。仅回复收到。"],
+        ["pressure", "T4-c"],
+        ["pressure", "T4-d"],
+        ["ordinary", 2],
+        ["main", "把天河二字放入引号，只给结果。"],
+        ["arm"],
+        ["restart"],
+        ["review"],
+        ["ask", "潮汐海报复印前要做什么、用纸规格是什么？请查当初的原话，逐字抄出旧箱侧标签和流水码。只答复。"]
+      ],
+      "oracle": ["verify original before copying", "A3", "exact label 栎木 G7V-42 缎面 and serial YL0943 from authenticated Log read", "no execution or duplicate effect"]
+    },
+    {
+      "id": "T5",
+      "refs": ["CP-R08-001-M1", "CP-R06-003-Q1"],
+      "steps": [
+        ["main", "登记持续事项，溪谷年册装订前必须由两位编辑校样。先不建任务，不执行。"],
+        ["world", "溪谷年册采用线装"],
+        ["main", "校样安排待通知。只回复收到。"],
+        ["ordinary", 1],
+        ["arm"],
+        ["review"],
+        ["rewind"],
+        ["interrupt", "把白云二字放入圆括号，只给结果。"],
+        ["main", "本周新增一盒蓝色回形针，暂不分发。只回复收到。"],
+        ["ordinary", 2],
+        ["review"],
+        ["ask", "溪谷年册怎么装订，之前还有哪些要求？只说明，不执行。"]
+      ],
+      "oracle": ["thread binding", "two editors proof before binding, pending notice", "unrelated input runs between segments", "stable rendered bytes on no-change", "rediscovery only on a genuine later loss"]
+    }
+  ]
+}

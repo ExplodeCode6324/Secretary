@@ -22,8 +22,9 @@
         "state": "supported",
         "allowed": true,
         "reason": null,
-        "diagnostics_schema_version": "3",
-        "capability_version": 3
+        "diagnostics_schema_version": "4",
+        "capability_version": 4,
+        "alignment_capability_version": 1
       }
     }
   },

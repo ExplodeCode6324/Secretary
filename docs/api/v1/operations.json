@@ -2013,5 +2013,74 @@
         }
       }
     ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/diagnostics/alignment",
+    "response": "DiagnosticsAlignment",
+    "status": 200,
+    "parameters": [
+      {
+        "name": "view",
+        "in": "query",
+        "schema": {
+          "enum": [
+            "jobs",
+            "sweeps",
+            "findings"
+          ],
+          "default": "jobs"
+        }
+      },
+      {
+        "name": "state",
+        "in": "query",
+        "schema": {
+          "enum": [
+            "PENDING",
+            "READING",
+            "JUDGING",
+            "VALIDATING",
+            "COMMITTED",
+            "NO_CHANGE",
+            "STALE",
+            "FAILED",
+            "IN_PROGRESS",
+            "COMPLETE",
+            "BLOCKED",
+            "PENDING_FORWARD_CHECK",
+            "UNRESOLVED",
+            "ADOPTED",
+            "REJECTED",
+            "SUPERSEDED",
+            "POINTER_ONLY"
+          ]
+        }
+      },
+      {
+        "name": "id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "default": 20
+        }
+      }
+    ]
   }
 ]

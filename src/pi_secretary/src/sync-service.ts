@@ -131,6 +131,10 @@ export const mutationMappings = {
   AssistantProfile: mapping("assistant"),
   ClientRegistration: mapping("clients"),
   ApiCommand: mapping("requests"),
+  AlignmentSchedule: mapping(null, "diagnostics"),
+  AlignmentSweep: mapping(null, "diagnostics"),
+  AlignmentJob: mapping(null, "diagnostics"),
+  AlignmentFinding: mapping(null, "diagnostics"),
   MaintenanceCycle: mapping(null, "diagnostics", "memory", "memory/summary"),
   MemoryExtractionJob: mapping(
     null,

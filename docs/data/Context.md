@@ -15,7 +15,7 @@
 | `execution_id` | ID 或 null | 是 |  关联：[ID](ID.md) |
 | `loop_id` | ID | 是 |  关联：[ID](ID.md) |
 | `call_id` | ID | 是 |  关联：[ID](ID.md) |
-| `purpose` | MAIN / TASK / COMPACTION | 是 |  |
+| `purpose` | MAIN / TASK / COMPACTION / ALIGNMENT | 是 |  |
 | `messages` | array<Message> | 是 |  {"minItems": 1} 关联：[Message](Message.md) |
 | `raw_context` | ObjectRef | 是 | 原始、可原封不动复载的 context；provider profile 在外部绑定。 关联：[ObjectRef](ObjectRef.md) |
 | `provider_profile` | string | 是 |  {"minLength": 1} |

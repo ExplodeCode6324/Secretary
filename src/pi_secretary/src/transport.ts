@@ -10,6 +10,7 @@ import {
 } from "./request-fingerprint.ts";
 import { putEvidence } from "./evidence.ts";
 import {
+  effectiveTools,
   assertRequestBudget,
   assertFinalPayload,
   requestBudget,
@@ -25,18 +26,43 @@ import {
 } from "@earendil-works/pi-ai";
 import { previewsFor, type PreviewUpdate } from "./preview.ts";
 import type { StreamFn } from "./model.ts";
-import type { Scope, ModelCall, Context } from "./contracts.ts";
+import type { Scope, ModelCall, Context, AlignmentJob } from "./contracts.ts";
 import { Store, base, now, revise, hash } from "./store.ts";
 import { saveContext } from "./context.ts";
 import {
+  alignmentTransportBlocked,
+  emptyRefusal,
   retryNow,
   retryWait,
   retryAfter,
   retryRuntime,
   transportFailure,
+  transportStatus,
   modelLifetime,
   PROCESS_INTERRUPTED,
 } from "./model-retry.ts";
+
+// Only the actual fetch response can witness a payment refusal. Do not
+// infer it from a thrown status, a provider message, or an interrupted 2xx.
+async function rejectionBytes(response: Response) {
+  const reader = response.clone().body?.getReader();
+  if (!reader) return null;
+  try {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return size ? Buffer.concat(chunks) : null;
+      size += value.byteLength;
+      if (size > 4096) return null;
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
 
 function savedResponse(message: AssistantMessage) {
   const replay = createAssistantMessageEventStream();
@@ -93,6 +119,16 @@ export function durableStream(
         throw Error("MODEL_RECOVERY_IDENTITY_MISMATCH");
       context = store.read<Parameters<StreamFn>[1]>(resume.request);
     }
+    if (
+      purpose === "ALIGNMENT" &&
+      (count > 0 ||
+        !scope.session_id ||
+        scope.execution_id ||
+        scope.task_id ||
+        (metadata.role !== undefined && metadata.role !== "alignment") ||
+        effectiveTools(context.messages).length)
+    )
+      throw Error("ALIGNMENT_REQUEST_CONTRACT");
     options = {
       ...options,
       signal: AbortSignal.any([
@@ -109,11 +145,13 @@ export function durableStream(
       baseline,
       role:
         metadata.role ??
-        (purpose === "TASK"
-          ? ("task" as const)
-          : purpose === "COMPACTION"
-            ? ("summary" as const)
-            : ("main" as const)),
+        (purpose === "ALIGNMENT"
+          ? ("alignment" as const)
+          : purpose === "TASK"
+            ? ("task" as const)
+            : purpose === "COMPACTION"
+              ? ("summary" as const)
+              : ("main" as const)),
       maxTokens:
         frozenBudget?.effective_output_tokens ??
         metadata.maxTokens ??
@@ -178,7 +216,8 @@ export function durableStream(
       metadata.checkGuidance?.(context, guidanceCutoff);
     const observe = (update: PreviewUpdate) => {
       try {
-        metadata.observe?.(update);
+        // Host judgment bodies must never enter interactive previews.
+        if (purpose !== "ALIGNMENT") metadata.observe?.(update);
       } catch {}
     };
     if (last?.state === "RESPONSE_SAVED" && last.response) {
@@ -211,6 +250,12 @@ export function durableStream(
       context = store.read<Parameters<StreamFn>[1]>(last.request);
       budget = assertRequestBudget(model, context.messages, budgetOptions);
     }
+    if (
+      purpose === "ALIGNMENT" &&
+      (alignmentTransportBlocked(last) ||
+        store.find<AlignmentJob>("AlignmentJob", loopID)?.replaced_by)
+    )
+      throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
     if (last?.state === "IN_FLIGHT") {
       last = revise(last, {
         state: "INTERRUPTED",
@@ -242,7 +287,14 @@ export function durableStream(
       attempt++
     ) {
       options?.signal?.throwIfAborted();
-      if (last?.retry_at)
+      // Alignment yields ownership between transport attempts, including Retry-After.
+      if (
+        purpose === "ALIGNMENT" &&
+        last?.retry_at &&
+        Date.parse(last.retry_at) > retryNow(store)
+      )
+        throw failure(last);
+      if (last?.retry_at && purpose !== "ALIGNMENT")
         await retryWait(
           store,
           Math.max(0, Date.parse(last.retry_at) - retryNow(store)),
@@ -338,10 +390,16 @@ export function durableStream(
         activity.start(
           activityID,
           scope,
-          purpose === "COMPACTION" ? "compaction" : "model",
+          purpose === "COMPACTION"
+            ? "compaction"
+            : purpose === "ALIGNMENT"
+              ? "alignment"
+              : "model",
           purpose === "COMPACTION"
             ? "正在整理记忆"
-            : (metadata.activityPhase ?? "正在思考"),
+            : purpose === "ALIGNMENT"
+              ? "正在核对记忆"
+              : (metadata.activityPhase ?? "正在思考"),
           parent,
           { loop_id: loopID, call_id: call.id },
         );
@@ -361,8 +419,10 @@ export function durableStream(
       });
       void aborted.catch(() => {});
       let status: number | undefined,
+        fetchStatus: number | undefined,
         after: string | null = null,
         networkError: unknown;
+      let refusal: Buffer | null = null;
       let rawPrompt: number | undefined;
       let complete: AssistantMessage | undefined;
       let finalFingerprint: RequestFingerprint | undefined;
@@ -379,14 +439,20 @@ export function durableStream(
               // SDK onResponse runs only after withResponse succeeds; fetch captures error headers too.
               fetch: async (url, init) => {
                 try {
+                  if (purpose === "ALIGNMENT") signal.throwIfAborted();
                   const response = await (options?.fetch ?? globalThis.fetch)(
                     url,
                     init,
                   );
-                  void providerPromptTokens(response.clone(), (value) => {
-                    rawPrompt = value;
-                  });
-                  status = response.status;
+                  // Capture a rejection before awaiting its body: cancellation
+                  // during the read must not turn it into an unknown outcome.
+                  fetchStatus = status = response.status;
+                  if (purpose === "ALIGNMENT" && response.status === 402)
+                    refusal = await rejectionBytes(response);
+                  else
+                    void providerPromptTokens(response.clone(), (value) => {
+                      rawPrompt = value;
+                    });
                   after = response.headers.get("retry-after");
                   return response;
                 } catch (error) {
@@ -404,6 +470,7 @@ export function durableStream(
                   payload,
                   actualModel,
                 );
+                if (purpose === "ALIGNMENT") signal.throwIfAborted();
                 const final = changed === undefined ? payload : changed;
                 const facts = assertFinalPayload(
                   actualModel,
@@ -451,13 +518,16 @@ export function durableStream(
                             : {}),
                         },
                         evidence,
-                        resident_input_ids: scope.session_id
-                          ? residentInputIDs(
-                              store,
-                              scope.session_id,
-                              context.messages,
-                            )
-                          : [],
+                        resident_input_ids:
+                          purpose === "ALIGNMENT"
+                            ? undefined
+                            : scope.session_id
+                              ? residentInputIDs(
+                                  store,
+                                  scope.session_id,
+                                  context.messages,
+                                )
+                              : [],
                         ...facts,
                       },
                       scope,
@@ -545,19 +615,51 @@ export function durableStream(
         baseline = undefined;
         const current = store.get<ModelCall>("ModelCall", call.id);
         if (current.state === "RESPONSE_SAVED") throw error; // Storage/observer failures must never resend saved success.
+        const observed =
+          purpose === "ALIGNMENT" ? (fetchStatus ?? status) : status;
         const kind = transportFailure(
           timeout.aborted ? timeout.reason : (networkError ?? error),
-          status,
+          observed,
           options?.signal?.aborted,
         );
+        const code = transportStatus(error, observed);
+        const rejection =
+          Number.isInteger(code) && code >= 400 && code <= 599 ? code : null;
+        const witnessed = rejection !== null && rejection === fetchStatus;
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,
           error: String(error),
           completed_at: now(),
           failure_kind: kind,
+          ...(purpose === "ALIGNMENT"
+            ? {
+                alignment_rejection_status: rejection,
+                alignment_rejection_source: witnessed
+                  ? "fetch"
+                  : rejection
+                    ? "reported"
+                    : null,
+                alignment_http_402_ref:
+                  kind === "PERMANENT" &&
+                  fetchStatus === 402 &&
+                  refusal &&
+                  !signal.aborted &&
+                  !networkError
+                    ? store.put(refusal, "text/plain")
+                    : null,
+              }
+            : {}),
           retry_at:
-            kind === "TRANSIENT" && attempt < 3
+            kind === "TRANSIENT" &&
+            attempt < 3 &&
+            // An interrupted 2xx stream or unknown network outcome may have
+            // been billed. Only retry a confirmed transient rejection.
+            (purpose !== "ALIGNMENT" ||
+              (witnessed &&
+                !networkError &&
+                !signal.aborted &&
+                (!complete || emptyRefusal(complete))))
               ? new Date(
                   retryNow(store) +
                     Math.max(
@@ -579,6 +681,7 @@ export function durableStream(
             error,
           );
         } catch {}
+        if (purpose === "ALIGNMENT") throw failure(last);
         if (kind !== "TRANSIENT" || attempt === 3) {
           if (
             complete &&

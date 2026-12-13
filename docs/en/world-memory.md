@@ -44,6 +44,12 @@ Each page rebuilds the ranking from the same frozen range, including continuatio
 
 Ordinary maintenance reads effective World and linked originals. It can cite committed facts backed by current Master evidence to validate Consciousness constraints. Pending, invalid, and non-Master reports serve only as background or historical evidence. Suspected World inconsistencies remain sourced questions for review.
 
+## World in periodic alignment
+
+With a period configured, alignment can check effective World and associated original Log against resident memory, and independently enumerate sources to find omissions. Expired, withdrawn, disputed and unreadable material retains a disposition or gap. An operative change requires a complete scoped forward check that includes relevant originals added after the freeze. A read does not grant write authority.
+
+Alignment sends only `ASSERT`, `CORRECT` and `RETRACT` proposals through existing #146 admission. A correction or retraction requires a verified target and version. Master originals, inferences, third-party reports and competing candidates keep their provenance and approval rules. The host rebinds existing receipts by stable operation identity. Rediscovery does not recreate approvals. World commits have a separate receipt. If a commit changes memory repair dependencies, they are rechecked before memory publication.
+
 ## Upgrade, import, and recovery
 
 Before upgrading a legacy SQL World domain, drain all pending World commands, Settings applications, and unexported outbox rows on the old binary and back up the data directory and database. The new binary runs startup preflight, reads legacy `wm` tables in one read-only `REPEATABLE READ` transaction, archives raw rows in a CAS manifest, and commits role anchors, validated entities/assertions preserving original IDs and statuses, and `WorldGenesis` in a single journal frame. Fresh domains or domains without legacy World history bootstrap empty directly.
@@ -54,4 +60,4 @@ Once `WorldGenesis` is committed, World fact reads and writes depend solely on t
 
 `#112` (journal+CAS World storage), `#113` (atomic Scope import), `#114` (Shared workspace projection), and `#146` (Task `default|strict` modes, OS-sandbox World isolation, layered sourced World admission, and version-safe undo) are delivered. Follow-up World improvements are tracked in:
 - [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) connects the shared source contract to Main and ordinary maintenance. See [Memory and prompts](memory-and-prompts.md) for modes, original expansion, and maintenance permissions.
-- [#145](https://github.com/ExplodeCode6324/Secretary/issues/145): Run fixed-period bidirectional reconciliation across Consciousness, World, and raw logs.
+- [#145](https://github.com/ExplodeCode6324/Secretary/issues/145) wires in fixed-period bidirectional alignment. Test and acceptance status is in the [active fix index](../fix/README.md).

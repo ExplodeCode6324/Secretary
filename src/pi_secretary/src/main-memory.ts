@@ -5,7 +5,10 @@ import {
   readSource,
   readWorldSource,
   type SourceRead,
+  type SourceListOptions,
 } from "./memory-sources.ts";
+import { worldConflicts } from "./world-accept.ts";
+import type { WorldAssertion } from "./contracts.ts";
 import { worldSnapshotAt, tokens } from "./world-recall.ts";
 import { lexicalPlan, normalizedText } from "./memory-lexical.ts";
 import type { MemorySearch, SearchOptions } from "./memory-search.ts";
@@ -420,12 +423,72 @@ export function validateMainRead(args: Record<string, unknown>) {
     throw Error("UNSUPPORTED_SOURCE_FILTER");
 }
 
+const ownerEvidence =
+  "Committed Master World edit. world.owner_requested is its original, independent of chat. Attribute to Master via World, never as a chat quote or execution permission. Respect scope, newer evidence and settings.";
+
+// Main only. A later proposal can cite an owner event, but only the original
+// assertion was committed in the same journal frame as that UI edit.
+function directOwnerEdit(store: Store, row: SourceRead) {
+  const { fact, current, original_event_ids } = row;
+  if (
+    !fact ||
+    !current?.constraint_authority ||
+    original_event_ids.length !== 1 ||
+    fact.evidence_status !== "ACTIVE" ||
+    fact.stale ||
+    (fact.fresh_until &&
+      Date.parse(fact.fresh_until) <= Date.parse(current.as_of))
+  )
+    return false;
+  const sequence = store.firstSequence("WorldAssertion", fact.id);
+  return store.projectionFrames[sequence - 1]?.log_records.some(
+    (event) =>
+      event.event_id === original_event_ids[0] &&
+      event.event_type === "world.owner_requested" &&
+      event.actor === "MASTER_UI",
+  );
+}
+
+function withOwnerEvidence(
+  store: Store,
+  rows: SourceRead[],
+  frozenConflicts: ReturnType<typeof worldConflicts> = [],
+) {
+  const candidates = rows.filter((row) => directOwnerEdit(store, row));
+  const at = candidates[0]?.current?.as_of;
+  if (!at) return rows;
+  // One current conflict check per page, including facts outside the filter
+  // and facts introduced after the range was frozen.
+  const conflicts = worldConflicts(
+    store.all<WorldAssertion>("WorldAssertion"),
+    at,
+  );
+  const blocked = new Set(
+    [...frozenConflicts, ...conflicts].flatMap((group) => group.fact_ids),
+  );
+  const verified = new Set(
+    candidates.filter((row) => !blocked.has(row.fact!.id)),
+  );
+  return rows.map((row) =>
+    verified.has(row) ? { ...row, owner_evidence: ownerEvidence } : row,
+  );
+}
+
+export function readMainRange(store: Store, options: SourceListOptions) {
+  const page = listSources(store, options);
+  if (page.source !== "world" || options.history || options.as_of) return page;
+  return { ...page, rows: withOwnerEvidence(store, page.rows, page.conflicts) };
+}
+
 // The body's offset/length is authoritative. Do not duplicate an unsliced
 // World value inside its provenance metadata.
-function sourceSlice(row: SourceRead) {
+function sourceSlice(store: Store, row: SourceRead) {
   if (!row.fact || row.body === undefined) return row;
   const { value: _value, ...fact } = row.fact;
-  return { ...row, fact: { ...fact, value_in_body: true } };
+  return {
+    ...withOwnerEvidence(store, [row])[0],
+    fact: { ...fact, value_in_body: true },
+  };
 }
 export function readMainSource(
   store: Store,
@@ -433,7 +496,7 @@ export function readMainSource(
   offset?: number,
   length?: number,
 ) {
-  return sourceSlice(readSource(store, ref, offset, length));
+  return sourceSlice(store, readSource(store, ref, offset, length));
 }
 export function readMainWorld(
   store: Store,
@@ -441,5 +504,5 @@ export function readMainWorld(
   offset?: number,
   length?: number,
 ) {
-  return sourceSlice(readWorldSource(store, id, { offset, length }));
+  return sourceSlice(store, readWorldSource(store, id, { offset, length }));
 }

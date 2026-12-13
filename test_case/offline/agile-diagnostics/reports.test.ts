@@ -249,6 +249,7 @@ test("memory preserves job insertion order and exact extraction pending predicat
     const r = memoryReport(
       await readSnapshot(f.seal({ session_id: session.id })),
     );
+    assert.equal(Object.hasOwn(r, "alignment"), false);
     assert.equal(r.maintenance.value.latest_created_job, b.id);
     assert.equal(r.extraction.value.pending, 1);
     assert.equal(r.extraction.value.failed, 1);
@@ -275,3 +276,44 @@ test("prompt occupancy includes cache and validates raw provider count", () => {
   );
   assert.equal(promptOccupancy(response, "FAILED").status, "unknown");
 });
+
+test("offline snapshot keeps alignment calls, progress and dispositions separate from ordinary maintenance", () =>
+  using(async (f) => {
+    const session = f.make("Session"),
+      sid = { session_id: session.id };
+    const sweep = f.make("AlignmentSweep", {
+      ...sid,
+      generation: 2,
+      reviewed_count: 0,
+      hole_count: 1,
+    });
+    const schedule = f.make("AlignmentSchedule", {
+      ...sid,
+      sweep_id: sweep.id,
+    });
+    const job = f.make("AlignmentJob", {
+      ...sid,
+      sweep_id: sweep.id,
+      state: "NO_CHANGE",
+    });
+    const finding = f.make("AlignmentFinding", {
+      ...sid,
+      sweep_id: sweep.id,
+      job_id: job.id,
+      state: "UNRESOLVED",
+      scope: "PRIVATE",
+    });
+    const { c, ctx } = call(f);
+    Object.assign(ctx, sid, { purpose: "ALIGNMENT", loop_id: job.id });
+    Object.assign(c.scope, sid);
+    f.commit([session, schedule, sweep, job, finding, ctx, c]);
+    const s = await readSnapshot(f.seal(sid));
+    assert.equal(usageReport(s).groups[0].role, "ALIGNMENT");
+    const report = memoryReport(s);
+    assert.equal(report.maintenance.value.latest_created_job, null);
+    assert.equal(report.alignment.value.sweep.reviewed_count, 0);
+    assert.equal(report.alignment.value.sweep.hole_count, 1);
+    assert.equal(report.alignment.value.job_states.NO_CHANGE, 1);
+    assert.equal(report.alignment.value.finding_states.UNRESOLVED, 1);
+    assert.ok(!JSON.stringify(report).includes("PRIVATE"));
+  }));

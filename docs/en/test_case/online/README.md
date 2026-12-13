@@ -75,6 +75,12 @@ env -i HOME="$HOME" PATH="$PATH" LANG=C LC_ALL=C node --import tsx test_case/onl
 
 Cases cover cold originals, proactive lookup, mode controls, partial sources, ordinary-maintenance raw exit, and cross-process recovery in the same domain. Requests are governed by per-request timeouts, context budgets, and no-progress checks. The dispatch ledger prevents resends of uncertain requests. Actual request and publication evidence still requires independent assessment of semantic use. See [preparation](../../../fix/evidence/issue144-world-log-recall/online-preparation.md) and the [implementation record](../../../fix/evidence/issue144-world-log-recall/implementation.md) for focused acceptance scope and status.
 
+## Issue #145 focused alignment verification
+
+The [approved plan](../../../fix/fix_20261212_issue145_consciousness_alignment.en.md) and [WP0 freeze](../../../fix/evidence/issue145-consciousness-alignment/wp0-freeze.md) define the baseline, test-only 5-second period, sources and trajectories. WP6 verifies prepare/freeze/run/verify/resume/stop, persistent pre-dispatch reservation and recovery in its own facilities, then records the exact live commands. The live entry point is pending WP6. Earlier #144 and #147 scripts provide no alignment acceptance.
+
+Compare the merged #144 baseline and candidate with the same materials and configuration. Check naturally occurring omissions, actual alignment requests, publication evidence and later live Main answers or actions. Report controlled clocks, elapsed time, injected faults and live semantics separately. A reference or single no-change result cannot establish a repair.
+
 ## Other live topic scripts
 
 | Entry point | Purpose |

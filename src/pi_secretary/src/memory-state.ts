@@ -1,6 +1,11 @@
+import {
+  fieldContext,
+  reversesFieldCorrection,
+} from "./memory-field-corrections.ts";
 import { proposalsForCycle, type Disposition } from "./maintenance-cycle.ts";
 import type { ConstraintRetraction } from "./summary.ts";
 import type {
+  AlignmentFinding,
   CompactionJob,
   MemoryExtractionJob,
   SettingsApplication,
@@ -20,7 +25,9 @@ import type {
 } from "./contracts.ts";
 import { base, hash, id, revise, next, type Store } from "./store.ts";
 import { stableID } from "./execution-utils.ts";
-import { migrateCommitments } from "./memory.ts";
+import type { AlignmentProposal } from "./memory-alignment-contract.ts";
+import { isDeepStrictEqual } from "node:util";
+import { boundedItems, migrateCommitments } from "./memory.ts";
 
 export const MEMORY_LIMITS = {
   targets: 4096,
@@ -48,6 +55,7 @@ export type Delta = {
   interpretation: string;
   obligation_scope: string;
   residual_scope?: string;
+  reopen_progress?: "WAITING" | "PARTIAL";
   text?: string;
   task_refs?: string[];
 };
@@ -206,6 +214,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     partial = false,
     success = false;
   const texts: string[] = [];
+  let latestMasterText: string | undefined;
   for (const eventID of delta.source_event_ids) {
     const input = claimed.find((i) =>
       store.inputAcceptedEventIDs(i.id).includes(eventID),
@@ -222,7 +231,9 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     if (input.producer === "MASTER") {
       if (event.actor !== "MASTER_UI" || input.failure_action)
         fail("MEMORY_INVALID_MASTER_SOURCE");
-      texts.push(store.bytes(input.payload).toString());
+      const text = store.bytes(input.payload).toString();
+      texts.push(text);
+      if (event.sequence > sequence) latestMasterText = text;
       master = true;
       refs.push(input.payload);
     } else if (input.feedback_id) {
@@ -264,6 +275,13 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
     !texts.some((text) => text.includes(delta.source_quote))
   )
     fail("MEMORY_QUOTE_NOT_IN_SOURCE");
+  // An unrelated newer event must not lend a stale quote its sequence or
+  // elevate a Task report into permission to reopen.
+  if (
+    delta.change === "reopen" &&
+    (taskRefs.size || !latestMasterText?.includes(delta.source_quote))
+  )
+    fail("MEMORY_REOPEN_REQUIRES_NEW_MASTER_SOURCE");
   return {
     refs: [...new Map(refs.map((r) => [r.sha256, r])).values()],
     sequence,
@@ -276,7 +294,7 @@ function sourceFor(store: Store, context: DeltaContext, delta: Delta) {
   };
 }
 
-function creationID(sessionID: string, delta: Delta) {
+function creationID(sessionID: string, delta: PreparedDelta) {
   return stableID(
     `memory-create:${sessionID}:${hash(JSON.stringify([delta.target_kind, [...delta.source_event_ids].sort(), delta.text, delta.obligation_scope]))}`,
   );
@@ -298,7 +316,10 @@ export function recoveredMemoryDelta(
       ])
       .find((r) => r.session_id === sessionID && r.change === "create");
   if (!receipt) return;
-  if (receipt.payload_hash !== hash(JSON.stringify(delta)))
+  if (
+    receipt.origin === "ALIGNMENT" ||
+    receipt.payload_hash !== hash(JSON.stringify(delta))
+  )
     fail("MEMORY_OPERATION_CONFLICT");
   return store.read<MemoryDeltaResult>(receipt.result_ref);
 }
@@ -327,11 +348,178 @@ export function applyMemoryDelta(
   );
   if (previous) return previous;
   shapeDelta(delta);
+  const prepared = prepareMemoryDelta(
+    store,
+    context,
+    delta,
+    sourceFor(store, context, delta),
+  );
+  store.commit(prepared.records, prepared.events);
+  return prepared.result;
+}
+
+export type DeltaSources = ReturnType<typeof sourceFor>;
+export type PreparedDelta = Omit<Delta, "change"> & {
+  change: Delta["change"] | "field_patch";
+};
+type AlignmentDelta = {
+  findingID: string;
+  provenance: string;
+  proof: ObjectRef;
+  patch?: AlignmentProposal["patch"];
+  resolution?: AlignmentProposal["resolution"];
+  replaced_world?: { id: string; revision: number };
+  item?: Pick<WorkItem, "constraints" | "decisions">;
+};
+
+function patchItem(
+  item: WorkItem,
+  patch: AlignmentProposal["patch"],
+  refs: ObjectRef[],
+) {
+  if (!patch) fail("MEMORY_PATCH_REQUIRED");
+  const { field, preimage, index, value } = patch;
+  const next = structuredClone(item);
+  if (field === "source_refs") {
+    if (
+      index !== undefined ||
+      value !== null ||
+      !isDeepStrictEqual(preimage, item.source_refs)
+    )
+      fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+  } else if (field === "summary") {
+    if (
+      index !== undefined ||
+      preimage !== item.summary ||
+      typeof value !== "string" ||
+      !value.trim()
+    )
+      fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+    next.summary = value;
+  } else if (field === "open_questions") {
+    if (
+      value !== null ||
+      index === undefined ||
+      !Number.isSafeInteger(index) ||
+      typeof preimage !== "string" ||
+      !preimage.trim() ||
+      item.open_questions[index] !== preimage
+    )
+      fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+    next.open_questions.splice(index, 1);
+  } else if (field === "constraints" || field === "decisions") {
+    const list = next[field];
+    if (value !== null && (typeof value !== "string" || !value.trim()))
+      fail("MEMORY_PATCH_INVALID");
+    if (
+      preimage === null &&
+      value !== null &&
+      (index === undefined || index === list.length)
+    ) {
+      if (!list.includes(value)) list.push(value);
+    } else {
+      if (
+        index === undefined ||
+        !Number.isSafeInteger(index) ||
+        typeof preimage !== "string" ||
+        list[index] !== preimage
+      )
+        fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+      if (value !== null && list[index] !== value && list.includes(value))
+        fail("MEMORY_DUPLICATE_FIELD");
+      list.splice(index, 1, ...(value === null ? [] : [value]));
+    }
+  } else fail("MEMORY_PATCH_INVALID");
+  if (field !== "source_refs" && isDeepStrictEqual(item, next))
+    fail("MEMORY_NO_CHANGE");
+  for (const ref of refs)
+    if (!next.source_refs.some((r) => r.sha256 === ref.sha256))
+      next.source_refs.push(ref);
+  if (isDeepStrictEqual(item, next)) fail("MEMORY_NO_CHANGE");
+  return next;
+}
+
+/** Host-only. The authority prepares exactly one verified finding for the
+ * alignment publication frame. Main has no way to supply this context. */
+export function prepareAlignmentDelta(
+  store: Store,
+  context: Pick<DeltaContext, "operationID" | "sessionID">,
+  delta: PreparedDelta,
+  sources: DeltaSources,
+  alignment: AlignmentDelta,
+) {
+  if (delta.change === "reopen") fail("MEMORY_HISTORY_CANNOT_REOPEN");
+  shapeDelta(delta, true);
+  return prepareMemoryDelta(store, context, delta, sources, alignment);
+}
+
+// Main may have consumed the only qualifying event just to reopen. A waiting
+// refinement can fill an empty residual on that exact post-state once. Never
+// give history authority to reopen, discharge, or overwrite a later action.
+function fillsReopen(
+  store: Store,
+  sessionID: string,
+  old: WorkItem | MemoryCommitment,
+  receipt: MemoryDeltaReceipt | undefined,
+  d: PreparedDelta,
+  source: DeltaSources,
+) {
+  return (
+    d.change === "waiting" &&
+    d.target_kind === "item" &&
+    source.master &&
+    "item_id" in old &&
+    old.state === "OPEN" &&
+    old.progress === "NONE" &&
+    old.residual_scope === "" &&
+    old.obligation_scope === d.obligation_scope &&
+    d.residual_scope === d.source_quote &&
+    source.sequence === old.last_source_sequence &&
+    source.at === old.semantic_at &&
+    d.source_event_ids.length === 1 &&
+    isDeepStrictEqual(old.source_event_ids, d.source_event_ids) &&
+    receipt?.origin === "MAIN" &&
+    receipt.actor === "MAIN" &&
+    receipt.session_id === sessionID &&
+    receipt.change === "reopen" &&
+    receipt.target_kind === "item" &&
+    receipt.target_id === old.item_id &&
+    receipt.actual_revision === revision(old) &&
+    receipt.semantic_at === source.at &&
+    isDeepStrictEqual(receipt.source_event_ids, d.source_event_ids) &&
+    !!receipt.payload_ref &&
+    store.read<Delta>(receipt.payload_ref).source_quote === d.source_quote
+  );
+}
+
+const reopenHint =
+  "Retry reopen on this ID without text. For a narrower scope set reopen_progress=PARTIAL or WAITING if on hold. Quote one new Master instruction including limits and conditions. Its exact source_quote becomes residual_scope.";
+
+/** One lifecycle, projection, capacity and receipt pipeline. No journal write
+ * until Main or the alignment owner publishes the complete frame. */
+function prepareMemoryDelta(
+  store: Store,
+  context: Pick<DeltaContext, "operationID" | "sessionID">,
+  delta: PreparedDelta,
+  sources: DeltaSources,
+  alignment?: AlignmentDelta,
+) {
   const cs = store
     .all<Consciousness>("Consciousness")
     .find((c) => c.session_id === context.sessionID);
   if (!cs) fail("MEMORY_SESSION_NOT_FOUND");
-  const sources = sourceFor(store, context, delta);
+  const patching = delta.change === "field_patch";
+  if (
+    patching &&
+    (!alignment?.patch ||
+      delta.target_kind !== "item" ||
+      (!sources.master &&
+        !(
+          alignment.provenance === "TASK_REPORT" &&
+          alignment.patch.field === "source_refs"
+        )))
+  )
+    fail("MEMORY_PATCH_FORBIDDEN");
   const items = memoryItems(store, cs),
     commitments = migrateCommitments(cs);
   const targetID = delta.target_id ?? creationID(context.sessionID, delta);
@@ -352,7 +540,9 @@ export function applyMemoryDelta(
     ? store.find<MemoryDeltaReceipt>("MemoryDeltaReceipt", old.last_receipt_id)
     : undefined;
   const refinesHostReceipt =
+    !alignment &&
     !sources.master &&
+    projectedReceipt?.origin !== "ALIGNMENT" &&
     projectedReceipt?.actor === "HOST" &&
     projectedReceipt.target_id === targetID &&
     projectedReceipt.change === "progress" &&
@@ -361,9 +551,22 @@ export function applyMemoryDelta(
       JSON.stringify([...delta.source_event_ids].sort());
   if (
     old &&
+    !patching &&
     ((sources.sequence <= (old.last_source_sequence ?? 0) &&
-      !refinesHostReceipt) ||
-      (old.semantic_at && sources.at < old.semantic_at))
+      !refinesHostReceipt &&
+      !(
+        alignment?.provenance === "MASTER" &&
+        fillsReopen(
+          store,
+          context.sessionID,
+          old,
+          projectedReceipt,
+          delta,
+          sources,
+        )
+      )) ||
+      (old.semantic_at && sources.at < old.semantic_at) ||
+      (alignment && old.last_activity_at && sources.at < old.last_activity_at))
   )
     fail("MEMORY_STALE_SOURCE");
   if (old && (old.state ?? "OPEN") !== "OPEN" && delta.change !== "reopen")
@@ -393,15 +596,44 @@ export function applyMemoryDelta(
       fail("MEMORY_UNKNOWN_EFFECT_REQUIRES_RECONCILIATION");
   }
   if (old?.obligation_scope && old.obligation_scope !== delta.obligation_scope)
-    fail("MEMORY_OBLIGATION_SCOPE_MISMATCH");
+    fail("MEMORY_OBLIGATION_SCOPE_MISMATCH", {
+      retry:
+        "Keep the same target ID. Copy obligation_scope verbatim from memory_state. Never create a replacement.",
+      ...(delta.change === "reopen" ? { reopen: reopenHint } : {}),
+    });
+  if (delta.change === "reopen") {
+    if (
+      old &&
+      "item_id" in old &&
+      delta.text !== undefined &&
+      delta.text !== old.summary &&
+      !delta.reopen_progress
+    )
+      fail("MEMORY_REOPEN_TEXT", { retry: reopenHint });
+    if (
+      delta.reopen_progress &&
+      (delta.source_event_ids.length !== 1 ||
+        (delta.residual_scope !== undefined &&
+          delta.residual_scope !== delta.source_quote))
+    )
+      fail("MEMORY_REOPEN_SCOPE", { retry: reopenHint });
+  }
   if (
     !sources.master &&
     old &&
     !old.task_refs.some((t) => sources.taskRefs.has(t))
   )
     fail("MEMORY_TASK_TARGET_MISMATCH");
+  const modelPromise =
+    alignment?.provenance === "MODEL" &&
+    creating &&
+    delta.target_kind === "commitment" &&
+    delta.text === delta.source_quote &&
+    !delta.task_refs?.length &&
+    !delta.residual_scope;
   if (
     !sources.master &&
+    !modelPromise &&
     ["complete", "cancel", "reopen", "create"].includes(delta.change) &&
     (delta.change !== "complete" ||
       !sources.success ||
@@ -430,13 +662,17 @@ export function applyMemoryDelta(
       fail("MEMORY_INVALID_TASK_LINK");
   }
   const state = (
-    delta.change === "create"
-      ? "OPEN"
-      : next(
-          delta.target_kind === "item" ? "MemoryItemState" : "MemoryCommitment",
-          old?.state ?? "OPEN",
-          delta.change,
-        )
+    patching
+      ? (old!.state ?? "OPEN")
+      : delta.change === "create"
+        ? "OPEN"
+        : next(
+            delta.target_kind === "item"
+              ? "MemoryItemState"
+              : "MemoryCommitment",
+            old?.state ?? "OPEN",
+            delta.change,
+          )
   ) as "OPEN" | "COMPLETED" | "CANCELLED";
   const receiptID = stableID(
     `memory-delta:${context.sessionID}:${context.operationID}`,
@@ -444,13 +680,16 @@ export function applyMemoryDelta(
   const metadata = {
     revision: old ? revision(old) + 1 : 1,
     progress:
-      delta.change === "partial"
+      delta.reopen_progress ??
+      (delta.change === "partial"
         ? ("PARTIAL" as const)
         : delta.change === "waiting"
           ? ("WAITING" as const)
-          : ("NONE" as const),
+          : ("NONE" as const)),
     obligation_scope: old?.obligation_scope ?? delta.obligation_scope,
-    residual_scope: delta.residual_scope ?? "",
+    residual_scope: delta.reopen_progress
+      ? delta.source_quote
+      : (delta.residual_scope ?? ""),
     source_event_ids: [...delta.source_event_ids],
     last_source_sequence: sources.sequence,
     last_operation_id: stableID(context.operationID),
@@ -462,24 +701,90 @@ export function applyMemoryDelta(
   const records: MemoryItemState[] = [];
   let target: WorkItem | MemoryCommitment;
   if (delta.target_kind === "item") {
-    const oldItem = old as WorkItem | undefined;
-    target = {
-      ...(oldItem ?? {
-        item_id: targetID,
-        tier: "ACTIVE",
-        summary: delta.text!,
-        goals: [],
-        constraints: [],
-        decisions: [],
-        open_questions: [],
-        unfulfilled_commitments: [],
-        task_refs: delta.task_refs ?? [],
-        source_refs: sources.refs,
-        pending_owner: "MAIN",
-      }),
-      ...metadata,
-      state,
-    };
+    let oldItem = old as WorkItem | undefined;
+    if (alignment?.resolution) {
+      if (
+        !oldItem ||
+        !sources.master ||
+        alignment.provenance !== "MASTER" ||
+        delta.change !== "waiting" ||
+        delta.residual_scope !== delta.source_quote
+      )
+        fail("MEMORY_PATCH_FORBIDDEN");
+      const { summary_from: from, answered_question: question } =
+        alignment.resolution;
+      if (from) {
+        const preimage = oldItem.summary;
+        const at = preimage.indexOf(from);
+        if (at < 0 || preimage.lastIndexOf(from) !== at || from === preimage)
+          fail("MEMORY_FIELD_PREIMAGE_MISMATCH");
+        const patch = {
+          field: "summary" as const,
+          preimage,
+          value:
+            preimage.slice(0, at) +
+            delta.source_quote +
+            preimage.slice(at + from.length),
+          replace: { from, to: delta.source_quote },
+        };
+        if (
+          reversesFieldCorrection(
+            store,
+            context.sessionID,
+            oldItem,
+            patch,
+            sources.sequence,
+          )
+        )
+          fail("MEMORY_SUPERSEDED_FIELD");
+        oldItem = patchItem(oldItem, patch, sources.refs);
+        // Retain the verified splice so older field edits cannot undo it.
+        alignment = { ...alignment, patch };
+      }
+      if (question)
+        oldItem = patchItem(
+          oldItem,
+          { ...question, field: "open_questions", value: null },
+          sources.refs,
+        );
+      boundedItems([oldItem]);
+    }
+    if (
+      patching &&
+      reversesFieldCorrection(
+        store,
+        context.sessionID,
+        oldItem!,
+        alignment!.patch!,
+        sources.sequence,
+      )
+    )
+      fail("MEMORY_SUPERSEDED_FIELD");
+    target = patching
+      ? {
+          ...patchItem(oldItem!, alignment!.patch, sources.refs),
+          revision: metadata.revision,
+          last_operation_id: metadata.last_operation_id,
+          last_receipt_id: receiptID,
+        }
+      : {
+          ...(oldItem ?? {
+            item_id: targetID,
+            tier: "ACTIVE",
+            summary: delta.text!,
+            goals: [],
+            constraints: alignment?.item?.constraints ?? [],
+            decisions: alignment?.item?.decisions ?? [],
+            open_questions: [],
+            unfulfilled_commitments: [],
+            task_refs: delta.task_refs ?? [],
+            source_refs: sources.refs,
+            pending_owner: "MAIN",
+          }),
+          ...metadata,
+          state,
+        };
+    if (alignment && (creating || patching)) boundedItems([target]);
     // Existing identity keeps its origin; latest provenance is carried separately by the receipt.
     const saved = store.find<MemoryItemState>("MemoryItemState", targetID);
     records.push({
@@ -513,7 +818,10 @@ export function applyMemoryDelta(
   admit(cs, items, commitments, creating);
   const postState = revise(cs, {
     ...projectedMemory(store, cs, commitments, items),
-    memory_updated_at: sources.at,
+    memory_updated_at:
+      cs.memory_updated_at && cs.memory_updated_at > sources.at
+        ? cs.memory_updated_at
+        : sources.at,
   });
   const result: MemoryDeltaResult = {
     target_kind: delta.target_kind,
@@ -526,13 +834,27 @@ export function applyMemoryDelta(
     source_event_ids: delta.source_event_ids,
     semantic_at: sources.at,
   };
+  const actor = alignment ? "HOST" : "MAIN";
+  const origin = alignment ? "ALIGNMENT" : "MAIN";
+  const payload = alignment
+    ? {
+        version: "memory-delta-v2",
+        policy_id: "alignment-authority-v1",
+        ...delta,
+        ...alignment,
+      }
+    : delta;
+  const payloadRef = store.put(payload);
   const receipt: MemoryDeltaReceipt = {
     ...base(receiptID),
     schema_version: 1,
     record_type: "MemoryDeltaReceipt",
     session_id: context.sessionID,
     operation_id: context.operationID,
-    payload_hash: hash(JSON.stringify(delta)),
+    payload_hash: payloadRef.sha256,
+    payload_ref: payloadRef,
+    origin,
+    ...(alignment ? { alignment_finding_id: alignment.findingID } : {}),
     target_kind: delta.target_kind,
     target_id: targetID,
     source_event_ids: delta.source_event_ids,
@@ -540,23 +862,23 @@ export function applyMemoryDelta(
     actual_revision: metadata.revision,
     result_ref: store.put(result),
     semantic_at: sources.at,
-    actor: "MAIN",
+    actor,
     change: delta.change,
   };
-  store.commit(
-    [...records, postState, receipt],
-    [
+  return {
+    result,
+    records: [...records, postState, receipt],
+    events: [
       store.event(
         "memory.delta.committed",
-        { ...result, interpretation: delta.interpretation },
+        { ...result, actor, origin, interpretation: delta.interpretation },
         { session_id: context.sessionID, task_id: null, execution_id: null },
-        "MAIN",
+        actor,
       ),
     ],
-  );
-  return result;
+  };
 }
-function shapeDelta(d: Delta) {
+function shapeDelta(d: PreparedDelta, host = false) {
   if (
     !["item", "commitment"].includes(d.target_kind) ||
     ![
@@ -567,6 +889,7 @@ function shapeDelta(d: Delta) {
       "complete",
       "cancel",
       "reopen",
+      ...(host ? ["field_patch"] : []),
     ].includes(d.change) ||
     !Number.isSafeInteger(d.target_revision) ||
     d.target_revision < 0 ||
@@ -575,6 +898,11 @@ function shapeDelta(d: Delta) {
     !d.obligation_scope?.trim() ||
     d.obligation_scope.length > 4000 ||
     (d.residual_scope?.length ?? 0) > 4000 ||
+    (d.reopen_progress !== undefined &&
+      (host ||
+        d.change !== "reopen" ||
+        !["WAITING", "PARTIAL"].includes(d.reopen_progress) ||
+        d.source_quote.length > 4000)) ||
     (d.task_refs?.length ?? 0) > 20 ||
     (d.change === "create" && (!d.text?.trim() || d.text.length > 1800)) ||
     (d.change !== "create" && !d.target_id)
@@ -723,7 +1051,7 @@ export function queryMemoryState(
   store: Store,
   sessionID: string,
   query: {
-    view?: "authority" | "proposals";
+    view?: "authority" | "proposals" | "alignment_findings";
     target_kind?: "item" | "commitment";
     target_id?: string;
     state?: "OPEN" | "COMPLETED" | "CANCELLED";
@@ -735,6 +1063,80 @@ export function queryMemoryState(
     .all<Consciousness>("Consciousness")
     .find((c) => c.session_id === sessionID);
   if (!cs) fail("MEMORY_SESSION_NOT_FOUND");
+  if (query.view === "alignment_findings") {
+    const rows = store
+      .indexed<AlignmentFinding>("AlignmentFinding", "session_id", [sessionID])
+      .filter(
+        (f) =>
+          (!query.target_id || f.target_id === query.target_id) &&
+          (!query.target_kind || f.target_kind === query.target_kind),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const fingerprint = hash(
+      JSON.stringify([
+        sessionID,
+        "alignment_findings",
+        query.target_id,
+        query.target_kind,
+        rows.map((f) => [f.id, f.revision]),
+      ]),
+    );
+    let offset = 0;
+    if (query.cursor) {
+      try {
+        const c = JSON.parse(Buffer.from(query.cursor, "base64url").toString());
+        if (
+          c.fingerprint !== fingerprint ||
+          !Number.isSafeInteger(c.offset) ||
+          c.offset < 0 ||
+          c.offset >= rows.length
+        )
+          fail("MEMORY_STALE_CURSOR");
+        offset = c.offset;
+      } catch {
+        fail("MEMORY_STALE_CURSOR");
+      }
+    }
+    const results: object[] = [];
+    const limit = Math.max(
+      1,
+      Math.min(MEMORY_LIMITS.readCount, query.limit ?? MEMORY_LIMITS.readCount),
+    );
+    for (const f of rows.slice(offset, offset + limit)) {
+      // No raw quote or candidate instructions. Main can request verified
+      // originals by typed ref, subject to live withdrawal and retention.
+      const entry = {
+        finding_id: f.id,
+        revision: f.revision,
+        disposition: f.state,
+        provenance: f.provenance,
+        target_kind: f.target_kind,
+        target_id: f.target_id?.slice(0, 128),
+        target_revision: f.target_revision,
+        scope: f.scope.slice(0, 512),
+        source_refs: f.source_refs.slice(0, 4),
+        truncated: f.scope.length > 512 || f.source_refs.length > 4,
+        quote_hash: f.quote_hash,
+        forward_upper_sequence: f.forward_upper_sequence,
+        mutation_receipt_id: f.mutation_receipt_id,
+      };
+      if (bytes(results) + bytes(entry) > MEMORY_LIMITS.readBytes - 1024) break;
+      results.push(entry);
+    }
+    const next = offset + results.length;
+    return {
+      view: query.view,
+      status: "REVIEW_EVIDENCE_NOT_AUTHORITY",
+      results,
+      total: rows.length,
+      next_cursor:
+        next < rows.length
+          ? Buffer.from(JSON.stringify({ fingerprint, offset: next })).toString(
+              "base64url",
+            )
+          : null,
+    };
+  }
   if (query.view === "proposals")
     return queryMemoryProposals(store, sessionID, query.cursor, query.limit);
   const fingerprint = hash(
@@ -789,10 +1191,15 @@ export function queryMemoryState(
     Math.min(MEMORY_LIMITS.readCount, query.limit ?? MEMORY_LIMITS.readCount),
   );
   for (const row of rows.slice(offset, offset + limit)) {
+    const repairs =
+      row.target_kind === "item"
+        ? fieldContext(store, sessionID, [row.value])
+        : {};
     let entry: object = {
       ...row,
       revision: revision(row.value),
       legacy_linkage: row.value.source_event_ids ? "sourced" : "unresolved",
+      ...repairs,
     };
     if (bytes(entry) > MEMORY_LIMITS.readBytes / 2)
       entry = {
@@ -802,6 +1209,7 @@ export function queryMemoryState(
         state: row.value.state ?? "OPEN",
         truncated: true,
         source_refs: row.value.source_refs.slice(0, 4),
+        ...repairs,
         text_excerpt: ("summary" in row.value
           ? row.value.summary
           : row.value.text

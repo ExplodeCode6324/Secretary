@@ -7817,10 +7817,13 @@
           "type": "null"
         },
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
+        },
+        "alignment_capability_version": {
+          "const": 1
         }
       },
       "required": [
@@ -7828,7 +7831,8 @@
         "allowed",
         "reason",
         "diagnostics_schema_version",
-        "capability_version"
+        "capability_version",
+        "alignment_capability_version"
       ]
     },
     "DiagnosticsBudget": {
@@ -8165,10 +8169,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8338,29 +8342,7 @@
             "reference": {
               "anyOf": [
                 {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "path": {
-                      "type": "string"
-                    },
-                    "sha256": {
-                      "type": "string"
-                    },
-                    "bytes": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "media_type": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "sha256",
-                    "bytes",
-                    "media_type"
-                  ]
+                  "$ref": "#/$defs/DiagnosticsMaintenanceRef"
                 },
                 {
                   "type": "null"
@@ -8506,10 +8488,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8544,10 +8526,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8720,8 +8702,15 @@
               "type": "string"
             },
             "indexed_journal_sequence": {
-              "type": "string",
-              "pattern": "^[0-9]+$"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "input_exit": {
               "enum": [
@@ -8754,10 +8743,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -8850,10 +8839,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -9032,7 +9021,16 @@
                       ]
                     },
                     "change": {
-                      "type": "string"
+                      "enum": [
+                        "create",
+                        "progress",
+                        "waiting",
+                        "partial",
+                        "complete",
+                        "cancel",
+                        "reopen",
+                        "field_patch"
+                      ]
                     },
                     "expected_revision": {
                       "type": "integer",
@@ -9050,6 +9048,31 @@
                     },
                     "semantic_at": {
                       "type": "string"
+                    },
+                    "origin": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "MAIN",
+                            "ALIGNMENT",
+                            "MASTER_UI",
+                            "HOST"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alignment_finding_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -9060,7 +9083,9 @@
                     "expected_revision",
                     "actual_revision",
                     "source_event_ids",
-                    "semantic_at"
+                    "semantic_at",
+                    "origin",
+                    "alignment_finding_id"
                   ]
                 }
               },
@@ -9106,10 +9131,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -9147,7 +9172,16 @@
                 ]
               },
               "change": {
-                "type": "string"
+                "enum": [
+                  "create",
+                  "progress",
+                  "waiting",
+                  "partial",
+                  "complete",
+                  "cancel",
+                  "reopen",
+                  "field_patch"
+                ]
               },
               "expected_revision": {
                 "type": "integer",
@@ -9174,6 +9208,31 @@
               },
               "target_id": {
                 "type": "string"
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "MAIN",
+                      "ALIGNMENT",
+                      "MASTER_UI",
+                      "HOST"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "alignment_finding_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -9186,7 +9245,9 @@
               "source_event_ids",
               "semantic_at",
               "target_kind",
-              "target_id"
+              "target_id",
+              "origin",
+              "alignment_finding_id"
             ]
           }
         }
@@ -9202,6 +9263,274 @@
       ]
     },
     "MaintenanceControlCommand": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CycleControlCommand"
+        },
+        {
+          "$ref": "#/$defs/AlignmentRetryCommand"
+        }
+      ]
+    },
+    "AlignmentRetryCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "payload_event_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "payload_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "http_status": {
+              "const": 402
+            },
+            "rejection_body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "rejection_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "payload_event_id",
+            "payload_sha256",
+            "http_status",
+            "rejection_body",
+            "rejection_sha256",
+            "note"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "reconcile_interruption"
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "acknowledge_unresolved_debit": {
+              "const": true
+            },
+            "payload_event_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload_sha256": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "acknowledge_unresolved_debit",
+            "payload_event_id",
+            "payload_sha256"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "resume_saved"
+            },
+            "call_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_call_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "request_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "response_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode",
+            "call_id",
+            "expected_call_revision",
+            "request_sha256",
+            "response_sha256"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "action": {
+              "const": "retry_alignment"
+            },
+            "alignment_job_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "expected_job_revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "note": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 4000
+            },
+            "mode": {
+              "const": "retry_local"
+            }
+          },
+          "required": [
+            "request_id",
+            "action",
+            "alignment_job_id",
+            "expected_job_revision",
+            "note",
+            "mode"
+          ]
+        }
+      ]
+    },
+    "CycleControlCommand": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -9338,10 +9667,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -11116,10 +11445,10 @@
       "additionalProperties": false,
       "properties": {
         "diagnostics_schema_version": {
-          "const": "3"
+          "const": "4"
         },
         "capability_version": {
-          "const": 3
+          "const": 4
         },
         "watermark": {
           "$ref": "#/$defs/DiagnosticsWatermark"
@@ -11173,6 +11502,1673 @@
         "total",
         "items",
         "next_cursor"
+      ]
+    },
+    "DiagnosticsAlignmentIds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "total",
+        "items",
+        "truncated"
+      ]
+    },
+    "DiagnosticsAlignmentDue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "first_due_at": {
+          "type": "string"
+        },
+        "last_due_at": {
+          "type": "string"
+        },
+        "config_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coalesced": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "first_due_at",
+        "last_due_at",
+        "config_version",
+        "coalesced"
+      ]
+    },
+    "DiagnosticsAlignmentSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "not_configured"
+          ]
+        },
+        "period_seconds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "config_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "effective_at": {
+          "type": "string"
+        },
+        "anchor_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_due_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_due_ms": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsAlignmentDue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owner_job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sweep_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "updated_at",
+        "policy_id",
+        "domain",
+        "genesis",
+        "state",
+        "period_seconds",
+        "config_version",
+        "config_hash",
+        "effective_at",
+        "anchor_at",
+        "next_due_at",
+        "next_due_ms",
+        "pending",
+        "owner_job_id",
+        "last_job_id",
+        "sweep_id"
+      ]
+    },
+    "DiagnosticsAlignmentSweep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "IN_PROGRESS",
+            "COMPLETE",
+            "BLOCKED"
+          ]
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "config_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_sequence": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "journal_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "upper_event_sequence": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "active_scope_ids": {
+          "$ref": "#/$defs/DiagnosticsAlignmentIds"
+        },
+        "active_task_ids": {
+          "$ref": "#/$defs/DiagnosticsAlignmentIds"
+        },
+        "next_lane": {
+          "enum": [
+            "claim",
+            "current-work",
+            "history",
+            "forward-check"
+          ]
+        },
+        "cursor_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remaining": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "claim": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "current-work": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "history": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "claim",
+                "current-work",
+                "history"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holes_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hole_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "lane": {
+                        "enum": [
+                          "claim",
+                          "current-work",
+                          "history",
+                          "forward-check"
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "offset": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "lane",
+                      "status",
+                      "offset"
+                    ]
+                  },
+                  "maxItems": 20
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "total",
+                "items",
+                "truncated"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewed_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_job_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "updated_at",
+        "policy_id",
+        "state",
+        "generation",
+        "config_version",
+        "journal_sequence",
+        "journal_digest",
+        "upper_event_sequence",
+        "active_scope_ids",
+        "active_task_ids",
+        "next_lane",
+        "cursor_ref",
+        "remaining",
+        "holes_ref",
+        "hole_count",
+        "holes",
+        "reviewed_count",
+        "last_job_id"
+      ]
+    },
+    "DiagnosticsAlignmentMain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "journal_sequence": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "context_id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "projected_consciousness_revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "response_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "journal_sequence",
+        "call_id",
+        "context_id",
+        "state",
+        "projected_consciousness_revision",
+        "request_ref",
+        "response_ref"
+      ]
+    },
+    "DiagnosticsAlignmentSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "world",
+            "log"
+          ]
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_sequence": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "source",
+        "id",
+        "revision",
+        "journal_sequence",
+        "payload_hash"
+      ]
+    },
+    "DiagnosticsAlignmentRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "world",
+            "log"
+          ]
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsAlignmentSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "body_hash": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total_length": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source",
+        "ref",
+        "status",
+        "body_hash",
+        "offset",
+        "next_offset",
+        "total_length",
+        "truncated"
+      ]
+    },
+    "DiagnosticsAlignmentFailure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "code",
+        "digest"
+      ]
+    },
+    "DiagnosticsAlignmentJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "PENDING",
+            "READING",
+            "JUDGING",
+            "VALIDATING",
+            "COMMITTED",
+            "NO_CHANGE",
+            "STALE",
+            "FAILED"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "FREEZE",
+            "SELECT",
+            "READ",
+            "JUDGE",
+            "VALIDATE",
+            "PUBLISH"
+          ]
+        },
+        "owner_epoch": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "due": {
+          "$ref": "#/$defs/DiagnosticsAlignmentDue"
+        },
+        "config_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sweep_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claim",
+                "current-work",
+                "history",
+                "forward-check"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selection_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dependencies_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidate_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publication_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publication": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "journal_sequence": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "finding_ids": {
+                  "$ref": "#/$defs/DiagnosticsAlignmentIds"
+                },
+                "receipt_ids": {
+                  "$ref": "#/$defs/DiagnosticsAlignmentIds"
+                },
+                "first_later_main": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DiagnosticsAlignmentMain"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "journal_sequence",
+                "finding_ids",
+                "receipt_ids",
+                "first_later_main"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/DiagnosticsAlignmentSource"
+                  },
+                  "maxItems": 20
+                },
+                "truncated": {
+                  "type": "boolean"
+                },
+                "finding_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "frozen": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "journal_sequence": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "journal_digest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "upper_event_sequence": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "cursor_ref": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "active_scope_ids": {
+                          "$ref": "#/$defs/DiagnosticsAlignmentIds"
+                        },
+                        "active_task_ids": {
+                          "$ref": "#/$defs/DiagnosticsAlignmentIds"
+                        }
+                      },
+                      "required": [
+                        "generation",
+                        "journal_sequence",
+                        "journal_digest",
+                        "upper_event_sequence",
+                        "cursor_ref",
+                        "active_scope_ids",
+                        "active_task_ids"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "total",
+                "items",
+                "truncated",
+                "finding_id",
+                "frozen"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reads": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/DiagnosticsAlignmentRead"
+                  },
+                  "maxItems": 20
+                },
+                "truncated": {
+                  "type": "boolean"
+                },
+                "body_count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "items",
+                "truncated",
+                "body_count"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "judgment": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "judged_ids": {
+                  "$ref": "#/$defs/DiagnosticsAlignmentIds"
+                },
+                "proposal_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "requested_count": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "judged_ids",
+                "proposal_count",
+                "requested_count"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsAlignmentFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsAlignmentFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failure_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "no_progress_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_attempt_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "yields": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replaces_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "replaced_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "updated_at",
+        "policy_id",
+        "state",
+        "stage",
+        "owner_epoch",
+        "due",
+        "config_version",
+        "base_revision",
+        "sweep_id",
+        "lane",
+        "call_id",
+        "selection_ref",
+        "read_ref",
+        "dependencies_ref",
+        "request_ref",
+        "result_ref",
+        "candidate_ref",
+        "publication_ref",
+        "publication",
+        "selected",
+        "reads",
+        "judgment",
+        "first_error",
+        "last_error",
+        "failure_fingerprint",
+        "no_progress_count",
+        "next_attempt_at",
+        "resumes",
+        "yields",
+        "replaces_id",
+        "replaced_by"
+      ]
+    },
+    "DiagnosticsAlignmentFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "PENDING_FORWARD_CHECK",
+            "UNRESOLVED",
+            "ADOPTED",
+            "REJECTED",
+            "SUPERSEDED",
+            "POINTER_ONLY",
+            "NO_CHANGE"
+          ]
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "sweep_id": {
+          "type": "string"
+        },
+        "finding_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_refs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DiagnosticsAlignmentSource"
+              },
+              "maxItems": 20
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "total",
+            "items",
+            "truncated"
+          ]
+        },
+        "source_sequence": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "quote_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "scope_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_kind": {
+          "enum": [
+            "item",
+            "commitment",
+            "world",
+            "pointer"
+          ]
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "details_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "discovery_job_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "change": {
+                  "enum": [
+                    "create",
+                    "field_patch",
+                    "progress",
+                    "waiting",
+                    "partial",
+                    "complete",
+                    "cancel",
+                    "world",
+                    "pointer",
+                    "conflict",
+                    "keep"
+                  ]
+                },
+                "field": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "summary",
+                        "decisions",
+                        "constraints",
+                        "source_refs"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason_hash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "discovery_job_id",
+                "change",
+                "field",
+                "reason_hash"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dependencies_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward_upper_sequence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from_sequence": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "upper_event_sequence": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "journal_sequence": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                "journal_digest": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "disposition": {
+                  "enum": [
+                    "PENDING",
+                    "UNRESOLVED",
+                    "SUPERSEDED",
+                    "CONFIRMED"
+                  ]
+                },
+                "coverage_ref": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "coverage": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "remaining": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "hole_count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "remaining",
+                        "hole_count"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "from_sequence",
+                "upper_event_sequence",
+                "journal_sequence",
+                "journal_digest",
+                "disposition",
+                "coverage_ref",
+                "coverage"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_attempt_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mutation_receipt_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "world_receipt_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticsMaintenanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "world": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "batch_id": {
+                  "type": "string"
+                },
+                "operation_id": {
+                  "type": "string"
+                },
+                "authorization_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "COMMITTED",
+                    "PENDING",
+                    "APPROVED",
+                    "EXPIRED",
+                    "FAILED",
+                    "REJECTED"
+                  ]
+                }
+              },
+              "required": [
+                "batch_id",
+                "operation_id",
+                "authorization_id",
+                "status"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "updated_at",
+        "policy_id",
+        "state",
+        "job_id",
+        "sweep_id",
+        "finding_key",
+        "source_refs",
+        "source_sequence",
+        "quote_hash",
+        "scope_hash",
+        "provenance",
+        "target_kind",
+        "target_id",
+        "target_revision",
+        "details_ref",
+        "details",
+        "dependencies_ref",
+        "forward_ref",
+        "forward_upper_sequence",
+        "forward",
+        "next_attempt_at",
+        "mutation_receipt_id",
+        "world_receipt_ref",
+        "world"
+      ]
+    },
+    "DiagnosticsAlignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "diagnostics_schema_version": {
+          "const": "4"
+        },
+        "capability_version": {
+          "const": 4
+        },
+        "watermark": {
+          "$ref": "#/$defs/DiagnosticsWatermark"
+        },
+        "alignment_capability_version": {
+          "const": 1
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "view": {
+          "enum": [
+            "jobs",
+            "sweeps",
+            "findings"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedule": {
+          "$ref": "#/$defs/DiagnosticsAlignmentSchedule"
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary_covered_event_sequence": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "processing": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sequence": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "contiguous": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "sequence",
+                "contiguous"
+              ]
+            },
+            "index": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "enum": [
+                    "available",
+                    "unavailable"
+                  ]
+                },
+                "search_status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "indexed_journal_sequence": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]+$"
+                }
+              },
+              "required": [
+                "status",
+                "search_status",
+                "indexed_journal_sequence"
+              ]
+            },
+            "alignment": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DiagnosticsAlignmentSweep"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "summary_covered_event_sequence",
+            "processing",
+            "index",
+            "alignment"
+          ]
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiagnosticsAlignmentJob"
+          },
+          "maxItems": 20
+        },
+        "sweeps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiagnosticsAlignmentSweep"
+          },
+          "maxItems": 20
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiagnosticsAlignmentFinding"
+          },
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "diagnostics_schema_version",
+        "capability_version",
+        "watermark",
+        "alignment_capability_version",
+        "session_id",
+        "view",
+        "total",
+        "next_cursor",
+        "schedule",
+        "coverage",
+        "jobs",
+        "sweeps",
+        "findings"
       ]
     }
   },
@@ -11230,6 +13226,9 @@
     },
     {
       "$ref": "#/$defs/DiagnosticsRecall"
+    },
+    {
+      "$ref": "#/$defs/DiagnosticsAlignment"
     }
   ]
 }

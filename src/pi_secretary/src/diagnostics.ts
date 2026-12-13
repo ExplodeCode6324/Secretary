@@ -1,3 +1,5 @@
+import { diagnosticsVersion } from "./api/diagnostics-version.ts";
+import { alignmentDiagnostics, evidenceRef } from "./alignment-diagnostics.ts";
 import { recallDiagnostics } from "./recall-diagnostics.ts";
 import {
   memoryDiagnostics,
@@ -34,6 +36,7 @@ type Payload = {
   resident_input_ids?: string[];
 };
 type Projection = {
+  mainRequests: { sequence: number; id: string | null }[];
   summaryOrder: string[];
   extractionOrder: string[];
   positions: Map<string, number>;
@@ -54,6 +57,7 @@ function projection(app: App) {
     projections.set(
       store,
       (p = {
+        mainRequests: [],
         summaryOrder: [],
         extractionOrder: [],
         positions: new Map(),
@@ -104,7 +108,33 @@ function projection(app: App) {
     }
     for (const e of frame.log_records)
       if (e.event_type === "model.payload") {
-        const payload = store.read<Payload>(e.payload);
+        let payload: Payload;
+        try {
+          payload = store.read<Payload>(e.payload);
+        } catch {
+          // An unreadable envelope could itself be the first later Main
+          // request. Do not skip across that gap or cache it after repair.
+          if (
+            e.scope.session_id === app.host.sessionID &&
+            !e.scope.execution_id
+          )
+            p.mainRequests.push({ sequence: frame.sequence, id: null });
+          projections.delete(store);
+          continue;
+        }
+        const context = p.contexts.get(payload.call_id);
+        if (
+          context?.purpose === "MAIN" &&
+          context.request_budget?.role === "main" &&
+          context.id === payload.context_id &&
+          context.session_id === app.host.sessionID &&
+          !context.execution_id &&
+          e.scope.session_id === context.session_id
+        )
+          p.mainRequests.push({
+            sequence: frame.sequence,
+            id: payload.call_id,
+          });
         p.payloads.set(payload.call_id, {
           call_id: payload.call_id,
           context_id: payload.context_id,
@@ -137,9 +167,11 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
           ? ["kind", "state", "id", "cursor", "limit"]
           : route === "diagnostics/memory-receipts"
             ? ["id", "cursor", "limit"]
-            : route === "diagnostics/maintenance"
-              ? ["state", "id", "cursor", "limit"]
-              : [],
+            : route === "diagnostics/alignment"
+              ? ["view", "state", "id", "cursor", "limit"]
+              : route === "diagnostics/maintenance"
+                ? ["state", "id", "cursor", "limit"]
+                : [],
   );
   for (const key of q.keys())
     if (!allowed.has(key) || q.getAll(key).length > 1)
@@ -147,10 +179,37 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   const p = projection(app),
     store = app.store;
   const common = {
-    diagnostics_schema_version: "3",
-    capability_version: 3,
+    ...diagnosticsVersion,
     watermark: diagnosticsWatermark(app),
   };
+  if (route === "diagnostics/alignment")
+    return {
+      ...common,
+      ...alignmentDiagnostics(app, q, (sequence) => {
+        // First observed later Main wire payload. Its presence is not evidence
+        // that an answer understood or relied on this particular publication.
+        let left = 0,
+          right = p.mainRequests.length;
+        while (left < right) {
+          const mid = Math.floor((left + right) / 2);
+          if (p.mainRequests[mid].sequence <= sequence) left = mid + 1;
+          else right = mid;
+        }
+        const request = p.mainRequests[left];
+        if (!request?.id) return null;
+        const call = p.calls.get(request.id)!,
+          ctx = p.contexts.get(request.id)!;
+        return {
+          call_id: request.id,
+          context_id: ctx.id,
+          journal_sequence: String(request.sequence),
+          projected_consciousness_revision: ctx.consciousness_revision ?? null,
+          request_ref: evidenceRef(p.payloads.get(request.id)?.payload_ref),
+          response_ref: evidenceRef(call.response),
+          state: call.state,
+        };
+      }),
+    };
   if (route === "diagnostics/recall")
     return { ...common, ...recallDiagnostics(app, q) };
   if (route === "diagnostics/memory")
@@ -162,15 +221,15 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   function callView(call: ModelCall) {
     const ctx = p.contexts.get(call.id)!,
       payload = p.payloads.get(call.id);
-    const response = call.response
-      ? store.read<{
-          usage?: unknown;
-          secretary_raw_prompt_tokens?: number;
-          provider?: string;
-          api?: string;
-          model?: string;
-        }>(call.response)
-      : undefined;
+    let response:
+      { usage?: unknown; secretary_raw_prompt_tokens?: number } | undefined;
+    if (call.response)
+      try {
+        response = store.read(call.response);
+      } catch {
+        // A saved result can outlive its readable usage evidence.
+        response = undefined;
+      }
     const usage = observeUsage(
       response?.usage,
       call.state === "RESPONSE_SAVED",
@@ -226,7 +285,7 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       request_evidence: payload
         ? {
             status: "available",
-            reference: payload.payload_ref,
+            reference: evidenceRef(payload.payload_ref),
             semantic: payload.evidence ?? null,
           }
         : { status: "unavailable", reference: null, semantic: null },
@@ -249,7 +308,7 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
   }
   if (route === "diagnostics/overview") {
     const roles = (
-      ["main", "task", "summary", "extraction"] as BudgetRole[]
+      ["main", "task", "summary", "extraction", "alignment"] as BudgetRole[]
     ).map((role) => ({
       role,
       status: "available",
@@ -266,9 +325,11 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       world: {
         configured: !!app.world?.configured,
         search_status: app.world?.memorySearch.state ?? "not_configured",
-        indexed_journal_sequence: String(
-          app.world?.memorySearch.indexedSequence ?? 0,
-        ),
+        indexed_journal_sequence:
+          app.world?.memorySearch &&
+          ["ready", "rebuilding"].includes(app.world.memorySearch.state)
+            ? String(app.world.memorySearch.indexedSequence)
+            : null,
         input_exit:
           app.world?.memorySearch.state === "ready" &&
           app.world.memorySearch.indexedSequence >= store.sequence

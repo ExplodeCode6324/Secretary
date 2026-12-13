@@ -78,6 +78,9 @@ The constraints below are enforced by Core host code, with implementation entryp
 24. **Supplemental reads confer neither raw exit proof nor World writes.** Maintenance freezes verified sources and slices, processes them in segments, and then attempts publication. Raw coverage uses original messages and the complete-cycle manifest. Accepted constraint changes record the authorizing reference. Publication revalidates evidence, fact status, and authority revisions. The cycle remains unfinished while required material is unread.
     See [maintenance-supplements](../../src/pi_secretary/src/maintenance-supplements.ts), [summary-authority](../../src/pi_secretary/src/summary-authority.ts), and [memory-summary](../../src/pi_secretary/src/memory-summary.ts). Regressions cover [maintenance](../../test_case/offline/issue144/maintenance.test.ts).
 
+25. **Independent review grants no exit eligibility. Repairs bind verified forward evidence.** Historical repairs and their publication frame both bind the same session’s preceding journal sequence, digest and event bound. Ordinary summary coverage, complete-processing proof, search index readiness and review progress remain separate. Alignment completion cannot replace a failed ordinary cycle or release originals from Main context.
+    See [alignment-forward](../../src/pi_secretary/src/alignment-forward.ts) and [memory-alignment-frame](../../src/pi_secretary/src/memory-alignment-frame.ts). Regressions cover [publication and recovery](../../test_case/offline/issue145/wp4-product.test.ts) and the [four watermarks](../../test_case/offline/issue145/wp4-watermarks-pg.test.ts).
+
 See [local image attachments](api/v1/attachments.md) for quota reservations, immutable CAS bindings, K=0 residency, and safe withdrawal constraints.
 
 See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stable requests, read-only diagnostics and upgrade requirements.

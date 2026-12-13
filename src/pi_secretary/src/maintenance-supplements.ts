@@ -91,7 +91,7 @@ const mentions = (s: string, names: string[]) =>
  * immutable admission snapshot and committed delta receipts for this identity.
  * Both are existing journal authority, indexed without scanning all Log bodies.
  * No new lifecycle metadata or writer is needed, including after cold replay. */
-function itemLineage(
+export function itemLineage(
   store: Store,
   sessionID: string,
   item: WorkItem,

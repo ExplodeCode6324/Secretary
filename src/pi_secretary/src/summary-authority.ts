@@ -172,6 +172,35 @@ const retracts = (text: string) =>
   /(?:取消|撤销|撤回|废止|不再|改为|改成|更正|取代|替换|修正|不必|无需|改到|切换|retract|withdraw|revoke|cancel|no longer|replace|correct|instead|change|supersede|remove)/iu.test(
     text,
   );
+function literalAddition(change: ConstraintChange) {
+  const position = change.source_quote.indexOf(change.constraint);
+  return (
+    position >= 0 &&
+    !/(?:no longer|do not|don't|must not|不再|无需|不用|取消|撤销)\s*$/iu.test(
+      change.source_quote.slice(0, position),
+    )
+  );
+}
+
+/** A genuine literal World quote can still lack ANY item scope. Recognizing
+ * this specific rejection does not grant a write or create an item link. */
+export function readOnlyWorldAddition(
+  store: Store,
+  change: ConstraintChange,
+  source: SummaryAuthority,
+  fragment: string,
+) {
+  return (
+    source.kind === "MASTER_WORLD" &&
+    source.item_ids.length === 0 &&
+    source.id === change.source_ref &&
+    !!change.constraint.trim() &&
+    fragment.includes(change.source_quote) &&
+    literalAddition(change) &&
+    !!authentic(store, source)
+  );
+}
+
 /** Current raw Master text retains the summary's semantic interpretation
  * contract. Historical supplements keep the stricter scoped/literal contract;
  * merely placing their text beside a raw source never upgrades their authority. */
@@ -208,16 +237,7 @@ export function authorizeConstraint(
         return a;
       continue;
     }
-    if (operation === "add") {
-      const position = change.source_quote.indexOf(change.constraint);
-      if (
-        position < 0 ||
-        /(?:no longer|do not|don't|must not|不再|无需|不用|取消|撤销)\s*$/iu.test(
-          change.source_quote.slice(0, position),
-        )
-      )
-        continue;
-    }
+    if (operation === "add" && !literalAddition(change)) continue;
     if (operation === "retract") {
       if (a.kind === "MASTER_WORLD") {
         const row = authentic(store, a)!;

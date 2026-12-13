@@ -74,6 +74,9 @@
 24. **补充阅读不产生原文退出证明或 World 写入。** 维护冻结经校验的来源与切片，分段处理后再尝试发布。原文覆盖沿用原始消息与完整周期清单。接受约束更改时记录有权来源，发布前复核证据、事实状态与权威版本。必要来源未读完时周期保持未完成。
     实现见 [maintenance-supplements](../src/pi_secretary/src/maintenance-supplements.ts)、[summary-authority](../src/pi_secretary/src/summary-authority.ts)、[memory-summary](../src/pi_secretary/src/memory-summary.ts)。回归见[维护](../test_case/offline/issue144/maintenance.test.ts)。
 
+25. **独立审阅不授予退出，修复必须绑定已核验的前向证据。** 历史修复及其发布帧同时绑定同会话的前序 journal 序号、摘要和事件上界。普通摘要覆盖、完整处理证明、检索水位和审阅进度各自记录。对齐完成不替代现有失败周期，也不将原件释放出 Main 上下文。
+    实现见 [alignment-forward](../src/pi_secretary/src/alignment-forward.ts)、[memory-alignment-frame](../src/pi_secretary/src/memory-alignment-frame.ts)。回归见[发布与恢复](../test_case/offline/issue145/wp4-product.test.ts)、[四水位](../test_case/offline/issue145/wp4-watermarks-pg.test.ts)。
+
 图片附件的容量预留、不可变 CAS 绑定、K=0 驻留与安全撤回约束见[本地图片附件](api/v1/attachments.md)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

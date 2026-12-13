@@ -372,6 +372,7 @@ function ownerCalls(p: Projection, owner: Owner) {
     const ctx = p.contexts.get(call.context_id);
     return (
       ctx &&
+      ctx.purpose !== "ALIGNMENT" &&
       ctx.loop_id === owner.loop &&
       ctx.session_id === owner.session &&
       (owner.kind !== "maintenance" || ctx.request_budget?.role === "summary")
