@@ -333,10 +333,11 @@ testPostgres(
           };
           const filler = (n: number) =>
             "Routine record of a completed shipping check. ".repeat(n);
-          // Main's Task evidence instructions and schemas add 4,679 bytes.
-          // Trim 105 repetitions (4,830 bytes) from each oversized payload.
-          // Both must still fail extraction, and only batch 8 must block Main.
+          // Keep #129's batch 2 oversized. The extraction threshold is 187
+          // repetitions, so cutting #127's 2,242 bytes here would lose the hole.
           const oversized = filler(195);
+          // Offset that growth on each new input while batch 2 is resident.
+          const offset = 49; // 2,254 bytes, rounded up to whole records.
           assert(
             !extractionFits(
               fixtureModel,
@@ -376,10 +377,10 @@ testPostgres(
               note: "Keep the proposal pending without changing authority.",
             }),
           );
-          for (let n = 5; n <= 6; n++) proof(await add(n, filler(90)));
+          for (let n = 5; n <= 6; n++) proof(await add(n, filler(90 - offset)));
           const adoptCycle = await add(
             7,
-            `${replacementQuote} ${filler(90)}`,
+            `${replacementQuote} ${filler(90 - offset)}`,
             revisedConstraint,
           );
           const adoptID = proposal(adoptCycle);
@@ -428,7 +429,7 @@ testPostgres(
             "later completed cycles do not close the earlier hole",
           );
 
-          append(8, filler(285));
+          append(8, filler(285 - offset));
           const sent = script.counts.main;
           await host.drain();
           assert.equal(
