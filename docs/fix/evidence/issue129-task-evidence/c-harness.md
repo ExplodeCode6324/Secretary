@@ -34,14 +34,23 @@ git diff --cached --check -- test_case/online/issue129 test_case/offline/issue12
 env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/offline/issue129/c/rehearse.ts d1
 ```
 
-E 在干净候选上先冻结、核查再派发。下列第二条会产生真实请求。 / E freezes and inspects the clean candidate before dispatch. The second command sends real requests.
+E 在干净候选上先冻结、核查再派发。为 `NEW_RUN` 指定全新编号，已用的 e1 禁止重放。下列第二条会产生真实请求。 / E freezes and inspects the clean candidate before dispatch. Set `NEW_RUN` to a fresh ID. The spent e1 ID cannot be reused. The second command sends real requests.
 
 ```sh
-env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/online/issue129/run.ts --freeze e1
-env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/online/issue129/run.ts --live e1 "$FROZEN_SHA256"
+env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/online/issue129/run.ts --freeze "$NEW_RUN"
+env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/online/issue129/run.ts --live "$NEW_RUN" "$FROZEN_SHA256"
 ```
 
-- `FROZEN_SHA256` 取首条输出，先查私有 `.local/issue129c/live-e1/freeze.json` 的 HEAD、Pi、脚本、配置、端点、模型、两个请求 ID 和判定。沿 #145 从同仓非部署 main 的测试凭据目录读取专用 DeepSeek 密钥。冻结 `deepseek-flash`、低推理、最多 20 次含辅助模型的流调用，单次 90 秒、场景 600 秒，无传输重试。PG 仅私有 Unix 套接字，Core 绑定随机 loopback 端口。
+- `FROZEN_SHA256` 取首条输出，先查私有 `.local/issue129c/live-<run>/freeze.json` 的 HEAD、Pi、脚本、配置、端点、模型、两个请求 ID 和判定。沿 #145 从同仓非部署 main 的测试凭据目录读取专用 DeepSeek 密钥。冻结 `deepseek-flash`、低推理、最多 20 次含辅助模型的流调用，单次 90 秒、场景 600 秒，无传输重试。PG 仅私有 Unix 套接字，Core 绑定随机 loopback 端口。
 - Use the digest printed by freeze. Review HEAD, Pi, runner, configuration, endpoint, model, request IDs and acceptance conditions in the private freeze. The #145 reader loads only the dedicated test key from the same repository's non-deployed main checkout. Frozen limits are DeepSeek Flash with low reasoning, 20 stream entries including auxiliary roles, 90 seconds per request and 600 seconds per scenario. There are zero transport retries. PostgreSQL uses only a private Unix socket. Core binds to a random loopback port.
 - 逐条核对私有 calls 请求及 SSE、实际服务身份和用量、delivery、download-receipt、initial、changed、follow-up 与 report。机械通过后仍需独立判读提案含义、Task 限制、两轮可见证据与 Main 末答。首错及未决扣费单列，禁止复用已保留的运行号。停机后核对 pg、restore 归属及 restore-check，再按工作流私有归档。只公开脱敏回执。
 - Review the private calls and SSE, returned identity and usage, delivery, download receipt, initial query, change, follow-up and report. Mechanical success requires separate interpretation of the proposal, Task limitations, both visible inputs and actual final replies. Record the first failure and unresolved debits separately. Never reuse a reserved ID. Confirm ownership and stop receipts for both databases and the restore check before private archival under the workflow. Publish sanitized receipts only.
+
+## E1 首错后的 C 修订 / C revision following the E1 failure
+
+- E1 在 `ed87c1f88b9207b36ccba82741d19aa72fc827d5` 失败，首错 `OUT_OF_SCOPE_TOOL:schedule_wakeup`。只读核对四个 Main 请求体和三份已保存响应，第四份完整 SSE 对应 Core 中断。提案后 Main 轮询待调度项并要求唤醒，未获 Task 模型结果。E1 原始记录及判定保留。修订 `f96adac6ac81b626074bdc8fb9c915a9cfd877ff` 仅澄清首问中的三项要求和行为限制。提案受理后结束当前轮，系统自动反馈后再复核。Task 仅写仓单，立即通过 submit_result 登记、说明限制并如实评估。签收保留为实际交付要求，美观留给 Master。没有提供答案、程序状态或检查规则。未修改保护逻辑、额度、追问和末答判定。
+- E1 failed on the commit and forbidden wakeup above. Read-only checks matched four Main request bodies and three saved responses. The fourth SSE was complete but Core interrupted that turn. Main polled pending work and requested a wakeup before a Task model result was available. The original failure remains. The revised first request clarifies automatic feedback after ending the proposing turn, the single stock file, immediate truthful submission, actual signed-file delivery as a requirement and Master judgment. No answer, status or rule is supplied. Tool guards, budgets, follow-up and final answer checks are unchanged.
+- 在 D2 离线回执的内存副本上复现了两种误通过。工作区改写后的原因替换为绑定错误，或替换交付摘要，原脚本均接受。按 D 合同收紧至 `CURRENT_CONTENT_CHANGED` 并逐条比对完整交付回执。复测 D2 和 c-rev1 原始投影均通过，两处篡改均被拒绝。
+- The previous checker accepted two altered in-memory copies of the D2 receipt. One substituted a binding error for the workspace change, the other changed the delivery digest. The revised checker requires the exact D change reason and complete original receipts. The original projections from D2 and c-rev1 passed. Both mutations were rejected on both runs.
+- `npm run check`、上述 C 测试 8/8、格式和差异检查通过。D 演练命令改用新编号 `c-rev1`，结果 `FIXTURE_ONLY`，6660 毫秒，12 次模拟流、0 外调、0 未决。交付摘要与上文一致。恢复库四表行数与摘要一致，备份 SHA-256 `fe12528b1b3b18d4338783e66233988b7b1fbca193c25fcc17de7498470a9abc`，两库均已停机。修订后的真实模型表现为 `NOT_TESTED`，需由 E 新冻结。
+- Type checking, all eight C tests, formatting and diff checks passed. The D rehearsal with a fresh c-rev1 ID used 12 synthetic streams, zero provider calls and zero unresolved debits. The delivery hash matched the previous rehearsal. All four restored tables matched, the backup digest was verified and both clusters stopped. Real model behavior after this revision awaits E's new freeze.
