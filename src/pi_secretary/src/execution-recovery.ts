@@ -166,8 +166,14 @@ export function cancel(this: ExecutionRecoveryContext, eid: string) {
     const child = this.running.get(eid)?.child;
     if (child) this.stopChild(child);
   } else {
-    this.store.commit([revise(e, { cancel_requested: true })]);
-    this.finish(eid, "CANCELLED", { reason: "Cancelled before dispatch" });
+    // The worker may still be unwinding a wait. Do not leave a durable
+    // cancellation flag with a live approval if the host stops here.
+    this.finish(
+      eid,
+      "CANCELLED",
+      { reason: "Cancelled before dispatch" },
+      true,
+    );
   }
 }
 

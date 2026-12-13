@@ -270,8 +270,15 @@ export class Scheduler {
     eid: string,
     state: "SUCCEEDED" | "FAILED" | "CANCELLED" | "EXPIRED",
     detail: unknown,
+    cancelRequested = false,
   ) {
-    return executionRunner.finish.call(this.context, eid, state, detail);
+    return executionRunner.finish.call(
+      this.context,
+      eid,
+      state,
+      detail,
+      cancelRequested,
+    );
   }
   feedback(
     eid: string,

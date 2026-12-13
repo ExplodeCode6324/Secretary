@@ -561,11 +561,13 @@ export function finish(
   eid: string,
   state: "SUCCEEDED" | "FAILED" | "CANCELLED" | "EXPIRED",
   detail: unknown,
+  cancelRequested = false,
 ) {
   const e = this.store.get<Execution>("Execution", eid);
   if (terminal(e)) return;
+  const cancellation = cancelRequested ? { cancel_requested: true } : {};
   if (!this.processStopped(eid)) {
-    this.setState(eid, "RESULT_UNKNOWN");
+    this.setState(eid, "RESULT_UNKNOWN", cancellation);
     return;
   }
   const guidance = guidanceFor(this.store);
@@ -658,6 +660,7 @@ export function finish(
       .map((d) => revise(d, { state: "OBSOLETE" })),
     r,
     revise(e, {
+      ...cancellation,
       state,
       result_id: r.id,
       ended_at: now(),
@@ -665,25 +668,43 @@ export function finish(
       waiting_request_ids: [],
     }),
   ];
-  // Cancellation and denied prerequisites can end an execution with a
-  // one-shot RFC approval still open. Close it in the terminal transaction.
+  // Close unused Task approvals in the same transaction as cancellation.
+  // Keep the original RFC cleanup on other terminal outcomes as well.
   for (const op of this.store.indexed<Operation>(
     "Operation",
     "scope.execution_id",
     [eid],
   )) {
+    const cancelledTaskEffect =
+      state === "CANCELLED" &&
+      ["file.write", "shell.run", "program.run"].includes(op.action.action);
     if (
-      !isRfcAction(op.action.action) ||
-      !["WAIT_AUTH", "AUTHORIZED"].includes(op.state)
+      (!isRfcAction(op.action.action) && !cancelledTaskEffect) ||
+      op.scope.task_id !== e.task_id ||
+      op.effect !== "NOT_STARTED" ||
+      op.process ||
+      !(
+        ["WAIT_AUTH", "AUTHORIZED"].includes(op.state) ||
+        (state === "CANCELLED" && op.state === "CANCELLED")
+      )
     )
       continue;
-    changes.push(revise(op, { state: "CANCELLED", error: "EXECUTION_ENDED" }));
+    // Superseded guidance can leave an approved, never-used grant behind.
+    // Preserve the supersession proof and close only its grant.
+    if (op.state !== "CANCELLED")
+      changes.push(
+        revise(op, { state: "CANCELLED", error: "EXECUTION_ENDED" }),
+      );
     if (!op.authorization_id) continue;
     const grant = this.store.get<AuthorizationRequest>(
       "AuthorizationRequest",
       op.authorization_id,
     );
-    if (grant.state === "APPROVED" || grant.state === "PENDING")
+    if (
+      grant.operation_id === op.id &&
+      isDeepStrictEqual(grant.scope, op.scope) &&
+      (grant.state === "APPROVED" || grant.state === "PENDING")
+    )
       changes.push(
         revise(grant, {
           state:

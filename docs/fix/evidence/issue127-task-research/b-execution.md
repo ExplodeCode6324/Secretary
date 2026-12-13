@@ -64,3 +64,30 @@ npx tsx --test --test-name-pattern='reuses authenticated evidence|legacy assignm
 类型检查通过。两次定向测试均 3/3，第二次明确加上 status=OK。每轮替身搜索 2、读页 2。两模式核对实际模型输入，先读 [3,total) 到末尾，重启后再读 [0,2)，仍缺 [2,3)。旧提案无新增提示。仅验证提示送达和片段边界，真实模型能否遵循待 E 重新冻结实测。
 
 Type checking passed. Both focused runs passed 3/3, the second after making status=OK explicit. Two fixture searches and two page requests per run. Both modes checked actual model input. Reading [3,total) to the end and then [0,2) after reopen still leaves [2,3) unseen. Legacy proposals receive no new instruction. This verifies prompt delivery and range boundaries. Live compliance awaits E's next freeze.
+
+## R1 · 非 RFC 取消 / Cancellation beyond RFC
+
+[实现复核 / Review](implementation-review.md) · [新增用例 / New tests](../../../../test_case/offline/issue127/b/cancel.test.ts) · [实测 / Live evidence](validation.md)
+
+复核 `71b3101` 后补查。执行器在写入 WAIT_AUTH、WAIT_DECISION 或答复后的 READY 时可能尚在 running 表。状态机允许这些状态直接 CANCELLED，不能转 CANCEL_REQUESTED。RUNNING、DISPATCHING 仍先发中止，RESULT_UNKNOWN 保留核对。原 #129 B11 只证明 shell 等待结束后取消未派发，#25 证明已写入的文件有回执。复跑旧用例 4/4，未覆盖等待刚落盘的窗口。
+
+After review of `71b3101`, checked the interval after committing WAIT_AUTH, WAIT_DECISION or READY after an answer, before the worker detaches. The state machine allows direct cancellation from these states and has no CANCEL_REQUESTED edge there. Running and dispatching workers still receive an abort, and unknown effects remain subject to reconciliation. Four existing tests passed, including #129 B11 on idle shell waits and #25 on preserving completed writes. They did not cover this interval.
+
+**首次复现。** 临时 Store 中在 WAIT_AUTH 落盘后立即取消。shell 和文件均零派发，重新派发被 EXECUTION_NOT_ACTIVE 阻止，但各自的 attention 仍显示 1 个待批请求，CoreClient 晚到的 APPROVE 加 remember 均能登记 1 条长期规则。新增测试初跑 2/7，5 项实际为 PENDING 或 APPROVED，预期 REVOKED。修后首次 5/7，两项 shell 夹具使用重定向，remember 提前被 INVALID_REMEMBER 拒绝。改为可记忆的简单命令后 7/7，再加相邻执行与指导用例后 8/8。
+
+**First reproduction.** Cancelling immediately after WAIT_AUTH in a disposable Store prevented both shell and file dispatch. Each still had one outstanding attention item. A late approval with remember via CoreClient created one lasting rule per fixture. The first new run passed 2/7, with five grants still PENDING or APPROVED. After the fix, 5/7 passed because shell redirection caused INVALID_REMEMBER before the intended state check. A valid simple command gave 7/7. Adding the neighbouring execution and guidance case gave 8/8.
+
+**修订。** `execution-recovery.ts`、`scheduler.ts`、`execution-runner.ts` 将直接取消标志、终态、同执行未派发的操作和未用审批一并提交。PROGRAM 与 AGENT 同样使用 Task 执行域、WAIT_AUTH 和单次派发门，故覆盖 program.run、file.write、shell.run 和两种 RFC 动作。已被指导取代的操作保留原证明，关闭其未使用的审批。不同执行、已消费的授权、已登记的有效规则、在途、未知和已完成的操作均不重写。不迁移历史记录。
+
+**Change.** Direct cancellation commits the request flag, terminal state, unsent operations and unused grants together. PROGRAM shares the Task execution scope, approval wait and dispatch gate with AGENT, so cancellation covers program, file, shell and both RFC actions. An unused grant on a superseded operation closes without changing the original guidance proof. No changes to other executions, consumed grants, existing valid rules, dispatched, unknown or completed work. No migration.
+
+```sh
+npx tsx --test --test-concurrency=1 --test-name-pattern='B11: strict cancel|cancellation during authorized write resume|NEW03 cancelled decision|withdrawn/expired/cancelled authorization' test_case/offline/{issue129/b/operations,issue25/cancel-resume,audit/new,issue104/feedback}.test.ts
+npx tsx --test test_case/offline/issue127/b/cancel.test.ts
+npx tsx --test --test-concurrency=1 --test-name-pattern='[Cc]ancel|CANCEL|UNKNOWN|WAIT_AUTH|B11: strict|approve and remember|write remember|commit failure publishes' test_case/offline/{issue17/authorization,issue18/process-protocol,issue25/cancel-resume,issue93/cancel-isolation,issue103/guidance,issue104/feedback,issue129/b/operations,issue146/recovery-handoff,issue127/b/execution,audit/new}.test.ts
+npm run check
+```
+
+最终 8/8 新增、33/33 定向回归，零跳过，初查四项已含在回归内。类型及格式检查通过。新增用例零派发、零新增规则，重启后旧版和最新版审批均无法补批。与 `cac8a3e` 比较，实测工具、提示、模型、传输和验收运行器无改动。e2 正常完成且只有已完成的 RFC 操作，不走本次取消或未用审批清理，沿用该提交的成功路径实测。新候选的真实模型与取消实测为 NOT_TESTED。
+
+Final results were 8/8 new cases and 33/33 targeted regressions with zero skips. The latter includes the initial four. Type and formatting checks passed. The new cases had no dispatches or new rules. Across restart, both stale and current approval revisions rejected late approval. The tools, prompts, model, transport and harness match `cac8a3e`. The successful e2 run had only completed RFC operations, outside the changed cancellation and unused-grant paths. Retain e2 as evidence for that commit's success path. Live model and live cancellation on the revised candidate are NOT_TESTED.
