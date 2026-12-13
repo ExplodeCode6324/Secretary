@@ -52,3 +52,5 @@
 双语文档随候选交付，API 手册提供 #127 读取样例。[独立 R1](evidence/issue129-task-evidence/implementation-review.md)审阅 `894fabb`，结论为 `PASS_PENDING_CI`。采纳分页意见，`00bdb9b` 修订后 D8b 从 0/1 到 1/1，定向 29/29。保留历史交付判定及客观检查范围的两项解释。[私有归档回执](evidence/issue129-task-evidence/archive.md)已核查两包的 NAS 读回与恢复。
 
 R2 按独立回执所列的准确 HEAD、范围与结论判定，托管 CI 以关联 PR 的同版本运行记录为准。Master 终审、合并、合并后 CI、关闭与部署另记。完整 benchmark 按本轮范围未运行。
+
+[PR #186 首次 CI 失败与定向修复](evidence/issue129-task-evidence/ci.md)记录共享离线 fixture 窗口调整、显式压力覆盖与 182/182 定向复测，并向 #125/#126 交接真实 Main 请求字节增量、后台维护余量及脚本 fixture 测量口径。[R3/R4 独立回执](evidence/issue129-task-evidence/implementation-review.md#r4--pass_pending_ci)记录对应版本、范围及完整托管 CI 和 Master 终审条件。
