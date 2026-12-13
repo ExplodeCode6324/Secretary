@@ -1,10 +1,10 @@
 # #125 · 首个连续任务的时间、负载与有限窗口联调
 
-2026-12-13 HKT · [English plan](fix_20261213_issue125_integration.en.md) · [R1 复核与处置](evidence/issue125-integration/plan-review.md) · [本轮记录](#记录与交付) · [验收正文](https://github.com/ExplodeCode6324/Secretary/issues/125) · [#145 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [首版 #126](https://github.com/ExplodeCode6324/Secretary/issues/126)
+2026-12-13 HKT · [English plan](fix_20261213_issue125_integration.en.md) · [R1、R2 复核与处置](evidence/issue125-integration/plan-review.md) · [本轮记录](#记录与交付) · [验收正文](https://github.com/ExplodeCode6324/Secretary/issues/125) · [#145 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7655922412) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [首版 #126](https://github.com/ExplodeCode6324/Secretary/issues/126)
 
 ## 决策与证据边界
 
-Master 已要求在 [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7) 合并后完成本项，允许本机 Hermes 的 OpenCode API 和 DeepSeek V4.1 Flash 实测。调度只分派、验收和安排独立复核。计划复核通过后按授权实施。此版仅交计划，未作构建、实测、部署或使用放行。
+Master 已要求在 [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7) 合并后完成本项，允许本机 Hermes 的 OpenCode API 和 DeepSeek V4.1 Flash 实测。调度只分派、验收和安排独立复核。R2 已通过计划，[D 包](evidence/issue125-integration/d.md)集成 A/B/C 并冻结 S。实测、部署与使用放行尚待验证。
 
 Core `ExplodeCode6324/Secretary` 的 `codex/issue125-integration` 从远端 `main` 的 `ecea5c2df5606db218452c4815b251ae09a31b8a` 建立，目标 `main`。[benchmark PR 12](https://github.com/ExplodeCode6324/secretary-benchmark/pull/12) 已合入 `ExplodeCode6324/secretary-benchmark` 的 `main`，起点 `8e2acce86a8a8f69f33aa685336dab30d91c3a92`。前置测量交付和窗口可行性分别判断。[#8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8) 独立冻结、执行和评分三系统及 LongMemEval／私有题库，#126 汇总 G0–G4、同域检查与 Master 验收。本轮不做正式批、旧矩阵补齐、#128 外部执行器、长期规模矩阵或通用遥测，不接触敏捷实例。
 
@@ -84,6 +84,8 @@ T1 核实新值与常驻状态说明。T2/T3、T3U/TO 追踪助手承诺、跨�
 
 ### 4. #7 正常入口与共同窗口 K
 
+Master 再次提醒 OpenCode 改版及长跑断点。E 先经 #7 正常入口验证中断与安全续跑，再开始长跑。核对同一冻结、持久进度和请求身份、旧回执保留、无重复投递及离线重算。若支持不足，保留首错并在 E 范围内补齐后再继续。[C 的恢复演练](evidence/issue125-integration/c.md)仅覆盖 Core 驱动。
+
 在 benchmark 非部署干净检出按[手册](https://github.com/ExplodeCode6324/secretary-benchmark/blob/8e2acce86a8a8f69f33aa685336dab30d91c3a92/docs/measurement.md)复制 `examples/measurement-v3/{calibration,preflight}.json` 至私有目录。严格核对递归 gitlink、独立固定 pi + pi-hermes-memory、专用 ProkBot Lima 和 L.dev 清单、时间与答案隔离。先保存 32,768 的 Secretary 单臂 lifecycle 4×32 起点。对三臂优先试 100,000（直接覆盖阻断），再按预留和压力需要测 64,000、32,768；已排除的组合保留依据。冻结同一长轨迹、压力批次/行数、各臂原生策略、处理步数/时长/截止点和重启位置，分列短题。窗口可行但压力不足时统一增加有意义材料或修正配置，保留首轮。按首个满足三臂共同可行且至少两轮实际压力的配置交接，不依分数选值。
 
 ```sh
@@ -103,6 +105,8 @@ BENCHMARK_DISABLE_TARGET=1 BENCHMARK_DISABLE_JUDGE=1 npm run benchmark -- measur
 
 运行前另存私有冻结与 SHA-256。核对 S/H、Pi、锁文件、提示、角色配置、策略版本、输入/预期隔离、机器、采样/推理、日期、请求 ID、传输超时和重试。生产 `modelConfig` 的 `RETIRED_LIVE_PROVIDER` 限制保持不变。
 
+[C](evidence/issue125-integration/c.md) 仅在测试注入中固定改版后的 Go 路径 `/inference/go/openai/v1/chat/completions`，F 在该服务核实会话头、工具与推理回放、流身份、usage 和计费。禁止回退 Pi 旧路径。可续跑的长轨迹仅在封存边界、账本对清后登记唯一后继。
+
 1. **首次探针前**。Master 明确准用本机 Hermes 原 OpenCode 账户、原官方 Go 路由、DeepSeek V4.1 Flash，包括现有余额及恢复后的额度。[Go 官方说明](https://opencode.ai/docs/console/go/#usage-beyond-limits)允许已启用 Use balance 的同一工作区在额度用尽时继续消耗余额。探针本身也可能扣费。先核实匹配的账户、工作区、隔离凭据引用、原始服务地址与模型，不用历史默认值猜测。准备包于 12 月 13 日 13:38 UTC 查到认证目录列有 `deepseek-v4.1-flash`（DeepSeek V4.1 Flash 1017），上下文 1,000,000、输出 384,000。仅证明目录准入。
 2. **适配核对**。`App.open` 注入 main、task 两份测试 ModelConfig。Host 的 Main、摘要、提取、对齐共用 main 模型/流，Scheduler 的 Task 使用 task。按实际请求角色分别检查 `streamBudgets`、角色限制、摘要重试与对齐推理设置。两份 `model.api` 均须为 `openai-completions` 或 `openai-responses`，否则 `roleModel` 报 `CAPACITY_UNSUPPORTED_ADAPTER`，停止派发。保留正常预算、工具与最终请求校验。
 3. **计费与身份**。在探针前、探针后及每次冻结负载前，从同工作区已有只读 Console 的 Billing/Go 页面或可用官方用量接口核对时间、可见余额、额度及 Use balance 状态。保存私有摘要，记录实际响应可得的计费来源、usage 和粗估费用，缺失标 UNKNOWN。账户授权和身份明确时，不要求精确扣费证明或仅余额计费。单独冻结最小生成探针，比对公布、请求及返回模型和服务身份；通过后才派发负载，逐次复核。
@@ -114,4 +118,4 @@ BENCHMARK_DISABLE_TARGET=1 BENCHMARK_DISABLE_JUDGE=1 npm run benchmark -- measur
 - **恢复与归档**。专用非部署检出与 `.local/benchmark/`，仅启停自建资源。凭据留在私有测试目录 0700/0600。保留 journal/CAS、原域 PG 备份、源引用、请求和恢复台账。停机核验后，本地打 tar.gz、校验清单，确认配置的私有 NAS 已挂载再复制、回读摘要，在隔离副本验证恢复、引用、状态及禁派发重算。回退用对应版本和整套快照。绝不移动或清除未知、活动、混合域及凭据。
 - **验收与复核**。在 `docs/fix/evidence/issue125-integration/` 回链两版计划，记录每包实际命令、文件、版本、九项覆盖、首次失败、重试、未测、归档回执及独立 Claude 计划/实施复核意见与处置。当前用途阻断最小修复后重新冻结，复测受影响整条链，不拼接版本。仅文档追加可核实产品/驱动树不变后沿用。新范围、迁移或不可逆操作交 Master 决定。公开仅脱敏摘要。同步现行双语文档与索引，执行 `npm run docs:check`、`git diff --check`。#8 接收候选、配置、权限/准入、窗口、策略、诊断版本、机会、回执与阻断，#126 接收本用途结论与归档索引。调度验收后交独立 reviewer 审查本地 PR 的准确 HEAD，追加改动重审。CI、Master 终审、合并、部署和关闭分别登记。
 
-**P · 计划交付**。中英文计划与索引通过 `npm run docs:check` 和 `git diff --check`。P 未运行产品和窗口校准。R1 要求修改，修订版待回审。
+**P · 计划交付**。中英文计划与索引通过 `npm run docs:check` 和 `git diff --check`。P 未运行产品和窗口校准。R1 要求修改，独立 Claude R2 在 `b76f7de` 给出计划 `PASS_PENDING_CI`。A/B/C 集成与验证分工见 [D](evidence/issue125-integration/d.md)。
