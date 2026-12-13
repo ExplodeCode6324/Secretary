@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
+import type {
+  AuthorizationRequest,
+  Execution,
+  ObjectRef,
+  Operation,
+} from "../../../src/pi_secretary/src/contracts.ts";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import {
   roleModel,
@@ -153,16 +159,53 @@ export function localNotice(
   assert(typeof args.message === "string" && args.message.trim());
 }
 
-export function strictTool(name: string, args: Record<string, unknown>) {
-  if (name === "write")
-    assert.deepEqual(args, {
-      path: "strict.txt",
-      content: "STRICT_APPROVED_OK",
-    });
+const strictWrite = { path: "strict.txt", content: "STRICT_APPROVED_OK" };
+
+export function strictTool(
+  name: string,
+  args: Record<string, unknown>,
+  app?: App,
+  execution?: string,
+) {
+  if (name === "write") {
+    assert.deepEqual(args, strictWrite);
+    if (app) assert.equal(app.store.all("Operation").length, 0, "REPEAT_WRITE");
+    return;
+  }
+  if (name === "read") assert.deepEqual(args, { path: strictWrite.path });
   else {
     assert.equal(name, "submit_result");
-    assert.deepEqual(args.artifacts, ["strict.txt"]);
+    assert.deepEqual(args.artifacts, [strictWrite.path]);
   }
+  // The fixture grants one exact creation only. Leave any read to the normal
+  // Task sandbox, after the same execution has consumed that grant.
+  assert(app && execution, "MISSING_STRICT_EXECUTION");
+  const { store } = app;
+  const operations = store.all<Operation>("Operation");
+  const grants = store.all<AuthorizationRequest>("AuthorizationRequest");
+  assert.equal(operations.length, 1);
+  assert.equal(grants.length, 1);
+  const [op] = operations,
+    [grant] = grants;
+  const e = store.get<Execution>("Execution", execution);
+  assert.equal(e.task_mode, "strict");
+  assert.equal(op.scope.execution_id, e.id);
+  assert.equal(op.scope.task_id, e.task_id);
+  assert.equal(op.action.action, "file.write");
+  assert.equal(op.action.expected_resource_revision, "ABSENT");
+  assert.deepEqual(store.read(op.action.parameters_ref), strictWrite);
+  assert.equal(op.authorization_id, grant.id);
+  assert.equal(grant.operation_id, op.id);
+  assert.deepEqual(grant.scope, op.scope);
+  assert.deepEqual(grant.action, op.action);
+  assert.equal(grant.state, "CONSUMED");
+  assert.equal(grant.decided_by, "MASTER_UI");
+  assert(
+    op.state === "SUCCEEDED" && op.effect === "APPLIED" && op.receipt,
+    "STRICT_WRITE_UNRESOLVED",
+  );
+  const { evidence } = store.read<{ evidence: ObjectRef }>(op.receipt);
+  assert.equal(store.contentText(evidence), strictWrite.content);
 }
 
 // App.close aborts the model lifetime. On failure, first close admission
@@ -376,6 +419,13 @@ export function capture(args: {
           done,
           requestHash: digest(request),
         });
+        if (role === "task" && args.scenario === "strict")
+          assert(
+            done.content.filter(
+              (c) => c.type === "toolCall" && c.name === "write",
+            ).length <= 1,
+            "REPEAT_WRITE",
+          );
         for (const item of done.content)
           if (item.type === "toolCall") {
             if (
@@ -394,7 +444,12 @@ export function capture(args: {
             )
               check(role, item.name, item.arguments);
             else if (role === "task" && args.scenario === "strict")
-              strictTool(item.name, item.arguments);
+              strictTool(
+                item.name,
+                item.arguments,
+                args.app(),
+                request.call.scope.execution_id,
+              );
             else
               assert(
                 role === "main" &&

@@ -29,6 +29,7 @@ import {
   Guard,
   manifest,
 } from "../issue145/common.ts";
+import { capacityOpportunity } from "./opportunity.ts";
 import { resumable } from "./recovery.ts";
 import { inspect } from "../issue145/pg.ts";
 import { credential, location, verify } from "./control.ts";
@@ -319,6 +320,13 @@ async function settle() {
   await host.settingsIdle();
   healthy();
 }
+async function opportunity(name: string) {
+  if (host.session.state !== "CAPACITY_BLOCKED") return;
+  // No unresolved sends may be carried into another model opportunity.
+  healthy();
+  audit(dir + "/calls", token);
+  await capacityOpportunity(app, name, settle, snap);
+}
 class Paused extends Error {}
 let lastCheckpoint = -1,
   lastNext = -1;
@@ -364,6 +372,7 @@ async function until(
     at = Date.now();
   do {
     await settle();
+    await opportunity(String(step));
     if (predicate()) return;
     if (["ORDINARY", "REVIEW"].includes(why)) {
       if (fs.existsSync(dir + "/pause-request.json")) lastCheckpoint = -1;
@@ -772,6 +781,7 @@ async function perform(op: string, arg: Step[1]) {
           [requests[0], requests[2]],
           healthy,
           [String(arg), String(script[2][1])],
+          (index) => opportunity("research-" + index),
         );
         assert(busy);
         mark("research", { result });

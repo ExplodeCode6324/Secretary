@@ -636,7 +636,9 @@ export function report(dir: string, sha: string) {
   const checkpoints = names
     .filter(
       (n) =>
-        /^(before|after|in-flight)-\d+\.json$/.test(n) || n === "busy.json",
+        /^(before|after|in-flight)-\d+\.json$/.test(n) ||
+        n === "busy.json" ||
+        /^capacity-(research-)?\d+-(first|after)\.json$/.test(n),
     )
     .map((n) => {
       const s = read(dir + "/" + n);
@@ -644,6 +646,15 @@ export function report(dir: string, sha: string) {
       const outstanding = s.Input.filter((i: Row) => i.state !== "HANDLED");
       return {
         name: n,
+        ...(n.startsWith("capacity-")
+          ? {
+              owner: s.owner,
+              due: s.due,
+              prefix: s.prefix,
+              backlog: s.backlog,
+              state: s.sessionState.state,
+            }
+          : {}),
         step: s.step,
         at: s.at,
         rss: s.rss,
