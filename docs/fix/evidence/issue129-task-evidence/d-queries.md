@@ -39,3 +39,23 @@ env -i PATH="$PATH" LC_ALL=C TZ=UTC node --import tsx test_case/offline/issue129
 - C runs d1 (work in progress) and d2 (implementation commit) each used 12 fixture streams, zero external calls and no unresolved outcomes. Durations and download hash are above. Both turns passed the mechanical checks. Workspace 38 could not inherit the verified delivery of 37. The other gaps remained visible. All four clusters stopped. Counts and digests matched across four tables per restore. Download and dump hashes were checked separately.
 - E 按 [C 交接](c-harness.md) 另行冻结真实请求，核对实际模型和语义。私有 `.local/issue129c/fixture-d{1,2}`、`.local/issue129d/` 及其已停机归属回执随 E 归档。D 的真实模型、整体记忆性能、完整 benchmark、CI、合并与部署均为 `NOT_TESTED`。
 - E must freeze live requests separately, inspect model identity and judge meaning under C's procedure. Include the private rehearsal and test receipts above in E's archive. D makes no live-model, broad memory-performance, full benchmark, CI, merge or deployment claim.
+
+## R1 · 缩页保留逐项证据 / Retain evidence when shortening a page
+
+2026-12-13 · R1 第 1 项 / finding 1 · `894fabb4bf0d073001005fa2ec954fe7a8bf0efe` → `00bdb9b694b4a91800abe9e2038af5703b700e8f`
+
+- D8b 用一次周期 Task 的四次实际执行和合成模型提交，每条摘要为 138,000 个 UTF-8 字节。仅两条摘要便超过 256 KiB。请求 `GET tasks/{id}/executions?limit=4`，首页须从 4 条减至 2 条再减至 1 条。先在原实现跑 0/1，首个返回结果应有一条核验行，实得零条。原先 `fitResults` 在大页尝试时已清空缩页重用的数组。
+- D8b uses four real executions of a periodic Task with fixture submissions. Any two summaries of 138,000 UTF-8 bytes exceed 256 KiB. The first request above must reduce four executions to two and then one. The original implementation failed 0/1. Its first result had zero rows where one fit. An earlier attempt had emptied the array reused by the shorter page.
+- 仅多条执行且已超限时，浅复制会被裁剪的容器，沿用原始逐项对象。缩页仍从原观察生成，无重复核验。相同 D8b 复测 1/1。沿游标读完四页，逐页核对包装大小、执行顺序与身份、完整 VERIFIED 行及谓词、无误报省略、末页空游标及 Store 序列不变。定向 29/29（D 13、#8 API 15、#94 交付 API 1），零跳过，类型、格式和差异检查通过。
+- Only an oversized multi-execution page gets shallow copies of the containers subject to trimming. Each retry reuses the observed rows without rechecking evidence. D8b then passed 1/1. All four pages respected the envelope size, execution identity and order, retained the verified predicate and had no spurious omission flags. The last cursor was null and the Store sequence stayed unchanged. Targeted tests passed 29/29 with no skips. Type, format and whitespace checks passed.
+- [e3](live-e3.md) 使用 `7ccbcc7`，与 R1 起点的产品和测试代码相同。[验收脚本](../../../../test_case/online/issue129/scenario.ts) 核对的是单个 Task 与单次 Execution 详情。新分支只处理超限的多执行列表。e3 原版本和判定保留，未新增真实派发或新版本真实模型结论。
+- The live e3 record retains its original revision and verdict. Its product and test code matched the R1 starting point. The scenario used task and execution details for one execution. This change only affects oversized multi-execution history pages. No live request or new live-model verdict was made.
+
+```sh
+# 修改前后各一次 / Once before and once after the fix
+npx tsx --test --test-concurrency=1 --test-name-pattern=D8b test_case/offline/issue129/d/queries.test.ts
+npx tsx --test --test-concurrency=1 test_case/offline/issue129/d/*.test.ts test_case/offline/{issue8/api,issue94/delivery-api}.test.ts
+npm run check
+node_modules/.bin/prettier --check src/pi_secretary/src/application-service.ts test_case/offline/issue129/d/queries.test.ts
+git diff --cached --check
+```
