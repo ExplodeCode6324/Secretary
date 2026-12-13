@@ -140,6 +140,30 @@ export function strictTool(name: string, args: Record<string, unknown>) {
   }
 }
 
+// App.close aborts the model lifetime. On failure, first close admission
+// and let each already dispatched stream seal its response or original timeout.
+export class DispatchBarrier {
+  private closing = false;
+  private readonly active = new Set<Promise<unknown>>();
+  accepting() {
+    assert(!this.closing, "DISPATCH_CLOSED");
+  }
+  async track<T>(fn: () => T | Promise<T>): Promise<T> {
+    this.accepting();
+    const work = Promise.resolve(fn());
+    this.active.add(work);
+    try {
+      return await work;
+    } finally {
+      this.active.delete(work);
+    }
+  }
+  async close() {
+    this.closing = true;
+    await Promise.allSettled([...this.active]);
+  }
+}
+
 export function capture(args: {
   app: () => App;
   dir: string;
@@ -158,6 +182,7 @@ export function capture(args: {
   // still requires full coverage and both VERIFIED results.
   const check = guard({ allowPartial: true }),
     progress = new Guard();
+  const barrier = new DispatchBarrier();
   let stopped = false;
   const healthy = () => assert(!stopped, "TRANSPORT_STOPPED");
   const driver = (channel: "main" | "task") => {
@@ -185,6 +210,7 @@ export function capture(args: {
           maxRetries: 0,
           fetch: async (url, init) => {
             healthy();
+            barrier.accepting();
             opts?.signal?.throwIfAborted();
             assert(
               !file &&
@@ -381,7 +407,13 @@ export function capture(args: {
         );
       }
     };
-    return { model, stream };
+    const tracked: StreamFn = (...args) => barrier.track(() => stream(...args));
+    return { model, stream: tracked };
   };
-  return { main: driver("main"), task: driver("task"), healthy };
+  return {
+    main: driver("main"),
+    task: driver("task"),
+    healthy,
+    close: () => barrier.close(),
+  };
 }

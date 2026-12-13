@@ -5,7 +5,13 @@ import path from "node:path";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { digest, hash, seal } from "../issue145/common.ts";
-import { parse, audit, strictTool, localNotice } from "./wire.ts";
+import {
+  parse,
+  audit,
+  strictTool,
+  localNotice,
+  DispatchBarrier,
+} from "./wire.ts";
 import { resumable } from "./recovery.ts";
 import { guard } from "../issue127/control.ts";
 import { rulesOf, questions } from "../issue127/oracle.ts";
@@ -179,4 +185,39 @@ test("research can admit partial checks without relaxing final scoring or public
   assert.deepEqual(plan("research-full").slice(1), plan("research").slice(1));
   assert.deepEqual(oracle("research-full"), oracle("research"));
   assert(!resumable("research-full"));
+});
+
+test("closing stops admission, waits for both response and timeout, never retries", async () => {
+  const barrier = new DispatchBarrier();
+  let resolveFirst!: (n: number) => void, rejectSecond!: (e: Error) => void;
+  const received = barrier.track(
+    () =>
+      new Promise<number>((resolve) => {
+        resolveFirst = resolve;
+      }),
+  );
+  const timedOut = barrier.track(
+    () =>
+      new Promise<never>((_, reject) => {
+        rejectSecond = reject;
+      }),
+  );
+  let done = false,
+    extra = 0;
+  const close = barrier.close().then(() => {
+    done = true;
+  });
+  await assert.rejects(
+    barrier.track(() => ++extra),
+    /DISPATCH_CLOSED/,
+  );
+  assert.throws(() => barrier.accepting(), /DISPATCH_CLOSED/);
+  assert.equal(extra, 0);
+  resolveFirst(4);
+  assert.equal(await received, 4);
+  assert(!done);
+  rejectSecond(new Error("TIMEOUT"));
+  await assert.rejects(timedOut, /TIMEOUT/);
+  await close;
+  assert(done);
 });

@@ -876,5 +876,6 @@ try {
   }
 } finally {
   clearInterval(pulse);
+  await driver.close();
   await server.close();
 }
