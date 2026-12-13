@@ -427,6 +427,7 @@ export type Operation = {
         | "builtin:readonly-shell"
         | "builtin:task-default-shell"
         | "builtin:task-default-program"
+        | "builtin:task-default-rfc"
         | "builtin:world-auto-v1"
       );
   rule_revision: number | null;

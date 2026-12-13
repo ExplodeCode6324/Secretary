@@ -2333,7 +2333,8 @@ export interface RulePage {
       | "builtin:workspace-write"
       | "builtin:readonly-shell"
       | "builtin:task-default-shell"
-      | "builtin:task-default-program";
+      | "builtin:task-default-program"
+      | "builtin:task-default-rfc";
     revision: number;
     description: string;
     match_count: number;
