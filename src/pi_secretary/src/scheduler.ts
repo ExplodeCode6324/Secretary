@@ -1,3 +1,4 @@
+import type { RfcTransport } from "./rfc-transport.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
@@ -30,11 +31,17 @@ export class Scheduler {
   readonly scopes: Scopes;
   private running = new Map<
     string,
-    { agent?: Agent; child?: ChildProcess; promise: Promise<void> }
+    {
+      agent?: Agent;
+      child?: ChildProcess;
+      rfc?: AbortController;
+      promise: Promise<void>;
+    }
   >();
   private closed = false;
   private processWork?: Promise<void>;
   private processCheckAt = 0;
+  rfcTransport?: RfcTransport;
   settingsBlocked: () => boolean = () => false;
   constructor(
     readonly store: Store,
@@ -236,7 +243,12 @@ export class Scheduler {
     name: string,
     options?: Parameters<typeof effects.registerProgram>[2],
   ) {
-    return effects.registerProgram.call(this.context, entrypoint, name, options);
+    return effects.registerProgram.call(
+      this.context,
+      entrypoint,
+      name,
+      options,
+    );
   }
   private program(
     eid: string,
@@ -378,6 +390,9 @@ export class Scheduler {
       },
       get auth() {
         return owner.auth;
+      },
+      get rfcTransport() {
+        return owner.rfcTransport;
       },
       get stream() {
         return owner.stream;

@@ -1,3 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  isRfcAction,
+  boundRfcRequest,
+  freshRfcRequest,
+} from "./rfc-execution.ts";
 import {
   authorizationFeedback,
   authorizationActionable,
@@ -57,6 +63,7 @@ export class Authorization {
       .find((o) => o.action.intent_id === intent);
     while (existing) {
       if (
+        (isRfcAction(action) && !isDeepStrictEqual(scope, existing.scope)) ||
         (existing.action.parameters_hash !== ref.sha256 &&
           !(
             action === "shell.run" &&
@@ -126,6 +133,7 @@ export class Authorization {
       effect: "NOT_STARTED",
       error: null,
     };
+    if (isRfcAction(action)) freshRfcRequest(this.store, op);
     const prepared = this.store.event("operation.prepared", op, scope);
     const rule = ["world.change", "scope.import"].includes(action)
       ? undefined
@@ -312,6 +320,8 @@ export class Authorization {
         "file.write",
         "shell.run",
         "program.run",
+        "rfc.search",
+        "rfc.read",
         "world.change",
         WORLD_THIRD_PARTY_ACTION,
         "scope.import",
@@ -413,6 +423,8 @@ export class Authorization {
     if (
       r.state !== "ENABLED" ||
       !r.actions.includes(op.action.action) ||
+      (isRfcAction(op.action.action) &&
+        !r.resource_prefixes.includes(op.action.resource)) ||
       Date.parse(r.valid_from) > Date.now() ||
       (r.expires_at && Date.parse(r.expires_at) <= Date.now()) ||
       !r.resource_prefixes.some(
@@ -445,6 +457,10 @@ export class Authorization {
     try {
       const mode = this.taskModeForScope(op.scope);
       if (mode?.task_mode === "strict") return undefined;
+      if (isRfcAction(op.action.action)) {
+        boundRfcRequest(this.store, op);
+        return { id: "builtin:task-default-rfc", revision: 1 };
+      }
       const root = this.root(op);
       const params = this.store.read<{
         path?: string;
@@ -679,6 +695,7 @@ export class Authorization {
         "builtin:readonly-shell",
         "builtin:task-default-shell",
         "builtin:task-default-program",
+        "builtin:task-default-rfc",
       ].map((id) => ({
         id,
         revision: 1,
@@ -689,7 +706,9 @@ export class Authorization {
             ? "Fixed simple command and option allowlist in default mode; direct argv; strict mode disables this policy"
             : id.endsWith("task-default-shell")
               ? "Sandboxed workspace shell commands in default mode; strict mode disables this policy"
-              : "Sandboxed enabled registered programs in default mode; strict mode disables this policy",
+              : id.endsWith("task-default-rfc")
+                ? "Frozen IETF RFC title search and matched pages in default mode; strict mode requires exact authorization"
+                : "Sandboxed enabled registered programs in default mode; strict mode disables this policy",
       })),
     };
   }
@@ -772,6 +791,7 @@ export class Authorization {
       )
         throw Error("EXECUTION_NOT_ACTIVE");
     }
+    if (isRfcAction(op.action.action)) freshRfcRequest(this.store, op);
     this.store.bytes(op.action.parameters_ref);
     if (op.action.parameters_ref.sha256 !== op.action.parameters_hash)
       throw Error("PARAMETER_CHANGED");
@@ -783,6 +803,16 @@ export class Authorization {
       );
       if (
         a.state !== "APPROVED" ||
+        (isRfcAction(op.action.action) &&
+          (a.operation_id !== op.id ||
+            a.decided_by !== "MASTER_UI" ||
+            !isDeepStrictEqual(a.scope, op.scope) ||
+            a.display_hash !== a.display_ref.sha256 ||
+            !isDeepStrictEqual(this.store.read(a.display_ref), {
+              scope: op.scope,
+              action: op.action,
+              parameters: this.store.read(op.action.parameters_ref),
+            }))) ||
         JSON.stringify(a.action) !== JSON.stringify(op.action) ||
         (a.expires_at && Date.parse(a.expires_at) <= Date.now())
       )
@@ -835,7 +865,10 @@ export class Authorization {
     effect: Operation["effect"] = "APPLIED",
   ) {
     const o = this.store.get<Operation>("Operation", operationID);
-    if (!["DISPATCHED", "RESULT_UNKNOWN"].includes(o.state))
+    if (
+      o.state !== "DISPATCHED" &&
+      (o.state !== "RESULT_UNKNOWN" || isRfcAction(o.action.action))
+    )
       throw Error("OPERATION_NOT_IN_FLIGHT");
     const receipt = this.store.put(value);
     const state =
@@ -941,7 +974,9 @@ export class Authorization {
             revise(op, {
               state: "RESULT_UNKNOWN",
               effect: "UNKNOWN",
-              error: "Process ended without a durable effect receipt",
+              error: isRfcAction(op.action.action)
+                ? "RFC request interrupted without a durable response"
+                : "Process ended without a durable effect receipt",
             }),
           ],
           [

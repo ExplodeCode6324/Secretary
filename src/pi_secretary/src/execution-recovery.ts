@@ -1,3 +1,4 @@
+import { isRfcAction } from "./rfc-execution.ts";
 import { guidanceFor } from "./guidance.ts";
 import type {
   DecisionRequest,
@@ -153,14 +154,18 @@ export function answer(
 export function cancel(this: ExecutionRecoveryContext, eid: string) {
   const e = this.store.get<Execution>("Execution", eid);
   if (terminal(e)) return;
-  if (this.running.has(eid)) {
+  if (e.state === "RESULT_UNKNOWN") {
+    this.store.commit([revise(e, { cancel_requested: true })]);
+  } else if (
+    this.running.has(eid) &&
+    ["RUNNING", "DISPATCHING", "CANCEL_REQUESTED"].includes(e.state)
+  ) {
     this.setState(eid, "CANCEL_REQUESTED", { cancel_requested: true });
+    this.running.get(eid)?.rfc?.abort();
     this.running.get(eid)?.agent?.abort();
     const child = this.running.get(eid)?.child;
     if (child) this.stopChild(child);
-  } else if (e.state === "RESULT_UNKNOWN")
-    this.store.commit([revise(e, { cancel_requested: true })]);
-  else {
+  } else {
     this.store.commit([revise(e, { cancel_requested: true })]);
     this.finish(eid, "CANCELLED", { reason: "Cancelled before dispatch" });
   }
@@ -266,6 +271,30 @@ export async function recover(this: ExecutionRecoveryContext) {
           (o) => o.scope.execution_id === e.id && o.state === "RESULT_UNKNOWN",
         )
         .map((o) => o.id);
+      // The host may have stopped between prepare and WAIT_AUTH, or
+      // during an approval resume before the dispatch commit. Preserve
+      // the original attempt until its operation has been processed.
+      if (
+        !unknown.length &&
+        !e.cancel_requested &&
+        ["RUNNING", "DISPATCHING"].includes(e.state)
+      ) {
+        const pending = this.store
+          .indexed<Operation>("Operation", "scope.execution_id", [e.id])
+          .filter(
+            (o) =>
+              isRfcAction(o.action.action) &&
+              (o.state === "WAIT_AUTH" || o.state === "AUTHORIZED"),
+          );
+        if (pending.length) {
+          this.setState(e.id, "WAIT_AUTH", {
+            waiting_request_ids: pending.flatMap((o) =>
+              o.authorization_id ? [o.authorization_id] : [],
+            ),
+          });
+          continue;
+        }
+      }
       const call = this.store
         .indexed<ModelCall>("ModelCall", "scope.execution_id", [e.id])
         .filter((c) => c.scope.execution_id === e.id)

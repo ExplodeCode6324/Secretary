@@ -1,3 +1,4 @@
+import type { RfcTransport } from "./rfc-transport.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ChildProcess } from "node:child_process";
 import type { Authorization } from "./authorization.ts";
@@ -24,8 +25,14 @@ export interface SchedulerContext {
   processWork?: Promise<void> | undefined;
   running: Map<
     string,
-    { agent?: Agent; child?: ChildProcess; promise: Promise<void> }
+    {
+      agent?: Agent;
+      child?: ChildProcess;
+      rfc?: AbortController;
+      promise: Promise<void>;
+    }
   >;
+  rfcTransport?: RfcTransport;
   settingsBlocked: () => boolean;
   auth: Authorization;
   stream: StreamFn;

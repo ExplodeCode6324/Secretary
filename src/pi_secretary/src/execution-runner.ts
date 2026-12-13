@@ -1,3 +1,4 @@
+import { applyRfc, isRfcAction } from "./rfc-execution.ts";
 import { TaskEvidence } from "./task-evidence.ts";
 import { criterionResults } from "./task-verification.ts";
 import { taskFeedback } from "./task-feedback.ts";
@@ -11,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkpoint, saveContext } from "./context.ts";
 import type {
+  AuthorizationRequest,
   Checkpoint,
   Context,
   DecisionRequest,
@@ -53,6 +55,7 @@ type ExecutionRunnerContext = Pick<
   | "proposalFor"
   | "rootFor"
   | "running"
+  | "rfcTransport"
   | "scopes"
   | "setState"
   | "settleUnknownExecution"
@@ -257,6 +260,20 @@ export async function execute(
       )
         return;
     }
+    for (const op of ops.filter(
+      (o) => o.state === "AUTHORIZED" && isRfcAction(o.action.action),
+    )) {
+      await applyRfc(this, op);
+      const updated = this.store.get<Execution>("Execution", eid);
+      if (updated.state === "RESULT_UNKNOWN" || updated.state === "WAIT_AUTH")
+        return;
+      if (updated.cancel_requested) {
+        this.finish(eid, "CANCELLED", {
+          reason: "Cancelled during RFC request",
+        });
+        return;
+      }
+    }
     this.setState(eid, "READY", { waiting_request_ids: [] });
     e = this.store.get<Execution>("Execution", eid);
   }
@@ -265,7 +282,10 @@ export async function execute(
     return;
   }
   const attempt = id();
-  const mode = effectiveTaskMode(baseline, e);
+  const mode = effectiveTaskMode(
+    this.store.get<TaskPlan>("TaskPlan", e.task_id),
+    e,
+  );
   const dispatch: Dispatch = {
     schema_version: 1,
     record_type: "Dispatch",
@@ -422,7 +442,7 @@ export async function execute(
       model: this.model,
       systemPrompt: EXECUTOR_SYSTEM,
       messages,
-      tools: this.tools(e),
+      tools: this.tools(this.store.get<Execution>("Execution", eid)),
     },
     streamFn: async (...args) => {
       display = undefined;
@@ -485,7 +505,7 @@ export async function execute(
   const proposal = this.proposalFor(e);
   let packet = executionPrompt(
     proposal,
-    e,
+    { ...e, ...mode },
     this.promptMaterials(proposal),
     {
       resumed: !!saved,
@@ -645,6 +665,34 @@ export function finish(
       waiting_request_ids: [],
     }),
   ];
+  // Cancellation and denied prerequisites can end an execution with a
+  // one-shot RFC approval still open. Close it in the terminal transaction.
+  for (const op of this.store.indexed<Operation>(
+    "Operation",
+    "scope.execution_id",
+    [eid],
+  )) {
+    if (
+      !isRfcAction(op.action.action) ||
+      !["WAIT_AUTH", "AUTHORIZED"].includes(op.state)
+    )
+      continue;
+    changes.push(revise(op, { state: "CANCELLED", error: "EXECUTION_ENDED" }));
+    if (!op.authorization_id) continue;
+    const grant = this.store.get<AuthorizationRequest>(
+      "AuthorizationRequest",
+      op.authorization_id,
+    );
+    if (grant.state === "APPROVED" || grant.state === "PENDING")
+      changes.push(
+        revise(grant, {
+          state:
+            grant.expires_at && grant.expires_at <= now()
+              ? "EXPIRED"
+              : "REVOKED",
+        }),
+      );
+  }
   if (e.continuation_of) {
     const parent = this.store.get<Execution>("Execution", e.continuation_of);
     changes.push(
