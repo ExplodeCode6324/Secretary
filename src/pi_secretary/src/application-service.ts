@@ -96,6 +96,22 @@ function fitResults<T extends { result: Result | null }>(
     Buffer.byteLength(JSON.stringify({ api_version: "1", data }));
   let excess = size() - capacity;
   if (excess <= 0) return true;
+  // A shorter page retries from the original observations. Isolate only
+  // the containers mutated by trimming, keeping each criterion row shared.
+  if ("items" in data && data.items.length > 1) {
+    data.items = data.items.map((item) => {
+      const result = item.result;
+      return result?.criterion_results?.length
+        ? {
+            ...item,
+            result: {
+              ...result,
+              criterion_results: result.criterion_results.slice(),
+            },
+          }
+        : item;
+    });
+  }
   const items = "items" in data ? data.items : [data];
   for (const { result } of items.slice().reverse()) {
     const rows = result?.criterion_results;

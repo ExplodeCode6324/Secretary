@@ -46,6 +46,7 @@ import {
   pending,
   run,
   saved,
+  submit,
   submitOnly,
 } from "../b/helpers.ts";
 
@@ -482,6 +483,64 @@ test("D8 API counts whole omitted rows, Main preserves exact slices and rejects 
         delete process.env.SECRETARY_MAIN_INPUT_TOKENS;
       else process.env.SECRETARY_MAIN_INPUT_TOKENS = originalLimit;
     }
+  }));
+
+test("D8b oversized execution history retries with intact rows and an exact cursor", () =>
+  fixture(async (f) => {
+    const { scheduler, store, host } = f.app;
+    const p = scheduler.propose("Periodic quote", id(), host.sessionID, {
+      interval: 3600,
+      acceptance: ["Find the quote"],
+      materials: [material],
+      acceptance_checks: [{ ...referenceChecks[0], coverage: "full" }],
+    });
+    // Any two summaries alone exceed the envelope budget. Four items force
+    // two consecutive reductions before the first execution can be returned.
+    const summary = "界".repeat(46000);
+    assert(Buffer.byteLength(summary) * 2 > 256 * 1024);
+    for (let i = 0; i < 4; i++) {
+      const submission = submit([referenceClaims[0]]);
+      submission.arguments.summary = summary;
+      Object.assign(scheduler, { stream: () => replyStream([submission]) });
+      scheduler.tick(
+        Date.parse(store.get<TaskPlan>("TaskPlan", p.id).next_due_at!),
+      );
+      await scheduler.idle();
+    }
+    const executions = store.all<Execution>("Execution");
+    assert.equal(executions.length, 4);
+    const sequence = store.sequence;
+    const route = "tasks/" + p.id + "/executions?limit=4";
+    let cursor: string | null = null;
+    for (const [i, e] of executions.entries()) {
+      const page: ExecutionPage = await f.client.query(
+        route + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+      );
+      validate("ExecutionPage", page);
+      assert(
+        Buffer.byteLength(JSON.stringify({ api_version: "1", data: page })) <=
+          256 * 1024,
+      );
+      assert.deepEqual(
+        page.items.map((item) => item.id),
+        [e.id],
+      );
+      const result = page.items[0].result!;
+      assert.equal(
+        Buffer.byteLength(result.summary),
+        Buffer.byteLength(summary),
+      );
+      assert.equal(result.criterion_results?.length, 1);
+      assert.equal(result.criterion_results_omitted, undefined);
+      assert.equal(result.criterion_results_unavailable_reason, undefined);
+      const row = result.criterion_results![0];
+      assert.equal(row.status, "VERIFIED");
+      assert.equal(row.execution_id, e.id);
+      assert.deepEqual(row.checks[0].predicate, referenceChecks[0].checks[0]);
+      cursor = page.next_cursor;
+      assert.equal(!!cursor, i < executions.length - 1);
+    }
+    assert.equal(store.sequence, sequence);
   }));
 
 test("D9 paged history binds each execution to its own rules and time after a continuation", () =>
