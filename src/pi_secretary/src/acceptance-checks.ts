@@ -8,6 +8,7 @@ import type {
   TaskProposal,
 } from "./contracts.ts";
 import { shapeDefinition } from "./store.ts";
+import { proposalRfcQuery, rfcAnchor, rfcQuery } from "./rfc-request.ts";
 
 // Tool schemas travel independently of the Store's $defs. Inline just these
 // bounded subtrees, keeping JSON scalar types (including null) intact.
@@ -96,11 +97,15 @@ export function validateChecks(checks: AcceptanceChecks) {
       if ("path" in check) assertPath(check.path);
       if ("command" in check && check.command.includes("\0"))
         throw Error("INVALID_RECEIPT_COMMAND");
-      const key = canonical(
-        check.kind === "operation_stdout"
-          ? { ...check, timeout: check.timeout ?? 120 }
-          : check,
-      );
+      let key = canonical(check);
+      if (check.kind === "operation_stdout")
+        key = canonical({ ...check, timeout: check.timeout ?? 120 });
+      if (check.kind === "rfc_page_contains")
+        key = canonical({
+          ...check,
+          query: rfcQuery(check.query),
+          text: rfcAnchor(check.text),
+        });
       if (seen.has(key)) throw Error("INVALID_DUPLICATE_CHECK");
       seen.add(key);
       if (check.kind === "json_equals" || check.kind === "operation_stdout") {
@@ -121,6 +126,7 @@ export function validateChecks(checks: AcceptanceChecks) {
 }
 
 export function bindChecks(proposal: TaskProposal) {
+  proposalRfcQuery(proposal);
   for (const group of proposal.acceptance_checks ?? []) {
     if (!proposal.acceptance_criteria[Number(group.id.slice(1)) - 1]?.trim())
       throw Error("INVALID_CHECK_CRITERION");

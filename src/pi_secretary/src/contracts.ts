@@ -188,6 +188,11 @@ export type AcceptanceCheck =
       command: string;
       stdout: string;
       timeout?: number;
+    }
+  | {
+      kind: "rfc_page_contains";
+      query: string;
+      text: string;
     };
 /**
  * @minItems 1
@@ -330,6 +335,21 @@ export type CheckEvidence =
       state: string;
       content_version?: string;
       bytes?: string;
+    }
+  | {
+      kind: "rfc_page";
+      source: "EXTERNAL";
+      url: string;
+      operation_id: ID;
+      event_id: ID;
+      search_operation_id: ID;
+      extractor: "rfc-pre-v1";
+      content_version: string;
+      bytes: string;
+      start?: number;
+      end?: number;
+      offset?: number;
+      end_offset?: number;
     };
 /**
  * 短结论与执行引用；主会话读到时详情已保存。

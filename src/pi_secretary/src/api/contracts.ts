@@ -133,6 +133,11 @@ export type AcceptanceCheck =
       command: string;
       stdout: string;
       timeout?: number;
+    }
+  | {
+      kind: "rfc_page_contains";
+      query: string;
+      text: string;
     };
 /**
  * @minItems 1
@@ -196,13 +201,6 @@ export type WorldEdit = {
 };
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
- * via the `definition` "RuleCommand".
- */
-export type RuleCommand = {
-  [k: string]: unknown;
-};
-/**
- * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "ID".
  */
 export type ID = string;
@@ -252,6 +250,21 @@ export type CheckEvidence =
       state: string;
       content_version?: string;
       bytes?: string;
+    }
+  | {
+      kind: "rfc_page";
+      source: "EXTERNAL";
+      url: string;
+      operation_id: ID;
+      event_id: ID;
+      search_operation_id: ID;
+      extractor: "rfc-pre-v1";
+      content_version: string;
+      bytes: string;
+      start?: number;
+      end?: number;
+      offset?: number;
+      end_offset?: number;
     };
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -1330,6 +1343,55 @@ export interface ProgramCommand {
   request_id: string;
   entrypoint: string;
   name: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "RuleCommand".
+ */
+export interface RuleCommand {
+  request_id: string;
+  action:
+    | "file.write"
+    | "program.run"
+    | "world.change"
+    | "world.record_third_party"
+    | "shell.run"
+    | "rfc.search"
+    | "rfc.read";
+  resource: string;
+  parameters?: Json;
+  constraints?:
+    | {
+        kind: "file-prefix";
+      }
+    | {
+        kind: "command-prefix";
+        /**
+         * @minItems 1
+         */
+        command_prefix: string[];
+      }
+    | {
+        kind: "program";
+        program_id: string;
+      }
+    | {
+        kind: "world-third-party";
+        /**
+         * @minItems 1
+         */
+        source_kinds: ("TASK_REPORT" | "OBSERVATION")[];
+        /**
+         * @minItems 1
+         */
+        predicates?: string[];
+        /**
+         * @minItems 1
+         */
+        subject_ids?: string[];
+      };
+  expires_at?: string | null;
+  valid_from?: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
