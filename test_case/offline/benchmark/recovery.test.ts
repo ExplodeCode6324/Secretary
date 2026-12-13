@@ -337,6 +337,12 @@ test(
         goal: "BENCHMARK_WRITE_ALPHA",
         acceptance: ["Actual local write"],
       });
+      // The scripted worker matches only the last message. Let the write's
+      // result become this fresh run's first input so it cannot mask NOTIFY.
+      await until(() => {
+        const { executions, inputs } = observe(r);
+        return inputs === 1 && executions[0]?.state === "SUCCEEDED";
+      });
       await client.command("messages", {
         request_id: randomUUID(),
         text: "BENCHMARK_NOTIFY",
