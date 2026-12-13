@@ -22,8 +22,16 @@ process.env.SECRETARY_MEMORY_UPDATE_TURNS = "1";
 // The fixture exercises SIGKILL/projection recovery, not maximum summary output.
 process.env.SECRETARY_COMPACTION_OUTPUT_TOKENS = "8192";
 process.env.SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS = "8192";
+process.env.SECRETARY_SUMMARY_CONTEXT_WINDOW = "49152";
+process.env.SECRETARY_EXTRACTION_CONTEXT_WINDOW = "49152";
 let work = fs.existsSync(directory + "/seeded.json");
-const model = { ...fixtureModel, contextWindow: 49152, maxTokens: 65536 };
+// The old 26k reply is already absent on recovery. Offset #127's 2,242
+// extra Main bytes after the 5% safety margin, leaving the same headroom.
+const model = {
+  ...fixtureModel,
+  contextWindow: 49_152 + 2_360,
+  maxTokens: 65536,
+};
 const stream: StreamFn = (m, c, o) => {
   const system = c.messages
     .filter((x) => x.role === "system")
@@ -139,6 +147,9 @@ try {
     JSON.stringify({
       state: app.host.session.state,
       error: app.host.session.recovery_error,
+      compaction: app.store.read(
+        app.store.events("context.compacted")[0].payload,
+      ),
       canonicalLength: canonical.length,
       canonicalBytes: app.store.contentBytes(cp.raw_context),
       protected_from_index: cp.protected_from_index,
@@ -155,6 +166,7 @@ try {
       ),
       requests: requests.map((c) => ({
         loop: c.loop_id,
+        budget: c.request_budget,
         source: c.source_context_id,
         id: c.id,
         length: c.messages.length,

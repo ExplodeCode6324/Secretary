@@ -8,10 +8,16 @@ import type {
   Input,
   Notification,
   ObjectRef,
+  Operation,
   OperationLogRecord,
+  Session,
+  TaskPlan,
+  TaskProposal,
   TaskResult,
   WorldGenesis,
 } from "./contracts.ts";
+import { proposalRfcQuery } from "./rfc-request.ts";
+import { TaskEvidence } from "./task-evidence.ts";
 import { hash, now, type Store } from "./store.ts";
 import {
   assertActiveSourceEvents,
@@ -69,6 +75,9 @@ export type SourceRead = {
   scope_id?: string | null;
   task_id?: string | null;
   provenance?: string;
+  url?: string;
+  operation_id?: string;
+  extractor?: string;
   original_event_ids: string[];
   related_event_ids?: string[];
   derived?: boolean;
@@ -145,7 +154,7 @@ function failure(error: unknown): SourceStatus {
   const e = error as { code?: string; message?: string };
   if (e.code === "ENOENT") return "missing_cas";
   if (
-    /CORRUPT_OBJECT|OBJECT_SYMLINK|INVALID_OBJECT_PATH|Unexpected token|JSON/.test(
+    /CORRUPT_OBJECT|OBJECT_CORRUPT|UNSAFE_OBJECT|INVALID_OBJECT_BINDING|OBJECT_SYMLINK|INVALID_OBJECT_PATH|Unexpected token|JSON/.test(
       e.message ?? "",
     )
   )
@@ -205,11 +214,88 @@ export function readLogSource(
   length = 2000,
 ): SourceRead {
   validateSlice(offset, length);
-  const source = logSourceDocument(store, eventID);
+  const event = store.eventById(eventID);
+  // Keep RFC pages out of the general document path used for indexing,
+  // summaries and automatic selection. Only an explicit Log read expands T.
+  const source =
+    event?.event_type === "operation.result"
+      ? readExternalPage(store, event)
+      : logSourceDocument(store, eventID);
   return source.body === undefined
     ? source
     : { ...source, ...slice(source.body, offset, length) };
 }
+function readExternalPage(store: Store, event: OperationLogRecord): SourceRead {
+  const { execution_id, task_id, session_id } = event.scope;
+  const result: SourceRead = {
+    source: "log",
+    ref: eventRef(store, event),
+    event_id: event.event_id,
+    event_type: event.event_type,
+    occurred_at: event.occurred_at,
+    log_sequence: event.sequence,
+    scope: event.scope,
+    original_event_ids: [],
+    status: "unsupported_source",
+    truncated: false,
+  };
+  if (
+    event.actor !== "HOST" ||
+    event.stream !== "TASK" ||
+    session_id !== null ||
+    !execution_id ||
+    !task_id
+  )
+    return result;
+  try {
+    const execution = store.find<Execution>("Execution", execution_id);
+    const plan = store.find<TaskPlan>("TaskPlan", task_id);
+    if (
+      !execution ||
+      !plan ||
+      execution.task_id !== plan.id ||
+      (execution.scope_id ?? null) !== (plan.scope_id ?? null)
+    )
+      return result;
+    if (execution.retention_state === "RETIRED")
+      return { ...result, status: "retired" };
+    const reader = new TaskEvidence(store, execution);
+    const op = reader.json<Operation>(event.payload);
+    if (op?.record_type !== "Operation" || op.action.action !== "rfc.read")
+      return result;
+    const baseline = reader.json<TaskProposal>(plan.proposal_ref);
+    const proposal = reader.json<TaskProposal>(
+      execution.proposal_ref ??
+        store.taskPlanAt(task_id, execution.plan_revision).proposal_ref,
+    );
+    if (
+      baseline.session_id !== store.all<Session>("Session")[0]?.id ||
+      proposal.session_id !== baseline.session_id ||
+      (proposal.scope_id ?? null) !== (execution.scope_id ?? null)
+    )
+      return result;
+    const query = proposalRfcQuery(proposal);
+    if (!query) return result;
+    const { page, receipt, event_id } = reader.rfcPage(query, op.id);
+    if (event_id !== event.event_id) return result;
+    return {
+      ...result,
+      status: "ready",
+      kind: "task",
+      task_id,
+      scope_id: execution.scope_id ?? null,
+      provenance: "EXTERNAL",
+      original_event_ids: [event_id],
+      body: page.text,
+      operation_id: op.id,
+      url: receipt.url,
+      extractor: receipt.extractor,
+    };
+  } catch (error) {
+    return { ...result, status: failure(error) };
+  }
+}
+
 /** Full original for host-side projection/selection only. Public tools use sliced
  * readLogSource; this accepts an event identity, never a caller-supplied CAS ref. */
 export function logSourceDocument(store: Store, eventID: string): SourceRead {
@@ -820,7 +906,13 @@ export function listSources(store: Store, options: SourceListOptions) {
           skipped++;
           continue;
         }
-        rows.push(metadata(readLogSource(store, event.event_id, 0, 1)));
+        rows.push(
+          metadata(
+            event.event_type === "operation.result"
+              ? logSourceDocument(store, event.event_id)
+              : readLogSource(store, event.event_id, 0, 1),
+          ),
+        );
       } catch {
         unavailable.push(event.event_id);
       }

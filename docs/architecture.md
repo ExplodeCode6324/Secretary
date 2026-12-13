@@ -41,6 +41,7 @@ flowchart TD
 | [memory-alignment-schedule](../src/pi_secretary/src/memory-alignment-schedule.ts)、[alignment-review](../src/pi_secretary/src/alignment-review.ts)、[alignment-authority](../src/pi_secretary/src/alignment-authority.ts) | 固定周期、双源审阅与前向核验、有来源历史修复 |
 | [scheduler](../src/pi_secretary/src/scheduler.ts)、[task-planning](../src/pi_secretary/src/task-planning.ts)、[task-mode](../src/pi_secretary/src/task-mode.ts)、[task-triggers](../src/pi_secretary/src/task-triggers.ts)、[task-identity](../src/pi_secretary/src/task-identity.ts)、[task-browser](../src/pi_secretary/src/task-browser.ts) | 任务提案、模式治理（`default\|strict`）、接续、定时触发、前置条件检查、不可变任务标题与任务浏览查询 |
 | [execution-runner](../src/pi_secretary/src/execution-runner.ts)、[executor-tools](../src/pi_secretary/src/executor-tools.ts)、[task-sandbox](../src/pi_secretary/src/task-sandbox.ts)、[effects](../src/pi_secretary/src/effects.ts)、[execution-recovery](../src/pi_secretary/src/execution-recovery.ts)、[guidance](../src/pi_secretary/src/guidance.ts)、[retention](../src/pi_secretary/src/retention.ts) | 执行器工具、OS 沙箱 World 隔离、外部会话交接（`external_session`）、执行中指导、崩溃恢复与归档退役 |
+| [rfc-request](../src/pi_secretary/src/rfc-request.ts)、[rfc-execution](../src/pi_secretary/src/rfc-execution.ts)、[rfc-evidence](../src/pi_secretary/src/rfc-evidence.ts) | 有效 AGENT 提案的 IETF 请求、授权派发、同执行证据复查与本地续读 |
 | [authorization](../src/pi_secretary/src/authorization.ts)、[scopes](../src/pi_secretary/src/scopes.ts)、[scope-import](../src/pi_secretary/src/scope-import.ts) | 操作审批、持久授权规则、未知效果裁定、工作目录绑定与 Scope 导入事务 |
 | [settings](../src/pi_secretary/src/settings.ts)、[attachments](../src/pi_secretary/src/attachments.ts)、[master-attention](../src/pi_secretary/src/master-attention.ts) | 设置生效、本地图片附件导入/撤回、Master 待办事项与失败处置聚合 |
 | [sync-service](../src/pi_secretary/src/sync-service.ts)、[notification-service](../src/pi_secretary/src/notification-service.ts)、[push-service](../src/pi_secretary/src/push-service.ts)、[wakeups](../src/pi_secretary/src/wakeups.ts) | 增量同步游标与 SSE、展示/已读状态、独立推送通道与定时唤醒 |
@@ -65,6 +66,8 @@ Pi Agent 与模型适配固定为上游指定版本，见 [UPSTREAM.json](../src
 HTTP 服务每 300 ms 触发一次 `app.pump()`，依次推进 Scope 导入结果修复、推送、日志索引追平、World、Settings、Scheduler 调度与归档、反馈投递、定时唤醒和主会话处理。停止时依次中止模型调用，关闭推送、Settings、Host、Scheduler、World 数据库连接与 Store writer。
 
 shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 与 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：在 macOS Seatbelt 或 Linux Landlock LSM 沙箱与独立 `HOME`/`TMPDIR` 下先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径、`O_NOFOLLOW` 与硬链接校验；登记程序校验入口 revision、SHA-256 与适配器能力声明，通过 stdin/stdout 交换 `ProgramInvocation`（含支持续跑时的 `resume_session_id`）与 `ProgramResult`（可选持久化 `Execution.external_session`）。执行查询统一暴露 `task_mode`、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与 `external_session`。
+
+IETF RFC 请求由 Scheduler 管理的宿主 HTTPS 客户端派发，复用 Operation、持久 Task 模式与 Scope 占用。HTTP 恢复沿用已派发表记与未知效果裁定。Task 只收到受控检索结果和正文片段，Main 通过任务结果引用回读已保存的原文。详见[IETF RFC 研究数据流](data-flow.md#ietf-rfc-研究)。
 
 ## 数据与提交
 
@@ -103,7 +106,7 @@ shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-co
 - **条件诊断与事项/承诺语义（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 本轮实现）**：前置条件检查已区分 `MET`、`NOT_MET`、`UNKNOWN` 与 `reason_code`、`error_fingerprint`，摘要保留稳定 `item_id` 与真实来源时间，一般承诺可由当前轮有来源增量完成或取消；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现将摘要覆盖、完整处理证明和实际 Main 请求中的退出观察分别持久化或诊断。实现与验证状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入宿主空闲调度，周期默认未配置。独立对齐记录沿用 [#144](https://github.com/ExplodeCode6324/Secretary/issues/144) 的双源读取合同。候选中的局部回归已记录，真实语义验收待完成。更广的词法、释义和历史检索边界继续跟踪在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
-- **带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**仍待接入 Task 搜索与网页读取。逐项核验覆盖已登记产物、正式材料和现有操作回执。研究来源的授权、获取及集成验收归 #127，主观质量由 Master 判断。
+- **带来源研究（[#127](https://github.com/ExplodeCode6324/Secretary/issues/127)）**覆盖 IETF Datatracker RFC 标题检索与同站 HTML 读取。逐项核验确认所存原文中的指定短语。解释与交付质量仍需依据来源判断。实测和夹具范围见[验证记录](fix/evidence/issue127-task-research/validation.md)。
 - **启动重放与存储体积增长（登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)）**：`Store` 启动时完整重放 journal 且历史帧常驻内存；`Context` 已共享消息对象，但模型请求与供应商 payload 仍保存完整快照。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。

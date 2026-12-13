@@ -225,6 +225,8 @@ function jsonWriter(sink: WindowText, omitReferencePaths = false): Handler {
 }
 
 const parameterKeys: Record<string, readonly string[]> = {
+  "rfc.search": ["query"],
+  "rfc.read": ["hit_id", "query"],
   "shell.run": ["command", "cwd", "timeout"],
   "file.write": ["path", "content"],
   "program.run": [
@@ -293,6 +295,8 @@ async function receiptMetadata(
     "note",
     "resolved_at",
     "original_receipt",
+    "http_status",
+    "status",
     "timed_out",
     "truncated",
     "signal",
@@ -481,6 +485,8 @@ export class OperationDisplay {
             error: op.error,
             ...Object.fromEntries(
               [
+                "http_status",
+                "status",
                 "timed_out",
                 "truncated",
                 "signal",

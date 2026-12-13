@@ -106,7 +106,11 @@ POST 使用 `application/json`（上限 1 MiB）并携带 UUID `request_id`。`o
 
 #### #127 读取来源范围
 
-把本轮获准来源作为正式提案材料传入，按执行与有效 `proposal_version` 读取逐项结果。`material_contains` 的 `CheckEvidence` 给出 `material`（如 `M1`）、`content_version`（SHA-256）、`bytes` 和可用的 UTF-8 半开字节区间 `[start,end)`。按相同版本定位原文，比对 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求。片段匹配只证明原文内容，可信度和主张推论仍需判断。可复用[合成合同样例](../../../test_case/offline/issue129/a/samples.ts)中的 `sourceView`，以及[读取测试](../../../test_case/offline/issue129/d/queries.test.ts)。
+IETF 研究使用 AGENT 提案的 `rfc_page_contains` 谓词，例如在 `acceptance_checks` 的 C1 组中加入检查 `{"kind":"rfc_page_contains","query":"HTTP Status Codes","text":"429 status code indicates"}`。仅提交明确获准公开的标题词组。query 长度最多 80 字符，只允许 ASCII 字母、数字和空格，去除两端空格后以字母开头。Core 合并连续空格并保留大小写。每个有效提案只接受一个规范化 query，text 为 1–256 Unicode 码点的非空白原文锚点。两个提案入口使用相同校验，PROGRAM 不接受此谓词。
+
+该谓词为执行器提供 `rfc_search` 和 `rfc_read`，派发仍通过持久任务模式与操作授权。Task 用 `{"kind":"operation","operation_id":"<read operation ID>"}` 提供一个同执行的读取指针。检查独立复核搜索、命中、读取和 CAS。按执行和有效 `proposal_version` 查询结果。`checks[].evidence` 的 `kind=rfc_page`、`source=EXTERNAL` 给出 URL、读取与搜索操作 ID、结果事件 ID、提取器版本、正文 SHA-256 和字节长度。命中时有 UTF-8 字节区间 `[start,end)` 和 Unicode 码点区间 `[offset,end_offset)`，均定位保存的正文。Main 可按 `event_id` [回读正文](../../memory-and-prompts.md#原文退出与历史找回)。
+
+已作为正式提案材料传入的来源仍使用 `material_contains`，证据给出 `material`（如 `M1`）、`content_version`、`bytes` 与可用的 UTF-8 半开字节区间。两类检查均应结合 `checks[].outcome`、`coverage`、`uncovered` 和原始研究要求判断。命中只证明该版本原文含有指定文字，解释和可信度需另行判断。严格 DTO 读者需支持新增的谓词、证据、规则动作与内建规则 ID。
 
 ### Task 流式阅读
 
@@ -124,6 +128,10 @@ SSE 为 Task 预览推送独立元数据帧（上限 64 KiB，含 epoch/version�
 - **主会话 Scope 导入**：主会话通过 `scope_import` 提交引用本轮 Master 事件的导入提案，生成 24 小时有效的一次性精确 `scope.import` 审批（`DIRECTORY` 导入默认 `default_write=ask`，不支持记忆规则或通配符）。审批通过后在单笔 journal 事务内原子写入授权消费、revision 1 Scope、`Operation` 回执与 `ENVIRONMENT` 结果 Input。`scope_query` 查询活动 Scope 与本会话导入状态。
 - **工作区投影**：任务详情、执行/结果视图与任务浏览返回 `scope_kind`（`SHARED`/`NONE`/`DIRECTORY`）、`scope_name` 与 `workspace_info`（宿主机绝对 `path`、`root_kind`、`location=CORE_HOST`、`availability=planned|verified|unavailable`、`reason`）。
 - **授权与效果裁定**：`POST authorizations/{id}/decision` 校验 `expected_revision` 与 `display_hash`，支持 `APPROVE`/`REJECT`/`REVOKE`；`APPROVE` 可附 `remember`（如 shell `{prefix_tokens:2,expires_at:null}` 或 write `{path_prefix:"src",expires_at:null}`）同事务生成持久规则，`POST admin/authorization-rules/{id}/disable` 停用规则。`POST operations/{id}/verify-write` 按绑定根核验写入，`POST operations/{id}/resolve` 裁定 `RESULT_UNKNOWN`（`APPLIED`/`NOT_APPLIED`/`PARTIAL`/`UNVERIFIED`）。
+
+Task 执行落盘为 `CANCELLED` 时，同一事务将该执行仍在 `WAIT_AUTH` 或 `AUTHORIZED` 的未派发 `file.write`、`shell.run`、`program.run`、`rfc.search` 和 `rfc.read` 操作置为 `CANCELLED`，并关闭其未使用审批。因执行指导而被取代的操作，其未使用审批也会关闭。待批或已批未用的审批更新为 `REVOKED`，已到期则为 `EXPIRED`。关闭后提交新的 `APPROVE` 会被拒绝，即使携带 `remember` 或使用当前 revision。已创建的长期规则按其有效期和独立停用接口管理。
+
+RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.search` 或 `rfc.read` 创建精确规则，`resource` 为规范完整 URL。`parameters` 使用搜索的 `{query}` 或读页的 `{hit_id,query}`（按此键序），也可传精确 `constraints.parameter_hash`。一次性审批分别应用于搜索与读页。`default` 内建规则 ID 为 `builtin:task-default-rfc`。用 `operations/{id}` 查询操作状态与目标，用逐项结果定位正文事件。
 
 ## 增量同步、通知与唤醒
 

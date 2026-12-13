@@ -12,7 +12,7 @@ Project root `README*.md` keeps multilingual entrypoints, while all other curren
 | --- | --- |
 | [Operations guide](operations.md) | Installation, start/stop, live models and PostgreSQL setup, backups, troubleshooting, and development checks |
 | [Architecture](architecture.md) | Module responsibilities, startup order, concurrency model, storage commits, and known limitations |
-| [Data flow](data-flow.md) | Conversation, task execution, memory maintenance, settings activation, and notification sync |
+| [Data flow](data-flow.md) | Conversation, Task execution, [IETF RFC research](data-flow.md#ietf-rfc-research), memory maintenance, settings and notification sync |
 | [System invariants](invariants.md) | Persistence, authorization, recovery, and provenance constraints with test references |
 | [Memory and prompts](memory-and-prompts.md) | Main/Task prompts, working memory, raw-source exit, capacity budgets, and tracked defects |
 | [World memory](world-memory.md) | World fact storage, approval commits, profiles and automatic recall, upgrade and recovery |

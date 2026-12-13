@@ -19,7 +19,15 @@ import {
   itemCandidate,
   memory,
 } from "../issue147/helpers/regression-harness.ts";
-import { fixture, input, until, deltas, findings } from "./helpers/wp4.ts";
+import {
+  assertBelowMaintenance,
+  fixture,
+  maintenanceFixture,
+  input,
+  until,
+  deltas,
+  findings,
+} from "./helpers/wp4.ts";
 process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS = "10";
 process.env.SECRETARY_MEMORY_UPDATE_SECONDS = "3600";
 
@@ -100,7 +108,7 @@ for (const mode of ["world", "log"] as const)
   test(
     "full forward proof and exact scoped summary substitution from " + mode,
     () =>
-      fixture(async (app, s, f) => {
+      (mode === "log" ? maintenanceFixture : fixture)(async (app, s, f) => {
         const { store, host } = app;
         const origin = await input(app, before);
         let source = "",
@@ -191,6 +199,7 @@ for (const mode of ["world", "log"] as const)
             }));
         let firstProof;
         if (mode === "log") {
+          assertBelowMaintenance(app);
           await until(app, () => findings(app)[0]?.state === "UNRESOLVED");
           const rejected = findings(app)[0];
           assert.equal(

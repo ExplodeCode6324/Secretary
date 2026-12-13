@@ -116,12 +116,12 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
     async (app) => {
       const event = original(app, "😀中".repeat(5000));
       eventID = event.event_id;
-      // Offset the 4,679 additional Main prompt and tool bytes in #129.
+      // Offset Main prompt and tool growth in #129 and #127 respectively.
       // Keep the original 64 KiB window and a nearly full first request.
       // The large requested page must shrink or use the captured-result
       // continuation when its identity metadata itself cannot fit.
       app.host.accept(
-        "Read evidence, then say done. " + "x".repeat(24_000 - 4_679),
+        "Read evidence, then say done. " + "x".repeat(24_000 - 4_679 - 2_242),
       );
       await app.host.drain();
       assert.equal(
@@ -157,6 +157,7 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
     },
     (model, context) => {
       const budget = requestBudget(model, context.messages);
+      assert.equal(budget.effective_context_window, 65_536);
       assert(budget.estimated_tokens <= budget.usable_input_tokens);
       if (requests === 0) assert(budget.occupancy > 0.9);
       requests++;

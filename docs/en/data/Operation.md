@@ -19,7 +19,7 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `state` | OperationState | Yes |  Related: [OperationState](OperationState.md) |
 | `action` | ActionScope | Yes |  Related: [ActionScope](ActionScope.md) |
 | `authorization_id` | ID or null | Yes |  Related: [ID](ID.md) |
-| `rule_id` | ID or null or builtin:workspace-write / builtin:readonly-shell / builtin:task-default-shell / builtin:task-default-program / builtin:world-auto-v1 | Yes |  Related: [ID](ID.md) |
+| `rule_id` | ID or null or builtin:workspace-write / builtin:readonly-shell / builtin:task-default-shell / builtin:task-default-program / builtin:task-default-rfc / builtin:world-auto-v1 | Yes |  Related: [ID](ID.md) |
 | `rule_revision` | integer or null | Yes |  |
 | `owner_epoch` | integer | Yes |  {"minimum": 1, "maximum": 9007199254740991} |
 | `attempt_id` | ID or null | Yes |  Related: [ID](ID.md) |

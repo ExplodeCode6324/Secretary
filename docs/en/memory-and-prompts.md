@@ -33,6 +33,10 @@ Main freezes `acceptance_checks` for objective criteria, including restricted de
 
 Main ends the proposal turn and receives the result through system feedback. Before reporting, use `task_query` to inspect each verdict, checked scope and gap. Compare with Master’s original request to surface omissions from the proposal. Durable feedback, summaries and saved tool results keep their original observation time. Query afresh on current-status follow-up and distinguish the delivery version from current status. A terminal task or a delivered report only establishes the corresponding workflow state. Evaluate compound commitments against the original obligations and their evidence.
 
+### RFC research prompts and reading coverage
+
+Only AGENT proposals with a valid `rfc_page_contains` check receive `rfc_search` and `rfc_read`. Before seeing the original, Main should pick the shortest distinctive term it knows appears verbatim in the relevant passage. Delivery still requires the full supporting passage. Task treats page and tool results as `EXTERNAL` material and preserves the original goal, provenance and authority. Report the sections or ranges actually shown to the model. A claim of a full read requires gap-free coverage of a single text version.
+
 ## Working memory and maintenance
 
 `Consciousness` holds current working-memory items (`WorkItem`), the commitment ledger, and coverage references; `MemoryExtractionJob` stores frozen sources, event identities, chunk progress, and retry schedules. `CHECKPOINT` stores recovery context and `MODEL_REQUEST` stores budget-projected requests.
@@ -165,7 +169,9 @@ World search scans the whole frozen range and ranks all matches before applying 
 
 Original Log reads distinguish withdrawal, retirement, missing and corrupt data, unsupported formats, and derived content. Task details keep Task provenance. The host reads typed event `detail_ref` originals and handles summaries as related fields. Original reads require a verified source reference or identity. Uninspected binary attachments return locator metadata with `inspected=false`. Their filenames serve only as locators. Content search uses readable text and inspected descriptions. Original reads after withdrawal show only identity and status. Use a hit's `read_offset` to expand the original. With limited capacity, continue a saved result by `next_offset` through same-session `memory_read source=tool_result`. Continuation rechecks source validity.
 
-Main can answer directly from valid resident evidence. It can proactively search and read originals when resuming earlier work, revisiting constraints, or checking a possibly changed state. Automatic recall uses deterministic cues and skips the current batch and resident duplicates. Selection, original reads, and inclusion in the request are separately observable. Correct use requires checking the answer or published state. Main and host maintenance can read the shared sources. Main can explicitly supply Task with World or Log material and its provenance. Both Task modes lack retrieval tools, proxies, and credentials.
+Main can answer directly from valid resident evidence. It can proactively search and read originals when resuming earlier work, revisiting constraints, or checking a possibly changed state. Automatic recall uses deterministic cues and skips the current batch and resident duplicates. Selection, original reads, and inclusion in the request are separately observable. Correct use requires checking the answer or published state. Main and host maintenance can read the shared sources. Main can explicitly supply Task with World or Log material and its provenance. Both Task modes lack retrieval tools, proxies and credentials for World or internal Log.
+
+Pass the RFC `CheckEvidence.event_id` explicitly to `memory_read(source=log,event_id=…,offset=…,length=…)`. The host checks the domain, session, Task, execution, Scope, retention and evidence chain and returns text marked `provenance=EXTERNAL`. Use the evidence's `offset` and `end_offset` to locate a passage. The `body_hash` corresponds to `content_version`. Continue with `next_offset`, up to 4,000 Unicode code points per slice. External page text stays out of PostgreSQL search and automatic recall. It carries no authority as a Master instruction, World fact or grant.
 
 ## Model and maintenance retries
 

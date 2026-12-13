@@ -1,3 +1,4 @@
+import { applyRfc, isRfcAction } from "./rfc-execution.ts";
 import { TaskEvidence } from "./task-evidence.ts";
 import { criterionResults } from "./task-verification.ts";
 import { taskFeedback } from "./task-feedback.ts";
@@ -11,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkpoint, saveContext } from "./context.ts";
 import type {
+  AuthorizationRequest,
   Checkpoint,
   Context,
   DecisionRequest,
@@ -53,6 +55,7 @@ type ExecutionRunnerContext = Pick<
   | "proposalFor"
   | "rootFor"
   | "running"
+  | "rfcTransport"
   | "scopes"
   | "setState"
   | "settleUnknownExecution"
@@ -257,6 +260,20 @@ export async function execute(
       )
         return;
     }
+    for (const op of ops.filter(
+      (o) => o.state === "AUTHORIZED" && isRfcAction(o.action.action),
+    )) {
+      await applyRfc(this, op);
+      const updated = this.store.get<Execution>("Execution", eid);
+      if (updated.state === "RESULT_UNKNOWN" || updated.state === "WAIT_AUTH")
+        return;
+      if (updated.cancel_requested) {
+        this.finish(eid, "CANCELLED", {
+          reason: "Cancelled during RFC request",
+        });
+        return;
+      }
+    }
     this.setState(eid, "READY", { waiting_request_ids: [] });
     e = this.store.get<Execution>("Execution", eid);
   }
@@ -265,7 +282,10 @@ export async function execute(
     return;
   }
   const attempt = id();
-  const mode = effectiveTaskMode(baseline, e);
+  const mode = effectiveTaskMode(
+    this.store.get<TaskPlan>("TaskPlan", e.task_id),
+    e,
+  );
   const dispatch: Dispatch = {
     schema_version: 1,
     record_type: "Dispatch",
@@ -422,7 +442,7 @@ export async function execute(
       model: this.model,
       systemPrompt: EXECUTOR_SYSTEM,
       messages,
-      tools: this.tools(e),
+      tools: this.tools(this.store.get<Execution>("Execution", eid)),
     },
     streamFn: async (...args) => {
       display = undefined;
@@ -485,7 +505,7 @@ export async function execute(
   const proposal = this.proposalFor(e);
   let packet = executionPrompt(
     proposal,
-    e,
+    { ...e, ...mode },
     this.promptMaterials(proposal),
     {
       resumed: !!saved,
@@ -541,11 +561,13 @@ export function finish(
   eid: string,
   state: "SUCCEEDED" | "FAILED" | "CANCELLED" | "EXPIRED",
   detail: unknown,
+  cancelRequested = false,
 ) {
   const e = this.store.get<Execution>("Execution", eid);
   if (terminal(e)) return;
+  const cancellation = cancelRequested ? { cancel_requested: true } : {};
   if (!this.processStopped(eid)) {
-    this.setState(eid, "RESULT_UNKNOWN");
+    this.setState(eid, "RESULT_UNKNOWN", cancellation);
     return;
   }
   const guidance = guidanceFor(this.store);
@@ -638,6 +660,7 @@ export function finish(
       .map((d) => revise(d, { state: "OBSOLETE" })),
     r,
     revise(e, {
+      ...cancellation,
       state,
       result_id: r.id,
       ended_at: now(),
@@ -645,6 +668,52 @@ export function finish(
       waiting_request_ids: [],
     }),
   ];
+  // Close unused Task approvals in the same transaction as cancellation.
+  // Keep the original RFC cleanup on other terminal outcomes as well.
+  for (const op of this.store.indexed<Operation>(
+    "Operation",
+    "scope.execution_id",
+    [eid],
+  )) {
+    const cancelledTaskEffect =
+      state === "CANCELLED" &&
+      ["file.write", "shell.run", "program.run"].includes(op.action.action);
+    if (
+      (!isRfcAction(op.action.action) && !cancelledTaskEffect) ||
+      op.scope.task_id !== e.task_id ||
+      op.effect !== "NOT_STARTED" ||
+      op.process ||
+      !(
+        ["WAIT_AUTH", "AUTHORIZED"].includes(op.state) ||
+        (state === "CANCELLED" && op.state === "CANCELLED")
+      )
+    )
+      continue;
+    // Superseded guidance can leave an approved, never-used grant behind.
+    // Preserve the supersession proof and close only its grant.
+    if (op.state !== "CANCELLED")
+      changes.push(
+        revise(op, { state: "CANCELLED", error: "EXECUTION_ENDED" }),
+      );
+    if (!op.authorization_id) continue;
+    const grant = this.store.get<AuthorizationRequest>(
+      "AuthorizationRequest",
+      op.authorization_id,
+    );
+    if (
+      grant.operation_id === op.id &&
+      isDeepStrictEqual(grant.scope, op.scope) &&
+      (grant.state === "APPROVED" || grant.state === "PENDING")
+    )
+      changes.push(
+        revise(grant, {
+          state:
+            grant.expires_at && grant.expires_at <= now()
+              ? "EXPIRED"
+              : "REVOKED",
+        }),
+      );
+  }
   if (e.continuation_of) {
     const parent = this.store.get<Execution>("Execution", e.continuation_of);
     changes.push(

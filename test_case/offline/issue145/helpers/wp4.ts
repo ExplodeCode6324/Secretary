@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { contentText } from "@earendil-works/pi-ai";
 import type { App } from "../../../../src/pi_secretary/src/app.ts";
 import {
+  budgetConfig,
+  requestBudget,
+} from "../../../../src/pi_secretary/src/budget.ts";
+import {
   fixtureModel,
   fixtureStream,
   replyStream,
@@ -142,14 +146,25 @@ export async function input(app: App, text: string) {
 }
 export async function fixture(
   run: (app: App, script: Script, f: Fixture) => Promise<void>,
+  model = fixtureModel,
 ) {
   const script = new Script();
   await withApp(
     "issue145-integration-",
     script.stream,
     (f) => run(f.app, script, f),
-    { model: fixtureModel },
+    { model },
   );
+}
+// #127 adds 2,242 UTF-8 bytes to Main. Moving only these fixtures from
+// 73,728 to 77,662 restores 2,242.2 units at 60% after the 5% safety margin.
+export const maintenanceModel = { ...fixtureModel, contextWindow: 77_662 };
+export const maintenanceFixture = (run: Parameters<typeof fixture>[0]) =>
+  fixture(run, maintenanceModel);
+export function assertBelowMaintenance(app: App) {
+  const budget = requestBudget(app.host.model, app.host.previewContext());
+  assert.equal(budget.effective_context_window, maintenanceModel.contextWindow);
+  assert(budget.occupancy < budgetConfig().normal, JSON.stringify(budget));
 }
 export const signal = () => {
   let open!: () => void;

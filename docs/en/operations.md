@@ -91,6 +91,8 @@ All write POSTs require a UUID `request_id`; retries for the same intent reuse t
 | Wakeups & push | `GET wakeups`; `POST wakeups/{id}/cancel`; see [server push](api/v1/push.md) |
 | Programs & admin | `POST admin/programs`, `admin/world/migrate`, `core/stop` |
 
+Use `POST executions/{id}/cancel` to cancel a Task execution. Unused approvals closed when the execution reaches `CANCELLED` disappear from Master attention. Check status with `GET executions/{id}` and `GET authorizations/{id}`. Reconcile any dispatched operation whose effect is still unknown. See [approval state after cancellation](api/v1/README.md#scopes-import-transactions-workspaces-and-authorization).
+
 A `DIRECTORY` Scope binds an existing physical root and checks for overlaps and active occupancy on creation/updates; `default_write=ask` disables default root write allowance. Example registering the bundled synthetic program:
 
 ```sh
@@ -108,6 +110,16 @@ console.log(await client.query('admin/programs'));
 JS
 ```
 
+## IETF RFC research authorization and troubleshooting
+
+An [AGENT research proposal](api/v1/README.md#127-source-spans) activates host HTTPS GETs. Core needs direct access to `datatracker.ietf.org:443` with TLS certificate validation. IETF access is anonymous and needs no search key. Search uses the fixed Datatracker v1 RFC title filter, with at most five hits. When `more` is true, only the returned hits are available to read. Reads use fixed RFC pages on that host. Redirects are rejected. The 15-second deadline covers connection and download. Search JSON is limited to 128 KiB and page HTML to 512 KiB. Only HTTP 200, the expected MIME type, UTF-8 and identity encoding are accepted. The encoding header may be absent.
+
+`default` permits canonical requests for an effective proposal under `builtin:task-default-rfc`. `strict` requires a valid exact rule matching the full URL and canonical parameter hash, or one-time `MASTER_UI` approval. Search and read are authorized separately. The host rechecks mode, guidance, cancellation and execution ownership before dispatch. Restart resumes the same pending operation. See [authorization rules and operations](api/v1/README.md#scopes-import-transactions-workspaces-and-authorization).
+
+Inspect Task Log `operation.dispatched` and `operation.result` along with HTTP status, times and bounded originals. `NO_HITS` is a successful search with no matches. `UNREACHABLE` or `TIMEOUT` identifies transport trouble. `HTTP_ERROR`, `INVALID_SEARCH`, `INVALID_PAGE` and `TRUNCATED` respectively indicate an HTTP error, invalid search data, an invalid page and a byte limit or a mismatch with the declared body length. Cancellation aborts the request and discards late results. Restart places dispatched operations lacking a recorded outcome into `RESULT_UNKNOWN` for reconciliation. Manual resolution records the effect only. A dispatched request cannot be sent again within the same execution. To retry, start a new execution using the existing Task continuation mechanism.
+
+[Live verification](../fix/evidence/issue127-task-research/validation.md) covers one default research scenario and a same-source follow-up. Strict mode, cancellation, faults and UNKNOWN recovery use offline fixtures.
+
 ## Backup and upgrades
 
 Exit the TUI and stop Core first, then back up the Core data directory (`journal.jsonl`, `objects/`, `workspaces/`), PostgreSQL database, TUI state directory (default `~/Library/Application Support/Secretary/tui/v1/<domain>/`, `data/tui` on the agile instance), runtime config, and external `DIRECTORY` Scope roots together. Verify CAS integrity offline with:
@@ -119,6 +131,8 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 Verify replay and startup on an isolated copy before upgrading. **One-way replay asymmetry warning**: new code can replay and upgrade older journals directly, but once a persistent data domain records new World frames (including `#146` auto-admission frames and fields such as `task_mode`/`external_session`), new prompt snapshots, or task-identity migration events, older binaries can no longer replay that domain. Stop the service and take a verified full snapshot before upgrading any persistent data domain (including the agile instance); rolling back afterwards requires stopping the service and restoring the pre-upgrade snapshot rather than reopening the upgraded domain with older code or overwriting unexpected new writes with an old backup. The item and commitment authority records (`MemoryItemState`, `MemoryDeltaReceipt`) and their optional fields are additive in the same way: before any new record is written older code still replays the old journal, and afterwards rollback can only restore the complete pre-upgrade snapshot; this round performed no upgrade on any deployed instance. See [Architecture: Data and commits](architecture.md#data-and-commits) for storage details.
 
 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) adds optional proposal checks and result rows. The new version reads legacy records, and historical outcomes without evidence remain unverified. Older strict readers may reject data after the new proposal or result fields are written. For rollback, stop the affected Core, preserve the upgraded copy, restore the complete pre-upgrade snapshot to an independent location and verify startup and replay. API clients use the [v1 schema](../api/v1/schema.json) matching the server.
+
+[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) saves bounded IETF responses and extracted text in the existing Task Log and CAS, both covered by the backup above. Older proposals and results need no backfill. Upgrade strict readers before they consume the new check, evidence or built-in rule variants.
 
 ## Troubleshooting
 

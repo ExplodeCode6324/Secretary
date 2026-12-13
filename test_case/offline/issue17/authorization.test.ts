@@ -182,7 +182,7 @@ test("REM-02: write remember covers only the selected directory under ask", () =
     assert.equal(prep("src-other/b").state, "WAIT_AUTH");
     const view = await api.query(api.principal, "authorization-rules");
     validate("RulePage", view);
-    assert.equal((view as any).builtin_policies.length, 4);
+    assert.equal((view as any).builtin_policies.length, 5);
     const detail = await api.query(
       api.principal,
       `authorizations/${op.authorization_id}`,

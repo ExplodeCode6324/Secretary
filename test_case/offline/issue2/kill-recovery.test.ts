@@ -43,6 +43,9 @@ for (const boundary of ["compaction", "receipt"]) {
         fs.readFileSync(directory + "/result-recover.json", "utf8"),
       );
       assert.equal(result.state, "IDLE", result.error);
+      const { before, after } = result.compaction;
+      assert(before.estimated_tokens > before.usable_input_tokens);
+      assert(after.estimated_tokens <= after.usable_input_tokens);
       assert.equal(
         result.queryCount,
         2,
@@ -55,6 +58,11 @@ for (const boundary of ["compaction", "receipt"]) {
         (r: { loop: string }) => r.loop === crash.session.active_loop_id,
       );
       assert(active.length >= 1);
+      for (const { budget } of active) {
+        assert.equal(budget.effective_context_window, 51_512);
+        assert(budget.estimated_tokens <= budget.usable_input_tokens);
+        assert(budget.occupancy > 0.8);
+      }
       assert(
         active.every(
           (r: {

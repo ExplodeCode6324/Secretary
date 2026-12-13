@@ -47,11 +47,21 @@ testPostgres(
             now: () => clock,
             wait: async () => {},
           });
-          // Offset #129's 4,679 additional Main prompt and tool bytes while
+          // Offset Main prompt and tool growth in #129 and #127 respectively,
           // keeping the original model capacity and extraction retry path.
           const evidence =
-            "Synthetic extraction evidence " + "x".repeat(24_000 - 4_679);
+            "Synthetic extraction evidence " +
+            "x".repeat(24_000 - 4_679 - 2_242);
           await turn(app, evidence);
+          const main = app.store
+            .all<Context>("Context")
+            .find(
+              (c) => c.capture_kind === "MODEL_REQUEST" && c.purpose === "MAIN",
+            );
+          const budget = main?.request_budget;
+          assert(budget);
+          assert.equal(budget.effective_context_window, 65_536);
+          assert(budget.occupancy > 0.9 && budget.occupancy <= 1);
           await app.host.compact();
           const context = app.store.get<Context>(
             "Context",

@@ -87,6 +87,8 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 | 提醒与推送 | `GET wakeups`；`POST wakeups/{id}/cancel`；推送配置见[服务端推送](api/v1/push.md) |
 | 程序与管理 | `POST admin/programs`、`admin/world/migrate`、`core/stop` |
 
+取消 Task 执行可用 `POST executions/{id}/cancel`。随执行进入 `CANCELLED` 而关闭的未用审批会从 Master 待办移除。可用 `GET executions/{id}` 和 `GET authorizations/{id}` 核对状态。已派发且效果未知的操作仍须对账。见[取消后的审批状态](api/v1/README.md#scope导入事务工作区与授权)。
+
 `DIRECTORY` Scope 绑定已有物理根目录，创建与修改时检查重叠与占用冲突；`default_write=ask` 关闭默认根内写入放行。以下示例向运行中的 Core 登记仓库内置合成程序：
 
 ```sh
@@ -104,6 +106,16 @@ console.log(await client.query('admin/programs'));
 JS
 ```
 
+## IETF RFC 研究的授权与排查
+
+使用 [AGENT 研究提案](api/v1/README.md#127-读取来源范围)触发宿主 HTTPS GET。Core 需能直连 `datatracker.ietf.org:443` 并校验 TLS 证书。IETF 接口匿名访问，无需单独配置搜索密钥。搜索固定为 Datatracker v1 的 RFC 标题匹配，最多五条，返回 `more` 时仍只使用该页命中。读取仅访问同站固定 RFC 页面。拒绝重定向，15 秒包含连接与下载，搜索 JSON 上限 128 KiB，页面 HTML 上限 512 KiB。仅接受 HTTP 200、预期 MIME、UTF-8 和 identity 编码（编码头也可省略）。
+
+`default` 使用 `builtin:task-default-rfc` 放行有效提案的规范请求。`strict` 要求匹配完整 URL 和规范参数摘要的有效精确规则，或一次性 `MASTER_UI` 审批。搜索与读取分别授权，派发前重验当前模式、指导、取消与执行归属。待批重启续接原操作。详见[授权规则与操作](api/v1/README.md#scope导入事务工作区与授权)。
+
+核对 Task Log 的 `operation.dispatched`、`operation.result`、HTTP 状态、时间与受限原件。`NO_HITS` 表示成功搜索后无命中，`UNREACHABLE` 或 `TIMEOUT` 指向传输问题，`HTTP_ERROR`、`INVALID_SEARCH`、`INVALID_PAGE` 与 `TRUNCATED` 分别表明 HTTP 错误、搜索格式异常、页面格式异常与超过字节上限或正文长度不符。取消会中止请求并丢弃迟到结果。已派发而未落盘结果的操作重启后进入 `RESULT_UNKNOWN`，先对账。人工裁定只记录效果。同一执行不会为已派发请求重发，需要重试时按原任务接续机制新开执行。
+
+[真实验证](fix/evidence/issue127-task-research/validation.md)覆盖一次 default 研究及同源追问。strict、取消、故障和 UNKNOWN 恢复使用离线夹具。
+
 ## 备份与升级
 
 先退出 TUI 并停止 Core，再成套备份 Core 数据目录（含 `journal.jsonl`、`objects/`、`workspaces/`）、配套 PostgreSQL、TUI 状态目录（默认 `~/Library/Application Support/Secretary/tui/v1/<domain>/`，敏捷实例为 `data/tui`）、运行配置与外部 `DIRECTORY` Scope 工作根。停机后可只读校验 CAS 完整性：
@@ -115,6 +127,8 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 升级前先在隔离副本验证重放与启动。**单向回放不对称警示**：新代码可直接重放并升级旧 journal，但一旦向持久数据域写入新版 World 记录（含 `#146` 自动准入帧与 `task_mode`/`external_session` 等新字段）、新提示词快照或任务身份迁移事件，旧版二进制将无法再重放该数据域。升级持久数据域（含敏捷实例）前必须先停机并制作经校验的完整快照；若升级后需回退旧版，必须停机并恢复升级前快照，切勿直接用旧版二进制打开已升级数据域或用旧备份覆盖未预期丢弃的新写入。事项与承诺的权威记录（`MemoryItemState`、`MemoryDeltaReceipt`）与可选字段同属附加变更：写入前旧代码仍可重放旧 journal，写入后回退同样只能恢复升级前完整快照；本轮未对任何部署实例执行升级。存储细节见[架构：数据与提交](architecture.md#数据与提交)。
 
 [#129](https://github.com/ExplodeCode6324/Secretary/issues/129) 新增可选提案检查及结果行。新版可读旧记录，历史结果缺证据时仍待核验。写入新提案或结果字段后，旧版严格读取器可能拒绝该数据。回退时停止对应 Core，保留升级后的副本，在独立位置恢复升级前的完整快照并验证启动与重放。API 客户端使用与服务匹配的 [v1 Schema](api/v1/schema.json)。
+
+[#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 在既有 Task Log 与 CAS 保存受限 IETF 原始响应和已提取正文，一并纳入上述备份。读取旧有提案或结果无需回填。旧版严格读者在读取新检查、来源或内建规则枚举前须升级。
 
 ## 故障排查
 

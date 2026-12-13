@@ -197,6 +197,32 @@
         "stdout"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rfc_page_contains"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^ *[A-Za-z][A-Za-z0-9 ]*$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "kind",
+        "query",
+        "text"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -395,6 +421,32 @@
         "kind",
         "command",
         "stdout"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rfc_page_contains"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^ *[A-Za-z][A-Za-z0-9 ]*$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "kind",
+        "query",
+        "text"
       ],
       "additionalProperties": false
     }

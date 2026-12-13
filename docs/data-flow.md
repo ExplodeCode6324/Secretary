@@ -47,7 +47,8 @@ flowchart LR
 
 [task-planning](../src/pi_secretary/src/task-planning.ts) 保存完整目标、约束、验收项与材料，并为每个新任务分配全局唯一的不可变标题与递增执行轮次（`execution_round`）。[task-triggers](../src/pi_secretary/src/task-triggers.ts) 支持 `IMMEDIATE`、`AT`、`INTERVAL` 三种触发方式与前置条件检查；条件由 [task-conditions](../src/pi_secretary/src/task-conditions.ts) 以真实 lookup/stat 评估，区分 `MET`、`NOT_MET`、`UNKNOWN` 与可选 `reason_code`、`error_fingerprint`，稳定结果不重复落盘。
 
-执行器工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）包含 6 项：`guidance_receipt`、`submit_result`、`read`、`write`、`bash`、`request_decision`，无任何 World 工具或 Store 句柄：
+AGENT 的基础工具（[executor-tools](../src/pi_secretary/src/executor-tools.ts)）为 `guidance_receipt`、`submit_result`、`read`、`write`、`bash` 和 `request_decision`。World 与 Store 保持宿主隔离。
+
 - **Task 工作模式（`task_mode=default|strict`）与 OS 沙箱隔离**：未指定的新任务由 Core 规范化为 `default`（非法值显式报 `INVALID_TASK_MODE`）。`default` 模式在 OS 沙箱与工作区边界内放行常规 `read`、工作区 `write`（`DIRECTORY` Scope 设 `default_write=ask` 时除外）、沙箱内 `bash`（`builtin:task-default-shell`）与已启用 `PROGRAM`（`builtin:task-default-program`）；`strict` 模式关闭自动放行，所有受控写入/命令/程序必须匹配 Master `AuthorizationRule` 或一次性精确 `MASTER_UI` 批准。非 Master 轮次与任务侧禁止降级或改模式；Master 可经 `POST /api/v1/tasks/{id}/mode` 调整模式并在下个未执行操作/恢复边界生效。两模式均由 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 强制 OS 级 World/Store、凭据与本地服务隔离。
 - **等待分类、恢复与原生会话交接**：`DecisionRequest.kind`（`INFO_REQUIRED`/`EXTERNAL_CONDITION`/`GUIDANCE_CONFLICT`/`MASTER_DECISION`）与执行视图 `waiting_kind`（`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`/`NONE`）将普通信息/外部条件问题与权限审批、未知效果明确区分。重启恢复时 `CANCEL_REQUESTED` 在进程已停且无未知操作时正确收束为 `CANCELLED`（有未知效果或进程未停保持 `RESULT_UNKNOWN`，核验/裁定后按取消意图收束），终态不复活。支持续跑的 `PROGRAM` 返回会话句柄时持久化到 `Execution.external_session`，续跑自动透传 `resume_session_id` 并暴露原生 `resume_command`，同时保持 `task_mode` 与 World 隔离。
 - **执行中指导（Guidance）**：Master 或 Main（经 `task_control(action=guide)`）可向未结束的 AGENT Execution 提交精确指导。宿主注入后进入下一次模型请求，执行器通过 `guidance_receipt` 返回采纳或冲突结论，未处理即触发 `GUIDANCE_NOT_PROCESSED` 失败。
@@ -58,7 +59,14 @@ Main 提案结束后由原有反馈流程唤醒。Main 读取本轮执行，依�
 
 **当前已知缺陷与修复计划**：
 - 客观检查限于冻结谓词。材料命中只证明指定原文范围，主观质量留给 Master。
-- Task 尚无外部搜索与网页读取工具，将在 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 交付；外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
+- 外部编码 Agent 的 PROGRAM 接入试验见 [#128](https://github.com/ExplodeCode6324/Secretary/issues/128)。
+
+### IETF RFC 研究
+
+1. Main 按当前请求挑选必要材料，并将 Master 明确允许公开的标题词组写入 AGENT 提案的 `rfc_page_contains`。有效提案只允许一个规范化查询。相同入口也接受 owner 的任务请求。见[提案和结果字段](api/v1/README.md#127-读取来源范围)。
+2. Task 调用 `rfc_search({})` 获取最多五个命中。仅本执行已核验的搜索命中可传给 `rfc_read({hit_id,find?,offset?,length?})`。宿主重建两个 HTTPS 目标并逐次授权。读取返回至多 4000 Unicode 码点，`find` 和 `next_offset` 用于定位与本地续读。同一执行内同一已派发请求最多发送一次。
+3. Task Log 保存 `operation.dispatched` 和 `operation.result`，回执引用 CAS 中的受限响应与正文。Task 用读取操作 ID 提交逐项指针，宿主重建搜索、命中和读取链并检查实际正文。明确缺项或完整正文未命中可判 `UNMET`，损坏、截断或未决的证据保持 `NOT_VERIFIED`。
+4. Main 按 Task 和 Execution 用 `task_query` 核对判定、缺口及当前来源。按需用 `memory_read(source=log)` 从网页结果事件回读指定片段，报告所用结论、原件位置和不确定性。追问可回读同一来源，这两种读操作均不派发网络请求。
 
 ## 记忆维护与设置
 
