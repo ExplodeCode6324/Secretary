@@ -54,6 +54,9 @@ for (const outcome of [
   "unknown",
   "no owner",
   "no progress",
+  "owner drift",
+  "late start",
+  "slow success",
 ]) {
   test("one scheduled capacity opportunity: " + outcome, async () => {
     let now = Date.now(),
@@ -114,6 +117,7 @@ for (const outcome of [
           await app.pump();
           await host.drain();
           await host.settingsIdle();
+          if (outcome === "slow success") now = due + 208000;
         }
         if (now < due) assert.equal(attempts, 1);
       };
@@ -123,10 +127,17 @@ for (const outcome of [
         settle,
         (name) => snapshots.push(name),
         async () => {
+          if (outcome === "owner drift")
+            store.commit([revise(job, { retry_generation: 2 })]);
+          if (outcome === "late start") {
+            now = due + 5001;
+            return;
+          }
           now = now < due - 1 ? due - 1 : now < due ? due : due + 5001;
         },
       );
-      if (outcome === "fits") await result;
+      const success = ["fits", "slow success"].includes(outcome);
+      if (success) await result;
       else
         await assert.rejects(
           result,
@@ -136,6 +147,8 @@ for (const outcome of [
             unknown: /UNKNOWN_DEBIT_NO_RESUME/,
             "no owner": /NO_SCHEDULED_SUMMARY/,
             "no progress": /NO_PROGRESS_SUMMARY_RETRY/,
+            "late start": /NO_PROGRESS_SUMMARY_RETRY/,
+            "owner drift": /CAPACITY_OWNER_CHANGED/,
           }[outcome]!,
         );
       const inputs = store
@@ -144,12 +157,15 @@ for (const outcome of [
       assert.equal(inputs.length, 1);
       assert.equal(inputs[0].id, original.id);
       assert.equal(inputs[0].loop_id, original.loop_id);
-      assert.equal(inputs[0].state === "HANDLED", outcome === "fits");
+      assert.equal(inputs[0].state === "HANDLED", success);
       // A new prefix after handling the input gets its own ordinary job.
       const retried = store.get<CompactionJob>("CompactionJob", job.id);
-      const expectedRound = ["fits", "retry fails", "still too large"].includes(
-        outcome,
-      )
+      const expectedRound = [
+        "fits",
+        "slow success",
+        "retry fails",
+        "still too large",
+      ].includes(outcome)
         ? 1
         : 0;
       assert.equal(retried.retry_round, expectedRound);

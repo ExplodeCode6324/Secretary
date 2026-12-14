@@ -8,8 +8,9 @@ import {
   requestBudget,
 } from "../../../src/pi_secretary/src/budget.ts";
 import { digest, read, seal, manifest } from "../issue145/common.ts";
-import { freeze, verify } from "./control.ts";
-import { serviceMetadata } from "./wire.ts";
+import { freeze, verify, identityOf, checkDispatch } from "./control.ts";
+import { pressure } from "./pressure.ts";
+import { accountBlocked, serviceMetadata } from "./wire.ts";
 import { report } from "./report.ts";
 import { generation } from "./generation.ts";
 import { exposureBeforeRead } from "./cold.ts";
@@ -25,7 +26,15 @@ import {
   plan,
   profile,
   scenarios,
-  windows,
+  firstWindow,
+  priorIntegration,
+  priorWindows,
+  readMatrix,
+  branch,
+  workload,
+  opportunityPolicy,
+  workPolicy,
+  endpoint,
 } from "./plan.ts";
 
 test("integration admission and fixed neutral control preserve original sources and independent answers", () => {
@@ -40,7 +49,17 @@ test("integration admission and fixed neutral control preserve original sources 
   }
   for (const bad of ["", "quick", "T3UE", profile])
     assert.throws(() => admitIntegration(bad, true, false));
-  for (const bad of ["100000", 0, 65536, undefined, null, 32768.1])
+  for (const bad of [
+    "128000",
+    0,
+    65536,
+    ...priorWindows,
+    127999,
+    1000001,
+    undefined,
+    null,
+    128000.1,
+  ])
     assert.throws(() => asWindow(bad));
   const old = plan("cold"),
     alternate = plan("cold-neutral");
@@ -52,7 +71,7 @@ test("integration admission and fixed neutral control preserve original sources 
   assert(plan("T5").some(([op, n]) => op === "quiet" && n === 2));
 });
 
-for (const window of windows)
+for (const window of [128000, 128001, 1000000])
   test(
     "Core " +
       window +
@@ -64,22 +83,15 @@ for (const window of windows)
       });
       const c = matrix(window);
       process.env = { ...old, ...c.env };
-      assert.equal(
-        c.safety,
-        window === 100000 ? 5000 : window === 64000 ? 3200 : 2048,
-      );
+      assert.equal(c.safety, Math.ceil(window / 20));
       let cases = 0;
       for (const role of Object.keys(c.roles) as (keyof typeof c.roles)[]) {
         const expected = c.roles[role],
           policy = budgetConfig(role);
         assert.equal(policy.inputLimit, window);
         assert.equal(policy.outputLimit, expected.limit);
-        assert.equal(policy.reasoning, role === "alignment" ? "off" : "low");
-        if (role === "summary")
-          assert.equal(
-            policy.retryOutputTokens,
-            window === 32768 ? 15360 : 16384,
-          );
+        assert.equal(policy.reasoning, "off");
+        if (role === "summary") assert.equal(policy.retryOutputTokens, 16384);
         for (const tier of ["initial", "retry"] as const) {
           const tokens = expected[tier];
           if (!tokens) continue;
@@ -101,11 +113,21 @@ for (const window of windows)
             stream: true,
             stream_options: { include_usage: true },
             tools: tools.map((tool) => ({ type: "function", function: tool })),
-            ...(role === "alignment"
-              ? { thinking: { type: "disabled" } }
-              : { thinking: { type: "enabled" }, reasoning_effort: "low" }),
+            thinking: { type: "disabled" },
           };
           generation(role, body, budget, window);
+          assert.throws(() =>
+            generation(
+              role,
+              {
+                ...body,
+                thinking: { type: "enabled" },
+                reasoning_effort: "low",
+              },
+              budget,
+              window,
+            ),
+          );
           assert.equal(
             budget.usable_input_tokens,
             window - c.safety - (tools.length ? 4096 : 0) - tokens,
@@ -116,6 +138,10 @@ for (const window of windows)
             occupancy: 1,
           };
           generation(role, body, bound, window);
+          assert.equal(
+            pressure(bound, bound, JSON.stringify(body), null).headroom,
+            0,
+          );
           assert.throws(
             () =>
               generation(
@@ -192,6 +218,14 @@ test("stopped #189 and #125 reports remain read-only; historical or drifted snap
     prior: old,
     unknown: { ...old, profile: "future" },
     drift: { ...value.snapshot, window: 64000 },
+    priorPair: {
+      ...value.snapshot,
+      profile: priorIntegration,
+      window: 100000,
+      configuration: digest(readMatrix(100000)),
+      env: { ...readMatrix(100000).env, SECRETARY_MODE: "fixture" },
+    },
+    crossPair: { ...value.snapshot, profile: priorIntegration },
     current: value.snapshot,
   })) {
     const at = path.join(root, name);
@@ -206,7 +240,7 @@ test("stopped #189 and #125 reports remain read-only; historical or drifted snap
     const before = manifest(at);
     assert.throws(() => report(at, "other"), /RECEIPT_HASH/);
     if (name !== "current") assert.throws(() => verify(at, frozen));
-    if (["drift", "unknown"].includes(name))
+    if (["drift", "unknown", "crossPair"].includes(name))
       assert.throws(() => report(at, digest(closed)));
     else {
       const result = report(at, digest(closed));
@@ -217,7 +251,9 @@ test("stopped #189 and #125 reports remain read-only; historical or drifted snap
           ? undefined
           : name === "prior"
             ? profile
-            : integration,
+            : name === "priorPair"
+              ? priorIntegration
+              : integration,
       );
     }
     assert.deepEqual(manifest(at), before);
@@ -258,66 +294,156 @@ test("pointer, retained answer, visible target and complete row are separate obs
   assert(!scan(input).pointerOnly);
 });
 
-test("W binds the private pair, stock exclusions, same candidate and workload capacity", async () => {
-  const { checkSelection, checkApproval, checkCapacity, campaign } =
-    await import("./selection.ts");
+test("W binds private off policy, same candidate, account, deadlines, exclusions and capacity", async () => {
+  const {
+    checkSelection,
+    checkApproval,
+    checkCapacity,
+    campaign,
+    candidates,
+    lowerBound,
+    opportunityHash,
+  } = await import("./selection.ts");
   const core = "1".repeat(40),
     benchmark = "2".repeat(40);
+  const deadline = "2030-01-01T00:00:00.000Z";
   const record = {
     version: campaign,
+    workload,
+    opportunityPolicy,
+    workPolicy,
+    identity: digest("identity"),
+    deadline,
     purpose: "W",
     track: "private",
     run: "pair-fixture",
     core,
     benchmark,
-    configuration: digest(matrix(100000)),
-    window: 100000,
+    configuration: digest(matrix(firstWindow)),
+    window: firstWindow,
     variant: "original",
     servedVersion: "UNKNOWN",
     materials: digest("materials"),
-    opportunities: digest("opportunities"),
+    opportunities: opportunityHash(deadline),
     decision: digest("decision"),
     evidence: { secretary: digest("source"), prokbot: digest("control") },
+    candidates: [firstWindow],
+    expansion: null,
     excluded: [],
     coreCapacity: { label: "positive", closed: digest("closed") },
   };
-  assert.equal(checkSelection(record, core), 100000);
-  const excluded = windows.map((window) => ({
-    window,
-    reason: "unverified",
-    evidence: digest(window),
-  }));
+  assert.equal(checkSelection(record, core), 128000);
+  const excluded = [
+    {
+      window: firstWindow,
+      reason: "FORMAL_CAP_UNKNOWN",
+      evidence: digest("rejection"),
+    },
+  ];
   checkSelection({ ...record, variant: "native-budget-v1", excluded }, core);
   for (const change of [
     { purpose: "F" },
-    { version: profile },
+    { version: "issue8-private-pair-v1" },
     { track: "public" },
     { core: benchmark },
     { benchmark: "dirty" },
     { run: "../run" },
-    { window: 64000 },
+    { window: 100000 },
     { variant: "native-budget-v1" },
-    { variant: "native-budget-v1", excluded: excluded.toReversed() },
+    {
+      variant: "native-budget-v1",
+      excluded: [{ ...excluded[0], reason: "NETWORK_ERROR" }],
+    },
+    { workPolicy: "low-v1" },
+    { workload: "issue8-private-window-v3" },
+    { opportunityPolicy: "legacy" },
+    { identity: null },
+    { deadline: "2031-01-01T00:00:00.000Z" },
+    { opportunities: digest("ordinary") },
     { evidence: { ...record.evidence, pi: digest("other") } },
     { evidence: { secretary: digest("one") } },
     { evidence: { ...record.evidence, secretary: record.evidence.prokbot } },
     { coreCapacity: null },
-    { opportunities: "" },
+    { candidates: [128000, 128001] },
+    { candidates: [] },
+    { excluded },
     { inputs: digest("other") },
   ])
     assert.throws(() => checkSelection({ ...record, ...change }, core));
+  assert.throws(
+    () => checkDispatch({ deadline: "2000-01-01T00:00:00.000Z" }),
+    /W_EXPIRED/,
+  );
+  const expansion = {
+    arm: "secretary",
+    reason: "HEALTHY_CAPACITY_OVERFLOW",
+    x: 122000,
+    limit: 1000000,
+    evidence: digest("healthy"),
+  } as const;
+  const window = lowerBound(expansion.x);
+  assert.equal(lowerBound(104637 + 8192 + 4096), 123079);
+  assert.deepEqual(
+    candidates({ ...expansion, arm: "prokbot", x: 140000 }),
+    [128000, 140000],
+  );
+  const prior = {
+    window: firstWindow,
+    reason: expansion.reason,
+    evidence: expansion.evidence,
+  };
+  const larger = {
+    ...record,
+    expansion,
+    window,
+    candidates: [firstWindow, window],
+    configuration: digest(matrix(window)),
+    excluded: [prior],
+  };
+  checkSelection(larger, core);
+  const revised = {
+    ...larger,
+    variant: "native-budget-v1",
+    excluded: [prior, { ...excluded[0], window }],
+  };
+  checkSelection(revised, core);
+  for (const change of [
+    { excluded: [] },
+    { excluded: revised.excluded.toReversed() },
+    { excluded: [prior, prior] },
+    {
+      excluded: [{ ...prior, evidence: digest("other") }, revised.excluded[1]],
+    },
+    { candidates: [window, firstWindow] },
+    { candidates: [firstWindow, window, window + 1] },
+    { expansion: null },
+    { expansion: { ...expansion, x: 1000 } },
+    { expansion: { ...expansion, limit: window - 1 } },
+    { expansion: { ...expansion, reason: "SUMMARY_REPAIR_REQUIRED" } },
+    { window: window + 1, configuration: digest(matrix(window + 1)) },
+  ])
+    assert.throws(() => checkSelection({ ...revised, ...change }, core));
   const selectionHash = digest(record);
   const approval = {
     selection: record,
     benchmark,
     selectionHash,
-    probe: { selection: selectionHash, benchmark },
+    before: { identity: record.identity },
+    probe: { selection: selectionHash, benchmark, identity: record.identity },
   };
   const snapshot = {
     head: core,
-    window: 100000,
+    window: firstWindow,
     scenario: "cold",
     configuration: record.configuration,
+    profile: integration,
+    candidates: [firstWindow],
+    expansion: null,
+    workPolicy,
+    workload,
+    campaign,
+    opportunityPolicy,
+    branch,
   };
   checkApproval(snapshot, approval);
   assert.throws(() =>
@@ -332,14 +458,27 @@ test("W binds the private pair, stock exclusions, same candidate and workload ca
       selection: { ...record, run: "other" },
     }),
   );
+  assert.throws(() =>
+    checkApproval(snapshot, {
+      ...approval,
+      before: { identity: digest("other") },
+    }),
+  );
+  for (const change of [
+    { branch: "codex/benchmark8-integration" },
+    { profile: priorIntegration },
+    { campaign: "old" },
+    { workPolicy: "low-v1" },
+  ])
+    assert.throws(() => checkApproval({ ...snapshot, ...change }, approval));
   const result = {
     ...snapshot,
     status: "FIXTURE_ONLY",
-    profile: integration,
     live: false,
     projection: { actualBoundaries: [12, 34] },
     starts: [{}, {}],
     gap: [],
+    pressure: { peak: { headroom: 1 }, blocked: [] },
   };
   checkCapacity(record, result);
   for (const change of [
@@ -351,11 +490,56 @@ test("W binds the private pair, stock exclusions, same candidate and workload ca
     { gap: [{}] },
     { starts: [{}] },
     { projection: { actualBoundaries: [12] } },
+    { pressure: { peak: { headroom: 0 } } },
   ])
     assert.throws(
       () => checkCapacity(record, { ...result, ...change }),
       /W_CORE_CAPACITY/,
     );
+});
+
+test("P3 matrices remain byte-exact readers only", () => {
+  assert.deepEqual(
+    priorWindows.map((w) => digest(readMatrix(w))),
+    [
+      "0d163eac87620e74c0c6a1cfe98c15a733455cc92f0e291b2226fc4e3fb698dc",
+      "c327083a7bd3f98e931e0448e4955dae6d4d530e1ff826711befbbd4a381013a",
+      "dea157bd2233009e43b92b5be52d846db652cb10c4187e29ac1007d28abd94ed",
+    ],
+  );
+  for (const w of priorWindows) assert.throws(() => matrix(w));
+});
+test("P4 reuses a verified account without checking funds", () => {
+  const raw = {
+    workspace: "local fixture",
+    account: "work",
+    source: "fixture",
+    at: "2026-01-01T00:00:00Z",
+    endpoint,
+    model: model.id,
+    sameHermesGo: true,
+  };
+  const key = digest("inert");
+  assert.deepEqual(
+    identityOf(raw, key),
+    identityOf(
+      { ...raw, balance: "UNKNOWN", fundsConfirmed: false, quota: "none" },
+      key,
+    ),
+  );
+  assert.notDeepEqual(identityOf(raw, key), identityOf(raw, digest("other")));
+  for (const change of [
+    { account: "UNKNOWN" },
+    { workspace: "" },
+    { endpoint: "other" },
+    { model: "other" },
+    { sameHermesGo: false },
+  ])
+    assert.throws(() => identityOf({ ...raw, ...change }, key));
+  assert(accountBlocked(402));
+  assert(accountBlocked(429, '{"error":"insufficient_quota"}'));
+  assert(!accountBlocked(429, "rate limited"));
+  assert(!accountBlocked(200, 'data: {"text":"insufficient_quota"}'));
 });
 
 test("model version is never inferred from the stream fingerprint", () => {

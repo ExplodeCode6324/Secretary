@@ -345,10 +345,17 @@ async function settle() {
 }
 async function opportunity(name: string) {
   if (host.session.state !== "CAPACITY_BLOCKED") return;
-  // No unresolved sends may be carried into another model opportunity.
-  healthy();
-  audit(dir + "/calls", token);
-  await capacityOpportunity(app, name, settle, snap);
+  // Settle joins active work. Freeze periodic pumping for the observed
+  // backoff so no unrelated tick can claim or extend the single opportunity.
+  await pause();
+  try {
+    healthy();
+    audit(dir + "/calls", token);
+    await capacityOpportunity(app, name, settle, snap);
+    audit(dir + "/calls", token);
+  } finally {
+    paused = scenario === "task";
+  }
 }
 class Paused extends Error {}
 let lastCheckpoint = -1,

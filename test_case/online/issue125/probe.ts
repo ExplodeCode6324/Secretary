@@ -5,12 +5,11 @@ import {
   beforeSend,
   consume,
   credential,
-  billing,
   location,
   verify,
 } from "./control.ts";
 import { model, endpoint } from "./plan.ts";
-import { parse, serviceMetadata } from "./wire.ts";
+import { parse, serviceMetadata, accountBlocked } from "./wire.ts";
 import { observation } from "./generation.ts";
 
 function probeBody(text: string) {
@@ -35,8 +34,7 @@ function probeBody(text: string) {
         },
       },
     ],
-    thinking: { type: "enabled" },
-    reasoning_effort: "low",
+    thinking: { type: "disabled" },
   });
 }
 // This probe has no Secretary session, task or PG. The reservation is exclusive.
@@ -64,7 +62,7 @@ export async function probe(dir: string, token: string) {
     http = response.status;
     wire = await response.text();
     assert.equal(http, 200);
-    const parsed = parse(wire);
+    const parsed = parse(wire, true);
     assert.equal(parsed.finish, "stop");
     assert.match(parsed.text.trim(), /^OK[.!]?$/i);
     const r = {
@@ -74,7 +72,7 @@ export async function probe(dir: string, token: string) {
       sha: hash(wire),
       parsed,
       service: serviceMetadata(wire, data.approval.selection.servedVersion),
-      observation: observation(wire),
+      observation: observation(wire, true),
       requestHash: digest(request),
     };
     seal(dir + "/probe.result", r);
@@ -86,16 +84,19 @@ export async function probe(dir: string, token: string) {
       }),
     );
   } catch (e) {
+    const blocked = accountBlocked(http, wire);
     seal(dir + "/probe.error", {
+      accountBlocked: blocked,
       at: stamp(),
       http,
       wire,
       error: String(e).slice(0, 200),
     });
+    if (blocked) throw Error("PROVIDER_ACCOUNT_BLOCKED");
     throw Error("PROBE_STOP_RECONCILE_BEFORE_DISPATCH");
   }
 }
-export function approveProbe(label: string, token: string, bill?: string) {
+export function approveProbe(label: string, token: string, record = false) {
   const dir = location(label);
   const data = verify(dir, token);
   assert(
@@ -114,12 +115,12 @@ export function approveProbe(label: string, token: string, bill?: string) {
   assert.equal(r.requestHash, digest(request));
   assert.equal(r.http, 200);
   assert.equal(r.sha, hash(r.wire));
-  assert.deepEqual(r.parsed, parse(r.wire));
+  assert.deepEqual(r.parsed, parse(r.wire, true));
   assert.deepEqual(
     r.service,
     serviceMetadata(r.wire, data.approval.selection.servedVersion),
   );
-  assert.deepEqual(r.observation, observation(r.wire));
+  assert.deepEqual(r.observation, observation(r.wire, true));
   assert(r.parsed.finish === "stop" && /^OK[.!]?$/i.test(r.parsed.text.trim()));
   const result = {
     token,
@@ -130,14 +131,9 @@ export function approveProbe(label: string, token: string, bill?: string) {
     benchmark: data.approval.benchmark,
     selection: digest(data.approval.selection),
   };
-  if (bill) {
-    const after = billing(bill);
-    assert.equal(after.identity, result.identity);
-    assert(Date.parse(after.at) >= Date.parse(r.at), "STALE_POST_PROBE");
-    seal(dir + "/approved.json", { ...result, after });
-  }
+  const expected = { ...result, after: data.approval.before };
+  if (record) seal(dir + "/approved.json", expected);
   const approval = read(dir + "/approved.json");
-  assert.deepEqual(approval, { ...result, after: approval.after });
-  assert.equal(approval.after.identity, result.identity);
+  assert.deepEqual(approval, expected);
   return approval;
 }

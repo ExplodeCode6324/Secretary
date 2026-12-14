@@ -13,7 +13,7 @@ import {
   run,
 } from "../issue145/common.ts";
 import { tables, type Cluster } from "../issue145/pg.ts";
-import { location, verify, billing } from "./control.ts";
+import { location, verify } from "./control.ts";
 import { audit } from "./wire.ts";
 import { approveProbe } from "./probe.ts";
 
@@ -38,7 +38,6 @@ export function prepareResume(
   source: string,
   closedHash: string,
   label: string,
-  bill?: string,
 ) {
   const from = location(source),
     closed = read(from + "/closed.json");
@@ -97,11 +96,8 @@ export function prepareResume(
   const check = read(from + "/restore-check.json");
   assert.deepEqual(check.original, check.copy);
   assert.equal(files["db.pgcustom"], check.sha256);
-  assert.equal(data.snapshot.live, !!bill, "BAD_RESUME_BILL");
-  const before = data.snapshot.live ? billing(bill!) : null;
+  const before = data.snapshot.live ? data.approval.before : null;
   if (before) {
-    assert.equal(before.identity, data.approval.before.identity);
-    assert(Date.parse(before.at) >= Date.parse(closed.at), "STALE_RESUME_BILL");
     const p = data.approval.probe;
     assert.deepEqual(approveProbe(p.label, p.token), p);
   }

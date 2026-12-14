@@ -25,6 +25,7 @@ import {
 } from "../issue145/common.ts";
 import { reserve } from "../issue145/wire.ts";
 import { guard } from "../issue127/control.ts";
+import { pressure } from "./pressure.ts";
 import { generation, observation } from "./generation.ts";
 import {
   model,
@@ -32,6 +33,8 @@ import {
   profile,
   integration,
   asWindow,
+  readWindow,
+  secondStage,
   admit,
   admitIntegration,
   type Window,
@@ -43,11 +46,12 @@ export function verifyThinking(
   role: string,
   body: Record<string, any>,
   alignmentOff: boolean,
+  allOff = false,
 ) {
-  if (alignmentOff && role === "alignment") {
+  if (allOff || (alignmentOff && role === "alignment")) {
     assert.equal(body.thinking?.type, "disabled");
     assert(!("reasoning_effort" in body), "DISABLED_EFFORT");
-    assert(!body.tools?.length);
+    if (role === "alignment") assert(!body.tools?.length);
   } else {
     assert.equal(body.thinking?.type, "enabled");
     assert.equal(body.reasoning_effort, "low");
@@ -172,7 +176,7 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(JSON.parse(q.body).model, model.id);
       assert(!logical.has(q.call.logical_key), "DUPLICATE_SLOT");
       logical.add(q.call.logical_key);
-      if (q.profile === profile || q.profile === integration) {
+      if (q.profile === profile || secondStage(q.profile)) {
         assert(
           q.call.request_slot_id && !business.has(q.call.request_slot_id),
           "DUPLICATE_BUSINESS_SLOT",
@@ -182,7 +186,7 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
           q.role,
           JSON.parse(q.body),
           q.budget,
-          q.profile === integration ? asWindow(q.window) : undefined,
+          secondStage(q.profile) ? readWindow(q.window, q.profile) : undefined,
         );
       }
       assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
@@ -191,9 +195,12 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(r.http, 200);
       assert.equal(hash(r.wire), r.sha);
       assert.deepEqual(parse(r.wire), r.parsed);
-      if (q.profile === profile || q.profile === integration)
+      if (q.profile === profile || secondStage(q.profile))
         assert.deepEqual(
-          observation(r.wire, q.role === "alignment"),
+          observation(
+            r.wire,
+            q.profile === integration || q.role === "alignment",
+          ),
           r.observation,
         );
       for (const id of r.parsed.ids) {
@@ -381,8 +388,13 @@ export function capture(args: {
             assert.equal(p.model, model.id);
             assert.equal(p.stream, true);
             assert.equal(p.stream_options?.include_usage, true);
-            verifyThinking(role, p, true);
+            verifyThinking(role, p, true, selected === integration);
             const headers = new Headers(init.headers);
+            if (args.key)
+              assert(
+                headers.get("authorization") === "Bearer " + args.key,
+                "CREDENTIAL_DRIFT",
+              );
             assert.equal(
               headers.get("x-opencode-session"),
               opts?.sessionId,
@@ -420,6 +432,11 @@ export function capture(args: {
             if (!payload.budget_override.baseline_call_id)
               delete final.baseline_call_id;
             generation(role, p, final, args.window);
+            if (selected === integration)
+              assert(
+                pressure(final, budget, body, null).headroom > 0,
+                "P4_INPUT_HEADROOM",
+              );
             assert.equal(final.estimated_tokens, payload.inputTokens);
             assert.equal(final.effective_output_tokens, payload.outputTokens);
             assert(
@@ -493,8 +510,9 @@ export function capture(args: {
           wire = bytes.toString();
         assert(Buffer.from(wire).equals(bytes));
         assert.equal(http, 200);
-        const parsed = parse(wire, role === "alignment");
-        const observed = observation(wire, role === "alignment");
+        const disabled = selected === integration || role === "alignment";
+        const parsed = parse(wire, disabled);
+        const observed = observation(wire, disabled);
         if (selected === integration) {
           expectedVersion = serviceMetadata(
             wire,
@@ -586,14 +604,18 @@ export function capture(args: {
         return out;
       } catch (e) {
         stopped = true;
+        const wire = await raw?.then((b) => b.toString()).catch(() => null);
+        const blocked = accountBlocked(http, wire);
         seal(root + "/" + randomUUID() + ".error", {
+          accountBlocked: blocked,
           at: stamp(),
           file,
           role,
           http,
           error: String(e).slice(0, 250),
-          wire: await raw?.then((b) => b.toString()).catch(() => null),
+          wire,
         });
+        if (blocked) throw Error("PROVIDER_ACCOUNT_BLOCKED");
         throw Error(
           file ? "STOP_RECONCILE_BEFORE_DISPATCH" : "PRE_SEND_REFUSED",
         );
@@ -608,4 +630,21 @@ export function capture(args: {
     healthy,
     close: () => barrier.close(),
   };
+}
+
+// Only provider failures may indicate depleted balance or quota. A temporary
+// rate limit alone is ambiguous. Never probe billing or infer it from usage.
+export function accountBlocked(status?: number, body?: string | null) {
+  if (status === 402) return true;
+  if (!body) return false;
+  const errors =
+    status === 200
+      ? body
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("data:") && /"error"\s*:/.test(l))
+          .join("\n")
+      : body;
+  return /insufficient[_ -](?:quota|balance|credits?|funds)|(?:quota|balance|credits?)[_ -](?:exceeded|exhausted|depleted)|out of credits|余额不足|额度不足/i.test(
+    errors,
+  );
 }

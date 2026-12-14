@@ -3,7 +3,7 @@ import {
   rawUsage,
   type ProviderUsage,
 } from "../../../src/pi_secretary/src/provider-usage.ts";
-import { model, roles, matrix, type Window } from "./plan.ts";
+import { model, roles, readMatrix, type Window } from "./plan.ts";
 
 type Row = Record<string, any>;
 
@@ -16,7 +16,7 @@ export function generation(
   budget: Row,
   window?: Window,
 ) {
-  const selected = window === undefined ? null : matrix(window);
+  const selected = window === undefined ? null : readMatrix(window);
   const capacity = selected?.window ?? 100000,
     safety = selected?.safety ?? 5000;
   assert(Object.hasOwn(roles, role));

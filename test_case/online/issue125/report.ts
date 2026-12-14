@@ -9,8 +9,10 @@ import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
 import {
   endpoint,
   integration,
-  matrix,
-  asWindow,
+  readMatrix,
+  priorIntegration,
+  secondStage,
+  readWindow,
   type Window,
   admitIntegration,
   isInventory,
@@ -24,7 +26,8 @@ import {
 import { generation } from "./generation.ts";
 import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
-import { checkApproval } from "./selection.ts";
+import { summarizePressure } from "./pressure.ts";
+import { checkApproval, checkSnapshot } from "./selection.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
@@ -38,7 +41,7 @@ type Call = {
   diagnosis?: Row;
 };
 const headers = (call: Call): Row[] =>
-  call.q.profile === profile || call.q.profile === integration
+  call.q.profile === profile || secondStage(call.q.profile)
     ? call.header
       ? [call.header]
       : []
@@ -267,7 +270,7 @@ export function projections(
   current: boolean,
   window?: Window,
 ) {
-  const safety = window === undefined ? 5000 : matrix(window).safety;
+  const safety = window === undefined ? 5000 : readMatrix(window).safety;
   const crops = current
     ? j.events
         .filter((e) => e.event_type === "context.compacted")
@@ -577,22 +580,31 @@ export function report(dir: string, sha: string) {
   const expected = load("expected"),
     snapshot = freeze.snapshot;
   assert.equal(snapshot.answerHash, digest(expected));
-  const second = snapshot.profile === integration;
+  const p4 = snapshot.profile === integration;
+  const second = secondStage(snapshot.profile);
+  if (p4) checkSnapshot(snapshot);
   const current = snapshot.profile === profile || second;
   assert(current || snapshot.profile === undefined, "UNKNOWN_PROFILE");
-  const window = second ? asWindow(snapshot.window) : undefined;
+  const window = second
+    ? readWindow(snapshot.window, snapshot.profile)
+    : undefined;
   if (current) {
     if (window !== undefined) {
       admitIntegration(snapshot.scenario, snapshot.live, snapshot.quick);
-      if (snapshot.live) checkApproval(snapshot, freeze.approval);
+      if (snapshot.live)
+        checkApproval(
+          snapshot,
+          freeze.approval,
+          snapshot.profile === priorIntegration,
+        );
       else assert.equal(freeze.approval, null);
-      assert.equal(snapshot.configuration, digest(matrix(window)));
+      assert.equal(snapshot.configuration, digest(readMatrix(window)));
     } else admit(snapshot.scenario, snapshot.live, snapshot.quick);
     assert.deepEqual(snapshot.script, plan(snapshot.scenario));
     assert.deepEqual(expected, oracle(snapshot.scenario));
     assert.deepEqual(snapshot.model, model);
     assert.deepEqual(snapshot.env, {
-      ...(window === undefined ? config : matrix(window).env),
+      ...(window === undefined ? config : readMatrix(window).env),
       SECRETARY_MODE: snapshot.live ? "live" : "fixture",
     });
     assert.equal(snapshot.endpoint, endpoint);
@@ -607,6 +619,17 @@ export function report(dir: string, sha: string) {
     head: snapshot.head,
     ...(current ? { profile: snapshot.profile } : {}),
     ...(second ? { window, configuration: snapshot.configuration } : {}),
+    ...(p4
+      ? {
+          branch: snapshot.branch,
+          candidates: snapshot.candidates,
+          expansion: snapshot.expansion,
+          opportunityPolicy: snapshot.opportunityPolicy,
+          workPolicy: snapshot.workPolicy,
+          workload: snapshot.workload,
+          campaign: snapshot.campaign,
+        }
+      : {}),
     ...(second && snapshot.live
       ? {
           campaign: freeze.approval.selection.version,
@@ -622,8 +645,38 @@ export function report(dir: string, sha: string) {
     expected,
     incomplete,
   };
-  if (closed.exit !== 0 || incomplete.length || !names.includes("end.json"))
+  if (closed.exit !== 0 || incomplete.length || !names.includes("end.json")) {
+    const partial =
+      p4 && names.includes("core/journal.jsonl") ? journal(dir) : null;
+    const available = partial
+      ? names
+          .filter((n) => n.endsWith(".request") && !incomplete.includes(n))
+          .map((n) => ({
+            q: read(dir + "/" + n),
+            r: read(dir + "/" + n.slice(0, -8) + ".result"),
+          }))
+          .sort((a, b) => a.q.sequence - b.q.sequence)
+      : [];
     return {
+      ...(partial
+        ? {
+            pressure: summarizePressure(
+              available,
+              snapshot.live,
+              partial.events,
+              partial.get,
+            ),
+          }
+        : {}),
+      ...(p4
+        ? {
+            accountBlocked: names.some(
+              (n) =>
+                n.endsWith(".error") &&
+                read(dir + "/" + n).accountBlocked === true,
+            ),
+          }
+        : {}),
       ...basic,
       status: "INCOMPLETE",
       ...(second
@@ -640,6 +693,7 @@ export function report(dir: string, sha: string) {
         ? load("first-failure")
         : null,
     };
+  }
   const j = journal(dir),
     end = load("end");
   const restore = load("restore-check");
@@ -754,8 +808,8 @@ export function report(dir: string, sha: string) {
       assert.equal(body.stream_options?.include_usage, true);
       // Replay F1 with its original low-only contract.
       const off = snapshot.transport.alignment?.reasoning === "off";
-      verifyThinking(q.role, body, off);
-      if (off && q.role === "alignment")
+      verifyThinking(q.role, body, off, p4);
+      if (p4 || (off && q.role === "alignment"))
         assert.deepEqual(parse(r.wire, true), r.parsed);
     }
     assert.deepEqual(j.get(payload.payload_ref), body);
@@ -1045,6 +1099,18 @@ export function report(dir: string, sha: string) {
               due: s.due,
               prefix: s.prefix,
               backlog: s.backlog,
+              ...(p4
+                ? {
+                    block: s.block,
+                    blockedAt: s.blockedAt,
+                    failedAt: s.failedAt,
+                    upper: s.upper,
+                    generation: s.generation,
+                    round: s.round,
+                    firstError: s.firstError,
+                    elapsedMs: s.elapsedMs,
+                  }
+                : {}),
               state: s.sessionState.state,
             }
           : {}),
@@ -1091,6 +1157,9 @@ export function report(dir: string, sha: string) {
     starts,
     diagnoses,
     roleTotals,
+    ...(p4
+      ? { pressure: summarizePressure(ledger, snapshot.live, j.events, j.get) }
+      : {}),
     ...(second
       ? {
           turnCounts,

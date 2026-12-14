@@ -8,8 +8,8 @@ import { questions, expected } from "../issue127/oracle.ts";
 const piCatalog = getModel("opencode-go", "deepseek-v4.1-flash");
 assert.equal(piCatalog.baseUrl, "https://opencode.ai/zen/go/v1");
 // F2 keeps the catalog identity and adapter. The official Go path and
-// independently verified thinking toggle are test-only. Only Core's alignment
-// role requests off. The catalog itself still declares that setting unavailable.
+// independently verified thinking toggle are test-only. P3 disables only alignment.
+// All P4 workload roles explicitly disable reasoning. The catalog itself still declares that setting unavailable.
 assert.equal(piCatalog.thinkingLevelMap?.off, null);
 export const alignmentProfile = {
   reasoning: "off",
@@ -330,15 +330,46 @@ export const isInventory = (scenario: string) =>
   scenario === "cold" || scenario === "cold-neutral";
 
 // Keep #189 config, admission and envelopes distinct for historical reads.
-export const integration = "issue125-integration-v2";
-export const windows = [100000, 64000, 32768] as const;
-export type Window = (typeof windows)[number];
+export const priorIntegration = "issue125-integration-v2";
+export const priorWindows = [100000, 64000, 32768];
+export const integration = "issue125-integration-v3";
+export const branch = "codex/benchmark8-p4-window";
+export const campaign = "issue8-private-pair-v2";
+export const workload = "issue8-private-window-v4";
+export const opportunityPolicy = "issue8-native-recovery-v1";
+export const firstWindow = 128000;
+export type Window = number;
+
+// Structural range for P4 matrices. A larger candidate is not executable
+// without checkCandidates and its pinned healthy-path evidence.
+
 export function asWindow(n: unknown): Window {
   assert(
-    windows.some((w) => n === w),
+    typeof n === "number" &&
+      Number.isSafeInteger(n) &&
+      n >= firstWindow &&
+      n <= model.contextWindow,
     "UNSUPPORTED_WINDOW",
   );
-  return n as Window;
+  return n;
+}
+export function readWindow(n: unknown, version: unknown) {
+  if (version === integration) return asWindow(n);
+  assert(
+    version === priorIntegration &&
+      typeof n === "number" &&
+      priorWindows.includes(n),
+    "BAD_PRIOR_WINDOW",
+  );
+  return n;
+}
+export const secondStage = (version: unknown) =>
+  version === integration || version === priorIntegration;
+export const workPolicy = "off-v1";
+export function readMatrix(window: Window) {
+  return priorWindows.includes(window)
+    ? configuration(window, priorIntegration)
+    : matrix(window);
 }
 export function admitIntegration(
   scenario: string,
@@ -354,12 +385,18 @@ export function admitIntegration(
   );
 }
 export function matrix(window: Window) {
-  asWindow(window);
-  const safety = Math.max(2048, Math.ceil(window * 0.05));
+  return configuration(asWindow(window), integration);
+}
+function configuration(window: Window, profile: string) {
+  const safety = Math.max(2048, Math.ceil(window / 20));
   const retry = window === 32768 ? 15360 : 16384;
+  const reasoning = profile === integration ? "off" : "low";
   const selected = {
-    ...roles,
-    summary: { ...roles.summary, retry, limit: retry },
+    main: { ...roles.main, reasoning },
+    task: { ...roles.task, reasoning },
+    summary: { ...roles.summary, retry, limit: retry, reasoning },
+    extraction: { ...roles.extraction, reasoning },
+    alignment: roles.alignment,
   };
   const env = {
     ...config,
@@ -370,6 +407,8 @@ export function matrix(window: Window) {
         return [
           [key + "CONTEXT_WINDOW", String(window)],
           [key + "INPUT_TOKENS", String(window)],
+          [key + "REQUEST_OUTPUT_TOKENS", String(p.initial)],
+          [key + "REASONING", p.reasoning],
           [key + "OUTPUT_TOKENS", String(p.limit)],
           ...(p.retry
             ? [[key + "RETRY_REQUEST_OUTPUT_TOKENS", String(p.retry)]]
@@ -379,7 +418,16 @@ export function matrix(window: Window) {
     ),
   };
   return {
-    profile: integration,
+    profile,
+    ...(profile === integration
+      ? {
+          campaign,
+          workload,
+          opportunityPolicy,
+          workPolicy,
+          prokbotThreshold: Math.floor((68 * window) / 100),
+        }
+      : {}),
     window,
     safety,
     roles: selected,

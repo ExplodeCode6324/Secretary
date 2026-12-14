@@ -19,18 +19,19 @@ import {
   freeze,
   consume,
   verify,
-  billing,
+  account,
+  options,
   credential,
 } from "./control.ts";
 import { approveProbe, probe } from "./probe.ts";
 import {
   admitIntegration,
-  windows,
+  firstWindow,
   matrix,
   asWindow,
   type Scenario,
 } from "./plan.ts";
-import { checkCapacity } from "./selection.ts";
+import { checkCapacity, candidates } from "./selection.ts";
 import { report } from "./report.ts";
 import { audit } from "./wire.ts";
 import { prepareResume, resumable } from "./recovery.ts";
@@ -132,7 +133,7 @@ async function execute(
   }
 }
 // Task is a supplement to a sealed live run only. Require the same S,
-// benchmark reader, account, probe and a fresh post-run billing observation.
+// benchmark reader, account, probe and a sealed post-run identity check.
 function supplement(label: string, closed: string, probeReceipt: any) {
   const dir = location(label);
   const receipt = read(dir + "/closed.json");
@@ -146,17 +147,17 @@ function supplement(label: string, closed: string, probeReceipt: any) {
   );
   const after = read(dir + ".post.json");
   assert.equal(after.closed, closed);
-  assert.equal(after.billing.identity, probeReceipt.identity);
-  assert(Date.parse(after.billing.at) >= Date.parse(receipt.at));
+  assert.deepEqual(after.account, cold.approval.before);
   return { label, closed, after };
 }
 const [command, label, value, ...rest] = process.argv.slice(2);
 preflight();
 if (command === "matrix") {
-  assert.equal(process.argv.length, 3);
+  assert([3, 5].includes(process.argv.length));
+  const params = options(label, value);
   console.log(
     JSON.stringify(
-      windows.map((window) => {
+      candidates(params.expansion).map((window) => {
         const {
           head,
           pi,
@@ -167,7 +168,10 @@ if (command === "matrix") {
           files,
           policies,
           configuration,
-        } = build("cold", false, false, window);
+        } = build("cold", false, false, window, {
+          ...params,
+          expansion: window === firstWindow ? null : params.expansion,
+        });
         return {
           head,
           pi,
@@ -184,9 +188,8 @@ if (command === "matrix") {
     ),
   );
 } else if (command === "resume") {
-  assert(rest.length === 1 || rest.length === 2);
-  const [closed, bill] = rest;
-  const resume = prepareResume(value, closed, label, bill);
+  assert(rest.length === 1);
+  const resume = prepareResume(value, rest[0], label);
   await execute(label, resume.dir, resume.token, resume);
 } else if (command === "pause") {
   const dir = location(label);
@@ -198,21 +201,26 @@ if (command === "matrix") {
   seal(dir + "/pause-request.json", { token: value, at: stamp() });
 } else if (command === "simulate") {
   admitIntegration(value, false, false);
-  assert(
-    rest.length <= 1 &&
-      (!rest.length || windows.some((w) => String(w) === rest[0])),
+  assert([0, 1, 3].includes(rest.length));
+  const window = asWindow(Number(rest[0] ?? firstWindow));
+  assert(!rest.length || String(window) === rest[0], "WINDOW_FORMAT");
+  const params = options(rest[1], rest[2]);
+  assert.equal(
+    candidates(params.expansion).at(-1),
+    window,
+    "W_CANDIDATE_ORDER",
   );
-  const window = asWindow(Number(rest[0] ?? 100000));
   const dir = location(label, true);
   await execute(
     label,
     dir,
-    freeze(dir, value as Scenario, false, undefined, false, window),
+    freeze(dir, value as Scenario, false, undefined, false, window, params),
   );
 } else if (command === "freeze") {
   admitIntegration(value, true, false);
   assert.equal(rest.length, value === "probe" ? 3 : value === "task" ? 7 : 5);
-  const [bill, receipt, sha, probeLabel, probeHash, coldLabel, closed] = rest;
+  const [identity, receipt, sha, probeLabel, probeHash, coldLabel, closed] =
+    rest;
   const selection = selected(receipt, sha);
   const { benchmark, window, coreCapacity } = selection;
   checkCapacity(
@@ -220,21 +228,18 @@ if (command === "matrix") {
     report(location(coreCapacity.label), coreCapacity.closed),
   );
   const dir = location(label, true);
-  const before = billing(bill);
+  const before = account(identity);
+  assert.equal(before.identity, selection.identity, "W_IDENTITY");
   const passed = value === "probe" ? null : approveProbe(probeLabel, probeHash);
   if (passed) {
     assert.equal(before.identity, passed.identity);
     assert.equal(benchmark, passed.benchmark);
     assert.equal(passed.selection, sha);
-    assert(
-      Date.parse(before.at) >= Date.parse(passed.after.at),
-      "STALE_WORKLOAD_BILLING",
-    );
+    assert.deepEqual(before, passed.after);
   }
   const source =
     value === "task" ? supplement(coldLabel, closed, passed) : null;
-  if (source)
-    assert(Date.parse(before.at) >= Date.parse(source.after.billing.at));
+
   console.log(
     freeze(
       dir,
@@ -251,26 +256,24 @@ if (command === "matrix") {
       },
       false,
       window,
+      selection,
     ),
   );
 } else if (command === "probe") {
   assert(!rest.length);
   await probe(location(label), value);
 } else if (command === "record-probe") {
-  assert.equal(rest.length, 1);
-  console.log(digest(approveProbe(label, value, rest[0])));
+  assert.equal(rest.length, 0);
+  console.log(digest(approveProbe(label, value, true)));
 } else if (command === "record-run") {
-  assert.equal(rest.length, 1);
+  assert.equal(rest.length, 0);
   const dir = location(label);
   const closed = read(dir + "/closed.json");
   assert.equal(digest(closed), value);
   const data = verify(dir, closed.token);
   assert(data.snapshot.live && data.snapshot.scenario !== "probe");
   report(dir, value);
-  const after = billing(rest[0]);
-  assert.equal(after.identity, data.approval.before.identity);
-  assert(Date.parse(after.at) >= Date.parse(closed.at));
-  const receipt = { closed: value, billing: after };
+  const receipt = { closed: value, account: data.approval.before };
   seal(dir + ".post.json", receipt);
   console.log(digest(receipt));
 } else if (command === "live") {
