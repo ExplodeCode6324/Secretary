@@ -159,7 +159,7 @@ test("ordinary output binds guidance and system without changing Settings or gen
       ...rest
     } = plan;
     assert.ok(addition_feedback_hash);
-    assert.equal(ordinary_output?.version, "ordinary-summary-output-v1");
+    assert.equal(ordinary_output?.version, "ordinary-summary-output-v2");
     assert.equal(hash(system), system_hash);
     assert.equal(
       hash(SUMMARY_SYSTEM),

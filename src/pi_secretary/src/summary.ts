@@ -90,7 +90,10 @@ export type SummaryCandidate = {
 };
 // Freeze before packing chunks. Neither Settings nor a recovered old plan
 // passes through this constructor.
-export function withOrdinaryOutputContract(plan: SummaryPlan): SummaryPlan {
+export function withOrdinaryOutputContract(
+  plan: SummaryPlan,
+  frozen: WorkItem[] = [],
+): SummaryPlan {
   if (
     plan.ordinary_output !== undefined ||
     plan.system.includes(OUTPUT_INSTRUCTIONS)
@@ -101,19 +104,27 @@ export function withOrdinaryOutputContract(plan: SummaryPlan): SummaryPlan {
   const system = plan.system.includes(LEGACY_OPERATIONS)
     ? plan.system.replace(LEGACY_OPERATIONS, OUTPUT_INSTRUCTIONS)
     : plan.system + "\n" + OUTPUT_INSTRUCTIONS;
+  // Task feedback can date a summary-created item without assigning any
+  // obligation scope. Do not grant it scoped presentation or carry rules.
+  const times: Record<string, string> = {};
+  for (const item of frozen)
+    if (item.semantic_at) times[item.item_id] = item.semantic_at;
   return {
     ...plan,
     system,
     system_hash: hash(system),
     addition_feedback_hash: hash(ADDITION_FEEDBACK),
-    ordinary_output: outputContract(system),
+    ordinary_output: outputContract(system, times),
   };
 }
 
 function assertOutputContract(plan: SummaryPlan) {
   const marked = plan.system.includes(OUTPUT_INSTRUCTIONS);
   if (!marked && plan.ordinary_output === undefined) return;
-  const expected = outputContract(plan.system);
+  const expected = outputContract(
+    plan.system,
+    plan.ordinary_output?.item_semantic_at,
+  );
   if (
     !marked ||
     plan.ordinary_output?.version !== expected.version ||
@@ -213,6 +224,13 @@ function readOnlyWorld(plan: SummaryPlan, index: number) {
   const source = plan.authorities?.find((a) => a.id === part.ref.id);
   if (source) return { source, fragment: part.fragment };
 }
+export function frozenSemanticAt(plan: SummaryPlan, itemID: string) {
+  return (
+    plan.ordinary_output?.item_semantic_at?.[itemID] ??
+    plan.item_evidence?.[itemID]?.semantic_at
+  );
+}
+
 function validateChange(
   store: Store,
   plan: SummaryPlan,
@@ -223,7 +241,7 @@ function validateChange(
 ) {
   const item = items.find((i) => i.item_id === change.item_id);
   if (!item) return null;
-  const at = plan.item_evidence?.[item.item_id]?.semantic_at;
+  const at = frozenSemanticAt(plan, item.item_id);
   return authorizeConstraint(
     store,
     change,
@@ -461,7 +479,7 @@ export function createSummaryPlan({
     created_at: Date.now(),
   };
   if (ordinary) {
-    plan = withOrdinaryOutputContract(plan);
+    plan = withOrdinaryOutputContract(plan, items);
     system = plan.system;
   }
   // Bound all future candidate inputs before freezing the fragments. Ledger extraction

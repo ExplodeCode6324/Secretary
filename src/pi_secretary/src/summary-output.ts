@@ -29,11 +29,19 @@ const guidance = {
   end: "Return complete JSON preserving facts and conflicts.",
 };
 
-const version = "ordinary-summary-output-v1";
-export function outputContract(system: string) {
+// A missing time table denotes an existing v1 plan. Preserve its exact
+// digest and semantics. New plans bind even an empty table to v2.
+export function outputContract(system: string, times?: Record<string, string>) {
+  const version =
+    times === undefined
+      ? "ordinary-summary-output-v1"
+      : "ordinary-summary-output-v2";
+  const fields: unknown[] = [version, system, ADDITION_FEEDBACK, guidance];
+  if (times !== undefined) fields.push(times);
   return {
     version,
-    hash: hash(JSON.stringify([version, system, ADDITION_FEEDBACK, guidance])),
+    hash: hash(JSON.stringify(fields)),
+    ...(times === undefined ? {} : { item_semantic_at: times }),
   };
 }
 

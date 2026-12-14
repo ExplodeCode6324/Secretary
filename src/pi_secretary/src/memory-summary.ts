@@ -48,6 +48,7 @@ import {
   assertSummaryAuthorityPolicy,
   assertSummaryCheckpoint,
   revalidateSummaryOutput,
+  frozenSemanticAt,
   createSummaryPlan,
   runSummary,
   type SummaryCandidate,
@@ -484,7 +485,7 @@ export async function maintain(
     );
     items.forEach((item) => {
       item.unfulfilled_commitments = [];
-      const at = plan.item_evidence?.[item.item_id]?.semantic_at;
+      const at = frozenSemanticAt(plan, item.item_id);
       if (at) item.semantic_at = at;
     });
     const merged = mergeMemoryCandidate(
