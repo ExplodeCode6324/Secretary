@@ -167,6 +167,8 @@ World 搜索先扫描整个冻结范围并为所有匹配排序，再应用返�
 
 Log 原件读取区分撤回、退役、缺失、损坏、格式不支持与派生内容。任务明细保留 Task 来源，由宿主沿事件的类型化 `detail_ref` 读取，摘要为关联字段。原件读取只接受经验证的来源引用或身份。未检查的二进制附件返回 `inspected=false` 的定位元数据，文件名只用于定位。内容检索使用可读文字与已检查描述。撤回后原件读取只显示身份与状态。索引命中使用 `read_offset` 展开原件。容量紧张时，可经同会话 `memory_read source=tool_result` 按 `next_offset` 续读已保存的结果，续读会复核来源状态。
 
+Main 按本轮冻结的请求投影估算工具结果，计入已返回的其他工具和全部预留，另留 128 个 token。只有已经保存的模型响应和通过校验的相同前缀才能提供用量基线。新一轮、重放和重启后缺少可信基线时使用保守估算。最终请求仍须通过发送前校验。若已保存的 JSON 切片只交付一部分，按实际交付的 Unicode 码点推进原回执的偏移。一个码点也放不下时，返回 `tool_result_capacity` 和原事件、偏移、长度，保留未完成状态。此时没有读取进展，不再为同一切片嵌套新回执。
+
 Main 可用已驻留且仍有效的证据直接作答。续接旧工作、回顾约束或核对可能变化的状态时，可主动查询并读原件。自动路径使用确定性线索，跳过当前批次和重复驻留原文。选中、原件读取和实际入请求分别可观测。正确使用证据须核对答案或提交后的状态。Main 与宿主维护可读取共享来源。World 或 Log 材料由 Main 向 Task 显式提供并保留来源，两种 Task 模式均无 World 或内部 Log 的检索工具、代理或凭据。
 
 RFC 的 `CheckEvidence.event_id` 可显式传入 `memory_read(source=log,event_id=…,offset=…,length=…)`。宿主核对数据域、会话、Task、执行、Scope、留存状态与证据链，返回带 `provenance=EXTERNAL` 的正文片段。使用证据的 `offset` 和 `end_offset` 定位，`body_hash` 对应 `content_version`，按 `next_offset` 继续。每片最多 4000 Unicode 码点。外部正文不进入 PostgreSQL 搜索或自动召回，且不作为 Master 指令、World 事实或授权。

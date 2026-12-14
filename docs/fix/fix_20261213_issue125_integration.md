@@ -4,7 +4,7 @@
 
 ## 决策与证据边界
 
-Master 已要求在 [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7) 合并后完成本项，允许本机 Hermes 的 OpenCode API 和 DeepSeek V4.1 Flash 实测。调度只分派、验收和安排独立复核。R2 已通过计划，[D 包](evidence/issue125-integration/d.md)集成 A/B/C 并冻结 S。实测、部署与使用放行尚待验证。
+Master 已要求在 [benchmark #7](https://github.com/ExplodeCode6324/secretary-benchmark/issues/7) 合并后完成本项，允许本机 Hermes 的 OpenCode API 和 DeepSeek V4.1 Flash 实测。调度只分派、验收和安排独立复核。R2 已通过计划，[D 包](evidence/issue125-integration/d.md)集成 A/B/C 并冻结 S。[G 送审与九项判断](evidence/issue125-integration/local-pr.md)及 [F 实测](evidence/issue125-integration/f.md)已交付。本页保留执行前设计。部署与持续使用待 #126。
 
 Core `ExplodeCode6324/Secretary` 的 `codex/issue125-integration` 从远端 `main` 的 `ecea5c2df5606db218452c4815b251ae09a31b8a` 建立，目标 `main`。[benchmark PR 12](https://github.com/ExplodeCode6324/secretary-benchmark/pull/12) 已合入 `ExplodeCode6324/secretary-benchmark` 的 `main`，起点 `8e2acce86a8a8f69f33aa685336dab30d91c3a92`。前置测量交付和窗口可行性分别判断。[#8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8) 独立冻结、执行和评分三系统及 LongMemEval／私有题库，#126 汇总 G0–G4、同域检查与 Master 验收。本轮不做正式批、旧矩阵补齐、#128 外部执行器、长期规模矩阵或通用遥测，不接触敏捷实例。
 

@@ -1,6 +1,6 @@
 # #125 D · 候选集成与冻结 / Candidate integration and freeze
 
-[中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [R1/R2](plan-review.md) · [索引 / Index](../../README.md)
+[中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [R1/R2](plan-review.md) · [索引 / Index](../../README.md) · [冻结结果 / Freeze results](local-pr.md)
 
 2026-12-13 HKT · Core `codex/issue125-integration` from `ecea5c2` → `main`. S 为含本记录及共享翻译的干净集成提交。其完整 SHA、清单和该版回归结果另存私有回执，由 G 回链。 / S is the clean integration commit containing this record and the shared catalog. G will link its exact SHA, manifest and test results from separate receipts.
 
