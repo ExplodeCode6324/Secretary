@@ -25,3 +25,22 @@ Restore to a fresh non-deployment directory with Python 3.14.2, verify lockfiles
 - Core 92/92 covered 35 C, 18 D, seven revised simulations and 32 F reports. Totals were 56 FIXTURE_ONLY, 15 REVIEW_REQUIRED and 21 INCOMPLETE. F retains one f01b UNKNOWN. Eight probe digests were checked separately. A wrong disposable cache path and missing Core Pi pin were corrected in rehearsal. c03 first exposed the early schema difference. In 19 C reports with 352 metric rows, the only additions were three verified null fields per row, allowance, billedTokens and goSession. All original fields matched, as did the other 73 reports. No old report was rewritten.
 - K 25/25 封存报告字节及退出码一致，E 8/3、X3 6/4、修复后 4/0，共 18 COMPLETE、7 INCOMPLETE。X1 两份封存与 X2 三项对照重算一致，E 旧 dev 的修订切片断言单列。X3 两个 U 前缀证明独立一致，E pi64 仅校验原始状态、输入和首错摘要，三者均仍中断。
 - K matched 25/25 sealed reports by bytes and exit code, with 18 COMPLETE and seven INCOMPLETE across E 8/3, X3 6/4 and repin 4/0. Both X1 seals and three X2 controls matched. The revised E dev slice recheck is separate. Both X3 U prefixes verified independently. E pi64 matched state, input and failure digests only. All three remain interrupted.
+
+## G 增量 / Independent NAS supplement
+
+2026-12-14 HKT。与原基包独立。增量清单含 3,297 个文件、38,135,983 字节，压缩包 9,844,130 字节。核对 SMB 挂载、整包与清单，按路径、字节和 SHA-256 逐件回读，隔离恢复和禁派发重算后再核全部成员。Core 991bfc77、benchmark 0680062c 的文档增量从基包 Git 对象恢复并通过 fsck。两份文档快照均非新增实测版本。
+
+The separate supplement contains 3,297 files (38,135,983 bytes, 9,844,130 compressed). Verified SMB mount, archive, manifest and every member by path, size and SHA-256, then rechecked after isolated replay with target and judge disabled. Documentation snapshots at Core 991bfc77 and benchmark 0680062c restored from the base Git objects and passed fsck. Neither is an additional measured version.
+
+- Archive SHA-256 `3ecd75fa951b4bacb456edf6249479a749107c8634bc6950b0e811d0c054bf1b`
+- Manifest SHA-256 `fdc31fdcaf3d1237d0ec844728354ab5c1c1eef8e5bf1810da7b77a7a889b6a2`
+- F13next allowlist SHA-256 `f65b41d28fcad1112949d30565561dfd015672607eecfdeb5df27b1914d71312` (3,283 entries)
+- Successor seal `ab8b9ce0afe478e654ed4bdff7e3540c68a4f056409932e3ea216411b5a8d001`
+
+[f13 后继 / Successor](f13-recovery.md)  · 按 S4 和原始关闭锚点核对三个模拟封存和一个真实后继，逐字节核对原 299 帧及 20 对已确认调用。八个原／恢复 PG 已停，四份逻辑备份可读，四表摘要一致。保留 trial-2 中断和基包 f13 未完成。真实后继另有 8 个响应，复算本身未增加任何请求。
+
+Four successor seals verified on S4, three simulated and one live. All retain the exact original 299-frame prefix and 20 confirmed request-response pairs. Eight PG clusters stopped, four dumps decoded and four-table proofs matched. The interrupted trial-2 and incomplete original f13 remain unchanged. The live successor adds eight responses. Replay sent nothing.
+
+**c14**。原题于 journal 建立前失败，原封存未带逻辑备份。单独对已停库做隔离克隆，克隆和全新库仅启用私有 socket。确认无用户对象和大对象，补存空库逻辑备份。克隆、空库和导入后 SQL 输出摘要一致，两个验证库均已停，原库数据树摘要不变。未增加应用恢复证据。
+
+c14 failed before journal creation with no contemporaneous dump. An isolated clone and a fresh database used private sockets only. No user objects or large objects existed. The supplemental logical backup matched the clone and fresh empty database after restore by normalized SQL digest. Both verification clusters stopped. Original data hashes were unchanged. This adds no application recovery evidence.

@@ -8,7 +8,7 @@
 
 复核范围包括 review 工作流，HOST 身份与投影、索引和历史原件、工具预算、Main/Host 与传输差异、文档生成、#125 在线驱动、#127 相关改动、投影测试清单、G/F/工具证据和索引。证据隐私检索未见泄露。未执行 Git、测试或私有数据复算。S2–S5 源树及 H2 固定关系来自送审材料，非 reviewer 独立复算。未发现代码或隔离合并阻断。必需 CI 和增量复核待办，关闭条件单列。
 
-The reviewer inspected workflow, source authentication, projection, indexing and readback, tool sizing, Main, Host and transport changes, documentation generation, online drivers, projection test inventory and public records. The privacy scan found no exposed private data. No Git commands, tests or private evidence replay by the reviewer. Tree and pin equivalence relied on the package. No code or isolation merge blockers found. Required CI and review of subsequent changes remain separate from issue closure.
+The reviewer inspected workflow, source authentication, projection, indexing and readback, tool sizing, Main, Host and transport changes, documentation generation, online drivers, projection test inventory and public records. The privacy scan found no exposed private data. No Git commands, tests or private evidence replay by the reviewer. Tree and pin equivalence relied on the package. No code or isolation merge blockers found. Required CI and review of subsequent changes remain separate from issue closure. See the PR for subsequent exact commits and decisions.
 
 ### 五项建议 / Five recommendations
 
@@ -24,7 +24,7 @@ The reviewer inspected workflow, source authentication, projection, indexing and
 
 ### 验收边界 / Acceptance boundaries
 
-- **第 3 项**。接受 reviewer 关于关单前补证的意见。f13 首次达到预定一次机会仍阻塞，后续证据须沿同一链验证第二次机会。f13a 是独立干预对照。R1 将多次长等待归于同类超限，核对原始回执后分列。f13 两次和 f13a 末次均为 items 序列化超限，f03a 分别为无依据新增约束与摘要输出截断，f06 第 10 步和末次均为输出截断。不同原因不能合并计数。
-- **Item 3.** Accept the request for evidence before closure. Verify the second opportunity on the original lineage. The separate intervention control cannot establish recovery. Correct the review's grouping of causes. Serialized item overflow occurred in f13 and f13a. World had an invalid constraint then truncated output. T5 had two truncated outputs.
+- **第 3 项**。接受 reviewer 关于关单前补证的意见。f13 首次达到预定一次机会仍阻塞，已按意见在[同链隔离后继](f13-recovery.md)验证第二个作业的到期机会。f13a 是独立干预对照。R1 将多次长等待归于同类超限，核对原始回执后分列。f13 两次和 f13a 末次均为 items 序列化超限，f03a 分别为无依据新增约束与摘要输出截断，f06 第 10 步和末次均为输出截断。不同原因不能合并计数。
+- **Item 3.** Accept the request for evidence before closure. The isolated successor verified the next opportunity on the original lineage. The separate intervention control cannot establish recovery. Correct the review's grouping of causes. Serialized item overflow occurred in f13 and f13a. World had an invalid constraint then truncated output. T5 had two truncated outputs.
 - **第 4、5 项**。保留原题两项 partial、strict 的 CLAIMED、T1 加义、T3 冲突副本、TO 限定未修复及多余建项、两次已生效笔记口述错误。原题追问和重启交 #126 按拟用条件重验，不改变 #125 原分母或权限要求。#8 负责独立正式题、对照选择和评分。T4 保留与独立冷用分别判别。S2 可取性、benchmark 复核与 CI 各自登记。
 - **Items 4 and 5.** Preserve the original partial checks, claimed-only criterion, unsupported meaning, contradictory duplicate, missing qualifier, extra items and inaccurate descriptions of live notes. #126 should recheck original delivery, follow-up and restart under selected conditions. #8 owns formal questions, arm choice and grading. No denominator or authority change. Keep T4 retention separate from cold use. Pin availability, benchmark review and CI require independent evidence.

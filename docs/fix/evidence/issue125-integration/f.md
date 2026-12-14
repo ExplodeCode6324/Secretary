@@ -48,9 +48,9 @@ The linked Mac setup and driver used an isolated PG and test-only model injectio
 
 ## N1 / N2 · 争用与重读 / Contention and repeated reads
 
-**f13 S4 首次无关更新失败。** 在干预前输入估算 104,735 > 86,808，两次普通摘要的 items 数组合计分别 2,102 和 2,361 UTF-8 B，超过 2,048 B，与输出 token 上限分开。两次均正常 stop。首个作业上界 50 的末片在 5 分钟后重试成功，第二个作业上界 148 的首轮又失败。达到预定一次重试边界后封存，仍有 1 个输入 CLAIMED、1 个周期待办。下一次机会尚未到，原域恢复未测。另冻 **f13a S5** 仅补在途干预。两次有效观测 1/2。
+**f13 S4 首次无关更新失败。** 在干预前输入估算 104,735 > 86,808，两次普通摘要的 items 数组合计分别 2,102 和 2,361 UTF-8 B，超过 2,048 B，与输出 token 上限分开。两次均正常 stop。首个作业上界 50 的末片在 5 分钟后重试成功，第二个作业上界 148 的首轮又失败。达到预定一次重试边界后封存，仍有 1 个输入 CLAIMED、1 个周期待办。本次关停早于下一次机会。后续在[同链副本](f13-recovery.md)恢复原输入，未改本组数据。另冻 **f13a S5** 仅补在途干预。两次有效观测 1/2。
 
-**First unrelated run failed before intervention.** Both outputs ended normally but exceeded the independent serialized item limit. Only the earlier job completed on its scheduled retry. At the planned stop one input and one cycle remained outstanding, before the next job was due. Further recovery is unknown. The independent control supplied the only observed intervention across two attempts.
+**First unrelated run failed before intervention.** Both outputs ended normally but exceeded the independent serialized item limit. Only the earlier job completed on its scheduled retry. At the planned stop one input and one cycle remained outstanding, before the next job was due. See the [isolated successor](f13-recovery.md) for later recovery outside this denominator. The independent control supplied the only observed intervention across two attempts.
 
 实际三组干预点均在第二段 current-work，初读 6 条 584 B，到期至启动及段耗时分别见表。均 NO_CHANGE，无当段替换。跨轮或通道再次出现相同 6 片分别 12/60/39 次，1,636/6,308/4,030 B。未触发 [B](b.md) 的前向重查竞争点。下表按每轮 `read_ref` 与实际请求均可证的原文计，按来源、版本、内容和范围去重，排除无正文派生行。轮内计数不能相加当作跨轮去重值。
 
