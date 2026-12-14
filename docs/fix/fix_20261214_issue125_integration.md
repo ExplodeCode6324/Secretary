@@ -4,7 +4,7 @@
 
 Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的 DeepSeek V4.1 Flash。沿用[第一阶段用途与判据](fix_20261213_issue125_integration.md)和[九项验收](https://github.com/ExplodeCode6324/Secretary/issues/125)，按下文更新角色配置、版本及缺口。Core 负责产品与实测判读。通用设施、题包、正式运行与评分合同归 `ExplodeCode6324/secretary-benchmark` 的 `docs/fix/fix_20261214_issue8_formal.md` 及英文版。两仓均以 `main` 为目标。计划先交未参与调度或编写的本机 Claude Code 独立复核，按结论和 Master 授权推进。
 
-## P4 · 共同窗口与原生恢复（待独立复核）
+## P4 · 共同窗口与原生恢复（R5 计划通过）
 
 2026-12-14 · Core `c9b6a988172ec8b435a9ca8bdeaea06734b8b112` · benchmark `1cd4be83ef76d72d1fe32c6a5a8ff3f2bc02900a` + `a0193553f61ebfe9a96eacc390f7ef97c3a6d83d` · `codex/benchmark8-p4-window` → `main`
 
@@ -38,6 +38,10 @@ Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的
 - **正式测压与评分。** F 用完整驱动复核 W 和私题 E1 12/56，核停续、证据及独立控制 36 组 42 项。R08 原序、原分母、原两处压力单列。记录实际丢失、裁剪、保留或未触发，缺证不作通过，W 不替代正式 C16。可归因能力失败原样保留，测量失效不放行。独立冻结 E2 216/810 后按 SP、PS、SP 串行，逐键封存后 G 独立重验控制并盲评。分列执行与评分缺失、绝对值及相同条件配对交集。D 双禁重建，pi-hermes 与 LongMemEval 仍延期。禁止择优重测、改分或宣称 #8 全量通过。
 
 **计划复核 R4 · CHANGES_REQUIRED。** 本机独立 Claude Code 复核两仓完整英文计划、Core 中文 P4、两仓索引行、Core 复核流程、W01/W02、Capacity、X1 及选窗门禁和恢复接线。调度提供 Core `af2a0b1c5ce00a2670e7b6ae83f1ab5a32c92b16`、benchmark `18dd743bee19cc6eacf5d884118c8405a62ccf39`。复核原文 SHA-256 `5f39ded3fd99099a7ebbef19cac617d3691dab5940fd18dc55a4e695086be6ae`。采纳 B1 未查因且可无限扩窗、B2 资金核验冲突两项意见。已补原因与停止规则、账户要求覆盖、隔离加载、退避计时、#29 归因及离线清单范围。仅修订后的 P4 待回审，两仓候选 PR CI 仍待办。
+
+**计划复核 R5 · PASS_PENDING_CI。** 2026-12-14，本机独立 Claude Code 回审 Core `b67a09accb66aaa283667df8bed2634237eacd15` 与 benchmark `afb3dfaab79e6561eaea2ccea96706eb667b24b2`。通读四份中英计划的 P4（第 7–40 行），核对 Core R 第 1 项及 benchmark §4.1 被覆盖的账户条款，检索两份英文计划的资金和账务措辞。复核者依据调度核验的提交号，登记时另核两仓 HEAD 一致。复核原文 SHA-256 `faee1a42fb91ab97b6f5c2e098853d9812428ddd69116b66b918999bd7991a96`。
+
+B1、B2 已解决。执行时按已审方案先查因，遵守升档、中性负载调整和封停条件。账户与额度按 P4 覆盖条款执行。固定镜像隔离加载、退避计时、#29 能力失败及离线清单要求均已纳入。两仓可本地实施，尚未选窗。实施后独立复核、两仓候选 PR 必需 CI 和 Master 终审仍待办。
 
 ## P3 · 2026-12-14 · 双臂私题优先，R3 计划通过
 
