@@ -159,16 +159,25 @@ for (const phase of ["before-retire", "after-retire", "after-promote"] as const)
       await ownedTest(root, async (d) => {
         const source = await d.start((await d.create()).id);
         const checkpoint = await d.checkpoint(source.id);
-        const cpDir = path.join(root, "checkpoints", checkpoint);
-        const dump = read(path.join(cpDir, "postgres.dump"));
-        fs.appendFileSync(path.join(cpDir, "postgres.dump"), "corrupt");
-        await assert.rejects(
-          () => d.restore(source.id, checkpoint),
-          /CHECKPOINT_CORRUPT/,
-        );
-        fs.writeFileSync(path.join(cpDir, "postgres.dump"), dump, {
-          mode: 0o600,
-        });
+        // Dump validation precedes allocation and every rename fault.
+        if (phase === "before-retire") {
+          const dumpPath = path.join(
+            root,
+            "checkpoints",
+            checkpoint,
+            "postgres.dump",
+          );
+          const dump = read(dumpPath);
+          fs.appendFileSync(dumpPath, "corrupt");
+          try {
+            await assert.rejects(
+              () => d.restore(source.id, checkpoint),
+              /CHECKPOINT_CORRUPT/,
+            );
+          } finally {
+            fs.writeFileSync(dumpPath, dump, { mode: 0o600 });
+          }
+        }
         const rename = fs.renameSync.bind(fs);
         let injected = false;
         t.mock.method(fs, "renameSync", (a: any, b: any) => {
@@ -312,7 +321,7 @@ test(
   },
 );
 test(
-  "counted local push survives restore; missed AT pauses while post-ready AT executes",
+  "counted local push survives restore; missed AT pauses while post-ready AT executes; ordinary uncertain-content writes cannot activate the opt-in crash barrier",
   { timeout: 90000 },
   async () => {
     const { CoreClient } =
@@ -334,8 +343,8 @@ test(
       });
       await client.command("task-requests", {
         request_id: randomUUID(),
-        goal: "BENCHMARK_WRITE_ALPHA",
-        acceptance: ["Actual local write"],
+        goal: "BENCHMARK_INTERRUPTED_WRITE",
+        acceptance: ["Complete normally without fault injection"],
       });
       // The scripted worker matches only the last message. Let the write's
       // result become this fresh run's first input so it cannot mask NOTIFY.
@@ -343,6 +352,20 @@ test(
         const { executions, inputs } = observe(r);
         return inputs === 1 && executions[0]?.state === "SUCCEEDED";
       });
+      const workspace = observe(r).executions[0].workspace_binding.root_path;
+      assert.equal(
+        read(path.join(workspace, "continuity.txt")).toString(),
+        "uncertain",
+      );
+      assert.equal(
+        fs.existsSync(path.join(r.evidence, "write-barrier.jsonl")),
+        false,
+      );
+      assert.equal(
+        readJSON(path.join(r.evidence, "worker-configuration.json"))
+          .fault_injection,
+        undefined,
+      );
       await client.command("messages", {
         request_id: randomUUID(),
         text: "BENCHMARK_NOTIFY",
@@ -495,42 +518,6 @@ test(
       await d.seal(r.id);
       await d.clean(r.id);
     });
-  },
-);
-
-test(
-  "ordinary uncertain-content writes cannot activate the opt-in crash barrier",
-  { timeout: 60000 },
-  async () => {
-    const { CoreClient } =
-      await import("../../../src/pi_secretary/src/core-client.ts");
-    const { until } = await import("../../online/benchmark/io.ts");
-    await ownedTest(
-      path.join(repository, ".local/benchmark/tests", randomUUID()),
-      async (d) => {
-        const r = await d.start((await d.create()).id);
-        await new CoreClient(r.endpoint!).command("task-requests", {
-          request_id: randomUUID(),
-          goal: "BENCHMARK_INTERRUPTED_WRITE",
-          acceptance: ["Complete normally without fault injection"],
-        });
-        await until(() =>
-          readJSON(path.join(r.evidence, "observed.json")).executions.some(
-            (e: any) => e.state === "SUCCEEDED",
-          ),
-        );
-        assert.equal(
-          fs.existsSync(path.join(r.evidence, "write-barrier.jsonl")),
-          false,
-        );
-        assert.equal(
-          readJSON(path.join(r.evidence, "worker-configuration.json"))
-            .fault_injection,
-          undefined,
-        );
-        await d.seal(r.id);
-      },
-    );
   },
 );
 
