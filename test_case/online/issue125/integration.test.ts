@@ -38,7 +38,7 @@ import {
 } from "./plan.ts";
 
 test("integration admission and fixed neutral control preserve original sources and independent answers", () => {
-  assert.equal(branch, "codex/benchmark8-p5-summary");
+  assert.equal(branch, "codex/benchmark8-p7-feedback");
   for (const name of scenarios) {
     if (["cut", "checkpoint"].includes(name))
       assert.throws(() => admitIntegration(name, true, false));
@@ -468,6 +468,7 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
   for (const change of [
     { branch: "codex/benchmark8-integration" },
     { branch: "codex/benchmark8-p4-window" },
+    { branch: "codex/benchmark8-p5-summary" },
     { profile: priorIntegration },
     { campaign: "old" },
     { workPolicy: "low-v1" },

@@ -3,6 +3,9 @@ import {
   OUTPUT_INSTRUCTIONS,
   OutputError,
   ordinaryOperations,
+  feedbackMask,
+  feedbackVersion,
+  modelFields,
   outputContract,
   outputFeedback,
 } from "./summary-output.ts";
@@ -85,6 +88,7 @@ export type SummaryCandidate = {
   batch?: number;
   attempts?: Record<string, number>;
   previous_error?: string | null;
+  feedback?: string;
   missing_addition_mirror?: true;
   resolutions?: { id: string; event_id: string }[];
 };
@@ -124,9 +128,17 @@ function assertOutputContract(plan: SummaryPlan) {
   const expected = outputContract(
     plan.system,
     plan.ordinary_output?.item_semantic_at,
+    plan.ordinary_output?.version === "ordinary-summary-output-v2",
   );
   if (
     !marked ||
+    (expected.version === feedbackVersion &&
+      (!expected.item_semantic_at ||
+        typeof expected.item_semantic_at !== "object" ||
+        Array.isArray(expected.item_semantic_at) ||
+        Object.values(expected.item_semantic_at).some(
+          (at) => typeof at !== "string",
+        ))) ||
     plan.ordinary_output?.version !== expected.version ||
     plan.ordinary_output.hash !== expected.hash ||
     plan.system_hash !== hash(plan.system) ||
@@ -135,12 +147,64 @@ function assertOutputContract(plan: SummaryPlan) {
     throw Error("SUMMARY_OUTPUT_CONTRACT_MISMATCH");
 }
 
+// Bind even a zero mask (no additional advice) to the failed segment.
+// The retry counter can advance before dispatch. The failed input cannot.
+function feedbackCode(
+  plan: SummaryPlan,
+  candidate: SummaryCandidate,
+  loopID: string,
+  mask: number,
+) {
+  const segment = candidate.completed;
+  return (
+    mask.toString(16).padStart(3, "0") +
+    hash(
+      JSON.stringify([
+        plan.ordinary_output!.hash,
+        loopID,
+        plan.source_hash,
+        segment,
+        plan.chunks[segment],
+        candidate.items,
+        candidate.previous_error,
+        !!candidate.missing_addition_mirror,
+        mask,
+      ]),
+    )
+  );
+}
 export function assertSummaryCheckpoint(
   plan: SummaryPlan | undefined,
   candidate: SummaryCandidate,
+  loopID?: string,
 ) {
   if (candidate.ordinary_output_hash !== plan?.ordinary_output?.hash)
     throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
+  const current = plan?.ordinary_output?.version === feedbackVersion;
+  const code = candidate.feedback;
+  if (!current || candidate.previous_error == null) {
+    if (
+      code !== undefined ||
+      (current && candidate.missing_addition_mirror !== undefined)
+    )
+      throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
+    return 0;
+  }
+  if (
+    !loopID ||
+    typeof candidate.previous_error !== "string" ||
+    (candidate.missing_addition_mirror !== undefined &&
+      candidate.missing_addition_mirror !== true) ||
+    !Number.isSafeInteger(candidate.completed) ||
+    !plan.chunks[candidate.completed] ||
+    typeof code !== "string" ||
+    !/^[0-3][0-9a-f]{66}$/.test(code)
+  )
+    throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
+  const mask = parseInt(code.slice(0, 3), 16);
+  if (code !== feedbackCode(plan, candidate, loopID, mask))
+    throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
+  return mask;
 }
 
 /** Unfinished old responses cannot be reinterpreted under a newer authority policy.
@@ -646,6 +710,40 @@ export function createSummaryPlan({
   }
   return plan;
 }
+// A recovered request must use the original slot and serialized body.
+// Construct both without touching storage, transport or the retry clock.
+export function summarySegmentRequest(
+  plan: SummaryPlan,
+  current: SummaryCandidate,
+  commitments: MemoryCommitment[],
+  loopID: string,
+  generation: number,
+  round: number,
+  ordinary: boolean,
+) {
+  assertOutputContract(plan);
+  const mask = assertSummaryCheckpoint(plan, current, loopID);
+  const index = current.completed;
+  const error = current.previous_error ?? null;
+  const feedback = plan.ordinary_output
+    ? outputFeedback(error, current.missing_addition_mirror, mask)
+    : ordinary && plan.addition_feedback_hash && current.missing_addition_mirror
+      ? ADDITION_FEEDBACK
+      : error;
+  return {
+    requestKey: `summary:${plan.version}:${plan.source_hash}:${generation}:${round}:${index}`,
+    text: body(
+      plan,
+      current.items,
+      commitments,
+      plan.chunks[index],
+      index,
+      feedback,
+      round + 1,
+    ),
+  };
+}
+
 export async function runSummary({
   store,
   model,
@@ -696,10 +794,13 @@ export async function runSummary({
   let current = structuredClone(candidate);
   if (
     current.ordinary_output_hash !== undefined ||
+    current.feedback !== undefined ||
+    current.previous_error != null ||
+    current.missing_addition_mirror !== undefined ||
     current.completed ||
     current.attempts
   )
-    assertSummaryCheckpoint(plan, current);
+    assertSummaryCheckpoint(plan, current, loopID);
   if (plan.ordinary_output)
     current.ordinary_output_hash = plan.ordinary_output.hash;
   if (plan.supplement_policy && plan.supplement_policy !== SUPPLEMENT_POLICY)
@@ -721,8 +822,18 @@ export async function runSummary({
         ...current,
         attempts: { ...current.attempts, [String(index)]: attempt },
       };
+      const request = summarySegmentRequest(
+        plan,
+        current,
+        commitments,
+        loopID,
+        generation,
+        round,
+        ordinary,
+      );
       checkpoint(current); // A crash cannot reset the per-fragment call limit.
       progress?.(index, attempt, error);
+      let failedText: string | undefined;
       try {
         const saved = durableStream(
           store,
@@ -735,7 +846,7 @@ export async function runSummary({
             consciousnessRevision,
             tier: attempt > 1 ? "retry" : "initial",
             maxTokens: plan.outputs[attempt > 1 ? 1 : 0],
-            requestKey: `summary:${plan.version}:${plan.source_hash}:${generation}:${round}:${index}`,
+            requestKey: request.requestKey,
           },
         );
         let requested = false;
@@ -757,29 +868,14 @@ export async function runSummary({
             return response;
           },
         });
-        await agent.prompt(
-          body(
-            plan,
-            current.items,
-            commitments,
-            plan.chunks[index],
-            index,
-            plan.ordinary_output
-              ? outputFeedback(error, current.missing_addition_mirror)
-              : ordinary &&
-                  plan.addition_feedback_hash &&
-                  current.missing_addition_mirror
-                ? ADDITION_FEEDBACK
-                : error,
-            attempt,
-          ),
-        );
+        await agent.prompt(request.text);
         if (agent.state.errorMessage) throw Error(agent.state.errorMessage);
         const responses = agent.state.messages.filter(
           (m) => m.role === "assistant",
         );
         if (responses.length !== 1 || responses[0].stopReason !== "stop")
           throw Error("SUMMARY_MISSING_COMPLETE_RESPONSE");
+        failedText = contentText(responses[0].content);
         current = parseSummarySegment({
           store,
           plan,
@@ -788,8 +884,9 @@ export async function runSummary({
           loopID,
           attempt,
           ordinary,
-          text: contentText(responses[0].content),
+          text: failedText,
         });
+        failedText = undefined;
         checkpoint(current);
         done = true;
       } catch (reason) {
@@ -800,12 +897,85 @@ export async function runSummary({
           missing_addition_mirror:
             reason instanceof OutputError ? reason.missingMirror : undefined,
         };
+        if (plan.ordinary_output?.version === feedbackVersion) {
+          const extra =
+            failedText === undefined
+              ? 0
+              : segmentFeedbackMask(
+                  store,
+                  plan,
+                  current,
+                  loopID,
+                  attempt,
+                  failedText,
+                );
+          current.feedback = feedbackCode(plan, current, loopID, extra);
+        }
         checkpoint(current);
       }
     }
     if (!done) throw Error(error ?? "SUMMARY_ATTEMPTS_EXHAUSTED");
   }
   return current;
+}
+
+function summaryJSON(text: string) {
+  return JSON.parse(
+    text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, ""),
+  );
+}
+function newItemAuthorities(
+  plan: SummaryPlan,
+  rawIDs: Set<string>,
+  itemID: string,
+) {
+  // A new identity has no supplemental lineage.
+  return (plan.authorities ?? [])
+    .filter((a) => rawIDs.has(a.id) || a.kind === "SETTINGS")
+    .map((a) => ({ ...a, item_ids: [itemID] }));
+}
+// This side check runs only after the complete response failed. The
+// original exception, projection, receipts and merge are never changed.
+export function segmentFeedbackMask(
+  store: Store,
+  plan: SummaryPlan,
+  candidate: SummaryCandidate,
+  loopID: string,
+  attempt: number,
+  text: string,
+) {
+  if (plan.ordinary_output?.version !== feedbackVersion) return 0;
+  try {
+    const index = candidate.completed;
+    const rawIDs = rawSourceIDs(plan, index);
+    const visible = visibleText(plan, index);
+    const limit = Math.floor(
+      plan.max_candidate_bytes * (attempt > 1 ? 0.8 : 1),
+    );
+    return feedbackMask(
+      summaryJSON(text)?.items,
+      limit,
+      (constraint, position) => {
+        const item_id = stableID(
+          `summary-item:${loopID}:${plan.source_hash}:${index}:${position}`,
+        );
+        if (candidate.items.some((i) => i.item_id === item_id)) return true;
+        const sources = newItemAuthorities(plan, rawIDs, item_id);
+        const change = { item_id, constraint, source_quote: constraint };
+        return !!authorizeConstraint(
+          store,
+          change,
+          "add",
+          sources,
+          visible,
+          {},
+          rawIDs,
+        );
+      },
+    );
+  } catch {
+    return 0;
+  }
 }
 
 // Parse one complete assistant response without sending requests or mutating
@@ -831,9 +1001,7 @@ export function parseSummarySegment({
 }): SummaryCandidate {
   const index = current.completed;
   assertOutputContract(plan);
-  const parsed = JSON.parse(
-    text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, ""),
-  );
+  const parsed = summaryJSON(text);
   if (!parsed || !Array.isArray(parsed.items) || !parsed.items.length)
     throw Error("EMPTY_WORKING_MEMORY");
   const rawBytes = Buffer.byteLength(JSON.stringify(parsed.items));
@@ -1005,17 +1173,7 @@ export function parseSummarySegment({
       if (seen.has(itemID)) throw Error("SUMMARY_DUPLICATE_ITEM_ID");
       seen.add(itemID);
       const semantic = Object.fromEntries(
-        [
-          "tier",
-          "summary",
-          "goals",
-          "constraints",
-          "decisions",
-          "open_questions",
-          "unfulfilled_commitments",
-          "task_refs",
-          "pending_owner",
-        ].map((key) => [key, (v as Record<string, unknown>)[key]]),
+        modelFields.map((key) => [key, (v as Record<string, unknown>)[key]]),
       );
       const item = {
         ...semantic,
@@ -1076,11 +1234,7 @@ export function parseSummarySegment({
     if (!existing) {
       const visible = visibleText(plan, index);
       const proposal = parsed.items[items.indexOf(item)];
-      const authorizers = (plan.authorities ?? [])
-        // A new identity has no supplemental lineage. Only current raw
-        // or authenticated Settings can authorize its initial rules.
-        .filter((a) => rawIDs.has(a.id) || a.kind === "SETTINGS")
-        .map((a) => ({ ...a, item_ids: [itemID] }));
+      const authorizers = newItemAuthorities(plan, rawIDs, itemID);
       for (const constraint of item.constraints) {
         if (plan.ordinary_output && !constraint.trim())
           throw Error("SUMMARY_INVALID_NEW_CONSTRAINT_SOURCE");

@@ -240,7 +240,7 @@ export async function maintain(
         job.source_event_ids,
         saved?.plan.version ?? job.policy_id,
       );
-    if (saved) assertSummaryCheckpoint(saved.plan, saved.candidate);
+    if (saved) assertSummaryCheckpoint(saved.plan, saved.candidate, job.id);
     const savedFinal = job.final_candidate_ref
       ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
       : null;

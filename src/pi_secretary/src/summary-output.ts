@@ -29,15 +29,49 @@ const guidance = {
   end: "Return complete JSON preserving facts and conflicts.",
 };
 
-// A missing time table denotes an existing v1 plan. Preserve its exact
-// digest and semantics. New plans bind even an empty table to v2.
-export function outputContract(system: string, times?: Record<string, string>) {
+// Bit order and spelling are part of the frozen v3 request contract.
+export const modelFields = [
+  "tier",
+  "summary",
+  "goals",
+  "constraints",
+  "decisions",
+  "open_questions",
+  "unfulfilled_commitments",
+  "task_refs",
+  "pending_owner",
+] as const;
+const citationBit = 1 << modelFields.length;
+const compact = {
+  missing: "Missing: ",
+  citation:
+    "For new items, cite the exact constraint and verbatim source_quote in constraint_sources or omit only invented rules. Keep real constraints. Never invent evidence.",
+  placement: "Root only: edits.",
+  terminal: "COMPLETED/CANCELLED read-only.",
+  identity: "Exact item_id once, omit if new.",
+  evidence: "Authorized source_quote only.",
+  conflict: "Never keep retracted values.",
+  mirror: "Mirror additions in same item_id constraints.",
+  end: "Return full JSON. Keep facts and conflicts.",
+};
+
+export const feedbackVersion = "ordinary-summary-output-v3";
+// A missing time table denotes an existing v1 plan. Never add the new
+// constants to the digest of a previously frozen v1 or v2 plan.
+export function outputContract(
+  system: string,
+  times?: Record<string, string>,
+  legacyV2 = false,
+) {
   const version =
     times === undefined
       ? "ordinary-summary-output-v1"
-      : "ordinary-summary-output-v2";
+      : legacyV2
+        ? "ordinary-summary-output-v2"
+        : feedbackVersion;
   const fields: unknown[] = [version, system, ADDITION_FEEDBACK, guidance];
   if (times !== undefined) fields.push(times);
+  if (version === feedbackVersion) fields.push(modelFields, compact);
   return {
     version,
     hash: hash(JSON.stringify(fields)),
@@ -47,27 +81,30 @@ export function outputContract(system: string, times?: Record<string, string>) {
 
 // Never interpolate model output, exception text or identifiers into a new
 // request. Persist codes in the existing checkpoint, not free-form guidance.
-export function outputFeedback(error: string | null, mirror?: true) {
+export function outputFeedback(error: string | null, mirror?: true, mask = 0) {
   if (!error) return null;
-  if (mirror && error === "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION")
+  if (!mask && mirror && error === "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION")
     return ADDITION_FEEDBACK + guidance.mirrorEnd;
+  const text = mask ? compact : guidance;
   const hints: string[] = [];
+  const missing = modelFields.filter((_, bit) => mask & (1 << bit));
+  if (missing.length) hints.push(compact.missing + missing.join(",") + ".");
+  if (mask & citationBit) hints.push(compact.citation);
   if (error.includes("SUMMARY_CONSTRAINT_PLACEMENT"))
-    hints.push(guidance.placement);
-  if (error.includes("SUMMARY_TERMINAL_CONSTRAINT"))
-    hints.push(guidance.terminal);
-  if (error.includes("_ITEM_ID")) hints.push(guidance.identity);
+    hints.push(text.placement);
+  if (error.includes("SUMMARY_TERMINAL_CONSTRAINT")) hints.push(text.terminal);
+  if (error.includes("_ITEM_ID")) hints.push(text.identity);
   if (
     /SUMMARY_(INVALID_CONSTRAINT_(ADDITION|RETRACTION)|INVALID_NEW_CONSTRAINT_SOURCE|UNAUTHORIZED_NEW_CONSTRAINT)/.test(
       error,
     )
   )
-    hints.push(guidance.evidence);
+    hints.push(text.evidence);
   if (error.includes("SUMMARY_CONFLICTING_CONSTRAINT"))
-    hints.push(guidance.conflict);
-  if (mirror) hints.push(guidance.mirror);
+    hints.push(text.conflict);
+  if (mirror) hints.push(text.mirror);
   if (!hints.length) hints.push(guidance.other);
-  return [...hints, guidance.end].join(" ");
+  return [...hints, text.end].join(" ");
 }
 
 export class OutputError extends Error {
@@ -92,6 +129,52 @@ const cited = (v: unknown): v is Row & Omit<ConstraintChange, "item_id"> =>
   (!("source_ref" in v) || nonempty(v.source_ref));
 const terminal = (item?: WorkItem) =>
   item?.state === "COMPLETED" || item?.state === "CANCELLED";
+
+// A complete failed response may have more than one independently
+// verifiable defect. Never use its text as a suggestion or infer that a
+// paraphrase was invented. Malformed citations retain their own rejection.
+export function feedbackMask(
+  items: unknown,
+  byteLimit: number,
+  authorized: (value: string, position: number) => boolean,
+) {
+  if (
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > 12 ||
+    !items.every(record) ||
+    Buffer.byteLength(JSON.stringify(items)) > byteLimit
+  )
+    return 0;
+  let mask = 0;
+  for (const [position, item] of items.entries()) {
+    modelFields.forEach((key, bit) => {
+      if (!Object.hasOwn(item, key)) mask |= 1 << bit;
+    });
+    if (
+      mask & citationBit ||
+      "item_id" in item ||
+      !Array.isArray(item.constraints) ||
+      item.constraints.length > 16
+    )
+      continue;
+    const citations =
+      "constraint_sources" in item ? item.constraint_sources : [];
+    if (!Array.isArray(citations) || citations.length > 16) continue;
+    for (const value of item.constraints) {
+      if (
+        !literal(value) ||
+        citations.some((c) => record(c) && c.constraint === value)
+      )
+        continue;
+      if (!authorized(value, position)) {
+        mask |= citationBit;
+        break;
+      }
+    }
+  }
+  return mask;
+}
 
 /** Examine reserved keys throughout the parsed tree before WorkItem projection.
  * Never infer a write from a misplaced field, metadata echo or omitted value. */

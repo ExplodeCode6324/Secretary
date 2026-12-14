@@ -23,10 +23,11 @@ import {
   type AgentMessage,
   type StreamFn,
 } from "../../../src/pi_secretary/src/model.ts";
-import { id } from "../../../src/pi_secretary/src/store.ts";
-import type {
-  SummaryCandidate,
-  SummaryPlan,
+import { hash, id } from "../../../src/pi_secretary/src/store.ts";
+import {
+  summarySegmentRequest,
+  type SummaryCandidate,
+  type SummaryPlan,
 } from "../../../src/pi_secretary/src/summary.ts";
 import { firstWindow, matrix } from "../../online/issue125/plan.ts";
 import { testPostgres } from "../helpers/postgres.ts";
@@ -85,9 +86,14 @@ const userTexts = (messages: unknown[]) =>
     .filter((m) => m.role === "user")
     .map((m) => contentText(m.content));
 
-for (const path of ["corrected", "exhausted", "proposal"] as const)
+const paths = ["corrected", "exhausted", "proposal"] as const;
+for (const { dual, path } of paths.flatMap((path) =>
+  [false, true].map((dual) => ({ dual, path })),
+))
   testPostgres(
-    "ordinary recovery under Main pressure: " + path,
+    "ordinary recovery under Main pressure: " +
+      path +
+      (dual ? " (missing field and citation)" : ""),
     async (dsn, t) => {
       setEnv(t, matrix(firstWindow).env);
       const calls = countStream({
@@ -177,6 +183,16 @@ for (const path of ["corrected", "exhausted", "proposal"] as const)
               const item = items.find((i) => i.item_id === closed.item_id)!;
               assert.equal(item.state, "COMPLETED");
               assert.equal(item.revision, closed.revision);
+              if (dual) {
+                const invalidItems: unknown[] = items.map((i) =>
+                  i === item ? { ...i, decisions: undefined } : i,
+                );
+                invalidItems.push({
+                  ...topic("Greenhouse tablet"),
+                  constraints: ["Invented weekly recharge"],
+                });
+                return summaryReply(invalidItems);
+              }
               Object.assign(item, {
                 constraints: [updated],
                 constraint_retractions: [{ ...entry, item_id: item.item_id }],
@@ -226,20 +242,48 @@ for (const path of ["corrected", "exhausted", "proposal"] as const)
             "FAILED",
             first.validation_errors.join(" "),
           );
-          assert.match(
-            first.validation_errors.at(-1)!,
-            /SUMMARY_CONSTRAINT_PLACEMENT/,
-          );
-          assert.match(
-            first.validation_errors.at(-1)!,
-            /SUMMARY_TERMINAL_CONSTRAINT/,
-          );
+          if (dual) {
+            assert.match(
+              first.validation_errors.at(-1)!,
+              /INVALID_WorkItem.*decisions/,
+            );
+          } else {
+            assert.match(
+              first.validation_errors.at(-1)!,
+              /SUMMARY_CONSTRAINT_PLACEMENT/,
+            );
+            assert.match(
+              first.validation_errors.at(-1)!,
+              /SUMMARY_TERMINAL_CONSTRAINT/,
+            );
+          }
           const progress = () =>
             app.store.read<{ candidate: SummaryCandidate; plan: SummaryPlan }>(
               job().progress_ref!,
             );
           const frozen = progress();
           const segment = frozen.candidate.completed;
+          const rebuild = () => {
+            const { plan, candidate, commitments } = app.store.read<{
+              plan: SummaryPlan;
+              candidate: SummaryCandidate;
+              commitments: [];
+            }>(first.progress_ref!);
+            return summarySegmentRequest(
+              plan,
+              candidate,
+              commitments,
+              first.id,
+              0,
+              1,
+              true,
+            );
+          };
+          const beforeRestart = rebuild();
+          assert.equal(
+            beforeRestart.requestKey,
+            `summary:${frozen.plan.version}:${frozen.plan.source_hash}:0:1:${segment}`,
+          );
           assert.ok(segment > 0);
           assert.equal(packets.length, segment + 1);
           const originalCalls = requests();
@@ -298,6 +342,7 @@ for (const path of ["corrected", "exhausted", "proposal"] as const)
             assert.ok(partial.estimated_tokens <= partial.usable_input_tokens);
           }
           app = await reopen();
+          assert.deepEqual(rebuild(), beforeRestart);
           clock();
           held();
           assert.deepEqual(job(), first);
@@ -345,8 +390,47 @@ for (const path of ["corrected", "exhausted", "proposal"] as const)
               "previous_items",
             ] as const)
               assert.deepEqual(retry[key], packets[segment][key]);
-            assert.match(retry.previous_error!, /Root only/);
-            assert.match(retry.previous_error!, /COMPLETED/);
+            if (round === 0) {
+              const call = calls.calls.findLast(
+                (c) =>
+                  c.role === "summary" &&
+                  JSON.parse(userTexts(c.messages).at(-1)!).chunk ===
+                    segment + 1,
+              )!;
+              assert.equal(userTexts(call.messages).at(-1), beforeRestart.text);
+              assert.equal(call.system, frozen.plan.system);
+              const persisted = requests()[segment + 1];
+              assert.equal(
+                persisted.request_slot_id,
+                hash(
+                  JSON.stringify({
+                    scope: persisted.scope,
+                    loopID: first.id,
+                    purpose: "COMPACTION",
+                    generation: 0,
+                    identity: beforeRestart.requestKey,
+                  }),
+                ),
+              );
+              const stored = app.store.read<{ messages: AgentMessage[] }>(
+                persisted.request,
+              );
+              assert.equal(
+                userTexts(stored.messages).at(-1),
+                beforeRestart.text,
+              );
+            }
+            if (dual) {
+              assert.match(retry.previous_error!, /Missing: decisions\./);
+              assert.match(
+                retry.previous_error!,
+                /verbatim source_quote in constraint_sources or omit only invented rules/,
+              );
+              assert.ok(!retry.previous_error!.includes("recharge"));
+            } else {
+              assert.match(retry.previous_error!, /Root only/);
+              assert.match(retry.previous_error!, /COMPLETED/);
+            }
             assert.ok(!retry.previous_error!.includes(change));
           }
           const committed = job();
@@ -364,6 +448,7 @@ for (const path of ["corrected", "exhausted", "proposal"] as const)
           assert.deepEqual(progress().plan, frozen.plan);
           assert.deepEqual(app.store.read(first.progress_ref!), frozen);
           assert.equal(progress().candidate.previous_error, null);
+          assert.equal(progress().candidate.feedback, undefined);
           assert.equal(requests().length, frozen.plan.chunks.length + 1);
           assert.equal(
             new Set(requests().map((c) => c.request_slot_id)).size,

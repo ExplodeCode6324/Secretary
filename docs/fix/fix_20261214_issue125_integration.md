@@ -4,14 +4,20 @@
 
 Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的 DeepSeek V4.1 Flash。沿用[第一阶段用途与判据](fix_20261213_issue125_integration.md)和[九项验收](https://github.com/ExplodeCode6324/Secretary/issues/125)，按下文更新角色配置、版本及缺口。Core 负责产品与实测判读。通用设施、题包、正式运行与评分合同归 `ExplodeCode6324/secretary-benchmark` 的 `docs/fix/fix_20261214_issue8_formal.md` 及英文版。两仓均以 `main` 为目标。计划先交未参与调度或编写的本机 Claude Code 独立复核，按结论和 Master 授权推进。
 
-## P7 · 普通摘要同段反馈与诊断交接（R10 已修订待回审）
+## P7 · 普通摘要同段反馈与诊断交接（R11 计划通过，C7 本地候选）
 
-2026-12-15 HKT，Master 指定修复 benchmark #8 联调的硬阻断。Core `codex/benchmark8-p7-feedback` 从 [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) 的 `bc3dd949ab000e43e23d4339ffe3e0b3f53b4e81` 建独立检出，含 `main@9fe5ac3`。benchmark `codex/issue8-p7-diagnostic` 继承 `78cf64d5ff429d75dd8a2582be79c3a7ccc4f5e8`。两仓目标 `main`，保留当前主线和前序历史，先在独立树冻结。P7 更新下文的当前分支、冻结及交接范围，P5 及以前均为历史。此提交仅方案。调度送本机独立 Claude Code 审两仓准确提交、中英文方案和索引，记录意见、处置与回审，通过后按 Master 授权实施。后续实施复核、CI、终审、合并与实测分别登记。
+2026-12-15 HKT，Master 指定修复 benchmark #8 联调的硬阻断。Core `codex/benchmark8-p7-feedback` 从 [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) 的 `bc3dd949ab000e43e23d4339ffe3e0b3f53b4e81` 建独立检出，含 `main@9fe5ac3`。benchmark `codex/issue8-p7-diagnostic` 继承 `78cf64d5ff429d75dd8a2582be79c3a7ccc4f5e8`。两仓目标 `main`，保留当前主线和前序历史，先在独立树冻结。P7 更新下文的当前分支、冻结及交接范围，P5 及以前均为历史。[C7 实施记录](evidence/issue125-integration/p7-core.md)列出本地验证和剩余门槛。后续实施复核、CI、终审、合并与实测分别登记。
 
 **W06 证据和归因。** W01–06 全部封停只读，W05 本机诊断 GET 首错根因仍未知。W06 原版 ProkBot 请求缺 cap，benchmark 在预留前拒发，修订 P 未启动。Secretary 臂完成 9/34，维护前缀 65→88 停在 65。第 10 动作已交付、末条已领取未处理，benchmark 判效果 UNKNOWN，不重发。无选窗、无九项实测验收，正式执行和评分每臂各 0/108。
 
 - 模型两稿同为第 1/3 段。#11 旧项 2 缺 `decisions`。同稿新项 3 已有两条无匹配 `constraint_sources` 且逐字命中 0/2 的约束。Secretary 的 WorkItem 结构首错先返回，发出的通用反馈未点名字段或该来源要求。#14 补齐字段，内容不同的新项仍为 0/2，原生报 `SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT`。两稿事项分别 1590/4096、1668/3276 UTF-8 字节，benchmark 设生成上限 8192→16384 token。缺少引证本身不足以判错。未证明反馈导致二次失败、拒绝有误或更改反馈即可恢复。
 - Secretary 按本地估值 124510 > 109312 拒发 Main，原生作业 300 秒到期。benchmark 给唯一一次机会，实际启动 +3711 ms，在 5000 ms 内，再失败后封停。14 笔外发全完成，生命周期完整动作只含 13。禁止将其解释为上游拒绝、业务成功或未知动作可重放。
+
+### R11 · 独立计划回审
+
+本机 Claude Code 回审 Core `8fb77bf319a9d7db147e6f4575f77b440ec4926f` + benchmark `6a39c8a36957bf9de82b6327fcbc8d484a53cdc1`，结论 `PASS_PENDING_CI`。并列纠正路径、P 确定性切换、双臂已试零新增 W 均已通过。仅审调度提供的方案差异与流程说明，计数只作文本交叉核对。未审源码、测试、封存、前序证据正文、CI，未验证清单或字节上限。原文 SHA-256 `3dce8e18f4f632cfac84812f4dcadb87825b5bc509385f6c1e38759acaa70503`。
+
+R10 异议说明：调度核对原英文 B7.2 末段已有双臂已试只读要求，仍采纳建议在双语单列。新域补充交 B7。W05–06 证据保持两仓同文，由各自方案和索引链接。实施复核、CI 分列。
 
 ### C7 · 反馈和隔离验证
 
