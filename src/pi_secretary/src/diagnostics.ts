@@ -1,3 +1,4 @@
+import { abandonment, unknownCall } from "./model-recovery.ts";
 import { diagnosticsVersion } from "./api/diagnostics-version.ts";
 import { alignmentDiagnostics, evidenceRef } from "./alignment-diagnostics.ts";
 import { recallDiagnostics } from "./recall-diagnostics.ts";
@@ -320,6 +321,17 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       role:
         payload?.request_budget?.role ?? ctx.request_budget?.role ?? "unknown",
       state: call.state,
+      ...(ctx.purpose !== "ALIGNMENT" &&
+      ctx.request_budget?.generation_policy &&
+      unknownCall(store, call)
+        ? {
+            outcome_unknown: {
+              expected_call_revision: call.revision,
+              request_sha256: call.request.sha256,
+              abandonment_operation_id: abandonment(store, call),
+            },
+          }
+        : {}),
       model: payload?.evidence?.model_config ?? null,
       adapter_version: ctx.adapter_version,
       budget,

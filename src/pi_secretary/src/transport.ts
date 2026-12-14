@@ -1,3 +1,10 @@
+import {
+  abandonment,
+  requestLogicalKey,
+  transcript,
+  unknownOutcome,
+  unknownCall,
+} from "./model-recovery.ts";
 import { providerUsage, type ProviderUsage } from "./provider-usage.ts";
 import { previousRequestEvidence } from "./request-evidence-index.ts";
 import { residentInputIDs } from "./input-projection.ts";
@@ -53,6 +60,27 @@ import {
   PROCESS_INTERRUPTED,
 } from "./model-retry.ts";
 
+// Only the direct, non-redirecting fetch can prove that no connection
+// was made. A socket reset, a generic timeout or exception text cannot.
+function connectionFailed(error: unknown) {
+  if (!(error instanceof TypeError)) return false;
+  const cause = error.cause;
+  const errors = cause instanceof AggregateError ? cause.errors : [cause];
+  return (
+    errors.length > 0 &&
+    errors.every(
+      (e: NodeJS.ErrnoException) =>
+        (e?.syscall === "getaddrinfo" &&
+          ["ENOTFOUND", "EAI_AGAIN"].includes(e.code ?? "")) ||
+        (e?.syscall === "connect" &&
+          ["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"].includes(
+            e.code ?? "",
+          )) ||
+        e?.code === "UND_ERR_CONNECT_TIMEOUT",
+    )
+  );
+}
+
 // Only the actual fetch response can witness a payment refusal. Do not
 // infer it from a thrown status, a provider message, or an interrupted 2xx.
 async function rejectionBytes(response: Response) {
@@ -86,18 +114,9 @@ function savedResponse(message: AssistantMessage) {
   return replay;
 }
 type StreamContext = Parameters<StreamFn>[1];
-function transcript(context: StreamContext) {
-  return {
-    ...context,
-    messages: context.messages.map(({ timestamp, ...message }) => message),
-  };
-}
 function mismatch(callID: string): never {
   throw Error("BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH:" + callID);
 }
-const unknownOutcome = (callID: string) =>
-  "BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + callID;
-
 // A business slot is independent of the current policy. Look it up before
 // deriving a concrete key. Never reopen an unversioned slot for dispatch.
 function locateRequest(
@@ -118,14 +137,7 @@ function locateRequest(
   const slot = hash(JSON.stringify({ ...base, identity }));
   const body = hash(JSON.stringify(transcript(context)));
   const logicalKey = (budget: RequestBudget) =>
-    hash(
-      JSON.stringify({
-        slot,
-        body,
-        policy: budget.policy_id,
-        maxTokens: budget.effective_output_tokens,
-      }),
-    );
+    requestLogicalKey(slot, body, budget);
   let last: ModelCall | undefined;
   let frozen: RequestBudget | undefined;
   let saved: StreamContext | undefined;
@@ -153,12 +165,13 @@ function locateRequest(
       call.scope.session_id === scope.session_id &&
       call.scope.execution_id === scope.execution_id &&
       call.scope.task_id === scope.task_id &&
-      (call.error?.startsWith(unknownOutcome(call.id)) ||
-        (call.failure_kind === "TRANSIENT" &&
-          !call.retry_at &&
-          call.transport_attempt < 3))
-    )
-      unresolved = call.id;
+      call.state !== "IN_FLIGHT" &&
+      unknownCall(store, call)
+    ) {
+      if (!abandonment(store, call)) unresolved = call.id;
+      else if (call.request_slot_id === slot)
+        throw Error("BUDGET_MODEL_RECOVERY_ABANDONED:" + call.id);
+    }
     if (call.request_slot_id !== slot) {
       // Different chunks and retries share a maintenance loop. An unfinished
       // transport, an explicit ID or the same checkpoint cannot be skipped.
@@ -613,6 +626,7 @@ export function durableStream(
       let status: number | undefined,
         fetchStatus: number | undefined,
         fetchStarted = false,
+        notConnected = false,
         after: string | null = null,
         networkError: unknown;
       let refusal: Buffer | null = null;
@@ -658,10 +672,13 @@ export function durableStream(
               fetch: async (url, init) => {
                 try {
                   signal.throwIfAborted();
+                  if (fetchStarted) throw Error("MODEL_MULTIPLE_FETCH");
                   fetchStarted = true;
                   const response = await (options?.fetch ?? globalThis.fetch)(
                     url,
-                    init,
+                    purpose === "ALIGNMENT"
+                      ? init
+                      : { ...init, redirect: "error" },
                   );
                   // Capture a rejection before awaiting its body: cancellation
                   // during the read must not turn it into an unknown outcome.
@@ -672,6 +689,12 @@ export function durableStream(
                   after = response.headers.get("retry-after");
                   return response;
                 } catch (error) {
+                  notConnected =
+                    purpose !== "ALIGNMENT" &&
+                    !options?.fetch &&
+                    !fetchStatus &&
+                    !signal.aborted &&
+                    connectionFailed(error);
                   networkError = error;
                   throw error;
                 }
@@ -861,25 +884,34 @@ export function durableStream(
         if (current.state === "RESPONSE_SAVED") throw error; // Storage/observer failures must never resend saved success.
         const observed =
           purpose === "ALIGNMENT" ? (fetchStatus ?? status) : status;
-        const kind = transportFailure(
-          timeout.aborted ? timeout.reason : (networkError ?? error),
-          observed,
-          options?.signal?.aborted,
-        );
+        const kind =
+          notConnected && !options?.signal?.aborted
+            ? "TRANSIENT"
+            : transportFailure(
+                timeout.aborted ? timeout.reason : (networkError ?? error),
+                observed,
+                options?.signal?.aborted,
+              );
         const code = transportStatus(error, observed);
         const rejection =
           Number.isInteger(code) && code >= 400 && code <= 599 ? code : null;
         const witnessed = rejection !== null && rejection === fetchStatus;
-        // A dropped stream is not a refusal. Only an empty, witnessed
-        // rejection can be automatically retried against an external endpoint.
+        const refusalUnproven =
+          !witnessed ||
+          !!networkError ||
+          signal.aborted ||
+          (complete && !emptyRefusal(complete));
+        // A broken 2xx stream is unknown even if the SDK calls it a
+        // local parse error. Alignment retains its own rejection rules.
         const unresolved =
-          (kind === "TRANSIENT" ||
-            (kind === "CANCELLED" && fetchStarted && !witnessed)) &&
-          (purpose === "ALIGNMENT" || model.provider !== "fixture") &&
-          (!witnessed ||
-            !!networkError ||
-            signal.aborted ||
-            (complete && !emptyRefusal(complete)));
+          purpose === "ALIGNMENT"
+            ? (kind === "TRANSIENT" ||
+                (kind === "CANCELLED" && fetchStarted && !witnessed)) &&
+              refusalUnproven
+            : model.provider !== "fixture" &&
+              (fetchStarted || kind === "TRANSIENT" || kind === "PERMANENT") &&
+              !(notConnected && (!complete || emptyRefusal(complete))) &&
+              refusalUnproven;
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,

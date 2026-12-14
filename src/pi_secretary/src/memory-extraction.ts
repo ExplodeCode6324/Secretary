@@ -27,6 +27,7 @@ import type {
   Session,
 } from "./contracts.ts";
 import { hash, base, revise, type Store } from "./store.ts";
+import { unresolvedCall } from "./model-recovery.ts";
 import { durableStream } from "./transport.ts";
 import {
   extractionSourceKey,
@@ -477,16 +478,20 @@ export function retryExtractions(
             requestID,
       )!.payload,
     ).job_ids;
-  const jobs = store
-    .all<MemoryExtractionJob>("MemoryExtractionJob")
-    .filter(
-      (j) =>
-        j.session_id === sessionID &&
-        j.state === "FAILED" &&
-        !/COMPLETE_SOURCE_CAPACITY_BLOCKED|EXTRACTION_SEGMENT_LIMIT|SOURCE_MISSING|IDENTITY_AMBIGUOUS|ATTACHMENT_SOURCE_WITHDRAWN/.test(
-          j.error ?? "",
-        ),
-    );
+  const jobs = store.all<MemoryExtractionJob>("MemoryExtractionJob").filter(
+    (j) =>
+      j.session_id === sessionID &&
+      j.state === "FAILED" &&
+      // Batched extraction derives a new loop ID from the generation.
+      // Do not let requeue discard its last unresolved transport.
+      !(
+        j.call_id &&
+        unresolvedCall(store, store.get<ModelCall>("ModelCall", j.call_id))
+      ) &&
+      !/COMPLETE_SOURCE_CAPACITY_BLOCKED|EXTRACTION_SEGMENT_LIMIT|SOURCE_MISSING|IDENTITY_AMBIGUOUS|ATTACHMENT_SOURCE_WITHDRAWN/.test(
+        j.error ?? "",
+      ),
+  );
   const ids = jobs.map((j) => j.id);
   store.commit(
     jobs.map((j) =>

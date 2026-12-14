@@ -328,7 +328,7 @@ export type WorldClaimKind =
  * via the `definition` "MaintenanceControlCommand".
  */
 export type MaintenanceControlCommand =
-  CycleControlCommand | AlignmentRetryCommand;
+  CycleControlCommand | AlignmentRetryCommand | ModelCallAbandonCommand;
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
  * via the `definition` "AlignmentRetryCommand".
@@ -3290,6 +3290,11 @@ export interface DiagnosticsCall {
       | "max"
       | null;
   } | null;
+  outcome_unknown?: {
+    expected_call_revision: number;
+    request_sha256: string;
+    abandonment_operation_id: string | null;
+  };
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -3502,6 +3507,22 @@ export interface CycleControlCommand {
    */
   authorization_event_ids?: string[];
   request_id: string;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "ModelCallAbandonCommand".
+ */
+export interface ModelCallAbandonCommand {
+  request_id: string;
+  action: "abandon_model_call";
+  data_domain_id: string;
+  session_id: string;
+  loop_id: string;
+  call_id: string;
+  expected_call_revision: number;
+  request_sha256: string;
+  acknowledge_unresolved_debit: true;
+  note: string;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema

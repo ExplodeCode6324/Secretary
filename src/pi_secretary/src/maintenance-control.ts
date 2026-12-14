@@ -1,3 +1,8 @@
+import {
+  abandonmentID,
+  prepareAbandonment,
+  type ModelCallAbandon,
+} from "./model-recovery.ts";
 import { validate } from "./api/protocol.ts";
 import {
   prepareAlignmentRetry,
@@ -68,7 +73,8 @@ export type MaintenanceCommand = {
   authorization_event_ids?: string[];
   authorization_quote?: string;
 };
-export type OwnerMaintenanceCommand = MaintenanceCommand | AlignmentRetry;
+export type OwnerMaintenanceCommand =
+  MaintenanceCommand | AlignmentRetry | ModelCallAbandon;
 export type MaintenancePrincipal =
   { kind: "local-owner"; owner_id: string } | { kind: "main"; loop_id: string };
 function authorize(
@@ -80,12 +86,18 @@ function authorize(
   if (principal.kind === "local-owner") {
     const identity =
       store.all<import("./contracts.ts").CoreIdentity>("CoreIdentity")[0];
-    if (!identity || identity.owner_id !== principal.owner_id)
+    if (
+      !identity ||
+      identity.owner_id !== principal.owner_id ||
+      (command.action === "abandon_model_call" &&
+        command.data_domain_id !== identity.owner_id)
+    )
       throw Error("MAINTENANCE_OWNER_REQUIRED");
     return;
   }
   if (
     command.action === "retry_alignment" ||
+    command.action === "abandon_model_call" ||
     ["replan", "retry_merge", "repair_source"].includes(command.action)
   )
     throw Error("MAINTENANCE_OWNER_REQUIRED");
@@ -144,10 +156,24 @@ export function maintenanceControl(
 ) {
   if (command.action === "retry_alignment")
     validate("AlignmentRetryCommand", { ...command, request_id: operationKey });
+  else if (command.action === "abandon_model_call")
+    validate("ModelCallAbandonCommand", {
+      ...command,
+      request_id: operationKey,
+    });
   else shapeDefinition("MaintenanceControlArguments", command);
   authorize(store, sessionID, principal, command);
-  const operationID = stableID("maintenance-control:" + operationKey),
-    digest = hash(JSON.stringify({ sessionID, principal, command }));
+  const abandon = command.action === "abandon_model_call";
+  const parameters = {
+    sessionID,
+    principal,
+    command,
+    ...(abandon ? { operationKey } : {}),
+  };
+  const operationID = abandon
+      ? abandonmentID(command.call_id)
+      : stableID("maintenance-control:" + operationKey),
+    digest = hash(JSON.stringify(parameters));
   const prior = store.find<Operation>("Operation", operationID);
   if (prior) {
     if (prior.action.parameters_hash !== digest || !prior.receipt)
@@ -168,7 +194,7 @@ export function maintenanceControl(
       action: {
         action: "memory.maintenance.control",
         resource,
-        parameters_ref: store.put({ sessionID, principal, command }),
+        parameters_ref: store.put(parameters),
         parameters_hash: digest,
         expected_resource_revision: String(revision),
         intent_id: operationID,
@@ -183,6 +209,30 @@ export function maintenanceControl(
       effect: "APPLIED",
       error: null,
     };
+  }
+  if (command.action === "abandon_model_call") {
+    const { call, frame } = prepareAbandonment(store, sessionID, command);
+    const result = {
+      operation_id: operationID,
+      action: command.action,
+      call_id: call.id,
+      call_revision: call.revision,
+      loop_id: command.loop_id,
+      request_sha256: call.request.sha256,
+      acknowledge_unresolved_debit: command.acknowledge_unresolved_debit,
+    };
+    const decision = store.event(
+      "model.call_abandoned",
+      { ...result, parameters_hash: digest },
+      call.scope,
+      "MASTER_UI",
+    );
+    const receipt = { ...result, decision_event_id: decision.event_id };
+    store.commit(
+      [...frame, operation(call.id, command.expected_call_revision, receipt)],
+      [decision],
+    );
+    return receipt;
   }
   if (command.action === "retry_alignment") {
     const { frame, evidence } = prepareAlignmentRetry(

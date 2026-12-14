@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { contentText } from "@earendil-works/pi-ai";
 import {
   input,
@@ -59,24 +59,29 @@ function sse(content = "ok", usage: unknown = observed, finish = "stop") {
   );
 }
 const shared = roleModel(model, "synthetic").stream;
-function driver(replies: Response[]) {
+function driver(t: TestContext, replies: Response[]) {
   const bodies: Record<string, unknown>[] = [];
-  const stream: StreamFn = (m, c, o) =>
-    shared(m, c, {
-      ...o,
-      fetch: async (_url, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
-        const next = replies.shift();
-        assert(next, "unexpected dispatch");
-        return next;
-      },
-    });
-  return { stream, bodies };
+  // Leave the managed fetch in place so even a rejection is witnessed
+  // through the same path as a real SDK request.
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      const next = replies.shift();
+      assert(next, "unexpected dispatch");
+      return next;
+    },
+  );
+  return { stream: shared, bodies };
 }
 
 test("actual Pi SSE and diagnostic projections agree on every managed role including retry tiers", async (t) => {
   setEnv(t, calibration);
-  const { stream, bodies } = driver(Array.from({ length: 7 }, () => sse()));
+  const { stream, bodies } = driver(
+    t,
+    Array.from({ length: 7 }, () => sse()),
+  );
   await withApp(
     "a189-wire-",
     stream,
@@ -366,7 +371,7 @@ test("#127 e1 empty length, bad JSON, empty body, rejection and successful bound
     total_tokens: 4156,
     completion_tokens_details: { reasoning_tokens: 4096 },
   };
-  const { stream, bodies } = driver([
+  const { stream, bodies } = driver(t, [
     sse("", exhausted, "length"),
     sse(JSON.stringify({ items: [item] })),
     sse("{"),
@@ -444,6 +449,7 @@ test("#127 e1 empty length, bad JSON, empty body, rejection and successful bound
       assert.deepEqual(calls[1].budget?.generation_policy?.reduction_reasons, [
         "role_limit",
       ]);
+      assert.equal(calls[4].outcome_unknown, undefined);
       assert.equal(calls[4].usage.output_tokens, null);
       assert.equal(calls[4].usage.reasoning_tokens, null);
     },
