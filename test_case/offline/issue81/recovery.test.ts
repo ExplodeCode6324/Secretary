@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -135,9 +135,39 @@ test("missing/truncated referenced attachment fails Store.open; same-length corr
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+// Both crash helpers open the original image-capable runtime. Restoring
+// text-only defaults would change its identity while a claim is outstanding.
+function recoveryModel(t: TestContext) {
+  const prior = process.env.SECRETARY_VISION_BUDGET_PROFILES;
+  t.after(() => {
+    if (prior === undefined)
+      delete process.env.SECRETARY_VISION_BUDGET_PROFILES;
+    else process.env.SECRETARY_VISION_BUDGET_PROFILES = prior;
+  });
+  const model = {
+    ...fixtureModel,
+    input: ["text", "image"] as ("text" | "image")[],
+    contextWindow: 128000,
+  };
+  process.env.SECRETARY_VISION_BUDGET_PROFILES = JSON.stringify([
+    {
+      version: 1,
+      provider: model.provider,
+      api: model.api,
+      model: model.id,
+      baseUrl: model.baseUrl,
+      tokens_per_image: 8192,
+      max_side: 4096,
+      max_pixels: 4194304,
+      source: "Synthetic crash fixture",
+    },
+  ]);
+  return model;
+}
+
 for (const diagnostic of [false, true])
   for (const phase of ["before", "after"])
-    test(`SIGKILL ${phase} withdrawal frame (${diagnostic ? "repeated empty failures" : "preflight"}) leaves exactly one complete state on same-ID retry`, async () => {
+    test(`SIGKILL ${phase} withdrawal frame (${diagnostic ? "repeated empty failures" : "preflight"}) leaves exactly one complete state on same-ID retry`, async (t) => {
       const dir = fs.mkdtempSync(
           path.join(os.tmpdir(), "issue81-withdraw-crash-"),
         ),
@@ -163,9 +193,17 @@ for (const diagnostic of [false, true])
         child.on("exit", (_, signal) => r(signal)),
       );
       assert.equal(signal, "SIGKILL", output);
-      const frozen = JSON.parse(fs.readFileSync(info, "utf8")),
-        app = await App.open(data, {
-          model: { ...fixtureModel, contextWindow: 128000 },
+      const frozen = JSON.parse(fs.readFileSync(info, "utf8"));
+      if (phase === "before")
+        await assert.rejects(
+          App.open(data, {
+            model: { ...fixtureModel, contextWindow: 128000 },
+            stream: fixtureStream,
+          }),
+          /SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN/,
+        );
+      const app = await App.open(data, {
+          model: recoveryModel(t),
           stream: fixtureStream,
         }),
         s = new ApplicationService(app);
@@ -227,11 +265,11 @@ for (const diagnostic of [false, true])
       }
     });
 for (const phase of ["input", "checkpoint", "request"])
-  test(`SIGKILL image ${phase} replays original bytes and repairs exactly one input message`, async () => {
+  test(`SIGKILL image ${phase} replays original bytes and repairs exactly one input message`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue81-input-crash-")),
       data = path.join(dir, "data"),
       info = path.join(dir, "info.json"),
-      prior = process.env.SECRETARY_VISION_BUDGET_PROFILES;
+      model = recoveryModel(t);
     const child = spawn(
       process.execPath,
       [
@@ -251,25 +289,7 @@ for (const phase of ["input", "checkpoint", "request"])
       child.on("exit", (_, signal) => r(signal)),
     );
     assert.equal(signal, "SIGKILL", output);
-    const frozen = JSON.parse(fs.readFileSync(info, "utf8")),
-      model = {
-        ...fixtureModel,
-        input: ["text", "image"] as ("text" | "image")[],
-        contextWindow: 128000,
-      };
-    process.env.SECRETARY_VISION_BUDGET_PROFILES = JSON.stringify([
-      {
-        version: 1,
-        provider: model.provider,
-        api: model.api,
-        model: model.id,
-        baseUrl: model.baseUrl,
-        tokens_per_image: 8192,
-        max_side: 4096,
-        max_pixels: 4194304,
-        source: "Synthetic crash fixture",
-      },
-    ]);
+    const frozen = JSON.parse(fs.readFileSync(info, "utf8"));
     const app = await App.open(data, { model, stream: fixtureStream }),
       s = new ApplicationService(app);
     try {
@@ -304,8 +324,5 @@ for (const phase of ["input", "checkpoint", "request"])
       await s.close();
       await app.close();
       fs.rmSync(dir, { recursive: true, force: true });
-      if (prior === undefined)
-        delete process.env.SECRETARY_VISION_BUDGET_PROFILES;
-      else process.env.SECRETARY_VISION_BUDGET_PROFILES = prior;
     }
   });

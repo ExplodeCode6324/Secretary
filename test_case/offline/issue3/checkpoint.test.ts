@@ -11,6 +11,7 @@ import {
   type AgentMessage,
   type StreamFn,
 } from "../../../src/pi_secretary/src/model.ts";
+import { stableID } from "../../../src/pi_secretary/src/execution-utils.ts";
 import { id } from "../../../src/pi_secretary/src/store.ts";
 import type {
   Consciousness,
@@ -32,14 +33,22 @@ const item = {
   pending_owner: "MAIN",
 };
 
-for (const boundary of ["before-first", "after-first"] as const) {
-  test(`ISSUE3 checkpoint recovery repairs user provenance ${boundary} and keeps identical inputs distinct`, async () => {
+for (const boundary of [
+  "before-first",
+  "after-first",
+  "foreign-id",
+  "wrong-actor",
+  "wrong-input",
+] as const) {
+  test(`ISSUE3 checkpoint recovery ${boundary} preserves distinct input provenance`, async () => {
     const dir = fs.mkdtempSync(
       path.join(os.tmpdir(), "secretary-issue3-checkpoint-"),
     );
     const extractionSources: { id: string; role: string; text: string }[][] =
       [];
+    let sends = 0;
     const stream: StreamFn = (m, c) => {
+      sends++;
       const system = c.messages
         .filter((x) => x.role === "system")
         .map((x) => contentText(x.content))
@@ -75,11 +84,31 @@ for (const boundary of ["before-first", "after-first"] as const) {
         );
         if (inputEvent && !interrupted) {
           interrupted = true;
-          if (boundary === "after-first") {
-            // Simulate a pre-fix journal: the already persisted event has a random ID.
+          if (boundary === "after-first") commit(records, events, receipt);
+          if (
+            boundary === "foreign-id" ||
+            boundary === "wrong-actor" ||
+            boundary === "wrong-input"
+          ) {
+            // Keep the text identical while changing one input identity binding.
+            const saved = app.store.get<Context>(
+              "Context",
+              app.host.session.last_context_id!,
+            );
             commit(
               records,
-              events.map((event) => ({ ...event, event_id: id() })),
+              events.map((event) => ({
+                ...event,
+                ...(boundary === "foreign-id"
+                  ? { event_id: id() }
+                  : boundary === "wrong-actor"
+                    ? { actor: "HOST" as const }
+                    : {
+                        payload:
+                          saved.messages[saved.protected_from_index! + 2]
+                            .content,
+                      }),
+              })),
               receipt,
             );
           }
@@ -108,18 +137,48 @@ for (const boundary of ["before-first", "after-first"] as const) {
       app.store.commit = commit;
       await app.close();
       app = await App.open(dir, { model, stream });
-      await app.host.resume();
-      assert.equal(
-        app.host.session.state,
-        "IDLE",
-        app.host.session.recovery_error ?? "",
-      );
       const userSources = () =>
         app.store.logs.filter(
           (event) =>
             event.event_type === "main.message" &&
             app.store.read<AgentMessage>(event.payload).role === "user",
         );
+      const saved = userSources();
+      assert.equal(saved.length, boundary === "before-first" ? 0 : 1);
+      assert.equal(sends, 0);
+      await app.host.resume();
+      if (boundary !== "before-first" && boundary !== "after-first") {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt) await app.host.resume();
+          assert.equal(app.host.session.state, "RECOVERY_BLOCKED");
+          assert.match(
+            app.host.session.recovery_error ?? "",
+            /INPUT_EVENT_MISMATCH/,
+          );
+          assert.deepEqual(userSources(), saved);
+          assert.equal(sends, 0);
+          assert.equal(app.store.all("ModelCall").length, 0);
+          assert.deepEqual(
+            app.host.session.claimed_input_ids,
+            inputs.map((i) => i.id),
+          );
+          assert.equal(
+            app.store.bytes(checkpoint.raw_context).toString(),
+            checkpointBytes,
+          );
+        }
+        return;
+      }
+      assert.equal(
+        app.host.session.state,
+        "IDLE",
+        app.host.session.recovery_error ?? "",
+      );
+      assert.equal(sends, 1);
+      assert.deepEqual(
+        userSources().map((e) => e.event_id),
+        inputs.map((i) => stableID("main.input.message:" + i.id)),
+      );
       assert.equal(
         userSources().length,
         2,

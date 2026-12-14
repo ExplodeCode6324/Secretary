@@ -554,7 +554,7 @@ test(
             },
             { type: "toolCall", id: id(), name: "task_query", arguments: {} },
           ]);
-    const app = await App.open(dir, { model: fixtureModel, stream });
+    let app = await App.open(dir, { model: fixtureModel, stream });
     Object.defineProperty(app, "world", {
       value: {
         catalogPage: async () => {
@@ -606,6 +606,31 @@ test(
       assert.equal(
         saved.find((a) => a.id === liveTool.id)!.status,
         "succeeded",
+      );
+      const observed = finished.recent.filter((a) => a.kind === "tool");
+      const toolIDs = observed
+        .filter((a) => a.status === "running")
+        .map((a) => a.id)
+        .sort();
+      assert.equal(new Set(toolIDs).size, 4);
+      assert.deepEqual(
+        observed
+          .filter((a) => a.ended_at)
+          .map((a) => a.id)
+          .sort(),
+        toolIDs,
+      );
+      const durable = saved.filter((a) => a.kind === "tool");
+      assert.deepEqual(durable.map((a) => a.id).sort(), toolIDs);
+      assert(!JSON.stringify(durable).includes("PRIVATE_SYNTHETIC"));
+      await app.close();
+      app = await App.open(dir, { model: fixtureModel, stream });
+      const replayed = activityHistoryFor(app.store).page(
+        app.host.sessionID,
+      ).items;
+      assert.deepEqual(
+        replayed.filter((a) => a.kind === "tool"),
+        durable,
       );
     } finally {
       release.release();

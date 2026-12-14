@@ -1141,32 +1141,49 @@ export function recordInputMessages(
     "Context",
     this.session.last_context_id!,
   );
+  const claim = this.store.firstSequence("MainPromptSnapshot", loopID);
   if (
+    !claim ||
     context.loop_id !== loopID ||
     context.protected_from_index === undefined ||
     JSON.stringify(context.input_ids) !== JSON.stringify(batch.map((i) => i.id))
   )
     throw Error("INPUT_CLAIM_MISMATCH");
-  for (const [index, input] of batch.entries()) {
-    const eventID = stableID("main.input.message:" + input.id);
+  // Only a prefix of this claim's input events can have been persisted.
+  // A foreign ID in an occupied slot is a conflict, never a missing event.
+  const recorded = this.store.projectionFrames
+    .slice(claim - 1)
+    .flatMap((frame) => frame.log_records)
+    .filter(
+      (e) =>
+        e.event_type === "main.message" &&
+        e.scope.session_id === this.sessionID,
+    );
+  const ids = batch.map((input) => stableID("main.input.message:" + input.id));
+  const first = context.protected_from_index + 1;
+  for (const [index, eventID] of ids.entries()) {
+    const previous = this.store.eventById(eventID);
+    if (
+      previous?.event_id !== recorded[index]?.event_id ||
+      (previous &&
+        (previous.actor !== "MAIN" ||
+          previous.scope.task_id !== null ||
+          previous.scope.execution_id !== null ||
+          previous.payload.sha256 !==
+            context.messages[first + index].content.sha256))
+    )
+      throw Error("INPUT_EVENT_MISMATCH");
+    if (previous) this.store.bytes(previous.payload);
+  }
+  // Validate every occupied slot before repairing the missing suffix.
+  for (let index = recorded.length; index < ids.length; index++) {
     // Reuse the exact checked occurrence. Regenerating an attachment here
     // would bind it to a later journal boundary than its checkpoint.
     const message = this.store.read<AgentMessage>(
-      context.messages[context.protected_from_index + 1 + index].content,
+      context.messages[first + index].content,
     );
-    const previous = this.store.eventById(eventID);
-    if (previous) {
-      const saved = this.store.read<AgentMessage>(previous.payload);
-      if (
-        previous.event_type !== "main.message" ||
-        previous.scope.session_id !== this.sessionID ||
-        JSON.stringify(saved) !== JSON.stringify(message)
-      )
-        throw Error("INPUT_EVENT_MISMATCH");
-      continue;
-    }
     const event = this.store.event("main.message", message, scope, "MAIN");
-    event.event_id = eventID;
+    event.event_id = ids[index];
     this.store.commit([], [event]);
   }
 }
