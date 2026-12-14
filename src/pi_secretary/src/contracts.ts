@@ -720,12 +720,14 @@ export interface Context {
       "observed_usage" | "usage_derived_estimate" | "conservative_fallback";
     fallback_reason?: string | null;
     baseline_call_id?: string;
+    generation_policy?: GenerationPolicy;
   };
   source_context_id?: ID | null;
   compaction_job_id?: ID | null;
   protected_from_index?: number;
   current_authority_revision?: number | null;
   memory_snapshot_ref?: ObjectRef;
+  memory_message_ref?: ObjectRef;
 }
 /**
  * 逻辑消息；provider 扩展块由原始 context 对象保留。
@@ -770,6 +772,31 @@ export interface ObjectRef2 {
    */
   media_type: string;
 }
+export interface GenerationPolicy {
+  version: 1;
+  tier: "initial" | "retry";
+  initial_request_output_tokens: number;
+  retry_request_output_tokens: number | null;
+  deployment_context_window: number | null;
+  input_limit_tokens: number | null;
+  role_output_limit_tokens: number | null;
+  business_output_limit_tokens: number | null;
+  requested_reasoning:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  adapter_reasoning:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+  reasoning_fallback:
+    "model_unsupported" | "adapter_unsupported" | "off_unsupported" | null;
+  reasoning_token_limit: "unsupported";
+  reduction_reasons: (
+    | "business_limit"
+    | "role_limit"
+    | "model_limit"
+    | "half_window"
+    | "pi_context"
+  )[];
+  memory_layout_version?: 2;
+}
 /**
  * 模型传输生命周期；完整响应保存后才解析工具请求。
  */
@@ -798,6 +825,7 @@ export interface ModelCall {
   guidance_cutoff?: number;
   alignment_rejection_status?: number | null;
   alignment_rejection_source?: ("fetch" | "reported") | null;
+  request_slot_id?: Digest;
 }
 /**
  * 日志定位：main 至少 session；task 必须 task 与 execution；跨域见语义校验。
@@ -2191,6 +2219,9 @@ export interface MainPromptSnapshot {
   recall_ref?: ObjectRef;
   turn_context_message?: ObjectRef;
   turn_context_hash?: Digest;
+  memory_layout_version?: 2;
+  memory_snapshot_ref?: ObjectRef;
+  memory_message_ref?: ObjectRef;
 }
 /**
  * Master 待应用修改；payload 为 SettingsPayload，不是有效设置。

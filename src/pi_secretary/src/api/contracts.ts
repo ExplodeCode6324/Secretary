@@ -3138,6 +3138,36 @@ export interface DiagnosticsBudget {
     "observed_usage" | "usage_derived_estimate" | "conservative_fallback";
   fallback_reason?: string | null;
   baseline_call_id?: string;
+  generation_policy?: DiagnosticsGenerationPolicy;
+}
+/**
+ * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
+ * via the `definition` "DiagnosticsGenerationPolicy".
+ */
+export interface DiagnosticsGenerationPolicy {
+  version: 1;
+  tier: "initial" | "retry";
+  initial_request_output_tokens: number;
+  retry_request_output_tokens: number | null;
+  deployment_context_window: number | null;
+  input_limit_tokens: number | null;
+  role_output_limit_tokens: number | null;
+  business_output_limit_tokens: number | null;
+  requested_reasoning:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  adapter_reasoning:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
+  reasoning_fallback:
+    "model_unsupported" | "adapter_unsupported" | "off_unsupported" | null;
+  reasoning_token_limit: "unsupported";
+  reduction_reasons: (
+    | "business_limit"
+    | "role_limit"
+    | "model_limit"
+    | "half_window"
+    | "pi_context"
+  )[];
+  memory_layout_version?: 2;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -3151,6 +3181,7 @@ export interface DiagnosticsUsage {
   output_tokens: number | null;
   fallback_reason: string | null;
   validation?: "provider_prompt_checked" | "sdk_only" | "unavailable";
+  reasoning_tokens?: number | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema
@@ -3235,6 +3266,30 @@ export interface DiagnosticsCall {
   };
   projected_consciousness_revision?: number | null;
   current_authority_revision?: number | null;
+  stop_reason?:
+    | "stop"
+    | "length"
+    | "toolUse"
+    | "error"
+    | "aborted"
+    | "deferred"
+    | "pending"
+    | null;
+  wire_generation?: {
+    output_field: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+    output_tokens: number;
+    thinking_type: "enabled" | "disabled" | null;
+    reasoning_effort:
+      | "none"
+      | "off"
+      | "minimal"
+      | "low"
+      | "medium"
+      | "high"
+      | "xhigh"
+      | "max"
+      | null;
+  } | null;
 }
 /**
  * This interface was referenced by `ApiV1Definitions`'s JSON-Schema

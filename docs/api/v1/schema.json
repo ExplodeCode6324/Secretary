@@ -7965,6 +7965,9 @@
         },
         "baseline_call_id": {
           "type": "string"
+        },
+        "generation_policy": {
+          "$ref": "#/$defs/DiagnosticsGenerationPolicy"
         }
       },
       "required": [
@@ -7980,7 +7983,100 @@
         "policy_id",
         "deployment_limit_verified"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "generation_policy": {
+          "required": [
+            "role",
+            "catalog_context_window",
+            "catalog_max_output_tokens"
+          ],
+          "properties": {
+            "policy_id": {
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "requested_output_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "effective_output_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "catalog_context_window": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "catalog_max_output_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "summary",
+                      "alignment"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "generation_policy": {
+                    "properties": {
+                      "retry_request_output_tokens": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "generation_policy": {
+                    "properties": {
+                      "tier": {
+                        "const": "initial"
+                      },
+                      "retry_request_output_tokens": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "role": {
+                    "const": "main"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "generation_policy": {
+                    "not": {
+                      "required": [
+                        "memory_layout_version"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "DiagnosticsUsage": {
       "type": "object",
@@ -8052,6 +8148,14 @@
             "sdk_only",
             "unavailable"
           ]
+        },
+        "reasoning_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -8499,6 +8603,69 @@
             "null"
           ],
           "minimum": 1
+        },
+        "stop_reason": {
+          "enum": [
+            "stop",
+            "length",
+            "toolUse",
+            "error",
+            "aborted",
+            "deferred",
+            "pending",
+            null
+          ]
+        },
+        "wire_generation": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "output_field": {
+                  "enum": [
+                    "max_tokens",
+                    "max_completion_tokens",
+                    "max_output_tokens"
+                  ]
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "thinking_type": {
+                  "enum": [
+                    "enabled",
+                    "disabled",
+                    null
+                  ]
+                },
+                "reasoning_effort": {
+                  "enum": [
+                    "none",
+                    "off",
+                    "minimal",
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max",
+                    null
+                  ]
+                }
+              },
+              "required": [
+                "output_field",
+                "output_tokens",
+                "thinking_type",
+                "reasoning_effort"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -13940,6 +14107,131 @@
         "reason"
       ],
       "additionalProperties": false
+    },
+    "DiagnosticsGenerationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "tier": {
+          "enum": [
+            "initial",
+            "retry"
+          ]
+        },
+        "initial_request_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "retry_request_output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "deployment_context_window": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "input_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_output_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "business_output_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "requested_reasoning": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "adapter_reasoning": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            null
+          ]
+        },
+        "reasoning_fallback": {
+          "enum": [
+            "model_unsupported",
+            "adapter_unsupported",
+            "off_unsupported",
+            null
+          ]
+        },
+        "reasoning_token_limit": {
+          "const": "unsupported"
+        },
+        "reduction_reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "business_limit",
+              "role_limit",
+              "model_limit",
+              "half_window",
+              "pi_context"
+            ]
+          }
+        },
+        "memory_layout_version": {
+          "const": 2
+        }
+      },
+      "required": [
+        "version",
+        "tier",
+        "initial_request_output_tokens",
+        "retry_request_output_tokens",
+        "deployment_context_window",
+        "input_limit_tokens",
+        "role_output_limit_tokens",
+        "business_output_limit_tokens",
+        "requested_reasoning",
+        "adapter_reasoning",
+        "reasoning_fallback",
+        "reasoning_token_limit",
+        "reduction_reasons"
+      ]
     }
   },
   "oneOf": [
