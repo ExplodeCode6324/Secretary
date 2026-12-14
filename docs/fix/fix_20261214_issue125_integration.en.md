@@ -43,6 +43,8 @@ At Master's direction this section supersedes the three-tier order, the 100000-o
 
 B1 and B2 are resolved. Follow the reviewed diagnosis, resizing, neutral workload and stop rules and the P4 account and quota override. Isolated pinned-image loading, backoff timing, the #29 capability failure and offline inventory requirements are included. Both repositories may proceed with local implementation. No window has qualified. Independent implementation review, required CI on both candidate PRs and Master's final approval remain pending.
 
+**Execution update.** Master subsequently disabled thinking for all P4 workload roles on both arms. This supersedes the low reasoning setting above. The seven output tiers and independent judge are unchanged. See [P4 Core preparation](evidence/issue125-integration/p4-core.md). No window selected.
+
 ## P3 · 2026-12-14 · Private pair first, R3 plan passed
 
 Master prioritized Secretary and ProkBot. P3 revises the R2 schedule at Core `81bb2fa` and benchmark `d141d20`. Use **`issue8-private-pair-v1`** for this phase. The prior decision covers the original scope only. R-B and H2–H6 deliver the minimum tools and checks for this pair first. W → R-Core live → F → E → G → D cover the private pair. Prioritize affected #125 paths. R-Core tests Secretary alone at the shared window and delivers all nine decisions. Retain Core's Pi dependency, isolation, actual service identity, recovery, budget and independent grading checks.
