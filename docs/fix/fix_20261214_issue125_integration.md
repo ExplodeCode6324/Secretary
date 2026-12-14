@@ -75,4 +75,10 @@ R-Core 准备阶段就在 S 中声明以下三档，R-B、W、R-Core 实测与 F
 
 P 仅交计划与索引。后续回执放 `evidence/issue125-integration/`，以本轮阶段区分，双向链接中英文计划。`npm run docs:check` 首跑因 Pi 未检出出现两条 README 断链。按锁初始化 Pi 子模块 `16787ad5` 后，825 份 Markdown、6795 条链接、本地化及 `git diff --cached --check` 通过。本轮实现、实发、评分与 CI 均未执行。
 
-**R1 · CHANGES_REQUIRED。** 本机独立 Claude Code 审阅两仓完整中英计划、索引、Core 工作流及驱动门禁、benchmark #7 L、#189 读取器、X3/V 决定、评分读取器与测试/数据清单。Core `d0934d82b7f3d476d8deea74d5cc3f4f84e2c4dd`。复核者未能核实 benchmark HEAD，由执行者另核 `3877f3e604c9e062b33af38f587758bed7cf7824`。复核原文 SHA-256 `6e7114ba5f0f4ff36c1797b71ab3608d57255914dfddc8990944df8b35207208`。采纳 B1，新增 W、三窗预算及冻结前强制复验。B2 按 Master 后续原版优先授权落实。已补凭据隔离及脱敏口径。裁判路由、时长估算和每次发送核验归配套计划。计数与命令范围无阻断意见。回修后 825 份 Markdown、6797 条链接、本地化及 Git 空白检查通过。待独立回审。
+**R1 · CHANGES_REQUIRED。** 本机独立 Claude Code 审阅两仓完整中英计划、索引、Core 工作流及驱动门禁、benchmark #7 L、#189 读取器、X3/V 决定、评分读取器与测试/数据清单。Core `d0934d82b7f3d476d8deea74d5cc3f4f84e2c4dd`。复核者未能核实 benchmark HEAD，由执行者另核 `3877f3e604c9e062b33af38f587758bed7cf7824`。复核原文 SHA-256 `6e7114ba5f0f4ff36c1797b71ab3608d57255914dfddc8990944df8b35207208`。采纳 B1，新增 W、三窗预算及冻结前强制复验。B2 按 Master 后续原版优先授权落实。已补凭据隔离及脱敏口径。裁判路由、时长估算和每次发送核验归配套计划。计数与命令范围无阻断意见。回修后 825 份 Markdown、6797 条链接、本地化及 Git 空白检查通过。提交独立回审。
+
+**R2 · PASS_PENDING_CI，PLAN 已通过。** 本机独立 Claude Code 通读两仓中英计划，核对索引相关行及 Core 复核工作流，补充说明复读常规开发与复核工作流。B1、B2 已解决，无阻断意见。复核 Core `d50dab720ae0347c34d4dd453c119a51c0e05eeb`。benchmark `93fd1b8d9f05a82d403eb85c6197a96cce7b74e2` 由调度核实，复核者依此判定，执行者另核一致。复核与补充说明 SHA-256 分别为 `0f9e5feb1274c221c61291cbf6dfffc70db9933ed03e45e4b3ed4b4b13839252`、`56d34d7ff01965071925ccacaf77e951e6fa59ca7bc02059ac0ecbb2c94ec44a`。本回执未改已审方案，方案变更须回审。
+
+- 补充说明已撤回 R2 末尾等待计划分支 CI 的意见。两仓登记复核记录及索引后，即可按 Master 对 #8 的授权本地实施。两仓候选 PR 的必需 CI 仍须在合并前通过，实施独立复核与 Master 终审待办。
+- 执行意见全部采纳。W 中如修改 Secretary 产品或驱动，生成新 S，由 benchmark 重新固定并重做 W。配套计划 §7 估时计入 W 串行时间。启用后备版本时说明三系统的可比性。
+- 计划内测试均保留，包括 R-B 校准、最小实发适配、三系统 W、按 W 选窗的 R-Core 实测、F 确认及必要复验后冻结、E 和评分逐次发送核验、Core 正确性、记忆回归、文档检查及两仓候选 PR CI。
