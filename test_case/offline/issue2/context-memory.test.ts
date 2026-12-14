@@ -134,7 +134,12 @@ test("INV-01 C06 complete provider response is durable before consumer receives 
     const saved = app.store.all<ModelCall>("ModelCall").at(-1)!;
     assert.equal(saved.state, "RESPONSE_SAVED");
     assert(saved.response);
-    assert.deepEqual(app.store.read(saved.response), await response.result());
+    const delivered = await response.result();
+    assert(!("secretary_raw_usage" in delivered));
+    assert.deepEqual(app.store.read(saved.response), {
+      ...delivered,
+      secretary_raw_usage: null,
+    });
     assert.equal((await response.result()).stopReason, "toolUse");
   });
 });

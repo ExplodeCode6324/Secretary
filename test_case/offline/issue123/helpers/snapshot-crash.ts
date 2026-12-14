@@ -14,6 +14,9 @@ app.store.commit = ((records, ...args) => {
       const copy = { ...r };
       delete copy.turn_context_message;
       delete copy.turn_context_hash;
+      delete copy.memory_layout_version;
+      delete copy.memory_snapshot_ref;
+      delete copy.memory_message_ref;
       return copy;
     });
   const value = commit(records, ...args);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeContext } from "@earendil-works/pi-ai";
+import { spawnSync } from "node:child_process";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import { thinkingPreview } from "../../../src/pi_secretary/src/thinking-preview.ts";
 import { timelineFor } from "../../../src/pi_secretary/src/timeline.ts";
@@ -12,14 +12,12 @@ import {
   fixtureModel,
   replyStream,
 } from "../../../src/pi_secretary/src/model.ts";
-import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
-import { id, revise } from "../../../src/pi_secretary/src/store.ts";
+import { id } from "../../../src/pi_secretary/src/store.ts";
 import type {
   Context,
   ModelCall,
 } from "../../../src/pi_secretary/src/contracts.ts";
-import { fixture } from "../issue9/helpers.ts";
 
 test("I1: segmentation consumes only the display prefix and one lookahead", () => {
   const original = Intl.Segmenter.prototype.segment;
@@ -152,58 +150,76 @@ test("I1: collided historical failure follows the real reply and executed tool",
   }
 });
 
-test("I1: replay keeps a process-interrupted attempt interrupted while retrying", () =>
-  fixture(async (f) => {
-    f.app.host.accept("seed frozen transport request");
-    await f.app.host.drain();
-    const call = f.app.store.all<ModelCall>("ModelCall").at(-1)!;
-    const context = f.app.store.get<Context>("Context", call.context_id);
-    f.app.store.commit([
-      revise(call, { state: "IN_FLIGHT", response: null, completed_at: null }),
-    ]);
-    await f.restart();
+test("I1: replay keeps a process-interrupted attempt interrupted while retrying", async () => {
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "secretary-issue80-interrupt-"),
+  );
+  const child = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "test_case/offline/issue80/interrupted.ts", dir],
+    { encoding: "utf8" },
+  );
+  assert.equal(child.status, 37, child.stderr);
+  let sends = 0;
+  const app = await App.open(dir, {
+    model: fixtureModel,
+    stream: () => {
+      sends++;
+      return replyStream([{ type: "text", text: "retry succeeds" }]);
+    },
+  });
+  try {
+    const call = app.store.all<ModelCall>("ModelCall").at(-1)!;
+    const context = app.store.get<Context>("Context", call.context_id);
+    assert.equal(call.state, "IN_FLIGHT");
+    assert.equal(app.host.session.active_loop_id, context.loop_id);
+    assert.equal(app.host.session.last_context_id, context.source_context_id);
     assert.equal(
-      activityHistoryFor(f.app.store).selected(f.app.host.sessionID, [
+      activityHistoryFor(app.store).selected(app.host.sessionID, [
         "model:" + call.id,
       ])[0].status,
       "interrupted",
     );
     let observed = false;
-    retryRuntime.set(f.app.store, {
+    retryRuntime.set(app.store, {
       wait: async () => {
         observed = true;
-        const interrupted = f.app.store.get<ModelCall>("ModelCall", call.id);
+        const interrupted = app.store.get<ModelCall>("ModelCall", call.id);
         assert.equal(interrupted.state, "INTERRUPTED");
         assert.equal(interrupted.failure_kind, "TRANSIENT");
         assert.equal(interrupted.error, "PROCESS_INTERRUPTED");
-        const row = activityHistoryFor(f.app.store).selected(
-          f.app.host.sessionID,
-          ["model:" + call.id],
-        )[0];
+        const row = activityHistoryFor(app.store).selected(app.host.sessionID, [
+          "model:" + call.id,
+        ])[0];
         assert.equal(row.status, "interrupted");
         assert.equal(row.phase, "模型调用结果未记录");
       },
     });
-    const resume = durableStream(
-      f.app.store,
-      () => replyStream([{ type: "text", text: "retry succeeds" }]),
-      call.scope,
-      context.loop_id,
-      context.purpose,
-      { resumeCallID: call.id },
+    await app.host.drain();
+    assert.equal(
+      app.host.session.state,
+      "IDLE",
+      app.host.session.recovery_error ?? "",
     );
-    await (
-      await resume(fixtureModel, normalizeContext({ messages: [] }))
-    ).result();
+    assert.equal(sends, 1);
+    const attempts = app.store.all<ModelCall>("ModelCall");
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[1].transport_attempt, 2);
+    assert.equal(attempts[1].logical_key, call.logical_key);
+    assert.deepEqual(attempts[1].request, call.request);
     assert(observed);
     assert.equal(
-      f.app.store.all<ModelCall>("ModelCall").at(-1)!.state,
+      app.store.all<ModelCall>("ModelCall").at(-1)!.state,
       "RESPONSE_SAVED",
     );
     assert.equal(
-      activityHistoryFor(f.app.store).selected(f.app.host.sessionID, [
+      activityHistoryFor(app.store).selected(app.host.sessionID, [
         "model:" + call.id,
       ])[0].status,
       "interrupted",
     );
-  }));
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

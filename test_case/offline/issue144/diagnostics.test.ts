@@ -350,7 +350,10 @@ test("maintenance supplement selection, slices, progress and summary calls remai
     app.host.accept("Master " + SECRET);
     await app.host.drain();
     await app.host.compact();
-    const job = app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+    const job = app.store
+      .all<CompactionJob>("CompactionJob")
+      .findLast((j) => j.mode === "WORKING_MEMORY")!;
+    assert.equal(job.state, "COMMITTED");
     assert(job.supplement_ref);
     const owner = query(app, { id: job.id }).items[0];
     assert.equal(owner.metadata.kind, "maintenance");

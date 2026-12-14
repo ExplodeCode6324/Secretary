@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { contentText, normalizeContext } from "@earendil-works/pi-ai";
+import { contentText, normalizeContext, Type } from "@earendil-works/pi-ai";
 import {
   Store,
   base,
@@ -16,6 +16,7 @@ import { saveContext } from "../../../src/pi_secretary/src/context.ts";
 import {
   WORKING_MEMORY_PREFIX,
   canonicalHeader,
+  workingMemoryMessage,
   buildCompaction,
   projectContext,
 } from "../../../src/pi_secretary/src/context-projection.ts";
@@ -341,7 +342,7 @@ test("projectContext applies an existing crop mapping only on an exact prefix", 
       consciousness: cs,
       messages,
     });
-    assert.deepEqual(out, [sys, u1, u2, r2]);
+    assert.deepEqual(out, [sys, u1, u2, r2, workingMemoryMessage(cs, store)]);
     // Repeated projection is stable.
     assert.deepEqual(
       projectContext({ store, sessionID, consciousness: cs, messages }),
@@ -359,7 +360,7 @@ test("projectContext applies an existing crop mapping only on an exact prefix", 
         consciousness: cs,
         messages: changed,
       }),
-      changed,
+      [...changed, workingMemoryMessage(cs, store)],
     );
   });
 });
@@ -418,7 +419,8 @@ test("projectContext keeps one current header, drops stale attested headers, kee
     });
     assert.deepEqual(twice, out);
     // Once the current header has host evidence, a later revision replaces it.
-    seedHeaderEvidence(store, sessionID, out[1], 4);
+    assert.deepEqual(out.at(-1), workingMemoryMessage(cs, store));
+    seedHeaderEvidence(store, sessionID, out.at(-1)!, 4);
     const cs5 = { ...cs, revision: 5 };
     const later = projectContext({
       store,
@@ -500,7 +502,9 @@ test("a real input equal to the canonical header keeps one host header across re
     );
     const readback = store.read<AgentMessage[]>(saved.raw_context);
     assert.equal(readback.length, 3);
-    const inputBack = readback[2];
+    const inputBack = readback[1];
+    assert.deepEqual(inputBack, inputMsg);
+    assert.deepEqual(readback[2], workingMemoryMessage(cs, store));
     const p4 = projectContext({
       store,
       sessionID,
@@ -516,7 +520,7 @@ test("a real input equal to the canonical header keeps one host header across re
       1,
     );
     // Evidence on independently parsed objects after a revision advance.
-    const headerBack = readback[1];
+    const headerBack = readback[2];
     seedHeaderEvidence(store, sessionID, headerBack, 4);
     const readback2 = store.read<AgentMessage[]>(saved.raw_context);
     const cs5 = { ...cs, revision: 5 };
@@ -528,7 +532,7 @@ test("a real input equal to the canonical header keeps one host header across re
     });
     assert.equal(p5.length, 3);
     assert.equal(
-      p5.filter((message) => message === readback2[2]).length,
+      p5.filter((message) => message === readback2[1]).length,
       1,
       "input preserved after revision advance",
     );
@@ -539,7 +543,7 @@ test("a real input equal to the canonical header keeps one host header across re
     );
     assert.equal(
       p5.filter(
-        (message) => message !== readback2[2] && flat(message) === canonical4,
+        (message) => message !== readback2[1] && flat(message) === canonical4,
       ).length,
       1,
       "exactly one host header remains after revision advance",
@@ -550,8 +554,8 @@ test("a real input equal to the canonical header keeps one host header across re
 
 test("projectContext reads no Context bodies when there are no stale-header candidates", async () => {
   await withStore(async (store, sessionID) => {
-    // (a) disabled: legacy consciousness never normalizes.
-    const disabledCS = consciousness(sessionID, {});
+    // (a) Even before the first summary there is one host header.
+    const freshCS = consciousness(sessionID, {});
     const legacy = userMessage(WORKING_MEMORY_PREFIX + "legacy header", 0);
     const m1 = [systemMessage("p"), legacy];
     // (b) enabled, no prefix-shaped candidates at all.
@@ -567,7 +571,7 @@ test("projectContext reads no Context bodies when there are no stale-header cand
       memory_updated_at: now(),
       memory_source_ref: store.put([]),
     });
-    // (c) canonical-only: the only header-shaped message is the current one.
+    // (c) Canonical text alone carries no authority to remove an occurrence.
     const canonical2 = canonicalHeader(consciousness(sessionID));
     const m3 = [systemMessage("p"), userMessage(canonical2, 123)];
     // (d) a stale header with honest host evidence resolves without body reads.
@@ -581,7 +585,7 @@ test("projectContext reads no Context bodies when there are no stale-header cand
     const out1 = projectContext({
       store,
       sessionID,
-      consciousness: disabledCS,
+      consciousness: freshCS,
       messages: m1,
     });
     const out2 = projectContext({
@@ -606,15 +610,16 @@ test("projectContext reads no Context bodies when there are no stale-header cand
     // Scenario sanity: behavior is unchanged without body reads.
     assert.deepEqual(
       out1,
-      m1,
-      "disabled normalization leaves messages untouched",
+      [...m1, workingMemoryMessage(freshCS, store)],
+      "the first header follows all unverified historical text",
     );
     assert.equal(countText(out2, canonical2), 1, "header still injected");
     assert.equal(
       countText(out3, canonical2),
-      1,
-      "canonical header replaced only",
+      2,
+      "a matching unmarked message survives alongside the host header",
     );
+    assert.deepEqual(out3, [...m3, workingMemoryMessage(enabledCS, store)]);
     assert.equal(
       countText(out4, staleText),
       0,
@@ -668,10 +673,11 @@ test("buildCompaction keeps the least aggressive cut within target and preserves
     for (const text of ["turn one", "turn two", "turn three"])
       assert.equal(countText(result.replacement, text), 1);
     // Protected tail stays verbatim, with no index skew after replacement.
-    assert.deepEqual(
-      result.projected.slice(result.replacement.length),
-      messages.slice(result.source.length),
-    );
+    assert.deepEqual(result.projected, [
+      ...result.replacement,
+      workingMemoryMessage(cs, store),
+      ...messages.slice(result.source.length),
+    ]);
     assert.ok(hasMarker(result.projected, "ASSISTANT_R3"));
     assert.ok(!hasMarker(result.projected, "ASSISTANT_R1"));
     assert.ok(hasMarker(result.projected, "ASSISTANT_R4"));
@@ -687,7 +693,16 @@ test("buildCompaction keeps the least aggressive cut within target and preserves
       },
     };
     assert.deepEqual(
-      projectContext({ store, sessionID, consciousness: cs2, messages }),
+      projectContext({
+        store,
+        sessionID,
+        consciousness: cs2,
+        messages,
+        layout: {
+          header: workingMemoryMessage(cs2, store),
+          protectedFromIndex: 7,
+        },
+      }),
       result.projected,
     );
   });
@@ -721,13 +736,31 @@ test("buildCompaction never splits a tool pair at the protected boundary", async
       model,
     });
     assert.ok(result, "a crop candidate exists");
-    // The straddling call and result stay together in the protected region.
+    // An explicit frozen boundary through a group must be refused. Without
+    // an active layout the candidate may move the cut back before the call.
+    assert.throws(
+      () =>
+        buildCompaction({
+          store,
+          sessionID,
+          consciousness: cs,
+          messages,
+          protectedFromIndex: 5,
+          layout: {
+            header: workingMemoryMessage(cs, store),
+            protectedFromIndex: 5,
+          },
+          model,
+        }),
+      /PROMPT_CHECKPOINT_MISMATCH: tool boundary/,
+    );
     assert.ok(!result.source.includes(call));
     assert.ok(result.source.length <= 4);
-    assert.deepEqual(
-      result.projected.slice(result.replacement.length),
-      messages.slice(result.source.length),
-    );
+    assert.deepEqual(result.projected, [
+      ...result.replacement,
+      workingMemoryMessage(cs, store),
+      ...messages.slice(result.source.length),
+    ]);
     const callIndex = result.projected.indexOf(call);
     const resultIndex = result.projected.indexOf(toolResult);
     assert.ok(callIndex >= 0 && resultIndex === callIndex + 1);
@@ -966,7 +999,16 @@ test("buildCompaction re-compacts an evolved checkpoint while keeping the newest
       },
     };
     assert.deepEqual(
-      projectContext({ store, sessionID, consciousness: cs2, messages }),
+      projectContext({
+        store,
+        sessionID,
+        consciousness: cs2,
+        messages,
+        layout: {
+          header: workingMemoryMessage(cs2, store),
+          protectedFromIndex: 7,
+        },
+      }),
       result.projected,
     );
   });
@@ -1166,16 +1208,17 @@ test("partial same-text Input history cannot adopt generated headers after JSON/
     }
     const invalidCS = { ...cs, id: undefined } as unknown as Consciousness;
     const raw = [userMessage(canonical, 1)];
-    assert.deepEqual(
-      projectContext({
-        store,
-        sessionID,
-        consciousness: invalidCS,
-        messages: raw,
-      }),
-      raw,
-      "missing ownership identity must fail conservatively without inserting/removing messages",
+    assert.throws(
+      () =>
+        projectContext({
+          store,
+          sessionID,
+          consciousness: invalidCS,
+          messages: raw,
+        }),
+      /MEMORY_SNAPSHOT_MISMATCH/,
     );
+    assert.deepEqual(raw, [userMessage(canonical, 1)]);
   });
 });
 
@@ -1230,5 +1273,76 @@ test("persisted host header identity survives Pi conversion but is omitted from 
         /SYNTHETIC_PAYLOAD_CAPTURE_COMPLETE/,
       );
     }
+  });
+});
+
+test("M1: the first fitting crop reserves 8192 even when Pi tools are only in the transcript", async (t) => {
+  const previous = process.env;
+  process.env = {
+    ...previous,
+    SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "8192",
+    SECRETARY_MAIN_CONTEXT_WINDOW: "100000",
+  };
+  t.after(() => {
+    process.env = previous;
+  });
+  await withStore((store, sessionID) => {
+    const profile = {
+      ...fixtureModel,
+      contextWindow: 100000,
+      maxTokens: 16384,
+    };
+    const [sys] = normalizeContext({
+      systemPrompt: "Fixed",
+      messages: [],
+      tools: [
+        { name: "read", description: "query", parameters: Type.Object({}) },
+      ],
+    }).messages;
+    const [a, b, c, tail] = ["first", "second", "third", "protected"].map(
+      (text) => inputMessage(store, seedInput(store, sessionID, text)),
+    );
+    const cs = consciousness(sessionID, {
+      memory_source_ref: store.put([]),
+      covered_event_sequence: 0,
+    });
+    const header = workingMemoryMessage(cs, store);
+    const suffix = assistantMessage("latest reply");
+    const boundary = [sys, a, b, assistantMessage(""), c, suffix, header, tail];
+    const n =
+      Math.floor(82712 * 0.3) +
+      1 -
+      requestBudget(profile, boundary).estimated_tokens;
+    const middle = assistantMessage("m".repeat(n));
+    boundary[3] = middle;
+    const exact = requestBudget(profile, boundary);
+    assert.equal(exact.usable_input_tokens, 82712);
+    assert.equal(exact.estimated_tokens, Math.floor(82712 * 0.3) + 1);
+    assert(exact.occupancy > 0.3);
+    assert(
+      requestBudget(profile, boundary, { maxTokens: 4096 }).occupancy < 0.3,
+    );
+    const messages = [
+      sys,
+      a,
+      assistantMessage("a".repeat(31000)),
+      b,
+      middle,
+      c,
+      suffix,
+      tail,
+    ];
+    qualifyCrop(store, sessionID, cs, messages);
+    const crop = buildCompaction({
+      store,
+      sessionID,
+      consciousness: cs,
+      messages,
+      model: profile,
+      protectedFromIndex: 7,
+      layout: { header, protectedFromIndex: 7 },
+    });
+    assert(crop?.targetReached);
+    assert.deepEqual(crop.projected, [sys, a, b, c, suffix, header, tail]);
   });
 });

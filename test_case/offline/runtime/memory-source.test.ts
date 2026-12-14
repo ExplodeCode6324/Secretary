@@ -161,7 +161,12 @@ test("compaction includes assistant-only promises despite display metadata and e
       app.store.bytes(memory.pending_raw_refs[0]).equals(originalBytes),
       "do not rewrite source objects",
     );
-    const job = app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+    const job = app.store.get<CompactionJob>(
+      "CompactionJob",
+      after.last_job_id!,
+    );
+    assert.equal(job.mode, "WORKING_MEMORY");
+    assert.equal(job.state, "COMMITTED");
     assert(job.covered_event_ids.includes(assistantEvent.event_id));
   } finally {
     await app.close();

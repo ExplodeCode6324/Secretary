@@ -65,7 +65,10 @@ test("ordinary retry explains a missing constraint only until the next response"
       );
     };
     await input(f.app, quote);
-    const job = () => f.app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+    const job = () =>
+      f.app.store
+        .all<CompactionJob>("CompactionJob")
+        .findLast((j) => j.mode === "WORKING_MEMORY")!;
     for (let n = 1; n <= 2; n++) {
       if (n === 2) await advanceRetryClock(f.app, 600);
       await f.app.host.compact(n === 1);
@@ -106,6 +109,7 @@ test("ordinary retry explains a missing constraint only until the next response"
       committed.validation_errors.join(" "),
     );
     assert.equal(committed.attempt, 3);
+    assert.equal(memory(f.app).last_job_id, committed.id);
     assert.ok(
       committed.validation_errors.every(
         (e) => e === invalid || e === "Error: " + invalid,

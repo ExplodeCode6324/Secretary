@@ -227,7 +227,7 @@ for (const phase of ["snapshot", "checkpoint"] as const) {
     });
 }
 
-test("pre-123 snapshot resumes without synthesizing a carrier", async () => {
+test("pre-123 active snapshot blocks recovery without synthesizing a carrier or sending", async () => {
   const { spawnSync } = await import("node:child_process");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue123-legacy-"));
   const child = spawnSync(
@@ -251,14 +251,21 @@ test("pre-123 snapshot resumes without synthesizing a carrier", async () => {
     },
   });
   try {
+    const before = app.store.all("MainPromptSnapshot");
+    assert.equal(before.length, 1);
+    assert(!("turn_context_message" in before[0]));
+    const claimed = app.host.session.claimed_input_ids;
+    assert.equal(claimed.length, 1);
     await app.host.drain();
-    assert.equal(app.host.session.state, "IDLE");
-    assert(calls.length);
-    assert(
-      calls.every((messages) =>
-        messages.every((m) => !("secretary_turn_context" in m)),
-      ),
+    assert.equal(app.host.session.state, "RECOVERY_BLOCKED");
+    assert.match(
+      app.host.session.recovery_error ?? "",
+      /MAIN_MEMORY_LAYOUT_UNSUPPORTED/,
     );
+    assert.deepEqual(app.host.session.claimed_input_ids, claimed);
+    assert.deepEqual(app.store.all("MainPromptSnapshot"), before);
+    assert.equal(app.store.all("ModelCall").length, 0);
+    assert.equal(calls.length, 0);
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -38,7 +38,10 @@ import {
   mergeExtraction,
 } from "../../../src/pi_secretary/src/memory-extraction.ts";
 import { revise } from "../../../src/pi_secretary/src/store.ts";
-import { projectContext } from "../../../src/pi_secretary/src/context-projection.ts";
+import {
+  projectContext,
+  workingMemoryMessage,
+} from "../../../src/pi_secretary/src/context-projection.ts";
 import { putEvidence } from "../../../src/pi_secretary/src/evidence.ts";
 import {
   authenticatedIdentityHash,
@@ -47,12 +50,16 @@ import {
 async function fixture(
   run: (app: App, s: ApplicationService, attachmentID: string) => Promise<void>,
   noisy = false,
+  modelLimits: Partial<
+    Pick<typeof fixtureModel, "maxTokens" | "contextWindow">
+  > = {},
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue81-input-"));
   const model = {
     ...fixtureModel,
     input: ["text", "image"] as ("text" | "image")[],
     contextWindow: 128000,
+    ...modelLimits,
   };
   const prior = process.env.SECRETARY_VISION_BUDGET_PROFILES;
   process.env.SECRETARY_VISION_BUDGET_PROFILES = JSON.stringify([
@@ -609,8 +616,7 @@ test("crop frozen before HANDLED retains the authenticated current stub without 
       consciousness: { ...cs, context_compaction: mapping },
       messages: [stub, tail],
     });
-    assert.equal(projected.length, 1);
-    assert.deepEqual(projected[0], stub);
+    assert.deepEqual(projected, [stub, workingMemoryMessage(cs, app.store)]);
     assert.equal(imageLeaves(projected).length, 0);
     assert.equal(imageLeaves(app.store.read(mapping.messages_ref)).length, 1);
     const forged = structuredClone(stub) as any;
@@ -689,3 +695,50 @@ test("capacity revalidation uses K=0 and the next isolated image batch", () =>
       5,
     );
   }));
+
+test("M1: image admission excludes tools, then the protected full-image request reserves the actual tool set", async (t) => {
+  const prior = process.env;
+  process.env = {
+    ...prior,
+    SECRETARY_MAIN_CONTEXT_WINDOW: "100000",
+    SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "8192",
+    SECRETARY_WORLD_RECALL: "on",
+  };
+  t.after(() => {
+    process.env = prior;
+  });
+  await fixture(
+    async (app, _service, attachment) => {
+      const { host, store } = app;
+      assert.throws(
+        () => host.accept("a".repeat(80000), id(), "MASTER", [attachment]),
+        /CAPACITY_BLOCKED/,
+      );
+      assert.equal(store.all("Input").length, 0);
+      const input = host.accept("Describe only.", id(), "MASTER", [attachment]);
+      await host.drain();
+      assert.equal(
+        host.session.state,
+        "IDLE",
+        host.session.recovery_error ?? "",
+      );
+      const requests = store
+        .all<Context>("Context")
+        .filter(
+          (c) => c.capture_kind === "MODEL_REQUEST" && c.purpose === "MAIN",
+        );
+      assert.equal(requests.length, 1);
+      const [request] = requests;
+      assert.deepEqual(request.input_ids, [input.id]);
+      assert.equal(imageLeaves(store.read(request.raw_context)).length, 1);
+      const budget = request.request_budget!;
+      assert(budget.vision_profile_id);
+      assert.equal(budget.effective_output_tokens, 8192);
+      assert.equal(budget.usable_input_tokens, 82712);
+      assert.equal(budget.tool_reserve_tokens, 4096);
+      assert.equal(budget.count_source, "conservative_fallback");
+    },
+    false,
+    { contextWindow: 100000, maxTokens: 16384 },
+  );
+});
