@@ -7,12 +7,21 @@ import {
   assertActiveSourceEvents,
   attachmentTag,
 } from "./attachment-form.ts";
+import { terminal } from "./execution-utils.ts";
 import { activitiesFor } from "./activity.ts";
 import { Store, base, hash, id, now, revise, shape } from "./store.ts";
 import type { Stored } from "./store.ts";
 import type { Host } from "./host.ts";
 import type { World } from "./world.ts";
 import type {
+  AlignmentJob,
+  AlignmentSchedule,
+  CompactionJob,
+  Context,
+  Execution,
+  Input,
+  MemoryExtractionJob,
+  ModelCall,
   SettingsApplication,
   SettingsDraft,
   WorldChange,
@@ -100,13 +109,17 @@ export class Settings {
       throw Error(
         "SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME: unfinished application belongs to an older policy or configuration; use the exact previous code version AND its model/database configuration against its backed-up store to finish/reconcile the application before upgrade. Changing environment variables alone cannot restore an older policy hash; never discard an application with an external receipt",
       );
-    if (
-      host.session.runtime_settings_hash !== this.runtimeHash &&
-      this.mainRecoveryRequired()
-    )
-      throw Error(
-        "SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN: unfinished Main work must be finished/resumed/reconciled using the exact original runtime and configuration against a backed-up store before upgrading. No runtime-change application was queued; do not discard claimed inputs or active loops.",
-      );
+    if (host.session.runtime_settings_hash !== this.runtimeHash) {
+      if (this.mainRecoveryRequired())
+        throw Error(
+          "SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN: unfinished Main work must be finished/resumed/reconciled using the exact original runtime and configuration against a backed-up store before upgrading. No runtime-change application was queued; do not discard claimed inputs or active loops.",
+        );
+      const call = this.unfinishedLegacyCall();
+      if (call)
+        throw Error(
+          `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME: unfinished model call ${call.id} lacks the current request binding. Finish or reconcile its work using the original runtime and configuration against a backed-up store before upgrading.`,
+        );
+    }
     host.settingsBlocked = () => this.blocked;
     host.scheduler.settingsBlocked = () => this.blocked;
     host.fullMemoryRefresh = async () => {
@@ -153,10 +166,79 @@ export class Settings {
     // other sessions. A narrower startup guard could still deadlock the rebuild.
     return (
       !!this.host.session.active_loop_id ||
-      this.store
-        .all<import("./contracts.ts").Input>("Input")
-        .some((input) => input.state === "CLAIMED")
+      this.store.all<Input>("Input").some((input) => input.state === "CLAIMED")
     );
+  }
+  private unfinishedLegacyCall() {
+    // A saved response can still be needed by a waiting Task, a later
+    // maintenance chunk or an alignment validation. Check the owner as well
+    // as the transport, without treating all historical calls as pending.
+    const loops = new Set<string>();
+    for (const e of this.store.all<Execution>("Execution"))
+      if (!terminal(e)) loops.add(e.id);
+    for (const job of this.store.all<CompactionJob>("CompactionJob"))
+      if (
+        ["QUEUED", "SUMMARIZING", "VALIDATING"].includes(job.state) ||
+        (job.state === "FAILED" && job.next_attempt_at)
+      )
+        loops.add(job.id);
+    for (const schedule of this.store.all<AlignmentSchedule>(
+      "AlignmentSchedule",
+    ))
+      if (schedule.owner_job_id) loops.add(schedule.owner_job_id);
+    // Packed extraction batches use a derived loop ID. The durable call
+    // pointer still identifies the current batch even after a process exit.
+    const pending = new Set<string>();
+    for (const job of this.store.indexed<MemoryExtractionJob>(
+      "MemoryExtractionJob",
+      "pending_extraction",
+      [true],
+    )) {
+      if (job.state === "SUCCEEDED") continue; // Only a local merge remains.
+      loops.add(job.id);
+      if (job.call_id) pending.add(job.call_id);
+    }
+    for (const ctx of this.store.indexed<Context>("Context", "loop_id", [
+      ...loops,
+    ]))
+      if (ctx.capture_kind !== "CHECKPOINT") pending.add(ctx.call_id);
+    return this.store.select<ModelCall>(
+      "ModelCall",
+      (call) => {
+        if (
+          call.state !== "IN_FLIGHT" &&
+          call.state !== "PREPARED" &&
+          !pending.has(call.id)
+        )
+          return false;
+        const ctx = this.store.find<Context>("Context", call.context_id);
+        if (
+          ctx?.capture_kind === "MODEL_REQUEST" &&
+          ctx.request_budget?.generation_policy &&
+          call.request_slot_id &&
+          call.logical_key
+        )
+          return false;
+        // A never-started slot can outlive a withdrawn turn or a replaced job.
+        if (call.state === "PREPARED" && ctx) {
+          if (
+            ctx.purpose === "MAIN" &&
+            this.store
+              .indexed<Input>("Input", "loop_id", [ctx.loop_id])
+              .some((i) => i.state === "WITHDRAWN")
+          )
+            return false;
+          if (
+            ctx.purpose === "ALIGNMENT" &&
+            this.store.find<AlignmentJob>("AlignmentJob", ctx.loop_id)
+              ?.replaced_by
+          )
+            return false;
+        }
+        return true;
+      },
+      1,
+    )[0];
   }
   private pendingApplications() {
     return this.store.indexed<SettingsApplication>(
