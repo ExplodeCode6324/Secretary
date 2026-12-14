@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hash } from "../../../src/pi_secretary/src/store.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import type {
   CompactionJob,
@@ -100,8 +101,17 @@ test("ordinary retry explains a missing constraint only until the next response"
     );
     await advanceRetryClock(f.app, 3000);
     await f.app.host.compact(false);
-    assert.deepEqual(errors, [null, hint, invalid]);
-    assert.deepEqual(systems, Array(3).fill(SUMMARY_SYSTEM));
+    assert.deepEqual(errors, [
+      null,
+      hint,
+      "Match the exact constraint and a verbatim authorized source_quote. Use only visible source_ref. Return complete JSON preserving facts and conflicts.",
+    ]);
+    assert.deepEqual(
+      systems.map((system) => hash(system)),
+      Array(3).fill(
+        "8e7616431439f1a8e8198bde9445342c3195e2bd733dc8aa5578ce7d3a2f00ab",
+      ),
+    );
     const committed = job();
     assert.equal(
       committed.state,
@@ -129,7 +139,7 @@ test("ordinary retry explains a missing constraint only until the next response"
   });
 });
 
-test("ordinary feedback freezes separately from system, settings and budget", () => {
+test("ordinary output binds guidance and system without changing Settings or generation limits", () => {
   const calls = countStream();
   return withApp("issue145-feedback-plan-", calls.stream, async ({ app }) => {
     const options = {
@@ -141,10 +151,31 @@ test("ordinary feedback freezes separately from system, settings and budget", ()
     };
     const base = createSummaryPlan(options);
     const plan = createSummaryPlan({ ...options, ordinary: true });
-    const { addition_feedback_hash, ...legacy } = plan;
+    const {
+      addition_feedback_hash,
+      ordinary_output,
+      system,
+      system_hash,
+      ...rest
+    } = plan;
     assert.ok(addition_feedback_hash);
-    assert.deepEqual(legacy, { ...base, created_at: plan.created_at });
-    assertSummaryAuthorityPolicy(app.store, legacy, []);
+    assert.equal(ordinary_output?.version, "ordinary-summary-output-v1");
+    assert.equal(hash(system), system_hash);
+    assert.equal(
+      hash(SUMMARY_SYSTEM),
+      "3cfab92741d2075cc024f6ca6d7c61f625e94f7036b14cc7a75204311af5b8d3",
+    );
+    assert.deepEqual(
+      { ...rest, system: SUMMARY_SYSTEM, system_hash: hash(SUMMARY_SYSTEM) },
+      { ...base, created_at: plan.created_at },
+    );
+    assertSummaryAuthorityPolicy(app.store, base, []);
+    assertSummaryAuthorityPolicy(
+      app.store,
+      { ...base, addition_feedback_hash },
+      [],
+    );
+    assertSummaryAuthorityPolicy(app.store, plan, []);
     assert.throws(
       () =>
         assertSummaryAuthorityPolicy(

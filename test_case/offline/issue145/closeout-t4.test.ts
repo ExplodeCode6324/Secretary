@@ -8,7 +8,9 @@ import type {
   WorldAssertion,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import {
-  SUMMARY_SYSTEM,
+  ORDINARY_SUMMARY_SYSTEM,
+  withOrdinaryOutputContract,
+  createSummaryPlan,
   type SummaryCandidate,
 } from "../../../src/pi_secretary/src/summary.ts";
 import type { SummaryAuthority } from "../../../src/pi_secretary/src/summary-authority.ts";
@@ -35,14 +37,32 @@ const topic = "Check the brochure before printing";
 const inventory = "Retain inventory receipts";
 const pending = "Confirm the number of copies";
 
-test("ordinary raw-only maintenance keeps the base summary prompt", () => {
+test("ordinary raw and World plans specify the same output contract", () => {
   const calls = countStream();
   return withApp("issue145-raw-", calls.stream, async ({ app }) => {
     await input(app, topic);
     await app.host.compact();
     const summaries = calls.calls.filter((call) => call.role === "summary");
     assert.ok(summaries.length);
-    for (const call of summaries) assert.equal(call.system, SUMMARY_SYSTEM);
+    const plan = createSummaryPlan({
+      model: fixtureModel,
+      refs: [],
+      items: [],
+      commitments: [],
+      sources: [],
+    });
+    const raw = withOrdinaryOutputContract(plan);
+    const world = withOrdinaryOutputContract({
+      ...plan,
+      system: ORDINARY_SUMMARY_SYSTEM,
+    });
+    for (const call of summaries) assert.equal(call.system, raw.system);
+    assert.equal(
+      world.system_hash,
+      "d04369cce5aafd46df18dd8a7d630ded05f718add63aa42bbeb592805ff859c9",
+    );
+    assert.ok(world.system.startsWith(raw.system));
+    assert.doesNotMatch(raw.system, /read-only background/);
   });
 });
 
@@ -89,6 +109,7 @@ for (const mode of [
         };
         calls.script.summary = ({ messages, system }) => {
           assert.match(system, /read-only background/);
+          assert.match(system, /Operations only at root/);
           const message = (messages as AgentMessage[]).at(-1)!;
           assert.equal(message.role, "user");
           const body = JSON.parse(contentText(message.content));

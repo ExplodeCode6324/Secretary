@@ -46,6 +46,8 @@ import {
   SUMMARY_SYSTEM,
   ORDINARY_SUMMARY_SYSTEM,
   assertSummaryAuthorityPolicy,
+  assertSummaryCheckpoint,
+  revalidateSummaryOutput,
   createSummaryPlan,
   runSummary,
   type SummaryCandidate,
@@ -237,6 +239,11 @@ export async function maintain(
         job.source_event_ids,
         saved?.plan.version ?? job.policy_id,
       );
+    if (saved) assertSummaryCheckpoint(saved.plan, saved.candidate);
+    const savedFinal = job.final_candidate_ref
+      ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
+      : null;
+    if (savedFinal) assertSummaryCheckpoint(saved?.plan, savedFinal);
     let supplements: MaintenanceSupplements | undefined;
     if (job.supplement_ref || (!saved && !job.final_candidate_ref)) {
       supplements = job.supplement_ref
@@ -325,7 +332,11 @@ export async function maintain(
         policy_id: SUMMARY_POLICY,
         progress_ref: this.store.put({
           plan,
-          candidate: { items: frozen.items, completed: 0 },
+          candidate: {
+            items: frozen.items,
+            completed: 0,
+            ordinary_output_hash: plan.ordinary_output?.hash,
+          },
           commitments: commitmentsBefore,
         }),
       });
@@ -345,69 +356,63 @@ export async function maintain(
         ),
       ],
     );
-    const candidate = job.final_candidate_ref
-      ? this.store.read<SummaryCandidate>(job.final_candidate_ref)
-      : await runSummary({
-          ordinary: true,
-          store: this.store,
-          model: this.model,
-          stream: this.stream,
-          sessionID: this.sessionID,
-          loopID: job.id,
-          consciousnessRevision: cs.revision,
-          refs: [sourceRef, evidence],
-          plan,
-          validateSources: () => {
-            assertActiveSourceEvents(this.store, job.source_event_ids);
-            if (supplements) revalidateSupplements(this.store, supplements);
-          },
-          commitments: commitmentsBefore,
-          round: job.retry_round ?? 0,
-          generation: job.retry_generation ?? 0,
-          candidate: saved?.candidate ?? { items: frozen.items, completed: 0 },
-          checkpoint: (candidate) => {
-            job = revise(
-              this.store.get<CompactionJob>("CompactionJob", job.id),
-              {
-                progress_ref: this.store.put({
-                  plan,
-                  candidate,
-                  commitments: commitmentsBefore,
-                }),
-              },
-            );
-            this.store.commit([job]);
-          },
-          progress: (index, attempt, error) => {
-            job = revise(
-              this.store.get<CompactionJob>("CompactionJob", job.id),
-              {
-                attempt,
-                validation_errors: error
-                  ? [...job.validation_errors, error]
-                  : job.validation_errors,
-              },
-            );
-            this.store.commit(
-              [job],
-              [
-                this.store.event(
-                  attempt > 1 ? "consciousness.retry" : "consciousness.segment",
-                  {
-                    job_id: job.id,
-                    segment: index,
-                    attempt,
-                    previous_error: error,
-                  },
-                ),
-              ],
-            );
-            activity.step(activityID, "正在更新工作记忆", {
-              attempt,
-              max_attempts: 4,
-            });
-          },
-        });
+    const candidate =
+      savedFinal ??
+      (await runSummary({
+        ordinary: true,
+        store: this.store,
+        model: this.model,
+        stream: this.stream,
+        sessionID: this.sessionID,
+        loopID: job.id,
+        consciousnessRevision: cs.revision,
+        refs: [sourceRef, evidence],
+        plan,
+        validateSources: () => {
+          assertActiveSourceEvents(this.store, job.source_event_ids);
+          if (supplements) revalidateSupplements(this.store, supplements);
+        },
+        commitments: commitmentsBefore,
+        round: job.retry_round ?? 0,
+        generation: job.retry_generation ?? 0,
+        candidate: saved?.candidate ?? { items: frozen.items, completed: 0 },
+        checkpoint: (candidate) => {
+          job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+            progress_ref: this.store.put({
+              plan,
+              candidate,
+              commitments: commitmentsBefore,
+            }),
+          });
+          this.store.commit([job]);
+        },
+        progress: (index, attempt, error) => {
+          job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
+            attempt,
+            validation_errors: error
+              ? [...job.validation_errors, error]
+              : job.validation_errors,
+          });
+          this.store.commit(
+            [job],
+            [
+              this.store.event(
+                attempt > 1 ? "consciousness.retry" : "consciousness.segment",
+                {
+                  job_id: job.id,
+                  segment: index,
+                  attempt,
+                  previous_error: error,
+                },
+              ),
+            ],
+          );
+          activity.step(activityID, "正在更新工作记忆", {
+            attempt,
+            max_attempts: 4,
+          });
+        },
+      }));
     if (!job.final_candidate_ref) {
       job = revise(this.store.get<CompactionJob>("CompactionJob", job.id), {
         final_candidate_ref: this.store.put(candidate),
@@ -419,6 +424,9 @@ export async function maintain(
     assertSummaryAuthorityPolicy(this.store, plan, job.source_event_ids);
     revalidateConstraintChanges(this.store, candidate.constraint_retractions);
     revalidateConstraintChanges(this.store, candidate.constraint_additions);
+    // A legacy final-only owner has no output contract to reinterpret.
+    if (!savedFinal || saved)
+      revalidateSummaryOutput(this.store, plan, candidate, frozen.items);
     // Carrying a frozen obligation into later segments is not an update.
     // Compare the full host copy before stripping metadata. Earlier model
     // proposals and explicit edits must survive a later omission or restart.
