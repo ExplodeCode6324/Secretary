@@ -4,9 +4,9 @@
 
 Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的 DeepSeek V4.1 Flash。沿用[第一阶段用途与判据](fix_20261213_issue125_integration.md)和[九项验收](https://github.com/ExplodeCode6324/Secretary/issues/125)，按下文更新角色配置、版本及缺口。Core 负责产品与实测判读。通用设施、题包、正式运行与评分合同归 `ExplodeCode6324/secretary-benchmark` 的 `docs/fix/fix_20261214_issue8_formal.md` 及英文版。两仓均以 `main` 为目标。计划先交未参与调度或编写的本机 Claude Code 独立复核，按结论和 Master 授权推进。
 
-## P3 · 2026-12-14 · 双臂私题优先，待独立回审
+## P3 · 2026-12-14 · 双臂私题优先，R3 计划通过
 
-Master 将 Secretary 与 ProkBot 列为第一优先。P3 更新 Core `81bb2fa` 与 benchmark `d141d20` 的 R2 排程。回审通过后，本轮按 **`issue8-private-pair-v1`** 执行，原复核结论只适用原范围。R-B、H2–H6 先交两臂需要的最小工具和验证，W → R-Core 实测 → F → E → G → D 均按双臂私题范围验收。优先复验 #125 受影响路径，R-Core 只实测 Secretary，按两臂共同窗交九项矩阵。保留 Core 产品依赖 Pi、隔离、真实身份、恢复、预算和独立评分要求。
+Master 将 Secretary 与 ProkBot 列为第一优先。P3 更新 Core `81bb2fa` 与 benchmark `d141d20` 的 R2 排程。本轮按 **`issue8-private-pair-v1`** 执行，原复核结论只适用原范围。R-B、H2–H6 先交两臂需要的最小工具和验证，W → R-Core 实测 → F → E → G → D 均按双臂私题范围验收。优先复验 #125 受影响路径，R-Core 只实测 Secretary，按两臂共同窗交九项矩阵。保留 Core 产品依赖 Pi、隔离、真实身份、恢复、预算和独立评分要求。
 
 - **材料与顺序。** H1 代码 `25f5f0c`、回执 `aa33529`（benchmark `docs/fix/evidence/issue8-formal/H1.md`）通过静态核验。按 `issue8-private-materials-pair-v1` 核 74 文件及全表、双臂输入、评分、审计四项完整摘要。S/P 在臂序中指 Secretary/ProkBot，单独的候选 S 指 Core 提交。原 C3 顺序过滤到两臂。F 的 E1 六代表分支各一次，12 臂次、56 观察，仅预检。正式 E2 为 12 场景、36 分支 × 2 臂 × 3 独立重复，每分支按 SP、PS、SP 串行，每臂次新域。共 216 臂次、798 分支内 + 12 跨项 = 810 观察，每臂 405。G 只在正式批逐键封存后独立评，分列执行和判分缺失、各臂绝对值及同条件配对交集，预检与旧 #122 数据不计分。
 - **准入与防混跑。** R-B 用已验收的干净 S 和双臂脚本长链、恢复及角色证据。W 另锁最小实发提交、私有非评分材料、机会与证据摘要。Core `b707426` 记录了 `52fa282` 驱动开发期的 cold 模拟，64000、32768 在本地容量检查受阻，100000 可达。见 Core `docs/fix/evidence/issue125-integration/r-core-preparation.md`。模拟不等于选窗、实发或 S 准入。逐请求记录 OpenCode Go 实际 `count_method`、来源和 wire 余量，保留 `utf8_bytes_upper_estimate_v1` 与 `local_tokenizer_envelope_v2` 的区别，禁止按策略名推定。F 复核 W 后另冻正式批。清单绑定 P3 版本、用途、轨道、臂及构建、S、工具提交、配置、材料、顺序、控制和逐键摘要。启动、恢复、每次发送及复算均校验，跨批、异版、错轨、错臂、缺键或重复拒绝。各用途独立编号、域、台账和封存，禁止借旧冻结续跑。
@@ -91,4 +91,12 @@ P 仅交计划与索引。后续回执放 `evidence/issue125-integration/`，以
 - 执行意见全部采纳。W 中如修改 Secretary 产品或驱动，生成新 S，由 benchmark 重新固定并重做 W。配套计划 §7 估时计入 W 串行时间。启用后备版本时说明三系统的可比性。
 - 计划内测试均保留，包括 R-B 校准、最小实发适配、三系统 W、按 W 选窗的 R-Core 实测、F 确认及必要复验后冻结、E 和评分逐次发送核验、Core 正确性、记忆回归、文档检查及两仓候选 PR CI。
 
-**P3 · 待独立回审。** 回审上文双臂范围、准入和迁移期衔接。W 期间若改 Secretary 产品或驱动，仍须另建 S、重新固定并重做 W。本次仅调整计划与索引，未实发、评分或运行候选 CI。
+**P3 / R3 · PASS_PENDING_CI，双仓计划通过。** 本机独立 Claude Code 复核 Core `aaade3772b4d8d6a2b2114315405d1f3c0f59fb7` 与 benchmark `261bb24d7e195c3f5841ae294d85cab9c42a6c4b` 两份完整中英计划、相关索引行、Core review 工作流、[R-Core 准备](evidence/issue125-integration/r-core-preparation.md)、H1 回执、benchmark package 脚本与 L 测试条件。复核者确认 Core 快照，对 benchmark 与 H1 两项版本依据调度核验。执行者另核 benchmark Git 对象及 H1 `25f5f0c`、`aa33529`。复核原文 SHA-256 `b29ead2f60f3854628a14d486a7187923a690c8b35b71390148b04d82d233711`。两仓本地可实施，候选实施独立复核、PR CI 和 Master 终审仍待办。
+
+采纳五项意见。
+
+1. W 逐窗确认长链及本期 Core 核心场景均有余量。按实际计量来源分列本地保守估算超限与真实 provider 拒绝，任一必要链被阻断即不可选。F 前九项逐项交付且必要链可运行。能力失败单列保留，无须全题满分。生命周期阻断、计量失效或无法归因的证据缺失不放行。W 中若改产品或驱动另建 S、重新固定、重做 W。
+2. G 分运行位置披露 SP、PS、SP 造成 Secretary 先跑 72/108。
+3. PR 仅关联 #8，D 明示全量标准 2、3、8 部分完成或 DEFERRED，保留全量验收。
+4. 本批与 #122 历史回放虽同为 216/810，逐项用版本和运行编号区分，禁止互续或合分。
+5. 各请求核实服务返回身份与可得版本，缺少独立版本时保留 UNKNOWN，不推定跨时间相同。
