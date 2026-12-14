@@ -38,6 +38,10 @@ export function isVerifiedTurnContextMessage(
     tag = m.secretary_turn_context;
   if (
     m.role !== "user" ||
+    typeof m.content !== "string" ||
+    m.timestamp !== 0 ||
+    "secretary_input" in m ||
+    "secretary_memory_header" in m ||
     !tag ||
     tag.version !== 1 ||
     typeof tag.loop_id !== "string"
@@ -49,12 +53,19 @@ export function isVerifiedTurnContextMessage(
   );
   if (
     !snapshot?.turn_context_message ||
+    snapshot.revision !== 1 ||
+    snapshot.id !== tag.loop_id ||
     snapshot.session_id !== tag.session_id ||
     snapshot.turn_context_hash !== tag.content_sha256 ||
     hash(contentText(m.content)) !== tag.content_sha256
   )
     return false;
-  return hash(JSON.stringify(m)) === snapshot.turn_context_message.sha256;
+  return (
+    hash(JSON.stringify(m)) === snapshot.turn_context_message.sha256 &&
+    store
+      .bytes(snapshot.turn_context_message)
+      .equals(Buffer.from(JSON.stringify(m)))
+  );
 }
 export function isActiveTurnContext(store: Store, value: unknown): boolean {
   return (

@@ -1,3 +1,4 @@
+import { isVerifiedMemoryHeader } from "./context-memory.ts";
 import { isDeepStrictEqual } from "node:util";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { hash, type Store } from "./store.ts";
@@ -11,6 +12,7 @@ export function isTimerMessage(store: Store, value: unknown): boolean {
 export function isHostNoticeMessage(store: Store, value: unknown): boolean {
   return (
     isVerifiedTurnContextMessage(store, value) ||
+    isVerifiedMemoryHeader(store, value) ||
     ["TIMER", "ENVIRONMENT"].includes(messageProducer(store, value) ?? "")
   );
 }

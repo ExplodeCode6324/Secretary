@@ -1,4 +1,10 @@
-import { projectContext } from "./context-projection.ts";
+import { readMemory, isVerifiedMemoryHeader } from "./context-memory.ts";
+import {
+  advanceMemory,
+  checkHistoryTools,
+  workingMemoryMessage,
+  projectContext,
+} from "./context-projection.ts";
 import {
   recoveredMemoryDelta,
   projectTaskMemory,
@@ -24,7 +30,7 @@ import {
 import { assertRequestBudget } from "./budget.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { budgetConfig, requestBudget } from "./budget.ts";
-import { saveContext } from "./context.ts";
+import { buildContext } from "./context.ts";
 import type {
   FailureAction,
   Consciousness,
@@ -37,12 +43,7 @@ import type {
 import { stableID } from "./execution-utils.ts";
 import type { HostContext } from "./host-context.ts";
 import { inputMessage } from "./input-projection.ts";
-import {
-  BASE_SYSTEM,
-  FAILURE_SYSTEM,
-  composeInstructions,
-  getInstructions,
-} from "./instructions.ts";
+import { BASE_SYSTEM, getInstructions } from "./instructions.ts";
 import { result } from "./main-tool-result.ts";
 import { Agent, type AgentMessage } from "./model.ts";
 import { base, hash, id, now, revise, type Stored } from "./store.ts";
@@ -554,6 +555,90 @@ export function recoverTools(
   return messages;
 }
 
+// Validate the saved coordinator boundary before reconciling any tool and
+// again before projection. Only the trailing tool group may be incomplete.
+function checkTurn(
+  store: MainLoopContext["store"],
+  snapshot: MainPromptSnapshot,
+  batch: Input[],
+  messages: AgentMessage[],
+  at: number,
+  allowPending: boolean,
+) {
+  const turn = messages[at];
+  if (
+    !Number.isSafeInteger(at) ||
+    at < 1 ||
+    !isVerifiedTurnContextMessage(store, turn) ||
+    turn.secretary_turn_context.loop_id !== snapshot.id ||
+    messages.some((m, i) => i !== at && "secretary_turn_context" in m) ||
+    hash(JSON.stringify(messages[0])) !== snapshot.system_message.sha256
+  )
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  if (allowPending) checkHistoryTools(messages.slice(0, at));
+  const currentIDs = new Set(batch.map((i) => i.id));
+  if (
+    messages
+      .slice(0, at)
+      .some(
+        (m) =>
+          "secretary_input" in m &&
+          currentIDs.has((m.secretary_input as { input_id: string }).input_id),
+      )
+  )
+    throw Error("INPUT_CHECKPOINT_MISMATCH");
+  let pos = at + 1;
+  for (const input of batch) {
+    const m = messages[pos++],
+      accepted = store.inputAcceptedEventIDs(input.id);
+    const source = accepted.length === 1 && store.eventById(accepted[0]);
+    const original = source && store.read<Input>(source.payload);
+    if (
+      !m ||
+      m.role !== "user" ||
+      !source ||
+      source.scope.session_id !== snapshot.session_id ||
+      !original ||
+      original.id !== input.id ||
+      original.session_id !== snapshot.session_id ||
+      original.state !== "ACCEPTED" ||
+      original.loop_id !== null ||
+      original.feedback_id !== input.feedback_id ||
+      JSON.stringify(original.failure_action) !==
+        JSON.stringify(input.failure_action) ||
+      original.producer !== input.producer ||
+      original.received_at !== input.received_at ||
+      original.payload.sha256 !== input.payload.sha256 ||
+      JSON.stringify(original.attachments) !== JSON.stringify(input.attachments)
+    )
+      throw Error("INPUT_CHECKPOINT_MISMATCH");
+    if (input.attachments?.length) {
+      const form = attachmentForm(store, m);
+      if (form?.input.id !== input.id || form.mode !== "full")
+        throw Error("ATTACHMENT_CHECKPOINT_MISMATCH");
+    } else if (JSON.stringify(m) !== JSON.stringify(inputMessage(store, input)))
+      throw Error("INPUT_CHECKPOINT_MISMATCH");
+  }
+  while (pos < messages.length) {
+    const m = messages[pos++];
+    if (m.role !== "assistant") throw Error("TOOL_CHECKPOINT_MISMATCH");
+    const ids = new Set<string>();
+    for (const part of m.content) {
+      if (part.type !== "toolCall") continue;
+      if (ids.has(part.id)) throw Error("TOOL_CHECKPOINT_MISMATCH");
+      ids.add(part.id);
+      const result = messages[pos++];
+      if (!result && allowPending) continue;
+      if (
+        result?.role !== "toolResult" ||
+        result.toolCallId !== part.id ||
+        result.toolName !== part.name
+      )
+        throw Error("TOOL_CHECKPOINT_MISMATCH");
+    }
+  }
+}
+
 export async function run(this: MainLoopContext) {
   while (!this.closing && !this.settingsBlocked()) {
     // A queued manual maintenance waits on this run. Yield between completed
@@ -562,7 +647,7 @@ export async function run(this: MainLoopContext) {
     this.deliverFeedback();
     projectTaskMemory(this.store, this.sessionID);
     if (this.memoryDue()) await this.maintain();
-    let s = this.session;
+    const s = this.session;
     const pending = this.store
       .indexed<Input>("Input", "state", ["HANDLED", "WITHDRAWN"], true)
       .filter((i) => i.session_id === this.sessionID);
@@ -595,101 +680,133 @@ export async function run(this: MainLoopContext) {
         loopID,
       );
       const newSnapshots: MainPromptSnapshot[] = [];
+      if (
+        recovering &&
+        (!loopID ||
+          s.active_loop_id !== loopID ||
+          batch.some((i) => i.loop_id !== loopID) ||
+          JSON.stringify(s.claimed_input_ids) !==
+            JSON.stringify(batch.map((i) => i.id)))
+      )
+        throw Error("INPUT_CLAIM_MISMATCH");
+      if (recovering && snapshot?.memory_layout_version !== 2)
+        throw Error("MAIN_MEMORY_LAYOUT_UNSUPPORTED");
+      if (recovering) {
+        const frame =
+          this.store.projectionFrames[
+            this.store.firstSequence("MainPromptSnapshot", loopID) - 1
+          ];
+        const inputs = frame?.mutations
+          .filter((m) => m.object_type === "Input")
+          .map((m) => m.object_id);
+        if (
+          !frame ||
+          JSON.stringify(inputs) !== JSON.stringify(s.claimed_input_ids) ||
+          frame.mutations.find(
+            (m) =>
+              m.object_type === "MainPromptSnapshot" && m.object_id === loopID,
+          )?.snapshot.sha256 !== hash(JSON.stringify(snapshot))
+        )
+          throw Error("INPUT_CLAIM_MISMATCH");
+      }
       if (!snapshot) {
-        const legacyMessages =
-          recovering && savedContext?.loop_id === loopID
-            ? this.store.read<AgentMessage[]>(savedContext.raw_context)
-            : [];
-        const legacySystem = legacyMessages.find((m) => m.role === "system");
         const settings = getInstructions(this.store);
+        const history = projectAttachmentResidency(
+          this.store,
+          this.history(),
+          savedContext?.loop_id,
+        );
         let assembled = await assembleMainRequest(
           this.store,
           settings.content,
           this.scheduler.scopes.promptContext(),
-          legacySystem
-            ? ""
-            : batch
-                .map((i) => this.store.bytes(i.payload).toString())
-                .join("\n"),
+          batch.map((i) => this.store.bytes(i.payload).toString()).join("\n"),
           batch.some((i) => !!i.failure_action),
-          legacySystem ? undefined : this.world?.memorySearch,
-          JSON.stringify(this.history()),
+          this.world?.memorySearch,
+          JSON.stringify(history),
           batch.flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
         );
-        const systemMessage =
-          legacySystem ??
-          new Agent({
-            streamFn: this.stream,
-            initialState: {
-              model: this.model,
-              systemPrompt: assembled.system,
-              tools: this.tools(loopID, batch),
-            },
-          }).state.messages[0];
+        const systemMessage = new Agent({
+          streamFn: this.stream,
+          initialState: {
+            model: this.model,
+            systemPrompt: assembled.system,
+            tools: this.tools(loopID, batch),
+          },
+        }).state.messages[0];
         if (systemMessage.role !== "system")
           throw Error("SYSTEM_MESSAGE_MISSING");
-        if (!legacySystem)
-          assembled = boundMainRecall(assembled, (turn) => {
-            const budget = requestBudget(this.model, [
-              systemMessage,
-              ...this.history().filter((m) => m.role !== "system"),
-              ...batch.map((i) => inputMessage(this.store, i)),
-              turnContextMessage(this.sessionID, loopID, turn),
-            ]);
-            return budget.estimated_tokens + 512 <= budget.usable_input_tokens;
-          });
-        const turnMessage = legacySystem
-          ? undefined
-          : turnContextMessage(
-              this.sessionID,
-              loopID,
-              assembled.turnContext +
-                "\nCurrent Master source event IDs: " +
-                JSON.stringify(
-                  batch
-                    .filter(
-                      (i) =>
-                        i.producer === "MASTER" &&
-                        !i.attachments?.length &&
-                        !i.failure_action &&
-                        i.state !== "WITHDRAWN",
-                    )
-                    .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
-                ) +
-                "\nCurrent Task feedback source event IDs: " +
-                JSON.stringify(
-                  batch
-                    .filter((i) => i.feedback_id)
-                    .map((i) => ({
-                      event_ids: this.store.inputAcceptedEventIDs(i.id),
-                      feedback_id: i.feedback_id,
-                    })),
-                ),
-            );
+        const consciousness = this.memory();
+        const header = workingMemoryMessage(consciousness, this.store);
+        const makeTurn = (text: string) =>
+          turnContextMessage(
+            this.sessionID,
+            loopID,
+            text +
+              "\nCurrent Master source event IDs: " +
+              JSON.stringify(
+                batch
+                  .filter(
+                    (i) =>
+                      i.producer === "MASTER" &&
+                      !i.attachments?.length &&
+                      !i.failure_action &&
+                      i.state !== "WITHDRAWN",
+                  )
+                  .flatMap((i) => this.store.inputAcceptedEventIDs(i.id)),
+              ) +
+              "\nCurrent Task feedback source event IDs: " +
+              JSON.stringify(
+                batch
+                  .filter((i) => i.feedback_id)
+                  .map((i) => ({
+                    event_ids: this.store.inputAcceptedEventIDs(i.id),
+                    feedback_id: i.feedback_id,
+                  })),
+              ),
+          );
+        assembled = boundMainRecall(assembled, (turn) => {
+          const budget = requestBudget(this.model, [
+            systemMessage,
+            ...history.filter(
+              (m) =>
+                m.role !== "system" && !isVerifiedMemoryHeader(this.store, m),
+            ),
+            header,
+            makeTurn(turn),
+            ...batch.map((i) => inputMessage(this.store, i)),
+          ]);
+          return budget.estimated_tokens + 512 <= budget.usable_input_tokens;
+        });
+        const turnMessage = makeTurn(assembled.turnContext);
         snapshot = {
           schema_version: 1,
           record_type: "MainPromptSnapshot",
           ...base(loopID),
           session_id: this.sessionID,
           settings_application_id:
-            this.store.get<Consciousness>("Consciousness", s.consciousness_id)
-              .settings_application_id ?? null,
-          base_prompt_version: legacySystem ? "legacy" : hash(BASE_SYSTEM),
-          instructions_revision: legacySystem ? 0 : settings.revision,
+            consciousness.settings_application_id ?? null,
+          base_prompt_version: hash(BASE_SYSTEM),
+          instructions_revision: settings.revision,
           system_prompt_hash: hash(contentText(systemMessage.content)),
           system_message: this.store.put(systemMessage),
-          ...(turnMessage
-            ? {
-                turn_context_message: this.store.put(turnMessage),
-                turn_context_hash: hash(contentText(turnMessage.content)),
-              }
-            : {}),
-          ...(!legacySystem
-            ? { recall_ref: this.store.put(assembled.recall) }
-            : {}),
+          memory_layout_version: 2,
+          memory_snapshot_ref: this.store.put(consciousness),
+          memory_message_ref: this.store.put(header),
+          turn_context_message: this.store.put(turnMessage),
+          turn_context_hash: hash(contentText(turnMessage.content)),
+          recall_ref: this.store.put(assembled.recall),
         };
         newSnapshots.push(snapshot);
       }
+      if (
+        snapshot.session_id !== this.sessionID ||
+        snapshot.id !== loopID ||
+        snapshot.memory_layout_version !== 2 ||
+        !snapshot.turn_context_message
+      )
+        throw Error("PROMPT_SNAPSHOT_CORRUPT");
+      const claimed = readMemory(this.store, s, snapshot);
       this.store.commit([
         ...newSnapshots,
         ...batch.map((i) => revise(i, { state: "CLAIMED", loop_id: loopID })),
@@ -699,19 +816,14 @@ export async function run(this: MainLoopContext) {
           claimed_input_ids: batch.map((i) => i.id),
         }),
       ]);
-      const savedForLoop = this.session.last_context_id
-        ? this.store.get<Context>("Context", this.session.last_context_id)
-            .loop_id === loopID
-        : false;
-      const replaying = recovering && savedForLoop;
+      const replaying = recovering && savedContext?.loop_id === loopID;
       let messages = replaying
-        ? this.store.read<AgentMessage[]>(
-            this.store.get<Context>("Context", this.session.last_context_id!)
-              .raw_context,
-          )
+        ? this.store.read<AgentMessage[]>(savedContext.raw_context)
         : projectAttachmentResidency(
             this.store,
-            this.history(),
+            this.history().filter(
+              (m) => !isVerifiedMemoryHeader(this.store, m),
+            ),
             savedContext?.loop_id,
           );
       const systemMessage = this.store.read<AgentMessage>(
@@ -719,61 +831,93 @@ export async function run(this: MainLoopContext) {
       );
       if (
         systemMessage.role !== "system" ||
+        hash(JSON.stringify(systemMessage)) !==
+          snapshot.system_message.sha256 ||
         hash(contentText(systemMessage.content)) !== snapshot.system_prompt_hash
       )
         throw Error("PROMPT_SNAPSHOT_CORRUPT");
-      const turnMessage = snapshot.turn_context_message
-        ? this.store.read<AgentMessage>(snapshot.turn_context_message)
-        : undefined;
-      if (turnMessage && !isVerifiedTurnContextMessage(this.store, turnMessage))
-        throw Error("PROMPT_SNAPSHOT_CORRUPT");
+      const turnMessage = this.store.read<AgentMessage>(
+        snapshot.turn_context_message,
+      );
       if (
-        replaying &&
-        turnMessage &&
-        messages.filter(
-          (m) =>
-            isVerifiedTurnContextMessage(this.store, m) &&
-            m.secretary_turn_context.loop_id === loopID,
-        ).length !== 1
+        !isVerifiedTurnContextMessage(this.store, turnMessage) ||
+        turnMessage.secretary_turn_context.loop_id !== loopID
       )
-        throw Error("PROMPT_CHECKPOINT_MISMATCH");
+        throw Error("PROMPT_SNAPSHOT_CORRUPT");
       if (!replaying)
         messages = [
           systemMessage,
           ...messages.filter((m) => m.role !== "system"),
         ];
-      else if (
-        messages[0]?.role !== "system" ||
-        hash(contentText(messages[0].content)) !== snapshot.system_prompt_hash
-      )
-        throw Error("PROMPT_CHECKPOINT_MISMATCH");
+      // The raw boundary never includes projected host memory.
+      const protectedFromIndex = replaying
+        ? (savedContext.protected_from_index ?? 0)
+        : messages.length;
+      let frozen = claimed;
       if (replaying) {
+        if (
+          savedContext.session_id !== this.sessionID ||
+          savedContext.purpose !== "MAIN" ||
+          savedContext.capture_kind !== "CHECKPOINT" ||
+          savedContext.provider_profile !== this.model.id ||
+          savedContext.adapter_version !== "pi-0.87.0" ||
+          JSON.stringify(savedContext.input_ids) !==
+            JSON.stringify(s.claimed_input_ids) ||
+          savedContext.messages.length !== messages.length ||
+          messages.some(
+            (m, i) =>
+              hash(JSON.stringify(m)) !==
+              savedContext.messages[i].content.sha256,
+          )
+        )
+          throw Error("PROMPT_CHECKPOINT_MISMATCH");
+        frozen = readMemory(this.store, s, savedContext);
+        if (
+          frozen.consciousness.last_job_id ===
+            claimed.consciousness.last_job_id &&
+          frozen.consciousness.settings_application_id ===
+            claimed.consciousness.settings_application_id &&
+          savedContext.memory_message_ref?.sha256 !==
+            snapshot.memory_message_ref?.sha256
+        )
+          throw Error("MEMORY_SNAPSHOT_MISMATCH");
         const last = messages.at(-1);
         if (
           last?.role === "assistant" &&
           ["error", "aborted"].includes(last.stopReason)
         )
           messages = messages.slice(0, -1);
+        checkTurn(
+          this.store,
+          snapshot,
+          batch,
+          messages,
+          protectedFromIndex,
+          true,
+        );
         messages = this.recoverTools(messages, loopID);
-      }
-      // Lock the boundary before adding either current inputs or host context.
-      const protectedFromIndex = replaying
-        ? (savedContext?.protected_from_index ?? 0)
-        : messages.length;
-      if (!replaying) {
-        if (turnMessage) messages.push(turnMessage);
-        messages.push(...batch.map((i) => inputMessage(this.store, i)));
-      }
-      let requestMemory =
-        replaying && savedContext?.memory_snapshot_ref
-          ? this.store.read<Consciousness>(savedContext.memory_snapshot_ref)
-          : this.memory();
+      } else
+        messages.push(
+          turnMessage,
+          ...batch.map((i) => inputMessage(this.store, i)),
+        );
+      checkTurn(
+        this.store,
+        snapshot,
+        batch,
+        messages,
+        protectedFromIndex,
+        false,
+      );
+      // Recover a summary/crop committed just before its checkpoint.
+      frozen = advanceMemory(this.store, frozen, this.memory());
       const projectForRequest = (input: AgentMessage[]) =>
         projectContext({
           store: this.store,
           sessionID: this.sessionID,
-          consciousness: requestMemory,
+          consciousness: frozen.consciousness,
           messages: input,
+          layout: { header: frozen.header, protectedFromIndex },
         });
       let displayCallID: string | undefined;
       // Only this Agent's latest durably saved response can calibrate its tools.
@@ -817,8 +961,10 @@ export async function run(this: MainLoopContext) {
         ),
         toolExecution: "sequential",
       });
-      if (!replaying) {
-        const c = saveContext(
+      const checkpoint = (
+        events: Parameters<typeof this.store.commit>[1] = [],
+      ) => {
+        const { context, event } = buildContext(
           this.store,
           agent.state.messages,
           { session_id: this.sessionID, task_id: null, execution_id: null },
@@ -828,30 +974,24 @@ export async function run(this: MainLoopContext) {
           this.model.contextWindow,
           {
             protectedFromIndex,
-            memorySnapshotRef: this.store.put(requestMemory),
+            memorySnapshotRef: this.store.put(frozen.consciousness),
+            memoryMessageRef: this.store.put(frozen.header),
+            consciousnessRevision: frozen.consciousness.revision,
           },
         );
-        this.store.commit([revise(this.session, { last_context_id: c.id })]);
-      }
+        this.store.commit(
+          [context, revise(this.session, { last_context_id: context.id })],
+          [event, ...events],
+        );
+        return context;
+      };
+      if (!replaying) checkpoint();
       // The checkpoint may have committed just before a process interruption.
       // Repair missing input events on replay before completing or sending a request.
       this.recordInputMessages(batch, loopID);
       this.agent = agent;
       agent.subscribe((event) => {
         if (event.type === "message_end") {
-          const c = saveContext(
-            this.store,
-            agent.state.messages,
-            { session_id: this.sessionID, task_id: null, execution_id: null },
-            "MAIN",
-            this.model.id,
-            loopID,
-            this.model.contextWindow,
-            {
-              protectedFromIndex,
-              memorySnapshotRef: this.store.put(requestMemory),
-            },
-          );
           const messageEvent = this.store.event(
             "main.message",
             event.message.role === "assistant"
@@ -860,42 +1000,35 @@ export async function run(this: MainLoopContext) {
             { session_id: this.sessionID, task_id: null, execution_id: null },
             "MAIN",
           );
-          this.store.commit(
-            [revise(this.session, { last_context_id: c.id })],
-            [
+          checkpoint([
+            messageEvent,
+            ...deliveryEvent(
+              this.store,
               messageEvent,
-              ...deliveryEvent(
-                this.store,
-                messageEvent,
-                event.message,
-                batch,
-                loopID,
-                displayCallID,
-              ),
-            ],
-          );
+              event.message,
+              batch,
+              loopID,
+              displayCallID,
+            ),
+          ]);
           if (event.message.role === "assistant") displayCallID = undefined;
         }
       });
       const prepare = async () => {
-        const checkpoint = saveContext(
+        checkTurn(
           this.store,
+          snapshot!,
+          batch,
           agent.state.messages,
-          { session_id: this.sessionID, task_id: null, execution_id: null },
-          "MAIN",
-          this.model.id,
-          loopID,
-          this.model.contextWindow,
-          {
-            protectedFromIndex,
-            memorySnapshotRef: this.store.put(requestMemory),
-          },
+          protectedFromIndex,
+          false,
         );
-        this.store.commit([
-          revise(this.session, { last_context_id: checkpoint.id }),
-        ]);
+        const source = checkpoint();
         let projected = projectForRequest(agent.state.messages);
-        const beforeBudget = requestBudget(this.model, projected);
+        const beforeBudget = requestBudget(this.model, projected, {
+          baseline: toolBaseline,
+          tools: agent.state.tools,
+        });
         if (
           beforeBudget.occupancy >= budgetConfig().normal &&
           // A recovered tool result must not opportunistically rewrite the
@@ -907,7 +1040,7 @@ export async function run(this: MainLoopContext) {
             [],
             [
               this.store.event("context.maintenance_decision", {
-                source_context_id: checkpoint.id,
+                source_context_id: source.id,
                 band:
                   beforeBudget.occupancy >= budgetConfig().forced
                     ? "FORCED"
@@ -923,20 +1056,19 @@ export async function run(this: MainLoopContext) {
           // Current tool receipts already deliver semantic deltas. A pressure
           // check/crop alone must not replace this loop's frozen memory header.
           // Adopt a genuinely new summary, otherwise carry only exit mappings.
-          requestMemory =
-            afterMaintenance.last_job_id !== requestMemory.last_job_id ||
-            afterMaintenance.settings_application_id !==
-              requestMemory.settings_application_id
-              ? afterMaintenance
-              : {
-                  ...requestMemory,
-                  context_compaction: afterMaintenance.context_compaction,
-                  input_projection_ref: afterMaintenance.input_projection_ref,
-                };
+          frozen = advanceMemory(this.store, frozen, afterMaintenance);
+          if (
+            source.memory_snapshot_ref?.sha256 !==
+              hash(JSON.stringify(frozen.consciousness)) ||
+            source.memory_message_ref?.sha256 !==
+              hash(JSON.stringify(frozen.header))
+          )
+            checkpoint();
           projected = projectForRequest(agent.state.messages);
         }
         if (batch.some((i) => i.attachments?.length))
           assertRequestBudget(this.model, projected, {
+            baseline: toolBaseline,
             tools: agent.state.tools,
           });
         return {
@@ -1005,30 +1137,32 @@ export function recordInputMessages(
     task_id: null,
     execution_id: null,
   };
-  const firstCheckpoint = this.store.eventByPayloadKey("model.context", loopID);
-  const legacy = this.store
-    .eventsSince("main.message", firstCheckpoint?.sequence ?? Infinity)
-    .filter((event) => event.scope.session_id === this.sessionID);
-  const used = new Set<string>();
-  for (const input of batch) {
+  const context = this.store.get<Context>(
+    "Context",
+    this.session.last_context_id!,
+  );
+  if (
+    context.loop_id !== loopID ||
+    context.protected_from_index === undefined ||
+    JSON.stringify(context.input_ids) !== JSON.stringify(batch.map((i) => i.id))
+  )
+    throw Error("INPUT_CLAIM_MISMATCH");
+  for (const [index, input] of batch.entries()) {
     const eventID = stableID("main.input.message:" + input.id);
-    const message = inputMessage(this.store, input);
-    const previous = legacy.find((event) => {
-      if (used.has(event.event_id)) return false;
-      if (event.event_id === eventID) return true;
-      // Pre-fix events used random IDs. Match each original occurrence once;
-      // identical text in two Inputs must never collapse into a single source.
-      const saved = this.store.read<AgentMessage>(event.payload);
-      if (input.attachments?.length)
-        return attachmentForm(this.store, saved)?.input.id === input.id;
-      return (
-        saved.role === "user" &&
-        saved.timestamp === message.timestamp &&
-        contentText(saved.content) === message.content
-      );
-    });
+    // Reuse the exact checked occurrence. Regenerating an attachment here
+    // would bind it to a later journal boundary than its checkpoint.
+    const message = this.store.read<AgentMessage>(
+      context.messages[context.protected_from_index + 1 + index].content,
+    );
+    const previous = this.store.eventById(eventID);
     if (previous) {
-      used.add(previous.event_id);
+      const saved = this.store.read<AgentMessage>(previous.payload);
+      if (
+        previous.event_type !== "main.message" ||
+        previous.scope.session_id !== this.sessionID ||
+        JSON.stringify(saved) !== JSON.stringify(message)
+      )
+        throw Error("INPUT_EVENT_MISMATCH");
       continue;
     }
     const event = this.store.event("main.message", message, scope, "MAIN");
