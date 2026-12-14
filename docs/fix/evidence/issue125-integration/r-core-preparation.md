@@ -53,3 +53,123 @@ At 100k both inventory fixtures kept all sources. Each used eight Main turns plu
 两小窗 cold 首错均为 CAPACITY_BLOCKED 后 NO_SCHEDULED_SUMMARY，保留原件与首问，禁止把单 Task 或短问通过计为长轨通过。私有汇总首次误把 INCOMPLETE 的角色表当作存在，改为显式缺表，原报告完整。首次类型检查因临时 W 禁用分支产生 4 条 never 类型错误，改成独立拒绝入口后通过。上述容量阻断仅适用本配置和完整材料，W 再核。
 
 Both smaller windows blocked locally before the affected model dispatch. Neither failure identifies the remote provider limit. The private summary initially expected role totals on an incomplete bundle. The original report remained intact. The first type check failed on an unreachable provisional W branch. The isolated rejection entry fixed all four errors.
+
+## 验证入口与边界 / Verification and limits
+
+`52fa282` 以后的私有模拟由控制器发起。目录为非部署检出本地忽略的 `.local/issue125-v2/`，不得嵌套到旧运行目录。各标签全新且为小写。诊断、日志、账单、回执、请求及恢复清单保留在私有位置。运行输出末行第四项为 CLOSED，报告输出必须在封存目录之外。基准测试通用设施仍由 benchmark 入口管理。只读 report 不打开 Store、网络、模型、PG 或凭据。
+
+Use new labels in the private root on the dedicated non-deployment checkout. Keep every predecessor, sibling successor claim and billing receipt. Obtain CLOSED from the fourth field of the original controller's last line. Store report output outside the sealed tree. A read-only replay opens no live facility.
+
+```sh
+umask 077
+D=test_case/online/issue125
+ROOT="$PWD/.local/issue125-v2"
+core125() { env -i PATH="$PATH" node --import tsx "$D/run.ts" "$@"; }
+report125() { env -i PATH="$PATH" node --import tsx "$D/report.ts" "$ROOT/$1" "$2"; }
+git submodule status --recursive
+npm ci
+npm run check
+# Test children use only PATH and SECRETARY_TEST_DATABASE_URL from an isolated test PG.
+node --import tsx --test --test-concurrency=1 test_case/offline/issue189/{a,b,s,integration}/*.test.ts test_case/offline/issue125*/*.test.ts
+node --import tsx --test --test-concurrency=1 test_case/offline/issue189/driver/*.test.ts test_case/online/issue125/*.test.ts
+node_modules/.bin/prettier --check test_case/online/issue125/*.ts
+npm run docs:check
+git -c core.fsmonitor=false diff --check
+core125 matrix
+core125 simulate "$SIM" cold
+report125 "$SIM" "$CLOSED"
+core125 simulate "$CONTROL" cold-neutral 100000
+core125 simulate "$CUT" checkpoint
+# Exit 1 is the planned worker stop. Read its SHA from the original output.
+report125 "$CUT" "$CUT_CLOSED"
+core125 resume "$NEXT" "$CUT" "$CUT_CLOSED"
+report125 "$NEXT" "$NEXT_CLOSED"
+core125 resume "$DUP" "$CUT" "$CUT_CLOSED"
+# Two independent local capacity counterexamples.
+core125 simulate "$MID" cold 64000
+core125 simulate "$SMALL" cold 32768
+```
+
+每组 PG 均以 [create/stop](../../../../test_case/online/issue145/pg.ts) 在仅有 PATH、LC_ALL=C 的父环境创建独立 socket 集群，用私有 DSN 派生每个测试数据库，finally 停机。首组 83/83，无跳过，TAP SHA-256 `288ab79df31194a8274dd6f17f96f20c76ed115a906b8a6e66a34ee866d6cdb9`。第二组首次 30/30，无跳过，`96c8582b7e52813b979fbcd3cfc39aa0c863b4b0475273bd57fcac35672ebf62`。后者包括新 7 项，覆盖三窗 × 七档、边界加一、跨合同、历史封套、轮内快照、原件行与答案常驻。脏树、旧变量、非法窗口均在进入模拟前拒绝。历史读取以验证封套负例、原有 F1/F2 和 #189 读取器用例为限，本包未加载旧归档。
+
+Each standalone test group used a fresh socket-only cluster and per-test databases with verified shutdown. Product coverage includes pre-connect retry versus ambiguous in-flight effects, redirect refusal, saved-response replay, pending extraction and preservation of Settings and corrections, event/timer boundaries, mode persistence, tool continuation and the stable, World and Settings alignment controls. The two test groups together cover the targeted plan glob. No old archive was opened. The first formatting check flagged a wrapped expression in report.ts. Reformatting it preserved behavior.
+
+编写 P3 文档期间，额外 world 模拟在重启遇 DIRTY_BUILD，保留 INCOMPLETE `b942863085804736baec49274f878fa931cba4fd76dd8a665ce12b715cf55998`，下一条 research-full 在建目录前被拒。待 P3 文档提交 `aaade3772b4d8d6a2b2114315405d1f3c0f59fb7` 后以新编号重验。world 等真实 15 秒、跨进程后处理逾期提醒一次，`2c517ec0e421d57a10582ae11ce594302059419f512768533b7a4835ca7ebee3`。research-full 两项 VERIFIED，`f6ecb47d8b586a2e649567d319a125bf7d01d3e4bdb70d27bd74cc789335b007`。
+
+The clean-build guard stopped one world rehearsal at restart and refused a new research-full rehearsal while plan files were being edited. Both completed in fresh domains after that documentation commit. The timer fired exactly once after its real 15-second wait. Fixture output does not prove automatic World semantics.
+
+## 实测场景及判读 / Live scenario review
+
+- 原研究 `research`，另列 `research-full`。读 `delivery`、两次时间线、源切片、同一执行追问与在途短交互。按 `tasks`、`activity.packets`、`operations` 和授权记录区分 default、strict 两模式来源与版本、Task 无 World、审批、实际产物及检查等级。只在已封存并对账的 cold 缺 Task 时使用一次 `task` 补测。
+- Use `research` first and separate its full-coverage control. Audit the public source, delivery, short concurrent input and follow-up on the same execution. Keep strict approval, the file bytes and criterion level separate. The task supplement needs a completed, reconciled cold run without a Task call.
+- `world T1 T2 T3 T3U TO` 逐事件核资格和时点、纠正、撤销、待审、剩余义务及过期提醒。核 `activity.omission` 与普通周期、旧段覆盖、前向检查、发布和下一轮采用。零自然遗漏机会单列。不将机械出现判为语义正确。
+- Check facts, obligations and pending state before the next summary. Distinguish natural omission, discovery, original lookup, forward checks, adoption and collateral conflict. No repair rate applies where no omission occurred.
+- `T4 cold cold-neutral` 核 `projection` 的不同来源上界、提取、索引、实际退出、裁剪目标、头尾和工具；`coldEvidence` 按所有角色、常驻面、来源事件和后续工具可见区间分开审阅。合法保留记前提未达，缺证 UNRESOLVED。冷读候选不是自动评分。
+- Verify two different completed source boundaries and actual later Main absence, review crop target and reasons, audit all roles and retained facts through the first source read. Distinguish target, row and whole-volume candidates. Check paraphrases, authority and correct use manually.
+- `T5 control unrelated settings` 核无新输入两次实际到期、回绕、在途让出、无变化/无关更新/Settings、N1 前查和 N2 配对读取。按 `alignment`、`activity`、`metrics`、`checkpoints`、`diagnoses` 分列当前轮进度、等待、积压、启动、RSS 和重复字节。
+- Compare real due opportunities with completed jobs and coalescing. Review foreground service, progress, wraparound, recovery, latency, backlog and repeated bytes. Record actual tier, count method, usage, role and first changed block. Missing usage stays unknown. No provider retries or untriggered paths earn credit from a simulated result.
+
+## P3 · W → R-Core 操作 / Operator contract
+
+R3 记录见[计划](../../fix_20261214_issue125_integration.md)。S 包含 `5ddfc7229138f68511439adeec832d4bf263b3ff` 的完整测试树 `91e9083428937ed51b09610e6d683568169a22b9`，其中 `test_case/online/issue125` 树为 `9a065338ff7a20c561f47a646553adf47b5f55cf`。以本回执提交后运行 `core125 matrix` 的 head 和调度验收的完整 SHA 固定 S。禁止拿早期树的关闭摘要为 S 放行。矩阵、生产代码、提示和 Pi 未因 P3 改变。新旧版本以 profile 隔离，旧封套只读。W 期间改动产品或驱动需新候选、重新固定及复测。
+
+Use the full Git identity accepted by the scheduler and returned by `core125 matrix` after committing this receipt. The code commit above identifies the exact test and driver trees. A candidate-specific cold receipt must come from the final checkout. Historical or intermediate labels cannot authorize a live run. The versioned [selection validator](../../../../test_case/online/issue125/selection.ts) accepts only the current pair. Deferred pi-hermes and LongMemEval require independent future freezes and receipts.
+
+W 对每个待选窗口先核长链和本轮 Core 场景容量。以同一 S、窗口和矩阵完成独立 `core125 simulate "$LOCAL" cold "$WINDOW"` 和只读复算，在 W 记录中绑定其标签及关闭摘要。终点须有实际退出上界至少两个、同域重启及无 gap。双臂实发长链、角色和重启资格由 W 独立确认。单独的 Core 模拟无权选窗。原版按大到小排除所有前序候选，只有原版三窗均不能核实时再以修订版 100k 新域验证。保留原版排除原因和证据。未知或缺证不作可用。
+
+Run an isolated cold fixture on S for each candidate under consideration and replay the sealed result. W must independently check both systems' actual long chain, required Core workloads, role limits and restart. Preserve local capacity failures apart from service rejections. W supplies a private 0600 unlinked JSON file and an independent SHA-256 of its parsed JSON.stringify UTF-8 serialization. The following exact fields are mandatory. Evidence hashes bind the operator's verified private review, which the Core controller does not independently repeat.
+
+| 字段 / Field | 合同 / Contract |
+| --- | --- |
+| version, purpose, track, run | `issue8-private-pair-v1`, `W`, `private`, 单独小写编号 / separate lowercase label `^[a-z0-9][a-z0-9-]{0,48}$` |
+| core, benchmark | S 及 W 适配提交，40 位小写 Git SHA / S and W adapter commit |
+| window, configuration, variant | 数值窗口、上述矩阵摘要、`original` 或 `native-budget-v1` / numeric window, matrix SHA-256, exact ProkBot variant |
+| servedVersion | 实际 SSE model_version，未报用 `UNKNOWN` / returned version or UNKNOWN, never infer it from the routing fingerprint |
+| materials, opportunities, decision | W 非评分材料、处理机会、完整选择结论各自 SHA-256 / ungraded material, opportunities and selection decision hashes |
+| evidence | 仅含不同的 `secretary` 和 `prokbot` SHA-256 / distinct arm-specific evidence hashes, no extra arm |
+| excluded | 按序排除的前序原版窗口数组，每项仅含 `window`、`reason`、`evidence` SHA-256 / preceding stock exclusions, all three required for the revised 100k fallback |
+| coreCapacity | 仅含 `label` 和 `closed` / local same-S cold fixture label and sealed SHA-256 |
+
+仅 W 成功且调度验收后，使用 [#189 的私有测试凭据和账务合同](../issue189-budget-memory/driver.md)，绝不从旧运行复制冻结或凭据。按步骤核对每次调用和账务。原始回执、账户、密钥引用、源正文、请求和数据库仅保留在授权私有域。不得直调 worker。下列为后续操作入口，本包未执行这些真实命令。
+
+After W admission use the existing private test credential and billing protocol with the confirmed workspace, account and funds. Keep a separate observation before and after each run, hash the approved probe and verify service identity. The commands below describe future live work and were not used for preparation.
+
+```sh
+TOKEN=$(core125 freeze "$P" probe "$PROBE_BEFORE" "$W_RECORD" "$W_SHA")
+core125 probe "$P" "$TOKEN"
+core125 record-probe "$P" "$TOKEN" "$PROBE_AFTER"
+FROZEN=$(core125 freeze "$LABEL" "$CASE" "$NOW" "$W_RECORD" "$W_SHA" "$P" "$TOKEN")
+core125 live "$LABEL" "$FROZEN"
+report125 "$LABEL" "$CLOSED" >"$PRIVATE_REPORT"
+core125 record-run "$LABEL" "$CLOSED" "$AFTER"
+# Optional isolated Task supplement. Then live, report and record-run as above.
+TASK_TOKEN=$(core125 freeze "$T" task "$TASK_BEFORE" "$W_RECORD" "$W_SHA" "$P" "$TOKEN" "$COLD_LABEL" "$COLD_CLOSED")
+# Pause only a resumable, running case. Resume only after a complete stopped seal.
+core125 pause "$RUNNING" "$RUN_TOKEN"
+core125 resume "$NEW" "$STOPPED" "$STOPPED_CLOSED" "$RESUME_BILL"
+```
+
+按照 [recovery.ts](../../../../test_case/online/issue125/recovery.ts) 仅在可证安全边界允许一个后继。核旧进程退出、epoch、同域、journal、CAS、调度游标、槽位、PG、导入表摘要和封存文件。研究、审批、计时器、探针及单独 Task 不允许此类接续。未知效果、身份变化、权限拒绝、账务不明、缺确认或不完整请求必须先停发对账，禁止新编号重发。
+
+Recovery accepts one successor at a verified safe boundary only. Check domain, process exit, journal, object set, schedule, ledger, dump and restored tables. Research, approvals, timers, probes and isolated Task runs have no such continuation. Halt for reconciliation on uncertain sends or effects, identity drift, denial or funding uncertainty. Do not send again under a new label.
+
+## R-Core 准备交接 / Preparation handoff
+
+在 P3 驱动提交 `5ddfc72` 完成下表的干净检出验证。第一组 83 项所测产品与测试文件未变，保留实测。第二组扩到 32/32，新增双臂防混跑及服务版本漂移反例，TAP SHA-256 `df9d764c0266be65bc4f4ad88f9284596e8ca511dae028273680d4d4766746b6`。合计 115/115，无跳过。类型、格式、文档及 Git 空白检查通过。一次默认 Git 差异检查停滞，确认仅本树自己的只读命令后终止，按项目既有方式禁用该次 fsmonitor 重检通过，未改 Git 配置。
+
+On the P3 driver commit, both 100k scripts produced 28 fixture requests, seven ordinary cycles, six exit boundaries and four mechanical candidates each. The original script hit the crop target zero times out of five. This is an observed retention outcome. Six sealed reports below reproduced byte-for-byte. A second checkpoint successor was refused without a new directory. Across all development and candidate rehearsals to this point, 20 bundles passed manifest and dump/restore verification. All 43 isolated cluster receipts, including three test-suite clusters, matched stopped process identities and pg_ctl status 3.
+
+| 运行 / Rehearsal | 关闭摘要 / Closed SHA-256 |
+| --- | --- |
+| cold 100000 | `bcede60b6200d9db3bb27963159df4039fc6b2680b4e8b9a9e9c21ac84c6d192` |
+| cold-neutral 100000 | `6e07233f11ccd9034e62019ec4743b74a52400698aed62fc66fbc480423263d3` |
+| checkpoint | `0cd96bde28608efefd334fd41d82b06cf79e100695f8baf577516b793895f5f6` |
+| resume | `ac4d303e4119d70e2f8290ab06bffde7d6a870c5ed6b262a3e7a0dde3174a47f` |
+| cold 64000 · INCOMPLETE | `fbcfe64e784be30edca94ad3bcd003deb55e9e9b06792438583db863fd819438` |
+| cold 32768 · INCOMPLETE | `dcab4cd2dff84d151d7b9d0f14ac32a93f8bc5fdf2c6bc9ba3988c1d5824232d` |
+
+100k 两条链各 28 次模拟、7 个普通周期、6 个退出上界、4 个机械候选。原题目标达到 0/5。六份报告逐字节复算一致，重复后继未建目录。至本回执止 20 个包全清单及 PG 恢复核验通过，含三次测试设施共 43 个集群核验停机。两小窗本地负例均复现。W 只能用最终 S 的复验，不能复用本表中的中间提交作准入。
+
+**NOT_TESTED** · 本轮无凭据读取、模型或 IETF 实发。未选窗。真实五角色和重试、自然静默与回绕、能力、九项实测、跨系统评分、Linux 候选 CI、独立实施复核、NAS 归档、部署与验收均未在本包完成。首轮 pi-hermes 与 LongMemEval 延期。交调度核定 S 后进入 R-B。
+
+No credentials, real model or IETF dispatches. Window selection, live roles and retries, natural quiet intervals and wraparound, semantic quality, all nine live decisions, cross-system grading, candidate Linux CI, independent implementation review, NAS archival, deployment and final acceptance remain separate. Pi-hermes and LongMemEval are deferred. R-B receives S after scheduler acceptance.
