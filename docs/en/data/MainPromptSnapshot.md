@@ -24,11 +24,26 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `recall_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 | `turn_context_message` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 | `turn_context_hash` | Digest | No |  Related: [Digest](Digest.md) |
+| `memory_layout_version` | 2 | No |  |
+| `memory_snapshot_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `memory_message_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 
 ```json
 {
-  "additionalProperties": false
+  "additionalProperties": false,
+  "dependentRequired": {
+    "memory_layout_version": [
+      "memory_snapshot_ref",
+      "memory_message_ref"
+    ],
+    "memory_snapshot_ref": [
+      "memory_layout_version"
+    ],
+    "memory_message_ref": [
+      "memory_layout_version"
+    ]
+  }
 }
 ```

@@ -6,7 +6,7 @@
 
 ## Request composition
 
-The Main request uses the following material from [main-system](../../src/pi_secretary/src/main-system.ts): the first four items remain in static system; items five and six, together with current source IDs, use a protected-tail host turn carrier.
+Main assembles the following material through [main-system](../../src/pi_secretary/src/main-system.ts). The first four items go in the static system prompt. The last two and current source IDs go in the host turn carrier in the protected tail.
 
 1. [Base instructions](../../src/pi_secretary/src/instructions.ts) (identity, Scopes, task delegation, memory, feedback, and communication rules).
 2. Active `UserInstructions` (Simplified Chinese by default; Settings accepts up to 2000 Unicode characters, empty disables customization).
@@ -15,7 +15,11 @@ The Main request uses the following material from [main-system](../../src/pi_sec
 5. Optional `FAILURE_SYSTEM` guidance (injected when handling `FAILED`/`CANCELLED` feedback batches).
 6. Automatic World and original Log recall uses the dynamic host turn carrier. `SECRETARY_WORLD_RECALL` defaults to `shadow`. `off` records no trigger and skips automatic queries, `shadow` queries and records without injection, and `on` injects selected material into the request when capacity permits. Deferred selections are recorded. The profile has its own switch and defaults to `on`.
 
-The Host finishes automatic selection and original expansion before claiming the input batch, then saves `MainPromptSnapshot` with the claim. The snapshot freezes system text, `recall_ref`, the dynamic carrier, tool declarations, and Scope. Continuation and recovery reuse this material without querying again. The same Settings application also reuses its saved snapshot.
+Main layout 2 projects stable instructions and tool declarations, completed history, a single frozen Working Memory message, the host turn carrier, the genuine input batch, and the assistant/tool continuation in that order. Tool declarations use the Pi adapter's protocol representation. Each continuation appends new assistant/tool messages within the protected tail.
+
+Before claiming inputs, Host selects recall and expands the original sources. The claim also saves `MainPromptSnapshot`. The snapshot freezes system text, tool declarations, Scope, `recall_ref`, the turn carrier, and separate references to the Working Memory source and rendered message. Recovery checks identity and ordering against the loop, actual claim, and `protected_from_index`, then resumes from the checkpoint. Identical text or attachments in a genuine Input retain their identity. Only verified identity or historical evidence allows the projection to omit host headers from completed history. Cropping and source exit apply to history before the protected region. A tool protocol group spanning the boundary blocks dispatch.
+
+Tool continuations within a turn reuse the frozen contents and recall. A committed summary in the same session or applied Settings publication can advance the Working Memory freeze. Source exit alone updates crop and input mappings. Bookkeeping changes that leave model-visible contents intact keep the request blocks byte-stable. An active legacy turn without layout 2 stops with `MAIN_MEMORY_LAYOUT_UNSUPPORTED`. See the [operations guide](operations.md#backup-and-upgrades) for upgrade and rollback.
 
 If required historical evidence is missing or corrupt during Main snapshot assembly, the Host persists the error as `RECOVERY_BLOCKED`. Unclaimed inputs remain `ACCEPTED`, and snapshot publication, input claims, and model dispatch wait for recovery. After the exact frozen original is restored, normal `resume` processes the input once. `RECOVERY_BLOCKED` rejects explicit `compact`.
 
@@ -179,19 +183,56 @@ Pass the RFC `CheckEvidence.event_id` explicitly to `memory_read(source=log,even
 
 ## Model and maintenance retries
 
-[durableStream](../../src/pi_secretary/src/transport.ts) sends at most 3 attempts per logical call with 2 s and 10 s default backoff (honoring longer `Retry-After` headers). Network errors, timeouts, 408/409/429/5xx, and overload trigger retries; auth, parameter, capacity, and cancellation errors stop immediately.
+[durableStream](../../src/pi_secretary/src/transport.ts) allows at most three sends per logical call, with default backoff of two and ten seconds. A longer server `Retry-After` takes precedence. An external request qualifies for automatic retry only when Host receives an explicit transient HTTP refusal with no evidence of generation or usage. Broken streams, timeouts, and other indeterminate dispatches keep their original slot for reconciliation. A saved response is replayed locally after verification of the new policy and business slot.
 
 [Maintenance backoff](../../src/pi_secretary/src/model-retry.ts) retries failed summaries or extractions up to 3 automatic rounds at 5 min, 30 min, and 2 h; auth, capacity, and provenance errors stop automatic retries. Use `POST /api/v1/session/compact` to reschedule summaries, `POST /api/v1/memory/extraction/retry` to retry failed extractions, and `GET /api/v1/memory`, `memory/summary`, and `memory/commitments` to inspect progress and contents.
 
 ## Capacity and configuration
 
+Role variables use the prefix `SECRETARY_<ROLE>_`. Resolve context, input, and output limits independently, using the explicit role value and then the first configured value in the inheritance chain. Main and Task are independent. Summary and Extraction inherit from Main. Alignment inherits from Summary, then Main. Request amounts and reasoning are read independently for each role.
 
-| Environment variable | Default or purpose |
+| Role prefix | Initial request | Retry request | Default reasoning |
+| --- | ---: | ---: | --- |
+| `MAIN` | 4096 | None | `low` |
+| `TASK` | 4096 | None | `low` |
+| `SUMMARY` | 16384 | 32768 | `low` |
+| `EXTRACTION` | 4096 | None | `low` |
+| `ALIGNMENT` | 16384 | 32768 | `off`, with a reported fallback when unavailable |
+
+| Role variable suffix | Purpose |
 | --- | --- |
-| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | Main model capacity limit overrides |
-| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | Task model capacity limit overrides |
-| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`, ordinary reply output target |
-| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`, initial and retry summary output targets |
+| `CONTEXT_WINDOW` | Deployment window ceiling, bounded by the model catalog window |
+| `INPUT_TOKENS` | Input residency ceiling, subject to tool and safety reserves and available context |
+| `OUTPUT_TOKENS` | Role generation ceiling. Raising it alone leaves the request amount unchanged |
+| `REQUEST_OUTPUT_TOKENS` | Initial total generation request. Defaults to the value for the role |
+| `RETRY_REQUEST_OUTPUT_TOKENS` | Summary and Alignment only. Must be at least the initial amount, including when the default is used |
+| `REASONING` | `off` or `low`. Explicit settings must map exactly through the current model and adapter |
+
+Request amounts and role ceilings are positive safe integers. Presence of any retired variable causes `BUDGET_CONFIG_RETIRED`, including empty values or mixing them with new settings. The retired variables are `SECRETARY_MAX_OUTPUT_TOKENS`, `SECRETARY_COMPACTION_OUTPUT_TOKENS`, and `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS`. See the [operations guide](operations.md#backup-and-upgrades) for the full upgrade procedure.
+
+`low` is a reasoning effort setting. Visible output, tool arguments, and reasoning share the total generation allowance. The contract reports a separate hard reasoning-token limit as `unsupported`. Diagnostics expose the resolved mapping and fallback reason when the model or adapter cannot express the default. An unsupported explicit setting fails before dispatch with `BUDGET_REASONING_UNSUPPORTED`.
+
+The DeepSeek Chat Completions path maps `low` to `thinking.type=enabled` and `reasoning_effort=low`. It maps `off` to `thinking.type=disabled` with the effort field omitted. After adapter transformation, Core still validates the model, single output ceiling, reasoning parameters, attachments, and actual capacity.
+
+DeepSeek requires `thinkingLevelMap.low="low"` in the current model catalog to use `low`. The pinned catalog provides it for the default `deepseek/deepseek-flash`. The `deepseek/deepseek-v4-pro` entry has a null `low` mapping, so it is unsupported for roles that require `low`. An unmapped default `low` fails startup with `BUDGET_REASONING_MAPPING_UNSUPPORTED`. An explicit `low` fails with `BUDGET_REASONING_UNSUPPORTED`. For models with an `off` mapping, set `SECRETARY_<ROLE>_REASONING=off` for each affected role.
+
+The selected tier's requested amount is narrowed in order by the role ceiling, model ceiling, half-window cap for Summary or Alignment, any smaller business limit, and the Pi context clamp. Summary packs at retry-tier capacity and sends at the tier for the actual attempt. `openai-responses` requires at least 16 generation tokens. Usable input is `min(effective window − final generation allowance, input limit or effective window) − tool growth reserve − safety margin`. With an empty effective tool set, there is no tool growth reserve. Input accounting includes rendered tools, attachments, and any applicable World reserve.
+
+This example sets Main's initial request and role ceiling to 8192 and configures both Summary tiers independently. Task uses its own defaults.
+
+```sh
+export SECRETARY_MAIN_CONTEXT_WINDOW=100000
+export SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS=8192
+export SECRETARY_MAIN_OUTPUT_TOKENS=8192
+export SECRETARY_SUMMARY_OUTPUT_TOKENS=16384
+export SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS=8192
+export SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS=16384
+```
+
+With an effective window of 100000, final generation of 8192, tools enabled and default reserves, Main has 82712 usable input tokens. These values illustrate configuration. Consult [read-only diagnostics](api/v1/diagnostics-contract.md#capacity-and-usage) for the actual parameters of each send.
+
+| Shared environment variable | Default or purpose |
+| --- | --- |
 | `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`, tool-result growth reserve |
 | `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
 | `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
@@ -209,7 +250,7 @@ These budget and maintenance parameters (excluding World context flags) are part
 
 The entries below cover known defects and their handling status in the [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) serial fix queue:
 
-- **Imprecise effective capacity accounting (fix in [#123](https://github.com/ExplodeCode6324/Secretary/issues/123))**: Input sizing currently relies only on a UTF-8 byte upper bound without calibrating against real provider token usage or separating catalog limits from effective per-role runtime windows.
+- **Effective capacity measurement ([#123](https://github.com/ExplodeCode6324/Secretary/issues/123) and [#189](https://github.com/ExplodeCode6324/Secretary/issues/189)).** Budgets distinguish model catalog and role windows. A verified complete prefix in the same live request chain enables calibration from provider prompt usage. See the [diagnostics contract](api/v1/diagnostics-contract.md#capacity-and-usage) for local estimates.
 - **Work-item identity drift, stale activity timestamps, and general commitment closure (fix in [#124](https://github.com/ExplodeCode6324/Secretary/issues/124))**: this round implements sourced item and commitment authority, stable identity, real activity time and read-only observation, as described in "Sourced current-turn updates" above; online evidence and acceptance remain with a later work package, and nothing is merged or deployed.
 - **Ordinary maintenance and raw-history exit ([#147](https://github.com/ExplodeCode6324/Secretary/issues/147))**. The candidate implementation provides per-source complete-cycle proofs, stage recovery and explicit owner repair. See the [current fix record](../fix/fix_20261211_issue147_maintenance_cycle.en.md) for implementation review and real-model acceptance status.
 - **Dual-source recall and ordinary maintenance ([#144](https://github.com/ExplodeCode6324/Secretary/issues/144))** implement shared source reads, lexical retrieval, and maintenance supplements. See the [implementation record](../fix/evidence/issue144-world-log-recall/implementation.md) for focused acceptance scope. [#130](https://github.com/ExplodeCode6324/Secretary/issues/130) tracks paraphrase recall and broader historical retrieval.

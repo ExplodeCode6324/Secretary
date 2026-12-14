@@ -24,7 +24,6 @@ assert(root.startsWith(path.resolve(".demo-data/issue93") + path.sep));
 assert(!fs.existsSync(root));
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
 process.env.SECRETARY_MODE = "live";
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = "8192";
 // Explicit user-like maintenance commands control the acceptance sequence.
 process.env.SECRETARY_MEMORY_UPDATE_TURNS = "1000";
 process.env.SECRETARY_MEMORY_UPDATE_SECONDS = "3600";

@@ -81,7 +81,7 @@ All write POSTs require a UUID `request_id`; retries for the same intent reuse t
 
 | Category | API paths (`/api/v1` prefix) |
 | --- | --- |
-| Conversation & recovery | `POST messages`, `session/resume`, `inputs/{id}/withdraw`; `GET timeline`, `requests/{id}` |
+| Conversation and recovery | `POST messages`, `session/resume`, `inputs/{id}/withdraw`, [owner call resolution](#model-calls-with-unknown-outcomes), and `GET timeline`, `requests/{id}` |
 | Scopes | `GET/POST scopes`; `POST scopes/{id}`, `scopes/{id}/archive` |
 | Tasks and decisions | `POST task-requests`, `tasks/{id}/mode`, `decisions/{id}/answer`; `GET tasks/{id}`, `executions/{id}`, `task-browser` |
 | Approvals & rules | `POST authorizations/{id}/decision`; `GET authorization-rules`; `POST admin/authorization-rules/{id}/disable` |
@@ -134,6 +134,40 @@ Verify replay and startup on an isolated copy before upgrading. **One-way replay
 
 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) saves bounded IETF responses and extracted text in the existing Task Log and CAS, both covered by the backup above. Older proposals and results need no backfill. Upgrade strict readers before they consume the new check, evidence or built-in rule variants.
 
+Before switching to [#189](https://github.com/ExplodeCode6324/Secretary/issues/189), keep the original code and effective model and database configuration with the complete backup. Use that runtime on an isolated copy to drain active Main work, claimed Inputs, unfinished Settings, running or waiting Task executions, unsettled or retrying Summary and Extraction, and alignment jobs that still own their schedule. Check for old `PREPARED` or `IN_FLIGHT` calls that still need attention. Finish or reconcile work through the original runtime and preserve the call slots, saved responses, and private receipts. Keep unknown provider effects or charges on record and avoid redispatch under the new configuration.
+
+When the runtime fingerprint changes, active Main work or claimed Inputs trigger `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`. Unfinished Settings from the old configuration, or legacy calls still tied to unfinished work and missing a model-request marker, current request policy, slot ID, or logical key, trigger `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`. For a blocking call, this error identifies its ModelCall ID. The check runs before queuing a memory rebuild. Scheduler recovery and host initialization run before the check. On refusal, use the original code and exact configuration with the backed-up store. Settled history stays readable, and ordinary queued work without a legacy call binding can pass this check.
+
+Before upgrading, also check legacy extraction jobs marked `FAILED` with no further attempt and failed Settings applications. They may pass startup checks. A manual retry under the new runtime may hit `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` and stop before dispatch if an old call lacks bindings. Handle any needed retry in the original runtime after reconciliation and retain the original evidence. Abandonment under the new policy cannot supply missing legacy bindings.
+
+Replace the retired request variables with the [new role variables](memory-and-prompts.md#capacity-and-configuration), including the environment of service managers and scripts. Startup with any retired variable fails with `BUDGET_CONFIG_RETIRED`, including empty values and mixtures of old and new variables. The first start of an idle old domain under the new configuration queues one rebuild and uses layout 2 from the next turn.
+
+To roll back #189, stop the affected Core and preserve the upgraded data. Verify the complete pre-upgrade snapshot with the original code and configuration in an isolated location. Keep the upgraded domain out of the old runtime once it contains new snapshots or call identities.
+
+## Model calls with unknown outcomes
+
+For direct Main, Task, Summary, and Extraction requests, host-confirmed failures before a connection is established use the original slot and backoff for up to three attempts, including the first. Host-witnessed empty refusals that meet retry conditions also reuse the slot. A dropped connection without a complete response, or any other unknown outcome, preserves the original call slot and request evidence to prevent redispatch across generations. The provider may already have completed and charged for the request. First check private provider receipts, requests, and usage. A verified saved success response is recovered locally in its original slot. For Alignment, use the [alignment reconciliation procedure](#configuring-and-troubleshooting-periodic-alignment).
+
+For a planned restart, wait until Core is idle and model requests have finished. Even an orderly shutdown can interrupt a send already in progress. After restart the owner may need to reconcile and abandon that call before work can resume.
+
+If Main enters `RECOVERY_BLOCKED` with an unknown outcome and one claimed Input containing attachments, reconcile the call and charges before deciding whether to keep that Input. To abandon the call and continue, abandon it before resuming. The resulting Operation blocks attachment withdrawal. If you choose withdrawal and it is allowed, it releases the original loop. The call can no longer be abandoned and `outcome_unknown` may keep a null abandonment ID. Keep a separate private reconciliation record. Withdrawal cannot cancel a request already sent.
+
+Once the original work has stopped, the local owner can send `action=abandon_model_call` to `POST /api/v1/memory/maintenance/control` with the owner Bearer token. Collect `data_domain_id` and `session_id` from `GET /api/v1/core`, and `loop_id`, the `id` used as `call_id`, and `outcome_unknown` from `GET /api/v1/diagnostics/calls/{id}`. Use the active `session_id` from `GET /api/v1/core` for Task as well, since the call's top-level `session_id` may be null.
+
+Confirm that `outcome_unknown.abandonment_operation_id` is null. Submit `data_domain_id`, `session_id`, `loop_id`, and `call_id`. Copy `expected_call_revision` and `request_sha256` from `outcome_unknown`. Include a new UUID `request_id`, `acknowledge_unresolved_debit=true`, and a nonblank `note` of up to 4000 characters.
+
+Calls still dispatching in the current process and calls with a saved successful response are ineligible. For an `IN_FLIGHT` call left by a previous process, wait for the work to reach the state below. Acceptance returns `202` with an Operation in `resource_ids`, plus the ModelCall if a stranded `IN_FLIGHT` call was closed. Check `GET /api/v1/requests/{id}` and `outcome_unknown.abandonment_operation_id` in call diagnostics. Resubmit the same `request_id` and body to recover the receipt. A new UUID cannot close the same call twice.
+
+The action preserves the original call and receipts and journals the owner's decision and unresolved debit acknowledgment. Acceptance records that decision. The previous provider outcome and charge still require verification. Use the following entry points if work needs to continue. A new business attempt may incur a separate charge.
+
+| Work | State required for abandonment | Entry point after abandonment |
+| --- | --- | --- |
+| Main | Original loop has entered `RECOVERY_BLOCKED` | `POST /api/v1/session/resume` |
+| Task | Original Execution is `FAILED`, `CANCELLED`, or `EXPIRED` | Reconcile existing operations and their effects before starting a new Task |
+| Ordinary Summary | `FAILED` with no `next_attempt_at` | `POST /api/v1/session/compact` |
+| Settings Summary | Original Settings application is `FAILED` | `POST /api/v1/settings/applications/{id}/retry` |
+| Extraction | `FAILED`, no next attempt, and the work references the same `call_id` | `POST /api/v1/memory/extraction/retry` |
+
 ## Troubleshooting
 
 | State / error code | Resolution |
@@ -141,7 +175,13 @@ Verify replay and startup on an isolated copy before upgrading. **One-way replay
 | `OWNER_BUSY` | Attach to or stop the Core process already running on that data directory |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | Verify `SECRETARY_DATA`, `SECRETARY_MODE`, and `core-endpoint.json` owner and `0600` mode |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | Check `GET /api/v1/memory`, budget config, and PostgreSQL search watermark; restore indexing and retry maintenance |
-| `RECOVERY_BLOCKED` | Inspect the checkpoint, ModelCall, and tool receipts cited in the error, then resume via `POST /api/v1/session/resume` |
+| `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | Remove retired variables and check all five roles, limits, and retry tiers. Inspect initial tiers through `GET /api/v1/diagnostics/overview` |
+| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | Check the [model and adapter reasoning mappings](memory-and-prompts.md#capacity-and-configuration). Remove separate hard reasoning-token limit settings |
+| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | Preserve the original call and receipts. Check the frozen configuration, call slot, and Main layout against the original runtime version |
+| `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` | Preserve the original call and check provider evidence. Use [owner resolution in the current runtime](#model-calls-with-unknown-outcomes) |
+| `MAINTENANCE_OWNER_REQUIRED` | Check the local owner identity and data domain from `GET /api/v1/core` |
+| `MODEL_CALL_CONFLICT` / `MAINTENANCE_REQUEST_CONFLICT` | Refresh the work status, call revision, request digest, and existing resolution receipt. Reuse the original `request_id` and body when retrying the same command |
+| `RECOVERY_BLOCKED` | Check the checkpoint, ModelCall, and tool receipts. Resolve any unknown call outcome before resuming with `POST /api/v1/session/resume` |
 | `RESULT_UNKNOWN` | Run `verify-write` for file writes or `resolve` based on evidence for other effects; settle once the process stops |
 | Settings `BLOCKED` | Retry with the runtime config matching the pending application or restore the draft |
 | `RESYNC_REQUIRED` | Fetch a fresh `sync/cursor`, reload resources, and reconcile in-flight commands by original `request_id` |

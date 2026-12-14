@@ -35,7 +35,13 @@ import { inspect } from "../issue145/pg.ts";
 import { credential, location, verify } from "./control.ts";
 import { audit, capture } from "./wire.ts";
 import { diagnostics, watermark } from "./diagnostics.ts";
-import { busyText, strictGoal, type Step, type Scenario } from "./plan.ts";
+import {
+  busyText,
+  taskGoal,
+  strictGoal,
+  type Step,
+  type Scenario,
+} from "./plan.ts";
 
 const [label, token, n] = process.argv.slice(2),
   phase = Number(n);
@@ -297,7 +303,7 @@ async function stable(name: string) {
     }
     throw Error("DIAGNOSTICS_MOVING");
   } finally {
-    paused = false;
+    paused = scenario === "task";
   }
 }
 const apiCommand = async (
@@ -728,6 +734,21 @@ async function perform(op: string, arg: Step[1]) {
       assert.equal([...store.inputAcceptedEventIDs(id)].length, 1);
       return;
     }
+    case "task":
+      assert.equal(scenario, "task");
+      assert.equal(arg, JSON.stringify(taskGoal));
+      await apiCommand("task", "task-requests", requests[step], taskGoal);
+      // Use the normal Scheduler for one independent Task only. Do not pump
+      // feedback into Main or start a second maintenance workload.
+      app.scheduler.tick();
+      await app.scheduler.idle();
+      healthy();
+      assert.equal(rows("Execution")[0]?.state, "SUCCEEDED");
+      assert.equal(rows("Operation").length, 0);
+      assert.equal(rows("AuthorizationRequest").length, 0);
+      assert.equal(rows("TaskResult").length, 1);
+      mark("task-result", { summary: rows("TaskResult")[0].summary });
+      return;
     case "strict":
       await apiCommand("strict", "task-requests", requests[step], strictGoal);
       await until(
@@ -870,7 +891,7 @@ try {
     checkpoint(step + 1);
   }
   if (!process.exitCode) {
-    await settle();
+    if (scenario !== "task") await settle();
     await stable("end");
     await pause();
     snap("end", {

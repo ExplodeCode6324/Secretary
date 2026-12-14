@@ -26,8 +26,8 @@ import {
 import { input } from "./helpers/wp4.ts";
 
 process.env.SECRETARY_SUMMARY_INPUT_TOKENS = "32000";
-process.env.SECRETARY_COMPACTION_OUTPUT_TOKENS = "2048";
-process.env.SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS = "4096";
+process.env.SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS = "2048";
+process.env.SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS = "4096";
 const model = { ...fixtureModel, contextWindow: 200_000, maxTokens: 8192 };
 const scope = ({ obligation_scope, residual_scope, progress }: WorkItem) => ({
   obligation_scope,

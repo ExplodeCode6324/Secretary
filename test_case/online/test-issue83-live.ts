@@ -46,7 +46,6 @@ const limits = {
   request_ms: 90000,
   output_tokens: 8192,
 };
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = String(limits.output_tokens);
 configureLiveOutputBudget(limits.output_tokens);
 const keys = JSON.parse(
   fs.readFileSync(".demo-data/deepseek-credentials.json", "utf8"),

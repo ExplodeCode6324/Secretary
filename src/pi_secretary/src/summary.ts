@@ -392,7 +392,7 @@ export function createSummaryPlan({
   );
   const measured = requestBudget(model, transcript(system, empty), {
     role: "summary",
-    maxTokens: outputs[1],
+    tier: "retry",
     tools: [],
   });
   const reserve = plan.prior_input_bytes + 1024;
@@ -429,7 +429,7 @@ export function createSummaryPlan({
           9007199254740991,
         ),
       ),
-      { role: "summary", maxTokens: outputs[1], tools: [] },
+      { role: "summary", tier: "retry", tools: [] },
     );
     return b.estimated_tokens + reserve <= b.usable_input_tokens;
   };
@@ -604,6 +604,7 @@ export async function runSummary({
           {
             role: "summary",
             consciousnessRevision,
+            tier: attempt > 1 ? "retry" : "initial",
             maxTokens: plan.outputs[attempt > 1 ? 1 : 0],
             requestKey: `summary:${plan.version}:${plan.source_hash}:${generation}:${round}:${index}`,
           },

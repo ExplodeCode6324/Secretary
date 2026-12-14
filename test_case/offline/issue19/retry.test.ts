@@ -27,6 +27,7 @@ import {
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import type {
   ModelCall,
+  Context,
   CompactionJob,
   Consciousness,
   MemoryExtractionJob,
@@ -48,9 +49,10 @@ export async function fixture(
     dir: string,
   ) => Promise<void>,
   stream: StreamFn = fixtureStream,
+  model = fixtureModel,
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "secretary-issue19-"));
-  const app = await App.open(dir, { model: fixtureModel, stream });
+  const app = await App.open(dir, { model, stream });
   const clock = { now: Date.now(), waits: [] as number[] };
   retryRuntime.set(app.store, {
     now: () => clock.now,
@@ -256,12 +258,27 @@ test("explicit cancellation during backoff never sends attempt two", () =>
     );
     assert.equal(sends, 1);
   }));
-test("main bounded failure persists, duplicate input cannot unlock, new Master input recovers old batch first", async () => {
+// Repeat at the original window and with just the 707-unit empty
+// working-memory header offset at the 60% normal, 5% safety boundary.
+for (const pressure of [false, true])
+  test(
+    "main bounded failure persists, duplicate input cannot unlock, new Master input recovers old batch first " +
+      (pressure ? "with maintenance" : "below pressure"),
+    () => recoverBatches(pressure),
+  );
+async function recoverBatches(pressure: boolean) {
+  const model = pressure
+    ? fixtureModel
+    : {
+        ...fixtureModel,
+        contextWindow:
+          fixtureModel.contextWindow + Math.ceil(707 / (0.95 * 0.6)),
+      };
   let fail = true,
     sends = 0;
-  await fixture(async (app, _clock, dir) => {
+  const run: Parameters<typeof fixture>[0] = async (app, _clock, dir) => {
     const request = id();
-    app.host.accept("first", request);
+    const first = app.host.accept("first", request);
     await app.host.drain();
     assert.equal(app.host.session.state, "RECOVERY_BLOCKED");
     assert.equal(sends, 3);
@@ -269,20 +286,54 @@ test("main bounded failure persists, duplicate input cannot unlock, new Master i
     app.host.accept("first", request);
     await app.host.drain();
     assert.equal(sends, 3);
-    app.host.accept("feedback", id(), "SCHEDULER");
+    const feedback = app.host.accept("feedback", id(), "SCHEDULER");
     await app.host.drain();
     assert.equal(sends, 3);
     await app.close();
-    const reopened = await App.open(dir, { model: fixtureModel, stream });
+    const reopened = await App.open(dir, { model, stream });
     try {
       assert.equal(reopened.host.session.state, "RECOVERY_BLOCKED");
       await reopened.host.drain();
       assert.equal(sends, 3);
       fail = false;
-      reopened.host.accept("next");
+      const next = reopened.host.accept("next");
       await reopened.host.drain();
       assert.equal(reopened.host.session.state, "IDLE");
-      assert.equal(sends, 5);
+      const contexts = reopened.store
+        .all<ModelCall>("ModelCall")
+        .map((call) => reopened.store.get<Context>("Context", call.context_id));
+      assert.equal(sends, contexts.length);
+      const main = contexts.filter((c) => c.request_budget?.role === "main");
+      assert.equal(main.length, 5);
+      assert.deepEqual(
+        main.map((c) => c.input_ids),
+        [
+          [first.id],
+          [first.id],
+          [first.id],
+          [first.id],
+          [feedback.id, next.id],
+        ],
+      );
+      assert.deepEqual(
+        contexts.map((c) => c.request_budget?.role),
+        [
+          "main",
+          "main",
+          "main",
+          "main",
+          ...(pressure ? ["summary", "main", "extraction"] : ["main"]),
+        ],
+      );
+      const decisions = reopened.store.events("context.maintenance_decision");
+      assert.equal(decisions.length, Number(pressure));
+      if (pressure)
+        assert.equal(
+          reopened.store.read<{ band: string }>(decisions[0].payload).band,
+          "NORMAL",
+        );
+      else assert.equal(sends, 5);
+      const before = sends;
       reopened.store.commit([
         revise(reopened.host.session, {
           state: "CAPACITY_BLOCKED",
@@ -291,11 +342,12 @@ test("main bounded failure persists, duplicate input cannot unlock, new Master i
       ]);
       reopened.host.accept("does not unlock");
       await reopened.host.drain();
-      assert.equal(sends, 5);
+      assert.equal(sends, before);
     } finally {
       await reopened.close();
     }
-  }, stream);
+  };
+  await fixture(run, stream, model);
   function stream(
     m: Parameters<StreamFn>[0],
     c: Parameters<StreamFn>[1],
@@ -304,7 +356,7 @@ test("main bounded failure persists, duplicate input cannot unlock, new Master i
     sends++;
     return fail ? failed("HTTP 529 overloaded") : fixtureStream(m, c, o);
   }
-});
+}
 test("summary retries initial plus three rounds without new inputs, then stops and manual compact resets", async () => {
   let summaries = 0;
   await fixture(

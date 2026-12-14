@@ -21,7 +21,7 @@ sequenceDiagram
   C->>A: 查询或同步变更
 ```
 
-[ApplicationService](../src/pi_secretary/src/application-service.ts) 将命令受理与首次领域变更绑定在同笔事务中。[主循环](../src/pi_secretary/src/main-loop.ts) 领取输入批次时保存 `MainPromptSnapshot`，冻结本轮系统说明、World 画像/召回诊断、工具声明与可用 Scope 快照；模型调用经 [durableStream](../src/pi_secretary/src/transport.ts) 保存完整成功响应后，才交给 Agent 执行工具。崩溃恢复复用已保存响应与工具回执；流式预览通过 `call_id` 与最终消息关联。
+[ApplicationService](../src/pi_secretary/src/application-service.ts) 将命令受理与首次领域变更绑定在同笔事务。[主循环](../src/pi_secretary/src/main-loop.ts) 领取输入批次时保存布局 2 的 `MainPromptSnapshot`，冻结指令、World 画像和召回、工具、Scope、工作记忆及宿主轮次载体。工作记忆投影在已完成历史和本轮载体之间。模型调用经 [durableStream](../src/pi_secretary/src/transport.ts) 保存完整响应后，才交给 Agent 执行工具。恢复校验调用槽与冻结配置后复用已保存响应和工具回执。流式预览通过 `call_id` 关联最终消息。
 
 主会话支持三类特殊输入流：
 - **Master 待办失败处置（`failure_action`）**：客户端通过 `POST /api/v1/messages` 提交 `REDO` 或 `DISMISS`，原子更新 `FailureHandling` 并进入主会话。`FAILED`/`CANCELLED` 的任务结果反馈独占主循环批次，不允许自行发起新任务提案。

@@ -108,7 +108,15 @@ test("S2: log reads stay bounded without PG, preserve Unicode and reject invalid
     assert.equal(recent.truncated, true);
   }));
 
-test("S2: actual Host source reads fit the remaining budget and preserve a complete continuation", async () => {
+test("S2: actual Host source reads fit the remaining budget and preserve a complete continuation", () =>
+  readWithPressure("receipt"));
+test("S2: actual Host source reads shrink a Unicode page when a slice fits", () =>
+  readWithPressure("slice"));
+test("S2: actual Host source reads save the receipt and refuse an oversized continuation before dispatch", () =>
+  readWithPressure("blocked"));
+
+async function readWithPressure(mode: "receipt" | "slice" | "blocked") {
+  const blocked = mode === "blocked";
   let eventID = "",
     requests = 0;
   await scenario(
@@ -117,16 +125,18 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
       const event = original(app, "😀中".repeat(5000));
       eventID = event.event_id;
       // Offset Main prompt and tool growth in #129 and #127 respectively.
-      // Keep the original 64 KiB window and a nearly full first request.
-      // The large requested page must shrink or use the captured-result
-      // continuation when its identity metadata itself cannot fit.
+      // Layout 2 adds 707 units, including framing. Retain the original
+      // padding as a control where even the receipt envelope cannot fit.
+      // Reserve another 1 KiB only for a positive, sliced-page example.
+      const padding = 24_000 - 4_679 - 2_242 - (blocked ? 0 : 707);
       app.host.accept(
-        "Read evidence, then say done. " + "x".repeat(24_000 - 4_679 - 2_242),
+        "Read evidence, then say done. " +
+          "x".repeat(padding - (mode === "slice" ? 1024 : 0)),
       );
       await app.host.drain();
       assert.equal(
         app.host.session.state,
-        "IDLE",
+        blocked ? "CAPACITY_BLOCKED" : "IDLE",
         app.host.session.recovery_error ?? "",
       );
       const receipt = app.store.logs.find(
@@ -137,8 +147,12 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
         app.store.read<any>(receipt.payload).result.content[0].text,
       );
       assert.equal(page.truncated, true);
-      if (page.body) {
-        assert(Array.from(page.body).length < 4000);
+      if (mode === "slice") {
+        assert(page.body && Array.from(page.body).length < 4000);
+        assert.equal(
+          page.body,
+          Array.from("😀中".repeat(2000)).slice(0, page.next_offset).join(""),
+        );
         assert.equal(page.next_offset, Array.from(page.body).length);
       } else {
         assert.equal(page.status, "tool_result_capacity");
@@ -153,13 +167,42 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
       assert.equal(full.event_id, eventID);
       assert.equal(full.body, "😀中".repeat(2000));
       assert.equal(full.next_offset, 4000);
-      assert.equal(requests, 2);
+      const refusals = app.store.events("model.capacity_blocked");
+      if (blocked) {
+        assert.equal(requests, 1);
+        assert.equal(refusals.length, 1);
+        const refusal = app.store.read<{
+          sent: boolean;
+          request_budget: ReturnType<typeof requestBudget>;
+        }>(refusals[0].payload);
+        assert.equal(refusal.sent, false);
+        assert.equal(refusal.request_budget.usable_input_tokens, 54_067);
+        assert(
+          refusal.request_budget.estimated_tokens >
+            refusal.request_budget.usable_input_tokens,
+        );
+      } else {
+        assert.equal(requests, 2);
+        assert.equal(refusals.length, 0);
+      }
     },
     (model, context) => {
       const budget = requestBudget(model, context.messages);
       assert.equal(budget.effective_context_window, 65_536);
       assert(budget.estimated_tokens <= budget.usable_input_tokens);
-      if (requests === 0) assert(budget.occupancy > 0.9);
+      assert.equal(budget.usable_input_tokens, 54_067);
+      assert.equal(budget.tool_reserve_tokens, 4096);
+      if (requests === 0) {
+        assert(budget.occupancy > (mode === "slice" ? 0.95 : 0.97));
+        const withoutHeader = requestBudget(
+          model,
+          context.messages.filter((m) => !("secretary_memory_header" in m)),
+        );
+        assert.equal(
+          budget.estimated_tokens - withoutHeader.estimated_tokens,
+          707,
+        );
+      } else assert.equal(context.messages.at(-1)?.role, "toolResult");
       requests++;
       return replyStream(
         context.messages.at(-1)?.role === "user"
@@ -177,4 +220,4 @@ test("S2: actual Host source reads fit the remaining budget and preserve a compl
     },
     { ...fixtureModel, contextWindow: 65536 },
   );
-});
+}

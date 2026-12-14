@@ -1,3 +1,4 @@
+import { isVerifiedMemoryHeader } from "./context-memory.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import { messageProducer } from "./input-origin.ts";
 import type { Input, ObjectRef, Context } from "./contracts.ts";
@@ -345,6 +346,7 @@ export function typedMessageText(
 ): string | null {
   if (
     isVerifiedTurnContextMessage(store, message) ||
+    isVerifiedMemoryHeader(store, message) ||
     withdrawnSource(store, message)
   )
     return null;
@@ -358,6 +360,7 @@ export function summaryMessage(
 ): AgentMessage | null {
   if (
     isVerifiedTurnContextMessage(store, message) ||
+    isVerifiedMemoryHeader(store, message) ||
     withdrawnSource(store, message)
   )
     return null;

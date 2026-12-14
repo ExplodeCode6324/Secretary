@@ -14,6 +14,8 @@ import {
   type AssistantMessageEvent,
 } from "@earendil-works/pi-ai";
 import { getModel } from "@earendil-works/pi-ai/compat";
+import { budgetConfig } from "../../src/pi_secretary/src/budget.ts";
+import { configureApiOutputBudget } from "./api-v1-budget.ts";
 import { App } from "../../src/pi_secretary/src/app.ts";
 import {
   serveCore,
@@ -68,6 +70,25 @@ function restartOracle(before: any, after: any) {
   assert.equal(before.old_pid_alive, false);
 }
 export function scenarioSelfCheck() {
+  const saved = process.env;
+  try {
+    process.env = { ...saved };
+    configureApiOutputBudget(LIMITS.output_tokens);
+    for (const role of [
+      "main",
+      "task",
+      "summary",
+      "extraction",
+      "alignment",
+    ] as const) {
+      const config = budgetConfig(role);
+      assert.equal(config.outputTokens, LIMITS.output_tokens);
+      if (role === "summary" || role === "alignment")
+        assert.equal(config.retryOutputTokens, LIMITS.output_tokens);
+    }
+  } finally {
+    process.env = saved;
+  }
   const good = {
     project: "CedarHarbor-Q7",
     code: "AZURE-314",
@@ -178,13 +199,7 @@ async function worker() {
   const ledger: Ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
   const remaining = LIMITS.total_ms - (Date.now() - ledger.started_ms);
   assert(remaining > 0);
-  for (const key of [
-    "SECRETARY_MAIN_OUTPUT_TOKENS",
-    "SECRETARY_TASK_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS",
-  ])
-    process.env[key] = String(LIMITS.output_tokens);
+  configureApiOutputBudget(LIMITS.output_tokens);
   const credentialFile = process.env.SECRETARY_CREDENTIALS_FILE;
   assert(credentialFile);
   const stat = fs.lstatSync(credentialFile);

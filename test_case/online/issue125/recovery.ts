@@ -18,9 +18,7 @@ import { audit } from "./wire.ts";
 import { approveProbe } from "./probe.ts";
 
 export const resumable = (name: string) =>
-  !["probe", "cut", "strict", "research", "research-full", "world"].includes(
-    name,
-  );
+  ["cold", "checkpoint"].includes(name);
 
 export function prepareResume(
   source: string,

@@ -193,8 +193,23 @@ test("interrupted turn resumes its persisted prompt after settings update and re
     assert(app.store.all<Input>("Input").some((i) => i.state === "CLAIMED"));
     stageInstructions(app, "NEW_AFTER_RESTART", 1);
     await app.close();
-    app = await App.open(dir, cfg());
+    const sends: string[] = [];
+    app = await App.open(
+      dir,
+      cfg((m, c, o) => {
+        sends.push(systemText(c.messages));
+        return fixtureStream(m, c, o);
+      }),
+    );
     await app.host.resume();
+    assert.equal(
+      app.host.session.state,
+      "IDLE",
+      app.host.session.recovery_error ?? "",
+    );
+    assert.deepEqual(sends, [
+      systemText(app.store.read<any[]>(original.raw_context)),
+    ]);
     assert.equal(latest(app).loop_id, loop);
     assert.equal(latest(app).instructions_revision, 1);
     assert(
@@ -206,6 +221,7 @@ test("interrupted turn resumes its persisted prompt after settings update and re
     app.host.accept("fresh turn");
     await app.host.drain();
     assert.equal(latest(app).instructions_revision, 2);
+    assert.match(sends.at(-1)!, /NEW_AFTER_RESTART/);
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -369,12 +385,19 @@ test("SIGKILL after draft save preserves active snapshot and requires explicit a
   }
 });
 
-test("legacy claimed context retains original prompt during recovery, updates on next turn", async () => {
+test("unmarked claimed context preserves its original prompt and blocks dispatch even with queued input", async () => {
   const { saveContext } =
     await import("../../../src/pi_secretary/src/context.ts");
-  const { id, revise } = await import("../../../src/pi_secretary/src/store.ts");
+  const { revise } = await import("../../../src/pi_secretary/src/store.ts");
   const dir = temp();
-  const app = await App.open(dir, cfg());
+  let sends = 0;
+  const app = await App.open(
+    dir,
+    cfg((m, c, o) => {
+      sends++;
+      return fixtureStream(m, c, o);
+    }),
+  );
   try {
     const input = app.host.accept("legacy interrupted input");
     const loop = id();
@@ -402,20 +425,30 @@ test("legacy claimed context retains original prompt during recovery, updates on
         last_context_id: c.id,
       }),
     ]);
+    const assertBlocked = () => {
+      assert.equal(app.host.session.state, "RECOVERY_BLOCKED");
+      assert.match(
+        app.host.session.recovery_error ?? "",
+        /MAIN_MEMORY_LAYOUT_UNSUPPORTED/,
+      );
+      assert.equal(app.host.session.active_loop_id, loop);
+      assert.deepEqual(app.host.session.claimed_input_ids, [input.id]);
+      assert.equal(app.store.get<Input>("Input", input.id).state, "CLAIMED");
+      assert.deepEqual(latest(app), c);
+      assert.equal(
+        systemText(app.store.read<any[]>(c.raw_context)),
+        "LEGACY_SYSTEM",
+      );
+      assert.equal(app.store.all("MainPromptSnapshot").length, 0);
+      assert.equal(app.store.all("ModelCall").length, 0);
+      assert.equal(sends, 0);
+    };
     await app.host.drain();
-    assert.equal(latest(app).instructions_revision, 0);
-    assert.equal(
-      systemText(app.store.read<any[]>(latest(app).raw_context)),
-      "LEGACY_SYSTEM",
-    );
-    app.host.accept("next turn");
-    await app.host.drain();
-    assert.equal(latest(app).instructions_revision, 1);
-    assert(
-      systemText(app.store.read<any[]>(latest(app).raw_context)).includes(
-        DEFAULT_INSTRUCTIONS,
-      ),
-    );
+    assertBlocked();
+    const next = app.host.accept("next turn");
+    await app.host.resume();
+    assertBlocked();
+    assert.equal(app.store.get<Input>("Input", next.id).state, "ACCEPTED");
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

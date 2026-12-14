@@ -72,7 +72,6 @@ const proposalCap = process.argv.includes("--resume")
     : 3;
 const save = () =>
   fs.writeFileSync(ledgerFile, JSON.stringify(usage, null, 2), { mode: 0o600 });
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = String(limits.output);
 configureLiveOutputBudget(limits.output);
 const useDeepSeek = process.argv.includes("--deepseek");
 const mainModel = useDeepSeek

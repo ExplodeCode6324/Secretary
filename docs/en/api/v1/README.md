@@ -152,7 +152,7 @@ RFC operations use the existing authorization endpoints. `POST admin/authorizati
 
 Historical versioned verification records are in [API verification](../../../api/v1/verification.md) and [sync verification](../../../api/v1/issue9-verification.md).
 
-The [read-only diagnostic contract](diagnostics-contract.md) covers capacity and request evidence. `capabilities.diagnostics` in `GET core` advertises live diagnostics v4. `GET diagnostics/alignment` exposes its own v1 capability for scheduling, reviews, findings and repair evidence. See [fixed-period alignment observations](diagnostics-contract.md#fixed-period-alignment-observations) for paging, historical v3 compatibility and the four coverage watermarks.
+Capacity and request evidence are described in the [read-only diagnostics contract](diagnostics-contract.md). `capabilities.diagnostics` from `GET core` declares live diagnostics v4. Overview and calls provide an optional role generation policy. Calls give available wire generation and reasoning parameters, stop reason, and usage. `GET diagnostics/alignment` uses its own v1 capability for scheduling, review, findings, and repair evidence. See the [diagnostics contract](diagnostics-contract.md#fixed-period-alignment-observations) for pagination, historical reads, and the four coverage watermarks.
 
 ## Owner maintenance control
 
@@ -161,6 +161,8 @@ The [read-only diagnostic contract](diagnostics-contract.md) covers capacity and
 Proposal actions `link_current`, `reject`, `defer` and `adopt_into_authority` require `proposal_id` and a quote from the frozen source. Include `target_id` and `target_revision` for an existing target. The `authority_action` for `adopt_into_authority` selects creation of an item or commitment, constraint addition, retraction or atomic replacement. Atomic replacement supplies both `old_constraint` and `value`. The host records the owner's explicit decision separately from verification of the candidate's original source.
 
 Repair actions `replan`, `retry_merge` and `repair_source` require `extraction_job_id` and `expected_job_revision`. Read the cycle, stages and next action from [maintenance diagnostics](diagnostics-contract.md#complete-maintenance-and-observed-exits).
+
+The same POST accepts `action=abandon_model_call` for the local owner to abandon an unknown-outcome Main, Task, Summary, or Extraction call whose work has stopped. Submit `ModelCallAbandonCommand` with the call diagnostics' `expected_call_revision` and `request_sha256`, and set `acknowledge_unresolved_debit=true`. See the [operations guide](../../operations.md#model-calls-with-unknown-outcomes) for request fields, work states, and receipts.
 
 The same POST accepts `action=retry_alignment` through a separate [AlignmentRetryCommand](../../../api/v1/schema.json) for the local owner only. All variants require a fresh UUID `request_id`, a nonblank `note`, the current `alignment_job_id` and `expected_job_revision`. For an existing call, include `call_id`, `expected_call_revision` and `request_sha256` (ModelCall request). Use integer revisions and lowercase hexadecimal SHA-256 digests of the originals. Keep each variant separate and omit ordinary cycle fields.
 

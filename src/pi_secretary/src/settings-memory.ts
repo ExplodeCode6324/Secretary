@@ -13,7 +13,12 @@ import {
 import { freezeCycle } from "./maintenance-cycle.ts";
 import type { Store } from "./store.ts";
 import { selectMemoryProjection } from "./memory-state.ts";
-import { projectContext, workingMemoryMessage } from "./context-projection.ts";
+import {
+  isVerifiedMemoryHeader,
+  historicalHeaders,
+  projectContext,
+  workingMemoryMessage,
+} from "./context-projection.ts";
 import { isHostNoticeMessage } from "./input-origin.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { activitiesFor } from "./activity.ts";
@@ -124,7 +129,18 @@ export function settingsSource(
     const raw = store.read<AgentMessage[]>(ref);
     if (!Array.isArray(raw)) throw Error("INVALID_MEMORY_SOURCE");
     const occurrences = new Map<string, number>();
+    const headers = historicalHeaders(
+      store,
+      { sessionID: session.id, revision: cs.revision },
+      raw,
+    );
     for (const m of raw) {
+      if (
+        headers.size &&
+        m.role === "user" &&
+        headers.has(hash(JSON.stringify(m)))
+      )
+        continue;
       if (!summaryMessage(store, m)) continue;
       const key = authenticatedIdentityHash(store, m);
       const occurrence = (occurrences.get(key) ?? 0) + 1;
@@ -239,7 +255,7 @@ export function settingsSource(
             ),
           })
         : []
-      ).filter((m) => m.role !== "system" && !("secretary_memory_header" in m)),
+      ).filter((m) => m.role !== "system" && !isVerifiedMemoryHeader(store, m)),
     ),
     consciousness: cs,
     context_id: session.last_context_id,
@@ -559,15 +575,6 @@ export function rebuiltMessages(
   revision: number,
 ): AgentMessage[] {
   return [
-    workingMemoryMessage(
-      {
-        ...source.consciousness,
-        revision,
-        ...selectMemoryProjection(candidate.items, candidate.commitments),
-        commitments: candidate.commitments,
-      },
-      store,
-    ),
     {
       role: "user",
       timestamp: Date.now(),
@@ -590,5 +597,14 @@ export function rebuiltMessages(
           },
         ]
       : []),
+    workingMemoryMessage(
+      {
+        ...source.consciousness,
+        revision,
+        ...selectMemoryProjection(candidate.items, candidate.commitments),
+        commitments: candidate.commitments,
+      },
+      store,
+    ),
   ];
 }

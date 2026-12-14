@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import type {
   AlignmentJob,
+  CompactionJob,
   ModelCall,
   AlignmentSweep,
   AlignmentFinding,
@@ -575,7 +576,19 @@ test("queued manual requests overlap a single alignment segment then run a real 
     await compact;
     await host.settingsIdle();
     assert.equal(done, true);
-    assert.equal(store.all("CompactionJob").length, 1);
+    // The first memory header pushes this 73,728-token fixture across
+    // normal pressure. One manual summary and one crop share that turn.
+    assert.deepEqual(
+      store
+        .all<CompactionJob>("CompactionJob")
+        .map((job) => [job.mode, job.state]),
+      [
+        ["WORKING_MEMORY", "COMMITTED"],
+        ["CONTEXT_COMPACTION", "COMMITTED"],
+      ],
+    );
+    assert.equal(summaries, 1);
+    assert.equal(store.events("context.compacted").length, 1);
     await tick(app);
     assert.equal(
       store.get<AlignmentJob>("AlignmentJob", owner).state,

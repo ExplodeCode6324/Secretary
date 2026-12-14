@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { App } from "../../../src/pi_secretary/src/app.ts";
@@ -29,6 +29,7 @@ import type {
   TaskPlan,
   Checkpoint,
   Context,
+  MainPromptSnapshot,
   Feedback,
   CompactionJob,
 } from "../../../src/pi_secretary/src/contracts.ts";
@@ -470,10 +471,80 @@ test("separate processes restore exact Pi context and recover an ACK after SIGKI
 });
 test("crash after claiming a new input cannot mistake the previous loop reply for its completion", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "secretary-claim-"));
+  // Exit after the atomic claim, while last_context_id still points to a
+  // successful assistant reply in the preceding turn.
+  const child = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "test_case/offline/issue189/b/crash.ts", dir, "claim"],
+    { encoding: "utf8" },
+  );
+  assert.equal(child.status, 63, child.stderr);
+  let sends = 0;
+  const app = await App.open(dir, {
+    model: { ...fixtureModel, contextWindow: 140000 },
+    stream: (m, c, o) => {
+      sends++;
+      return fixtureStream(m, c, o);
+    },
+  });
+  try {
+    const { host, store } = app;
+    const loop = host.session.active_loop_id!;
+    const inputs = host.session.claimed_input_ids;
+    assert.equal(inputs.length, 2);
+    const previous = store.get<Context>(
+      "Context",
+      host.session.last_context_id!,
+    );
+    assert.notEqual(previous.loop_id, loop);
+    assert.equal(previous.messages.at(-1)?.role, "assistant");
+    const snapshot = store.get<MainPromptSnapshot>("MainPromptSnapshot", loop);
+    assert.equal(snapshot.memory_layout_version, 2);
+    assert.equal(
+      store.indexed<Context>("Context", "loop_id", [loop]).length,
+      0,
+    );
+    await host.drain();
+    assert.equal(host.session.state, "IDLE", host.session.recovery_error ?? "");
+    assert.equal(sends, 1);
+    const requests = store
+      .indexed<Context>("Context", "loop_id", [loop])
+      .filter((c) => c.capture_kind === "MODEL_REQUEST");
+    assert.equal(requests.length, 1);
+    const request = requests[0];
+    assert.deepEqual(request.input_ids, inputs);
+    assert.deepEqual(request.memory_message_ref, snapshot.memory_message_ref);
+    assert.deepEqual(
+      request.messages
+        .slice(-2)
+        .map(
+          (m) =>
+            store.read<{ secretary_input: { input_id: string } }>(m.content)
+              .secretary_input.input_id,
+        ),
+      inputs,
+    );
+    assert.deepEqual(
+      inputs.map((id) => store.get<Input>("Input", id).state),
+      ["HANDLED", "HANDLED"],
+    );
+    assert.equal(
+      store.get<Context>("Context", host.session.last_context_id!).loop_id,
+      loop,
+    );
+  } finally {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("an unbound claim after a completed turn cannot replay that reply or dispatch a replacement", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "secretary-claim-"));
   let app = await App.open(dir, { model: fixtureModel, stream: fixtureStream });
   try {
     app.host.accept("first");
     await app.host.drain();
+    const previous = app.host.session.last_context_id;
+    const calls = app.store.all("ModelCall");
     const b = app.host.accept("second must actually be processed");
     const loop = id();
     app.store.commit([
@@ -487,15 +558,15 @@ test("crash after claiming a new input cannot mistake the previous loop reply fo
     await app.close();
     app = await App.open(dir, { model: fixtureModel, stream: fixtureStream });
     await app.host.drain();
-    const c = app.store.get<Context>(
-      "Context",
-      app.host.session.last_context_id!,
-    );
+    assert.equal(app.host.session.state, "RECOVERY_BLOCKED");
     assert.match(
-      app.store.contentText(c.raw_context),
-      /second must actually be processed/,
+      app.host.session.recovery_error ?? "",
+      /MAIN_MEMORY_LAYOUT_UNSUPPORTED/,
     );
-    assert.equal(app.store.get<Input>("Input", b.id).state, "HANDLED");
+    assert.equal(app.host.session.last_context_id, previous);
+    assert.equal(app.host.session.active_loop_id, loop);
+    assert.deepEqual(app.store.all("ModelCall"), calls);
+    assert.equal(app.store.get<Input>("Input", b.id).state, "CLAIMED");
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -5,10 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { App } from "../../../src/pi_secretary/src/app.ts";
-import { Store, revise, id } from "../../../src/pi_secretary/src/store.ts";
+import {
+  Store,
+  revise,
+  id,
+  base,
+} from "../../../src/pi_secretary/src/store.ts";
+import { readMemory } from "../../../src/pi_secretary/src/context-memory.ts";
 import { projectContext } from "../../../src/pi_secretary/src/context-projection.ts";
 import type {
   Context,
+  Input,
   Consciousness,
   Session,
 } from "../../../src/pi_secretary/src/contracts.ts";
@@ -84,31 +91,80 @@ test("actual pre-123 domain replays old budget/v1 header and queues exactly one 
       "Context",
       app.host.session.last_context_id!,
     );
-    const next = app.store.read<AgentMessage[]>(final.raw_context);
+    // The checkpoint contains the raw protected turn. Only the actual
+    // MODEL_REQUEST interleaves the CAS-frozen memory with this history.
+    const request = app.store
+      .indexed<Context>("Context", "loop_id", [final.loop_id])
+      .filter((c) => c.capture_kind === "MODEL_REQUEST");
+    assert.equal(request.length, 1);
+    const next = app.store.read<AgentMessage[]>(request[0].raw_context);
     const headers = next.filter((m) => "secretary_memory_header" in m);
     assert.equal(headers.length, 1);
-    assert.equal((headers[0] as any).secretary_memory_header.version, 2);
+    const frozen = readMemory(app.store, app.host.session, final);
+    assert.equal(frozen.header.secretary_memory_header.version, 2);
+    assert.deepEqual(headers[0], frozen.header);
+    assert.deepEqual(
+      readMemory(app.store, app.host.session, request[0]),
+      frozen,
+    );
+    assert.equal(
+      next.indexOf(headers[0]) + 1,
+      next.findIndex((m) => "secretary_turn_context" in m),
+    );
+    assert.deepEqual(app.store.read(context.raw_context), messages);
     assert.equal(app.store.events("settings.runtime_change_queued").length, 1);
   } finally {
     await app?.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-test("actual pre-123 domain refuses unfinished Main without queuing an upgrade", async () => {
-  const { dir } = fixture();
-  try {
-    const old = await Store.open(dir);
-    const session = old.all<Session>("Session")[0];
-    old.commit([revise(session, { active_loop_id: id() })]);
-    await old.close();
-    await assert.rejects(
-      () => App.open(dir),
-      /SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN/,
-    );
-    const checked = await Store.open(dir);
-    assert.equal(checked.events("settings.runtime_change_queued").length, 0);
-    await checked.close();
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
+for (const unfinished of ["active loop", "claimed input without active loop"])
+  test(
+    "actual pre-123 domain refuses " +
+      unfinished +
+      " without queuing an upgrade",
+    async () => {
+      const { dir } = fixture();
+      try {
+        const old = await Store.open(dir);
+        const session = old.all<Session>("Session")[0];
+        const loop = id();
+        if (unfinished === "active loop")
+          old.commit([revise(session, { active_loop_id: loop })]);
+        else {
+          assert.equal(session.active_loop_id, null);
+          const input: Input = {
+            ...old.all<Input>("Input")[0],
+            ...base(),
+            dedupe_key: id(),
+            state: "ACCEPTED",
+            loop_id: null,
+          };
+          old.commit([input]);
+          old.commit([revise(input, { state: "CLAIMED", loop_id: loop })]);
+        }
+        const claims = old
+          .all<Input>("Input")
+          .filter((i) => i.state === "CLAIMED");
+        const calls = old.all("ModelCall");
+        await old.close();
+        await assert.rejects(
+          () => App.open(dir),
+          /SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN/,
+        );
+        const checked = await Store.open(dir);
+        assert.equal(
+          checked.events("settings.runtime_change_queued").length,
+          0,
+        );
+        assert.deepEqual(
+          checked.all<Input>("Input").filter((i) => i.state === "CLAIMED"),
+          claims,
+        );
+        assert.deepEqual(checked.all("ModelCall"), calls);
+        await checked.close();
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );

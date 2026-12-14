@@ -20,11 +20,26 @@
 | `recall_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 | `turn_context_message` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 | `turn_context_hash` | Digest | 否 |  关联：[Digest](Digest.md) |
+| `memory_layout_version` | 2 | 否 |  |
+| `memory_snapshot_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
+| `memory_message_ref` | ObjectRef | 否 |  关联：[ObjectRef](ObjectRef.md) |
 
 ## 组合约束
 
 ```json
 {
-  "additionalProperties": false
+  "additionalProperties": false,
+  "dependentRequired": {
+    "memory_layout_version": [
+      "memory_snapshot_ref",
+      "memory_message_ref"
+    ],
+    "memory_snapshot_ref": [
+      "memory_layout_version"
+    ],
+    "memory_message_ref": [
+      "memory_layout_version"
+    ]
+  }
 }
 ```

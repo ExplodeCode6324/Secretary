@@ -98,7 +98,11 @@ function identify(
     candidates: Set<string>;
   },
 ): Input | undefined {
-  if (message.role !== "user" || isVerifiedTurnContextMessage(store, message))
+  if (
+    message.role !== "user" ||
+    "secretary_memory_header" in message ||
+    isVerifiedTurnContextMessage(store, message)
+  )
     return;
   const tag = (
     message as unknown as {

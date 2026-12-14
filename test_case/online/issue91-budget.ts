@@ -6,8 +6,11 @@ export function configureLiveOutputBudget(outputLimit: number) {
   // Configure before Core freezes normal, summary and retry budgets. A late
   // stream-only clamp would disagree with the durable request's exact ceiling.
   const caps = (["main", "task"] as const).map((role) => ({
-    key: `SECRETARY_${role.toUpperCase()}_OUTPUT_TOKENS`,
+    prefix: `SECRETARY_${role.toUpperCase()}`,
     value: Math.min(budgetConfig(role).outputLimit ?? outputLimit, outputLimit),
   }));
-  for (const { key, value } of caps) process.env[key] = String(value);
+  for (const { prefix, value } of caps) {
+    process.env[prefix + "_OUTPUT_TOKENS"] = String(value);
+    process.env[prefix + "_REQUEST_OUTPUT_TOKENS"] = String(outputLimit);
+  }
 }

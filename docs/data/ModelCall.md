@@ -27,11 +27,17 @@
 | `guidance_cutoff` | integer | 否 |  {"minimum": 0, "maximum": 9007199254740991} |
 | `alignment_rejection_status` | integer 或 null | 否 |  |
 | `alignment_rejection_source` | fetch / reported 或 null | 否 |  |
+| `request_slot_id` | Digest | 否 |  关联：[Digest](Digest.md) |
 
 ## 组合约束
 
 ```json
 {
-  "additionalProperties": false
+  "additionalProperties": false,
+  "dependentRequired": {
+    "request_slot_id": [
+      "logical_key"
+    ]
+  }
 }
 ```

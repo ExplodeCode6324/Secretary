@@ -12,7 +12,6 @@ const report = JSON.parse(
   fs.readFileSync(path.join(root, "report.json"), "utf8"),
 );
 assert.equal(report.status, "PASS");
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = String(report.limits.output_tokens);
 configureLiveOutputBudget(report.limits.output_tokens);
 const model = getModel(report.provider, report.model);
 assert(model);

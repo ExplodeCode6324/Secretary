@@ -673,3 +673,23 @@ test("transient failures yield, keep first error through successful resume, and 
     },
   );
 });
+
+test("alignment reports known budget codes and withholds private failure details", async () => {
+  for (const code of ["BUDGET_REASONING_UNSUPPORTED", "BUDGET_UNKNOWN_DETAIL"])
+    await fixture(async (app, c, due) => {
+      app.host.alignmentRunner = async () => {
+        throw Error(code + ": " + secret);
+      };
+      due();
+      await tick(app);
+      const job = (await query(c)).jobs[0];
+      assert.equal(
+        job.first_error?.code,
+        code === "BUDGET_UNKNOWN_DETAIL" ? null : code,
+      );
+      assert.equal(
+        job.first_error?.digest,
+        hash("Error: " + code + ": " + secret),
+      );
+    });
+});

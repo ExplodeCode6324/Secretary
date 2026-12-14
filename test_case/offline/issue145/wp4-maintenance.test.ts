@@ -49,7 +49,9 @@ process.env.SECRETARY_ALIGNMENT_PERIOD_SECONDS = "10";
 process.env.SECRETARY_MEMORY_UPDATE_SECONDS = "3600";
 
 const latest = (app: App) =>
-  app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+  app.store
+    .all<CompactionJob>("CompactionJob")
+    .findLast((j) => j.mode === "WORKING_MEMORY")!;
 async function apply(app: App) {
   const content = "Use private storage for all receipts.";
   app.settings.save(

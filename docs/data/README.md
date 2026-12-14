@@ -47,8 +47,8 @@
 | [ExecutorSpec](ExecutorSpec.md) | 5 |  |
 | [Session](Session.md) | 16 | 逻辑主会话；状态变化由宿主单写，进程停止仍保留。 |
 | [Input](Input.md) | 18 | 外部输入；工具返回不创建此对象。 |
-| [Context](Context.md) | 34 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
-| [ModelCall](ModelCall.md) | 21 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
+| [Context](Context.md) | 35 | 不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。 |
+| [ModelCall](ModelCall.md) | 22 | 模型传输生命周期；完整响应保存后才解析工具请求。 |
 | [WorkItem](WorkItem.md) | 23 | 事项不等于任务；未履行且无人承接的事项不退出。 |
 | [Consciousness](Consciousness.md) | 22 | 当前工作记忆；全部摘要提交与原文承接集合一次保存。 |
 | [CompactionJob](CompactionJob.md) | 26 | 固定范围摘要任务；新增输入不纳入覆盖集合。 |
@@ -91,7 +91,7 @@
 | [JournalTransaction](JournalTransaction.md) | 10 | 单写事务，frame 原始 payload 字节 checksum 外包；同帧全生效或全不生效。 |
 | [MemoryCommitment](MemoryCommitment.md) | 18 |  |
 | [UserInstructions](UserInstructions.md) | 7 | 当前有效的 Master 说明；UI 先保存草稿，完整摘要并重建 context 后与应用状态一次提交。 |
-| [MainPromptSnapshot](MainPromptSnapshot.md) | 14 |  |
+| [MainPromptSnapshot](MainPromptSnapshot.md) | 17 |  |
 | [SettingsDraft](SettingsDraft.md) | 6 | Master 待应用修改；payload 为 SettingsPayload，不是有效设置。 |
 | [SettingsApplication](SettingsApplication.md) | 18 | 固定批次的设置应用；数据库提交后必须完成重建才可继续主会话。 |
 | [WorldEdit](WorldEdit.md) | 20 |  |
@@ -144,3 +144,4 @@
 | [CheckEvidence](CheckEvidence.md) | 0 |  |
 | [CheckReceipt](CheckReceipt.md) | 4 |  |
 | [CriterionResult](CriterionResult.md) | 14 |  |
+| [GenerationPolicy](GenerationPolicy.md) | 14 |  |

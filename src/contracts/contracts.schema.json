@@ -1530,6 +1530,9 @@
             },
             "baseline_call_id": {
               "type": "string"
+            },
+            "generation_policy": {
+              "$ref": "#/$defs/GenerationPolicy"
             }
           },
           "required": [
@@ -1545,7 +1548,100 @@
             "policy_id",
             "deployment_limit_verified"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentSchemas": {
+            "generation_policy": {
+              "required": [
+                "role",
+                "catalog_context_window",
+                "catalog_max_output_tokens"
+              ],
+              "properties": {
+                "policy_id": {
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "requested_output_tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "effective_output_tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "catalog_context_window": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "catalog_max_output_tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "role": {
+                        "enum": [
+                          "summary",
+                          "alignment"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "generation_policy": {
+                        "properties": {
+                          "retry_request_output_tokens": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "generation_policy": {
+                        "properties": {
+                          "tier": {
+                            "const": "initial"
+                          },
+                          "retry_request_output_tokens": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "role": {
+                        "const": "main"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "generation_policy": {
+                        "not": {
+                          "required": [
+                            "memory_layout_version"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
         },
         "source_context_id": {
           "anyOf": [
@@ -1580,6 +1676,9 @@
         },
         "memory_snapshot_ref": {
           "$ref": "#/$defs/ObjectRef"
+        },
+        "memory_message_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [
@@ -1608,7 +1707,12 @@
         "wm_fact_versions"
       ],
       "additionalProperties": false,
-      "description": "不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。"
+      "description": "不可变完整 CHECKPOINT 用于恢复；MODEL_REQUEST 使用完整归一化请求预算通过容量检查后才允许发送。",
+      "dependentRequired": {
+        "memory_message_ref": [
+          "memory_snapshot_ref"
+        ]
+      }
     },
     "ModelCall": {
       "type": "object",
@@ -1751,6 +1855,9 @@
               "type": "null"
             }
           ]
+        },
+        "request_slot_id": {
+          "$ref": "#/$defs/Digest"
         }
       },
       "required": [
@@ -1770,7 +1877,12 @@
         "error"
       ],
       "additionalProperties": false,
-      "description": "模型传输生命周期；完整响应保存后才解析工具请求。"
+      "description": "模型传输生命周期；完整响应保存后才解析工具请求。",
+      "dependentRequired": {
+        "request_slot_id": [
+          "logical_key"
+        ]
+      }
     },
     "WorkItem": {
       "type": "object",
@@ -6646,6 +6758,15 @@
         },
         "turn_context_hash": {
           "$ref": "#/$defs/Digest"
+        },
+        "memory_layout_version": {
+          "const": 2
+        },
+        "memory_snapshot_ref": {
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "memory_message_ref": {
+          "$ref": "#/$defs/ObjectRef"
         }
       },
       "required": [
@@ -6660,7 +6781,19 @@
         "system_prompt_hash",
         "system_message"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "memory_layout_version": [
+          "memory_snapshot_ref",
+          "memory_message_ref"
+        ],
+        "memory_snapshot_ref": [
+          "memory_layout_version"
+        ],
+        "memory_message_ref": [
+          "memory_layout_version"
+        ]
+      }
     },
     "SettingsDraft": {
       "type": "object",
@@ -11619,6 +11752,131 @@
         "checked_at"
       ],
       "additionalProperties": false
+    },
+    "GenerationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "tier": {
+          "enum": [
+            "initial",
+            "retry"
+          ]
+        },
+        "initial_request_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "retry_request_output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "deployment_context_window": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "input_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_output_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "business_output_limit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "requested_reasoning": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "adapter_reasoning": {
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            null
+          ]
+        },
+        "reasoning_fallback": {
+          "enum": [
+            "model_unsupported",
+            "adapter_unsupported",
+            "off_unsupported",
+            null
+          ]
+        },
+        "reasoning_token_limit": {
+          "const": "unsupported"
+        },
+        "reduction_reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "business_limit",
+              "role_limit",
+              "model_limit",
+              "half_window",
+              "pi_context"
+            ]
+          }
+        },
+        "memory_layout_version": {
+          "const": 2
+        }
+      },
+      "required": [
+        "version",
+        "tier",
+        "initial_request_output_tokens",
+        "retry_request_output_tokens",
+        "deployment_context_window",
+        "input_limit_tokens",
+        "role_output_limit_tokens",
+        "business_output_limit_tokens",
+        "requested_reasoning",
+        "adapter_reasoning",
+        "reasoning_fallback",
+        "reasoning_token_limit",
+        "reduction_reasons"
+      ]
     }
   },
   "oneOf": [

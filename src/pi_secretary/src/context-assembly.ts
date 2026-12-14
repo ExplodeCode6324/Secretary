@@ -2,24 +2,24 @@ import { assembleMainSystem } from "./main-system.ts";
 import { attachmentTag } from "./attachment-form.ts";
 import { putEvidence } from "./evidence.ts";
 import { contentText } from "@earendil-works/pi-ai";
-import { assertRequestBudget, requestBudget } from "./budget.ts";
+import { requestBudget } from "./budget.ts";
 import {
   buildCompaction,
+  advanceMemory,
   projectContext,
   workingMemoryMessage,
 } from "./context-projection.ts";
+import { readMemory } from "./context-memory.ts";
 import { saveContext } from "./context.ts";
 import type {
   CompactionJob,
   Consciousness,
   Context,
-  Input,
   MainPromptSnapshot,
 } from "./contracts.ts";
 import type { HostContext } from "./host-context.ts";
 import { selectInputProjection } from "./input-projection.ts";
-import { BASE_SYSTEM, composeInstructions } from "./instructions.ts";
-import { migrateCommitments } from "./memory.ts";
+import { BASE_SYSTEM } from "./instructions.ts";
 import { Agent, type AgentMessage } from "./model.ts";
 import { base, hash, id, revise } from "./store.ts";
 
@@ -43,50 +43,58 @@ export function history(this: ContextAssemblyContext): AgentMessage[] {
   const c = this.store.get<Context>("Context", s.last_context_id);
   if (c.adapter_version !== "pi-0.87.0" || c.provider_profile !== this.model.id)
     throw Error("INCOMPATIBLE_CONTEXT");
-  let messages = this.store.read<AgentMessage[]>(c.raw_context);
-  const cs = this.store.get<Consciousness>("Consciousness", s.consciousness_id);
-  if (
-    cs.last_job_id &&
-    cs.maintenance_version !== 3 &&
-    !messages.some(attachmentTag)
-  ) {
-    const job = this.store.get<CompactionJob>("CompactionJob", cs.last_job_id);
-    const covered = this.store.read<AgentMessage[]>(job.source_refs[0]);
-    if (
-      hash(JSON.stringify(messages.slice(0, covered.length))) ===
-      hash(JSON.stringify(covered))
-    ) {
-      const inputHashes = new Set(
-        this.store
-          .all<Input>("Input")
-          .filter(
-            (i) => i.session_id === this.sessionID && !i.attachments?.length,
-          )
-          .map((i) => i.payload.sha256),
-      );
-      messages = [
-        workingMemoryMessage(cs, this.store),
-        // Model summaries cannot certify that explicit input constraints survived.
-        // Keep original user/input messages verbatim in the next model context.
-        ...covered.filter(
-          (m) =>
-            m.role === "user" && inputHashes.has(hash(contentText(m.content))),
-        ),
-        ...messages.slice(covered.length),
-      ];
-    }
-  }
-  return this.project(messages);
+  if (c.session_id !== this.sessionID || c.purpose !== "MAIN")
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  return this.project(this.store.read<AgentMessage[]>(c.raw_context));
+}
+
+// Idle projections estimate the next turn at the end of completed history.
+// Active projections use the same frozen bytes as Main, including when a
+// capacity block is relieved by maintenance outside the agent loop.
+function layoutFor(
+  host: ContextAssemblyContext,
+  messages: AgentMessage[],
+  cs: Consciousness,
+) {
+  const { store, session } = host;
+  if (!session.active_loop_id)
+    return {
+      header: workingMemoryMessage(cs, store),
+      protectedFromIndex: messages.length,
+    };
+  const snapshot = store.find<MainPromptSnapshot>(
+    "MainPromptSnapshot",
+    session.active_loop_id,
+  );
+  if (snapshot?.memory_layout_version !== 2)
+    throw Error("MAIN_MEMORY_LAYOUT_UNSUPPORTED");
+  const checkpoint = session.last_context_id
+    ? store.get<Context>("Context", session.last_context_id)
+    : undefined;
+  const active = checkpoint?.loop_id === snapshot.id ? checkpoint : undefined;
+  const { header } = advanceMemory(
+    store,
+    readMemory(store, session, active ?? snapshot),
+    cs,
+  );
+  if (active && active.protected_from_index === undefined)
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  return {
+    header,
+    protectedFromIndex: active?.protected_from_index ?? messages.length,
+  };
 }
 
 export function project(
   this: ContextAssemblyContext,
   messages: AgentMessage[],
 ): AgentMessage[] {
+  const consciousness = this.memory();
   return projectContext({
     store: this.store,
     sessionID: this.sessionID,
-    consciousness: this.memory(),
+    consciousness,
+    layout: layoutFor(this, messages, consciousness),
     messages,
   });
 }
@@ -102,6 +110,7 @@ export function crop(
     sessionID: this.sessionID,
     consciousness: { ...cs, revision: cs.revision + 1 },
     messages: original,
+    layout: layoutFor(this, original, cs),
     protectedFromIndex: eligible,
     model: this.model,
     searchReady:

@@ -254,7 +254,6 @@ test("HOST delivery, command hash, actor, receipt owner, and reserved operation 
       "wrong hash",
       "wrong owner",
       "wrong actor",
-      "foreign event",
       "reserved key",
     ]) {
       const input: Input = {
@@ -266,7 +265,7 @@ test("HOST delivery, command hash, actor, receipt owner, and reserved operation 
       const event = store.event(
         "input.accepted",
         input,
-        reason === "foreign event" ? { ...scope, session_id: id() } : scope,
+        scope,
         reason === "wrong actor" ? "SCHEDULER" : "HOST",
       );
       if (reason === "reserved key") {
@@ -354,6 +353,52 @@ test("HOST delivery, command hash, actor, receipt owner, and reserved operation 
       /INVALID_INPUT_TRANSITION/,
     );
     assert.equal(handledEnvironmentText(store, withdrawn), undefined);
+  });
+});
+
+test("an accepted event owned by another session blocks Main before dispatch and cannot authorize exit", async (t) => {
+  zeroWindow(t);
+  const stream = script();
+  await withApp("s125a-foreign-", stream.stream, async ({ app }) => {
+    const { host, store } = app;
+    const input = {
+      ...host.accept(body, id(), "ENVIRONMENT"),
+      ...base(),
+      dedupe_key: id(),
+    };
+    await host.drain();
+    assert.equal(host.session.state, "IDLE");
+    const before = store.all("ModelCall");
+    const sends = stream.calls.length;
+    const event = store.event(
+      "input.accepted",
+      input,
+      {
+        session_id: id(),
+        task_id: null,
+        execution_id: null,
+      },
+      "HOST",
+    );
+    store.commit([input], [event], {
+      request: input.dedupe_key,
+      hash: hash(JSON.stringify({ text: body, producer: "ENVIRONMENT" })),
+      value: input.id,
+    });
+    await host.drain();
+    assert.equal(host.session.state, "RECOVERY_BLOCKED");
+    assert.match(
+      host.session.recovery_error ?? "",
+      /INPUT_CHECKPOINT_MISMATCH/,
+    );
+    assert.equal(stream.calls.length, sends);
+    assert.deepEqual(store.all("ModelCall"), before);
+    const saved = store.get<Input>("Input", input.id);
+    assert.equal(saved.state, "CLAIMED");
+    assert.equal(handledEnvironmentText(store, saved), undefined);
+    assert.equal(searchDocument(store, event), null);
+    const raw = inputMessage(store, saved);
+    assert.deepEqual(select(app, [raw]).messages, [raw]);
   });
 });
 

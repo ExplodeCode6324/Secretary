@@ -132,8 +132,7 @@ test("invalid summary has one bounded retry and original context remains intact"
     const original = app.store.bytes(source);
     const inputs = app.store.all<Input>("Input").length;
     await app.host.compact();
-    await nextRound(app);
-    const job = app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+    const job = await nextRound(app);
     assert.equal(job.state, "COMMITTED");
     assert.equal(job.attempt, 2);
     assert.equal(calls, 2);
@@ -309,8 +308,7 @@ test("length-limited responses are classified as truncation and retried", async 
   };
   await fixture(async (app) => {
     await app.host.compact();
-    await nextRound(app);
-    const job = app.store.all<CompactionJob>("CompactionJob").at(-1)!;
+    const job = await nextRound(app);
     assert.equal(job.state, "COMMITTED");
     assert.equal(job.attempt, 2);
     assert(
@@ -397,4 +395,8 @@ async function nextRound(app: App) {
   assert(job.next_attempt_at);
   retryRuntime.set(app.store, { now: () => Date.parse(job.next_attempt_at!) });
   await app.host.compact(false);
+  const retried = app.store.get<CompactionJob>("CompactionJob", job.id);
+  assert.equal(retried.mode, "WORKING_MEMORY");
+  assert.equal(cs(app).last_job_id, retried.id);
+  return retried;
 }

@@ -14,11 +14,15 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import { base, id } from "../../../src/pi_secretary/src/store.ts";
 import type {
+  Context,
   ModelCall,
   Execution,
   Feedback,
 } from "../../../src/pi_secretary/src/contracts.ts";
-import type { TaskBrowserMessages } from "../../../src/pi_secretary/src/api/contracts.ts";
+import type {
+  DiagnosticsCall,
+  TaskBrowserMessages,
+} from "../../../src/pi_secretary/src/api/contracts.ts";
 import { taskMessagesFor } from "../../../src/pi_secretary/src/task-messages.ts";
 import { revise } from "../../../src/pi_secretary/src/store.ts";
 
@@ -102,22 +106,57 @@ test("saved response precedes Agent handoff, done-only replay survives restart, 
     page = await f.client.query<TaskBrowserMessages>(route);
     assert.equal(page.items.length, 1);
     // Legacy snapshots have no display marker and no proven causal link.
-    const old: ModelCall = {
-      ...f.app.store.get<ModelCall>("ModelCall", saved),
+    const source = f.app.store.get<ModelCall>("ModelCall", saved);
+    const historical: Context = {
+      ...f.app.store.get<Context>("Context", source.context_id),
       ...base(),
+      call_id: id(),
+      loop_id: id(),
+      capture_kind: undefined,
+      request_budget: undefined,
+    };
+    const legacyMessage = {
+      ...complete,
+      content: [{ type: "text", text: "LEGACY" }],
+    };
+    const old: ModelCall = {
+      ...source,
+      ...base(historical.call_id),
+      context_id: historical.id,
+      response: f.app.store.put(legacyMessage),
       logical_key: undefined,
+      request_slot_id: undefined,
     };
     const event = f.app.store.event(
       "agent.message",
-      { ...complete, content: [{ type: "text", text: "LEGACY" }] },
+      legacyMessage,
       scope,
       "EXECUTOR",
     );
-    f.app.store.commit([old], [event]);
+    f.app.store.commit([historical, old], [event]);
     page = await f.client.query<TaskBrowserMessages>(route);
     assert.equal(page.items.length, 2);
     assert.equal(page.items.at(-1)!.id, event.event_id);
+    assert.equal(page.items.at(-1)!.text, "LEGACY");
     assert(!page.items.some((m) => m.model_call_id === old.id));
+    await f.restart();
+    const restored = await f.client.query<TaskBrowserMessages>(route);
+    assert.notEqual(
+      restored.items[0].preview_epoch,
+      page.items[0].preview_epoch,
+    );
+    assert.deepEqual(restored.items, [
+      { ...page.items[0], preview_epoch: restored.items[0].preview_epoch },
+      page.items[1],
+    ]);
+    const detail = await f.client.query<DiagnosticsCall>(
+      "diagnostics/calls/" + old.id,
+    );
+    assert.equal(detail.id, old.id);
+    assert.equal(detail.context_id, historical.id);
+    assert.equal(detail.budget, null);
+    assert.equal(detail.stop_reason, "stop");
+    assert.equal(calls, 1);
     const before = taskMessagesFor(f.app.store).framesVisited;
     for (let i = 0; i < 25; i++) await f.client.query(route);
     assert.equal(taskMessagesFor(f.app.store).framesVisited, before);

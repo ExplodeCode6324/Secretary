@@ -4,9 +4,8 @@ import {
   checkpointTokens,
   type RequestBudget,
 } from "./budget.ts";
-import { migrateCommitments } from "./memory.ts";
+import { isVerifiedMemoryHeader, readMemory } from "./context-memory.ts";
 import {
-  contentText,
   type Api,
   type Model,
   type AssistantMessage,
@@ -19,7 +18,6 @@ import type {
   Checkpoint,
   Scope,
   Session,
-  Consciousness,
   MainPromptSnapshot,
 } from "./contracts.ts";
 import type { Agent, AgentMessage } from "./model.ts";
@@ -35,6 +33,7 @@ export function buildContext(
     consciousnessRevision?: number | null;
     currentAuthorityRevision?: number | null;
     memorySnapshotRef?: Context["memory_snapshot_ref"];
+    memoryMessageRef?: Context["memory_message_ref"];
     inputIDs?: string[];
     captureKind?: "CHECKPOINT" | "MODEL_REQUEST";
     budget?: RequestBudget;
@@ -62,75 +61,10 @@ export function buildContext(
         if (part.type === "toolCall") pending.add(part.id);
     if (m.role === "toolResult") pending.delete(m.toolCallId);
     if (
-      memoryRevision === null &&
-      m.role === "user" &&
-      contentText(m.content).startsWith(
-        "Working memory (source history remains queryable): ",
-      )
-    ) {
-      try {
-        const text = contentText(m.content);
-        const parsed = JSON.parse(
-          text.slice(
-            "Working memory (source history remains queryable): ".length,
-          ),
-        );
-        const session = scope.session_id
-          ? store.find<Session>("Session", scope.session_id)
-          : undefined;
-        const cs = session
-          ? store.get<Consciousness>("Consciousness", session.consciousness_id)
-          : undefined;
-        const marker = (
-          m as unknown as {
-            secretary_memory_header?: {
-              version: number;
-              session_id: string;
-              consciousness_id: string;
-              revision: number;
-              content_sha256: string;
-            };
-          }
-        ).secretary_memory_header;
-        if (
-          marker?.version === 2 &&
-          marker.session_id === scope.session_id &&
-          marker.consciousness_id === cs?.id &&
-          Number.isSafeInteger(marker.revision) &&
-          marker.revision > 0 &&
-          marker.content_sha256 === hash(text)
-        ) {
-          memoryRevision = marker.revision;
-          continue;
-        }
-        const canonical = cs
-          ? "Working memory (source history remains queryable): " +
-            JSON.stringify({
-              revision: cs.revision,
-              items: cs.items,
-              commitments: migrateCommitments(cs),
-            })
-          : null;
-        const previouslyCaptured =
-          text !== canonical &&
-          store
-            .all<Context>("Context")
-            .some(
-              (c) =>
-                c.session_id === scope.session_id &&
-                c.consciousness_revision === parsed.revision &&
-                c.messages.some(
-                  (entry) =>
-                    entry.role === "user" &&
-                    contentText(
-                      store.read<{ content: string }>(entry.content).content,
-                    ) === text,
-                ),
-            );
-        if (text === canonical || previouslyCaptured)
-          memoryRevision = parsed.revision ?? null;
-      } catch {}
-    }
+      isVerifiedMemoryHeader(store, m) &&
+      m.secretary_memory_header.session_id === scope.session_id
+    )
+      memoryRevision = m.secretary_memory_header.revision;
   }
   const session = scope.session_id
     ? store.find<Session>("Session", scope.session_id)
@@ -139,6 +73,51 @@ export function buildContext(
     purpose === "MAIN"
       ? store.find<MainPromptSnapshot>("MainPromptSnapshot", loopID)
       : undefined;
+  let memorySnapshotRef = metadata.memorySnapshotRef,
+    memoryMessageRef = metadata.memoryMessageRef;
+  if (
+    prompt?.memory_layout_version === 2 &&
+    metadata.captureKind === "MODEL_REQUEST"
+  ) {
+    const source =
+      metadata.sourceContextID &&
+      store.find<Context>("Context", metadata.sourceContextID);
+    if (
+      !session ||
+      !source ||
+      source.loop_id !== loopID ||
+      session.active_loop_id !== loopID ||
+      source.protected_from_index === undefined ||
+      source.purpose !== "MAIN" ||
+      source.capture_kind !== "CHECKPOINT" ||
+      session.last_context_id !== source.id ||
+      JSON.stringify(source.input_ids) !==
+        JSON.stringify(session.claimed_input_ids)
+    )
+      throw Error("PROMPT_CHECKPOINT_MISMATCH");
+    const { header } = readMemory(store, session, source);
+    const at = messages.findIndex((m) => "secretary_turn_context" in m);
+    if (
+      at < 1 ||
+      source.messages.length - source.protected_from_index !==
+        messages.length - at ||
+      source.messages
+        .slice(source.protected_from_index)
+        .some(
+          (entry, index) =>
+            entry.content.sha256 !== hash(JSON.stringify(messages[at + index])),
+        ) ||
+      messages.filter((m) => isVerifiedMemoryHeader(store, m)).length !== 1 ||
+      hash(JSON.stringify(messages[at - 1])) !==
+        source.memory_message_ref?.sha256 ||
+      hash(JSON.stringify(messages[at])) !==
+        prompt.turn_context_message?.sha256 ||
+      memoryRevision !== header.secretary_memory_header.revision
+    )
+      throw Error("PROMPT_CHECKPOINT_MISMATCH");
+    memorySnapshotRef = source.memory_snapshot_ref;
+    memoryMessageRef = source.memory_message_ref;
+  }
   const { refs, raw } = store.putMessages(messages);
   const c: Context = {
     ...(prompt
@@ -172,9 +151,8 @@ export function buildContext(
       source_event_ids: [],
     })),
     raw_context: raw,
-    ...(metadata.memorySnapshotRef
-      ? { memory_snapshot_ref: metadata.memorySnapshotRef }
-      : {}),
+    ...(memorySnapshotRef ? { memory_snapshot_ref: memorySnapshotRef } : {}),
+    ...(memoryMessageRef ? { memory_message_ref: memoryMessageRef } : {}),
     provider_profile: profile,
     adapter_version: "pi-0.87.0",
     tools_schema: store.put(effectiveTools(messages)),

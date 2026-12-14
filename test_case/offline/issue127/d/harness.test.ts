@@ -9,12 +9,14 @@ import type {
   CriterionResult,
   TaskResult,
 } from "../../../../src/pi_secretary/src/contracts.ts";
+import { budgetConfig } from "../../../../src/pi_secretary/src/budget.ts";
 import { parseRfcPage } from "../../../../src/pi_secretary/src/rfc-page.ts";
 import {
   rfcRead,
   rfcSearch,
 } from "../../../../src/pi_secretary/src/rfc-request.ts";
 import {
+  env,
   guard,
   preflight,
   failOnce,
@@ -23,8 +25,10 @@ import {
 } from "../../../online/issue127/control.ts";
 import { deploymentGuard } from "../../../online/benchmark/io.ts";
 import {
+  corpus,
   digest,
   hash,
+  inputs,
   owned,
   read,
   seal,
@@ -74,6 +78,35 @@ function directory(t: test.TestContext) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return root;
 }
+test("research raises only the first summary request in the shared workload", () => {
+  inputs();
+  const saved = process.env;
+  try {
+    for (const config of [corpus.env, env]) {
+      process.env = { ...saved, ...config };
+      for (const role of [
+        "main",
+        "task",
+        "extraction",
+        "summary",
+        "alignment",
+      ] as const) {
+        const policy = budgetConfig(role);
+        assert.equal(
+          policy.outputTokens,
+          role === "summary" && config === env ? 8192 : 4096,
+        );
+        assert.equal(
+          policy.retryOutputTokens,
+          role === "summary" || role === "alignment" ? 8192 : null,
+        );
+      }
+    }
+  } finally {
+    process.env = saved;
+  }
+});
+
 test("D1 physical private path, branch, id, deployment, credentials", (t) => {
   preflight("abc", branch, {});
   assert.throws(() => preflight("abc", "agile", {}));

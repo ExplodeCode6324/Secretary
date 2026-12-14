@@ -13,6 +13,7 @@ import {
   type AssistantMessageEvent,
 } from "@earendil-works/pi-ai";
 import { getModel } from "@earendil-works/pi-ai/compat";
+import { configureApiOutputBudget } from "./api-v1-budget.ts";
 import { App } from "../../src/pi_secretary/src/app.ts";
 import { serveCore } from "../../src/pi_secretary/src/api-v1.ts";
 import { CoreClient } from "../../src/pi_secretary/src/core-client.ts";
@@ -116,13 +117,7 @@ async function run(directory: string) {
     process.argv.includes("--memory-settings-only") || !!retryFrom;
   // Align the existing production budget calculation before App creation; a
   // downstream-only cap would violate durableStream's exact output assertion.
-  for (const key of [
-    "SECRETARY_MAIN_OUTPUT_TOKENS",
-    "SECRETARY_TASK_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS",
-  ])
-    process.env[key] = String(LIMITS.output_tokens);
+  configureApiOutputBudget(LIMITS.output_tokens);
   process.umask(0o077);
   assert(
     !fs.existsSync(directory),

@@ -25,15 +25,23 @@ GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 
 调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。
 
+调用列表和详情可为新策略下结果未明的 Main、Task、Summary 或 Extraction 返回 `outcome_unknown`，包括已封存的调用。`expected_call_revision` 和 `request_sha256` 对应当前调用修订与存档请求摘要。`abandonment_operation_id` 为已提交的封存 Operation ID，尚无处置时为 null。owner 命令的前置条件见[运维说明](../../operations.md#结果未明的模型调用)。
+
 ## 容量与 usage
 
-目录窗口与输出上限、生效窗口、可用输入、输出、工具、安全和 World 预留分别报告。`usage.input` 仅代表未缓存输入；单次 prompt 占用为 `input + cacheRead + cacheWrite`。缺失、零值、畸形或中断响应报告 unknown，不把未知缓存当作零命中。
+概览对 Main、Task、Summary、Extraction 和 Alignment 分别提供首档空输入试算。调用 `budget` 提供目录窗口与输出上限、有效窗口、可用输入及各项预留。`requested_output_tokens` 保留选中档的原请求，`effective_output_tokens` 是收窄后的额度。
 
-最终 wire 请求在同一存活调用链中仅按严格消息前缀复用可信 usage；模型、工具、设置、早期消息变更或恢复均回退。禁止减去移除内容的估算值。本地 tokenizer 包络估算不是 provider 精确计数；所有路径保留安全余量和 provider 超限错误证据。Context 为不可变发前快照，最终预算以关联 `model.payload` 证据为准。
+可选 `budget.generation_policy` 为 `version=1`。记录 `tier`、首档和重试配置、部署窗口、输入驻留上限、角色和业务生成上限、`requested_reasoning`、`adapter_reasoning`、`reasoning_fallback` 与有序 `reduction_reasons`，并以 `reasoning_token_limit=unsupported` 表示独立硬限能力。`policy_id` 绑定模型、端点、适配配置与实际角色策略。Main 策略还标记 `memory_layout_version=2`。
+
+调用详情与列表可从关联最终 `model.payload` 给出 `wire_generation.output_field`、`output_tokens`、`thinking_type` 和 `reasoning_effort`。`output_field` 对应 `max_tokens`、`max_completion_tokens` 或 `max_output_tokens`。`stop_reason` 来自 Pi 响应证据，保留 `length` 等结果。缺失参数或响应证据对应 `null`。实际字段和策略配置可逐调用比对。
+
+`usage.prompt_tokens` 是已核计输入总量，即 Pi 的 `input + cacheRead + cacheWrite`。`usage.output_tokens` 是总生成，`usage.reasoning_tokens` 是其中的推理。缺失、迟到、畸形、矛盾或未完成响应的用量按证据保留 `null`，明确观测到的零值可报告。
+
+最终 wire 请求仅在同一存活调用链、相同策略和配置且完整消息前缀精确匹配时复用经 provider prompt 核验的用量。模型、工具、设置、早期消息或布局变更以及恢复时回退到保守估算。发前 `Context` 预算不可变，最终计量及回退原因以关联 `model.payload` 为准。本地 tokenizer 包络是估计，仍须保留安全余量和 provider 超限证据。
 
 ## 稳定前缀与来源
 
-静态 system 保留指令、稳定画像与 Scope。当前来源 ID、动态召回和故障动作放入受保护尾部、当前真实输入批次之前的宿主载体；快照同帧冻结正文与 hash，恢复校验身份，跨轮移除旧载体。只有通过快照校验的载体才从摘要、提取与输入身份处理中排除，伪造同名标签仍是普通输入。工作记忆 v2 头不渲染 bookkeeping revision，但宿主 marker 保留版本；兼容旧 v1 头。
+静态 system 保留指令、稳定画像与 Scope。布局 2 将唯一冻结工作记忆放在已完成历史之后、宿主轮次载体与真实输入之前。当前来源 ID、动态召回和故障动作放入宿主轮次载体。快照冻结内容与来源，恢复校验轮次、真实领取输入和保护边界。只有通过身份或历史证据核验的宿主材料才从历史投影排除，同名或同文的真实输入保留。工作记忆 v2 头省略 bookkeeping revision，宿主 marker 保留版本。旧 v1 头的历史识别规则见[数据模型](../../data-model.md#main-布局与调用身份)。
 
 证据块按实际序列化属性与消息顺序记录，不宣称 provider 内部缓存布局。缓存仅是观察指标，无统一命中率门槛。`exited_input_ids` 只说明相邻真实请求中的来源差异，不能单独证明维护提交、来源覆盖或永久退出。
 
@@ -51,9 +59,9 @@ owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=
 
 ## 后继扩充与升级
 
-`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察，`#145` 增加独立对齐诊断。benchmark `#7` 跟踪仓库外只读消费者的 v4 迁移，`#125` 负责联调，正式评分仍属 benchmark `#8`。新增字段采用可选字段或能力版本升级，历史 unknown 沿用原有含义。
+`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察，`#145` 增加独立对齐诊断。`#189` 在实时 v4/4 上增加可选生成诊断字段，历史原记录按各自版本读取。benchmark `#7` 的现役只读消费者采用新预算与布局合同，`#125` 负责联调，正式评分仍属 benchmark `#8`。
 
-预算策略与系统提示词变更会改变 Settings runtimeHash。升级前确认 Main 为 `IDLE` 且无未完成 SettingsApplication，备份完整数据域。首次启动会排队记忆重算。新增记录（含 `MaintenanceCycle`）与 v2 退出结构写入后，旧代码无法安全回放，回退必须恢复升级前完整快照。
+预算策略与系统提示词变更会改变 Settings runtimeHash。本轮把五角色有效配置及 Main 布局纳入指纹。升级前核对原运行中的活动调用、Main 和 Settings，使用[运行手册](../../operations.md#备份与升级)的成套备份与恢复流程。空闲旧域首次切换时排队记忆重算。
 
 ## 完整维护与实际退出观察
 

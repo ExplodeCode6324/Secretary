@@ -50,6 +50,13 @@ export async function diagnostics(app: App, client: CoreClient) {
       }
     } while (cursor);
   }
+  const calls = result.calls.flatMap((page) => page.items);
+  assert.equal(calls.length, result.overview[0].call_count);
+  assert.equal(new Set(calls.map((c) => c.id)).size, calls.length);
+  for (const call of calls) {
+    const detail = await client.query("diagnostics/calls/" + call.id);
+    assert.deepEqual(detail, call, "CALL_DETAIL_CHANGED");
+  }
   assert.deepEqual(watermark(app), before, "SNAPSHOT_MOVED");
   assert.deepEqual(app.world!.memorySearch.status(), index, "SNAPSHOT_MOVED");
   return { at: stamp(), index, before, result, sha: digest(result) };

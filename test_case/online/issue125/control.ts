@@ -13,10 +13,16 @@ import {
   seal,
   stamp,
 } from "../issue145/common.ts";
-import { budgetConfig } from "../../../src/pi_secretary/src/budget.ts";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { inputWindowConfig } from "../../../src/pi_secretary/src/input-projection.ts";
 import {
   config,
+  profile,
+  roles,
+  admit,
   alignmentProfile,
   model,
   endpoint,
@@ -34,7 +40,7 @@ export function location(label: string, create = false) {
   assert.equal(run("git", ["rev-parse", "--show-toplevel"]), repository);
   assert.equal(
     run("git", ["symbolic-ref", "--short", "HEAD"]),
-    "codex/issue125-integration",
+    "codex/issue189-budget-memory",
   );
   assert(
     !Object.keys(process.env).some((k) =>
@@ -46,10 +52,10 @@ export function location(label: string, create = false) {
   );
   deploymentGuard(repository);
   assert.equal(
-    run("git", ["check-ignore", ".local/issue125/"]),
-    ".local/issue125/",
+    run("git", ["check-ignore", ".local/issue189-driver/"]),
+    ".local/issue189-driver/",
   );
-  const root = repository + "/.local/issue125";
+  const root = repository + "/.local/issue189-driver";
   noLinks(root);
   if (create) fs.mkdirSync(root, { recursive: true });
   const dir = owned(root) + "/" + label;
@@ -75,7 +81,7 @@ export function credential() {
     ".local/test-credentials/",
   );
   const key = fs
-    .readFileSync(privateFile(dir + "/issue125-go.key"), "utf8")
+    .readFileSync(privateFile(dir + "/issue189-go.key"), "utf8")
     .trim();
   assert(/^\S+$/.test(key), "BAD_KEY_FORMAT");
   return key;
@@ -98,6 +104,8 @@ export function billing(file: string) {
   assert(
     ![raw.workspace, raw.account].includes("UNKNOWN") &&
       raw.sameHermesGo === true &&
+      raw.fundsConfirmed === true &&
+      /(?:Z|[+-]\d\d:\d\d)$/.test(raw.at) &&
       raw.model === model.id &&
       raw.endpoint === endpoint &&
       Date.parse(raw.at) <= Date.now(),
@@ -116,8 +124,9 @@ export function billing(file: string) {
   };
 }
 export function build(scenario: Scenario, live: boolean, quick = false) {
-  assert(!(live && (quick || ["cut", "checkpoint"].includes(scenario))));
-  const git = (...args: string[]) => run("git", args);
+  admit(scenario, live, quick);
+  const git = (...args: string[]) =>
+    run("git", ["-c", "core.fsmonitor=false", ...args]);
   if (live)
     assert.equal(
       git("status", "--porcelain", "--untracked-files=all"),
@@ -131,12 +140,6 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
   const script = plan(scenario);
   const env = {
     ...config,
-    ...(quick
-      ? {
-          SECRETARY_MEMORY_UPDATE_SECONDS: "1",
-          SECRETARY_MEMORY_MIN_INTERVAL_SECONDS: "1",
-        }
-      : {}),
     SECRETARY_MODE: live ? "live" : "fixture",
   };
   const old = { ...process.env };
@@ -147,11 +150,19 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
         (r) => [r, budgetConfig(r)],
       ),
     ),
+    overview: Object.keys(roles).map((role) => ({
+      role,
+      status: "available",
+      configured_budget: requestBudget(model, [], {
+        role: role as keyof typeof roles,
+      }),
+    })),
     recent: inputWindowConfig(),
   };
   process.env = old;
   return JSON.parse(
     JSON.stringify({
+      profile,
       scenario,
       live,
       quick,
@@ -169,6 +180,7 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
       },
       pg: run("pg_ctl", ["--version"]),
       node: process.version,
+      npm: run("npm", ["--version"]),
       core: git("rev-parse", "HEAD:src/pi_secretary/src"),
       drivers: live ? git("rev-parse", "HEAD:test_case/online/issue125") : null,
       files: Object.fromEntries(
@@ -207,8 +219,10 @@ export function freeze(
   quick = false,
 ) {
   const snapshot = build(scenario, live, quick);
+  if (live) assert.equal(location(path.basename(dir)), dir);
   const value = {
     snapshot,
+    label: path.basename(dir),
     approval: approval ?? null,
     at: stamp(),
     disk: run("df", ["-k", dir]),
@@ -223,12 +237,15 @@ export function freeze(
 export function verify(dir: string, token: string) {
   const data = read(privateFile(dir + "/freeze.json"));
   assert.equal(digest(data), token, "FREEZE_MISMATCH");
+  assert.equal(data.snapshot.profile, profile);
+  assert.equal(new Set(data.requests).size, data.snapshot.script.length + 4);
   assert.equal(digest(read(dir + "/expected.json")), data.snapshot.answerHash);
   assert.deepEqual(
     data.snapshot,
     build(data.snapshot.scenario, data.snapshot.live, data.snapshot.quick),
   );
   if (data.snapshot.live) {
+    assert.equal(location(path.basename(dir)), dir);
     assert(data.approval?.before?.identity);
     const pin = data.approval.before;
     assert.equal(hash(credential()), data.approval.key);
@@ -241,6 +258,7 @@ export function verify(dir: string, token: string) {
 }
 export function consume(dir: string, token: string) {
   const data = verify(dir, token);
+  assert.equal(data.label, path.basename(dir), "COPIED_FREEZE");
   assert.deepEqual(
     fs.readdirSync(dir).sort(),
     ["expected.json", "freeze.json"],

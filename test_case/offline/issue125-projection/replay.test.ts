@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  buildCompaction,
+  workingMemoryMessage,
+} from "../../../src/pi_secretary/src/context-projection.ts";
 import { historicalMasterText } from "../../../src/pi_secretary/src/historical-inputs.ts";
 import type {
   Input,
@@ -423,19 +427,50 @@ testPostgres(
         assert.equal(index.state, "ready");
         assert(index.indexedSequence < store.sequence);
         const before = memory(app).input_projection_ref;
-        const pinned = host["crop"](messages, 3);
+        // A frozen cut across a tool group or an interleaved input is
+        // invalid even with a current index. Neither may publish an exit.
+        assert.throws(
+          () => host["crop"](messages, 3),
+          /PROMPT_CHECKPOINT_MISMATCH/,
+        );
+        assert.throws(
+          () => host["crop"](messages, messages.length),
+          /PROMPT_CHECKPOINT_MISMATCH: tool boundary/,
+        );
+        assert.deepEqual(memory(app).input_projection_ref, before);
+        const complete = [views[0], views[1], messages[1], messages[3]];
+        const pinned = host["crop"](complete, complete.length);
         assert.deepEqual(memory(app).input_projection_ref, before);
         assert(pinned.includes(views[0]));
         await index.catchUp();
-        const result = host["crop"](messages, 3);
-        assert(memory(app).input_projection_ref);
-        assert(!result.includes(views[0]));
-        assert.deepEqual(result.slice(-3), messages.slice(-3));
+        // With a valid active boundary the recent input and its entire
+        // tool group must survive even when the group exceeds the target.
+        const header = workingMemoryMessage(memory(app), store);
+        const candidate = buildCompaction({
+          store,
+          sessionID: host.sessionID,
+          consciousness: memory(app),
+          messages: complete,
+          model: host.model,
+          protectedFromIndex: 1,
+          layout: { header, protectedFromIndex: 1 },
+          searchReady:
+            index.state === "ready" && index.indexedSequence >= store.sequence,
+        });
+        assert(candidate?.inputProjectionRef);
+        assert.deepEqual(candidate.projected, [header, ...complete.slice(1)]);
+        assert.equal(candidate.targetReached, false);
         const receipt = store.read<InputProjectionReceipt>(
-          memory(app).input_projection_ref!,
+          candidate.inputProjectionRef,
         );
         assert(receipt.window_input_ids.includes(recent.id));
         assert(!receipt.window_input_ids.includes(early.id));
+        // Idle publication has no protected input. The oversized group is
+        // still unprocessed, so it consumes the entire optional input window.
+        const result = host["crop"](complete, complete.length);
+        assert(memory(app).input_projection_ref);
+        assert.deepEqual(result.slice(0, -1), complete.slice(2));
+        assert("secretary_memory_header" in result.at(-1)!);
       },
       makeScript().stream,
       { ...fixtureModel, contextWindow: 100000 },

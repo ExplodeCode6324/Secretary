@@ -116,8 +116,9 @@ test("logical-key lookup isolates history, preserves attempt order and rebuilds 
       },
       loop = id();
     let sends = 0;
+    retryRuntime.set(app.store, { wait: async () => {} });
     const stream: StreamFn = () => {
-      sends++;
+      if (++sends < 3) throw Error("HTTP 529");
       return replyStream([{ type: "text", text: "saved result" }]);
     };
     await durableStream(
@@ -127,18 +128,32 @@ test("logical-key lookup isolates history, preserves attempt order and rebuilds 
       loop,
       "MAIN",
     )(fixtureModel, context);
-    const seed = app.store.all<ModelCall>("ModelCall")[0];
-    const second = { ...seed, ...base(), transport_attempt: 2 },
-      third = { ...seed, ...base(), transport_attempt: 3 };
-    const legacy: ModelCall = { ...seed, ...base(), logical_key: undefined };
+    const [seed, second, third] = app.store.all<ModelCall>("ModelCall");
+    assert.equal(sends, 3);
+    assert.equal(third.state, "RESPONSE_SAVED");
+    assert(seed.request_slot_id && seed.logical_key);
+    const legacy: ModelCall = {
+      ...third,
+      ...base(),
+      transport_attempt: 1,
+      logical_key: undefined,
+      request_slot_id: undefined,
+    };
+    assert.throws(
+      () =>
+        app.store.commit([
+          { ...legacy, request_slot_id: seed.request_slot_id },
+        ]),
+      /INVALID_CONTRACT.*logical_key/,
+    );
     app.store.commit([
       ...Array.from({ length: 512 }, (_, i) => ({
-        ...seed,
+        ...third,
         ...base(),
+        transport_attempt: 1,
         logical_key: hash(`unrelated-${i}`),
+        request_slot_id: hash(`unrelated-slot-${i}`),
       })),
-      second,
-      third,
       legacy,
     ]);
     const updated = revise(seed, { error: "earlier attempt metadata" });
@@ -176,6 +191,10 @@ test("logical-key lookup isolates history, preserves attempt order and rebuilds 
       app.store.get<ModelCall>("ModelCall", legacy.id).logical_key,
       undefined,
     );
+    assert.equal(
+      app.store.get<ModelCall>("ModelCall", legacy.id).request_slot_id,
+      undefined,
+    );
     const added = revise(legacy, { logical_key: hash("upgraded-legacy") });
     app.store.commit([added]);
     assert.deepEqual(
@@ -209,7 +228,7 @@ test("logical-key lookup isolates history, preserves attempt order and rebuilds 
       )(fixtureModel, context);
       assert.equal(
         sends,
-        1,
+        3,
         "saved success must be reused without a full-history query",
       );
     } finally {

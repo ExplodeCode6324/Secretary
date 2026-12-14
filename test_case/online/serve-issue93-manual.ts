@@ -47,7 +47,6 @@ const usage: any = fs.existsSync(usagePath)
 const limits = { main: 128, task: 64, tools: 300, cutoff: lifetimeEnd };
 const saveUsage = () =>
   fs.writeFileSync(usagePath, JSON.stringify(usage, null, 2), { mode: 0o600 });
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = "8192";
 configureLiveOutputBudget(8192);
 const configs = Object.fromEntries(
   (["main", "task"] as const).map((role) => {

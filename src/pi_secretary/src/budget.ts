@@ -15,11 +15,12 @@ import {
   toToolDeclaration,
 } from "@earendil-works/pi-ai/utils/transcript";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
+import type { GenerationPolicy } from "./contracts.ts";
 import type { AgentMessage } from "./model.ts";
 
 export type BudgetRole =
   "main" | "task" | "summary" | "extraction" | "alignment";
-export const BUDGET_POLICY = "request-local-tokenizer-v2";
+export const BUDGET_POLICY = "request-local-tokenizer-v3";
 function integer(
   name: string,
   fallback: number | null,
@@ -39,7 +40,7 @@ function ratio(name: string, fallback: number): number {
     throw Error(`BUDGET_CONFIG_INVALID: ${name}`);
   return value;
 }
-export function budgetConfig(role: BudgetRole = "main") {
+function limits(role: BudgetRole) {
   const prefix = `SECRETARY_${role.toUpperCase()}`;
   const inherited = ["summary", "extraction"].includes(role);
   const limit = (suffix: string) =>
@@ -61,12 +62,6 @@ export function budgetConfig(role: BudgetRole = "main") {
     contextLimit: limit("CONTEXT_WINDOW"),
     inputLimit: limit("INPUT_TOKENS"),
     outputLimit: limit("OUTPUT_TOKENS"),
-    outputTokens: integer("SECRETARY_MAX_OUTPUT_TOKENS", 4096)!,
-    summaryOutputTokens: integer("SECRETARY_COMPACTION_OUTPUT_TOKENS", 16384)!,
-    summaryRetryTokens: integer(
-      "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS",
-      32768,
-    )!,
     toolReserve: integer("SECRETARY_TOOL_GROWTH_RESERVE", 4096, 0)!,
     safetyTokens: integer("SECRETARY_CONTEXT_SAFETY_TOKENS", null, 0),
     safetyRatio: ratio("SECRETARY_CONTEXT_SAFETY_RATIO", 0.05),
@@ -83,9 +78,118 @@ export function budgetConfig(role: BudgetRole = "main") {
     throw Error(
       "BUDGET_CONFIG_INVALID: require 0.25 <= target <= 0.35 < normal < forced < 1",
     );
-  if (config.summaryRetryTokens < config.summaryOutputTokens)
-    throw Error("BUDGET_CONFIG_INVALID: summary retry is below initial output");
   return config;
+}
+export function budgetConfig(role: BudgetRole = "main") {
+  const prefix = "SECRETARY_" + role.toUpperCase();
+  const twoTiers = role === "summary" || role === "alignment";
+  for (const key of [
+    "SECRETARY_MAX_OUTPUT_TOKENS",
+    "SECRETARY_COMPACTION_OUTPUT_TOKENS",
+    "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS",
+  ])
+    if (process.env[key] !== undefined)
+      throw Error("BUDGET_CONFIG_RETIRED: " + key);
+  const outputTokens = integer(
+    prefix + "_REQUEST_OUTPUT_TOKENS",
+    twoTiers ? 16384 : 4096,
+  )!;
+  const retry = integer(prefix + "_RETRY_REQUEST_OUTPUT_TOKENS", null);
+  const retryOutputTokens = twoTiers ? (retry ?? 32768) : null;
+  if (
+    (!twoTiers && retry !== null) ||
+    (retryOutputTokens !== null && retryOutputTokens < outputTokens)
+  )
+    throw Error(
+      "BUDGET_CONFIG_INVALID: " + prefix + "_RETRY_REQUEST_OUTPUT_TOKENS",
+    );
+  const raw = process.env[prefix + "_REASONING"];
+  const reasoning = raw ?? (role === "alignment" ? "off" : "low");
+  if (reasoning !== "off" && reasoning !== "low")
+    throw Error("BUDGET_CONFIG_INVALID: " + prefix + "_REASONING");
+  for (const suffix of [
+    "REASONING_TOKENS",
+    "REASONING_BUDGET_TOKENS",
+    "THINKING_BUDGET",
+    "THINKING_BUDGET_TOKENS",
+    "THINKING_TOKEN_BUDGET",
+  ])
+    if (process.env[prefix + "_" + suffix] !== undefined)
+      throw Error("BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED");
+  return {
+    ...limits(role),
+    outputTokens,
+    retryOutputTokens,
+    reasoning: reasoning as "low" | "off",
+    reasoningExplicit: raw !== undefined,
+  };
+}
+type Config = ReturnType<typeof budgetConfig>;
+function deepSeek(model: Model<Api>) {
+  const format = (model.compat as { thinkingFormat?: string } | undefined)
+    ?.thinkingFormat;
+  return (
+    model.api === "openai-completions" &&
+    (format === "deepseek" || (model.provider === "deepseek" && !format))
+  );
+}
+export function reasoningPolicy(
+  model: Model<Api>,
+  config: Config,
+): Pick<
+  GenerationPolicy,
+  | "requested_reasoning"
+  | "adapter_reasoning"
+  | "reasoning_fallback"
+  | "reasoning_token_limit"
+> {
+  const requested = config.reasoning;
+  const compat = model.compat as
+    { supportsReasoningEffort?: boolean; thinkingFormat?: string } | undefined;
+  const levels = model.thinkingLevelMap;
+  const responses = model.api === "openai-responses";
+  const supported =
+    responses ||
+    (model.api === "openai-completions" &&
+      (deepSeek(model) ||
+        !compat?.thinkingFormat ||
+        compat.thinkingFormat === "openai"));
+  const low =
+    supported &&
+    compat?.supportsReasoningEffort !== false &&
+    (levels?.low === "low" || (!deepSeek(model) && levels?.low === undefined));
+  const off =
+    supported &&
+    levels?.off !== null &&
+    ((deepSeek(model) && levels?.off === undefined) ||
+      (responses &&
+        model.provider !== "github-copilot" &&
+        levels?.off === undefined) ||
+      (compat?.supportsReasoningEffort !== false &&
+        ["none", "off"].includes(levels?.off ?? "")));
+  const adapter = !model.reasoning
+    ? null
+    : requested === "off" && off
+      ? "off"
+      : low
+        ? "low"
+        : null;
+  if (config.reasoningExplicit && adapter !== requested)
+    throw Error("BUDGET_REASONING_UNSUPPORTED: " + requested);
+  if (model.reasoning && deepSeek(model) && !adapter)
+    throw Error("BUDGET_REASONING_MAPPING_UNSUPPORTED");
+  return {
+    requested_reasoning: requested,
+    adapter_reasoning: adapter,
+    reasoning_fallback: !model.reasoning
+      ? "model_unsupported"
+      : !adapter
+        ? "adapter_unsupported"
+        : requested !== adapter
+          ? "off_unsupported"
+          : null,
+    reasoning_token_limit: "unsupported",
+  };
 }
 function validCapacity(value: number, name: string) {
   if (!Number.isSafeInteger(value) || value <= 0)
@@ -200,6 +304,7 @@ function countRequest(model: Model<Api>, value: unknown) {
 export type RequestBudget = {
   count_method: "utf8_bytes_upper_estimate_v1" | "local_tokenizer_envelope_v2";
   role?: BudgetRole;
+  generation_policy?: GenerationPolicy;
   catalog_context_window?: number;
   catalog_max_output_tokens?: number;
   world_reserve_tokens?: number;
@@ -222,6 +327,7 @@ export type RequestBudget = {
 };
 export type BudgetOptions = {
   role?: BudgetRole;
+  tier?: GenerationPolicy["tier"];
   maxTokens?: number;
   tools?: Tool[];
   baseline?: RequestBaseline;
@@ -231,19 +337,53 @@ export function requestBudget(
   messages: AgentMessage[],
   options: BudgetOptions = {},
 ): RequestBudget {
-  const config = budgetConfig(options.role);
+  const role = options.role ?? "main";
+  const config = budgetConfig(role);
   const capacity = Math.min(
     validCapacity(model.contextWindow, "model.contextWindow"),
     config.contextLimit ?? Infinity,
   );
-  const requested = validCapacity(
-    options.maxTokens ?? config.outputTokens,
-    "maxTokens",
-  );
-  const maximum = Math.min(
-    validCapacity(model.maxTokens, "model.maxTokens"),
-    config.outputLimit ?? Infinity,
-  );
+  const tier = options.tier ?? "initial";
+  if (tier === "retry" && config.retryOutputTokens === null)
+    throw Error("BUDGET_CONFIG_INVALID: retry tier for " + role);
+  const requested =
+    tier === "retry" ? config.retryOutputTokens! : config.outputTokens;
+  const safety = safetyMargin(config, capacity);
+  const policy: GenerationPolicy = {
+    version: 1,
+    tier,
+    initial_request_output_tokens: config.outputTokens,
+    retry_request_output_tokens: config.retryOutputTokens,
+    deployment_context_window: config.contextLimit,
+    input_limit_tokens: config.inputLimit,
+    role_output_limit_tokens: config.outputLimit,
+    business_output_limit_tokens: null,
+    ...reasoningPolicy(model, config),
+    reduction_reasons: [],
+    ...(role === "main" ? { memory_layout_version: 2 } : {}),
+  };
+  let output = requested;
+  function narrow(
+    limit: number | null,
+    reason: GenerationPolicy["reduction_reasons"][number],
+  ) {
+    if (limit !== null && limit < output) {
+      output = limit;
+      policy.reduction_reasons.push(reason);
+    }
+  }
+  narrow(config.outputLimit, "role_limit");
+  narrow(validCapacity(model.maxTokens, "model.maxTokens"), "model_limit");
+  if (config.retryOutputTokens !== null)
+    narrow(halfWindow(capacity, safety), "half_window");
+  // Callers may carry an already narrowed plan, never enlarge the selected tier.
+  if (
+    options.maxTokens !== undefined &&
+    validCapacity(options.maxTokens, "maxTokens") < output
+  ) {
+    policy.business_output_limit_tokens = options.maxTokens;
+    narrow(options.maxTokens, "business_limit");
+  }
   // Mirror a tool-state update, rather than prepend a second copy of schemas
   // already declared in the transcript. A projected checkpoint may have no
   // declarations yet; in that case this adds precisely the missing tools.
@@ -295,16 +435,18 @@ export function requestBudget(
       );
   }
   const vision = visionEstimate(model, { model: model.id, ...context });
-  let output = clampMaxTokensToContext(
-    model,
-    (vision.profile ? (vision.value as typeof context) : context) as Parameters<
-      typeof clampMaxTokensToContext
-    >[1],
-    Math.min(requested, maximum),
+  narrow(
+    clampMaxTokensToContext(
+      model,
+      (vision.profile
+        ? (vision.value as typeof context)
+        : context) as Parameters<typeof clampMaxTokensToContext>[1],
+      output,
+    ),
+    "pi_context",
   );
   if (model.api === "openai-responses") {
-    output = Math.max(16, output);
-    if (output > maximum)
+    if (output < 16)
       throw Error(
         "CAPACITY_OUTPUT_LIMIT: Responses requires at least 16 output tokens",
       );
@@ -314,9 +456,6 @@ export function requestBudget(
     )
       throw Error("CAPACITY_OUTPUT_LIMIT: adapter disables output ceiling");
   }
-  const safety =
-    config.safetyTokens ??
-    Math.max(2048, Math.ceil(capacity * config.safetyRatio));
   const reserve = effectiveTools(messages, options.tools).length
     ? config.toolReserve
     : 0;
@@ -333,7 +472,8 @@ export function requestBudget(
     count_method: hasCalibratedProfile(model)
       ? "local_tokenizer_envelope_v2"
       : "utf8_bytes_upper_estimate_v1",
-    role: options.role ?? "main",
+    role,
+    generation_policy: policy,
     catalog_context_window: model.contextWindow,
     catalog_max_output_tokens: model.maxTokens,
     world_reserve_tokens: worldReserve,
@@ -348,26 +488,14 @@ export function requestBudget(
             .digest("hex"),
         }
       : {}),
-    policy_id: createHash("sha256")
-      .update(
-        JSON.stringify({
-          config,
-          ...(vision.profile
-            ? {
-                vision_policy: "attachment-vision-v1",
-                vision_profile: vision.profile,
-              }
-            : {}),
-          provider: model.provider,
-          api: model.api,
-          baseUrl: model.baseUrl,
-          model: model.id,
-          contextWindow: model.contextWindow,
-          maxTokens: model.maxTokens,
-          compat: model.compat,
-        }),
-      )
-      .digest("hex"),
+    policy_id: fingerprintHash({
+      config,
+      role,
+      policy,
+      output,
+      model: modelPolicy(model),
+      vision_profile: vision.profile,
+    }),
     estimated_tokens: estimated,
     effective_context_window: capacity,
     usable_input_tokens: usable,
@@ -429,7 +557,45 @@ export function assertRequestBudget(
   messages: AgentMessage[],
   options: BudgetOptions = {},
 ) {
-  const budget = requestBudget(model, messages, options);
+  return assertFits(requestBudget(model, messages, options));
+}
+// A resumed request must reproduce the current policy and its stored
+// per-attempt business limit. A saved reply needs no new capacity check.
+export function recoveredBudget(
+  model: Model<Api>,
+  messages: AgentMessage[],
+  options: BudgetOptions,
+  frozen: RequestBudget,
+  saved: boolean,
+) {
+  const policy = frozen.generation_policy;
+  if (!policy) throw Error("BUDGET_MODEL_RECOVERY_POLICY_REQUIRED");
+  const current = requestBudget(model, messages, {
+    role: options.role,
+    tier: policy.tier,
+    maxTokens:
+      options.maxTokens ?? policy.business_output_limit_tokens ?? undefined,
+  });
+  if (
+    current.role !== frozen.role ||
+    current.policy_id !== frozen.policy_id ||
+    policy.tier !== (options.tier ?? "initial") ||
+    JSON.stringify(current.generation_policy) !== JSON.stringify(policy) ||
+    current.requested_output_tokens !== frozen.requested_output_tokens ||
+    current.effective_output_tokens !== frozen.effective_output_tokens ||
+    current.usable_input_tokens !== frozen.usable_input_tokens ||
+    current.effective_context_window !== frozen.effective_context_window ||
+    current.tool_reserve_tokens !== frozen.tool_reserve_tokens ||
+    current.safety_margin_tokens !== frozen.safety_margin_tokens ||
+    current.world_reserve_tokens !== frozen.world_reserve_tokens ||
+    current.vision_profile_id !== frozen.vision_profile_id ||
+    current.catalog_context_window !== frozen.catalog_context_window ||
+    current.catalog_max_output_tokens !== frozen.catalog_max_output_tokens
+  )
+    throw Error("BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH");
+  return saved ? current : assertFits(current);
+}
+function assertFits(budget: RequestBudget) {
   if (
     budget.usable_input_tokens <= 0 ||
     budget.estimated_tokens > budget.usable_input_tokens
@@ -439,28 +605,108 @@ export function assertRequestBudget(
     );
   return budget;
 }
+export function modelPolicy(model: Model<Api>) {
+  return {
+    provider: model.provider,
+    api: model.api,
+    baseUrl: model.baseUrl,
+    model: model.id,
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+    compat: model.compat,
+    reasoning: model.reasoning,
+    thinkingLevelMap: model.thinkingLevelMap,
+    samplingParams: model.samplingParams,
+    input: model.input,
+    inputLimits: model.inputLimits,
+  };
+}
+function safetyMargin(config: Config, capacity: number) {
+  return (
+    config.safetyTokens ??
+    Math.max(2048, Math.ceil(capacity * config.safetyRatio))
+  );
+}
+function halfWindow(capacity: number, safety: number) {
+  const available = Math.floor((capacity - safety) / 2);
+  if (available < 1)
+    throw Error("CAPACITY_BLOCKED: no summary input/output budget");
+  return available;
+}
 export function summaryOutputBudget(
   model: Model<Api>,
   attempt: 1 | 2,
   role: BudgetRole = "summary",
 ) {
-  const config = budgetConfig(role);
-  const capacity = Math.min(
-    validCapacity(model.contextWindow, "model.contextWindow"),
-    config.contextLimit ?? Infinity,
-  );
-  const safety =
-    config.safetyTokens ??
-    Math.max(2048, Math.ceil(capacity * config.safetyRatio));
-  const available = Math.floor((capacity - safety) / 2);
-  if (available < 1)
-    throw Error("CAPACITY_BLOCKED: no summary input/output budget");
-  return Math.min(
-    attempt === 1 ? config.summaryOutputTokens : config.summaryRetryTokens,
-    validCapacity(model.maxTokens, "model.maxTokens"),
-    config.outputLimit ?? Infinity,
-    available,
-  );
+  return requestBudget(model, [], {
+    role,
+    tier:
+      attempt === 2 && (role === "summary" || role === "alignment")
+        ? "retry"
+        : "initial",
+  }).effective_output_tokens;
+}
+export function streamReasoning(model: Model<Api>, budget: RequestBudget) {
+  const policy = budget.generation_policy;
+  if (!policy) throw Error("BUDGET_GENERATION_POLICY_REQUIRED");
+  const level = policy.adapter_reasoning;
+  return !model.reasoning || level === "off" ? undefined : (level ?? "low");
+}
+function verifyReasoning(
+  model: Model<Api>,
+  body: Record<string, unknown>,
+  budget: RequestBudget,
+) {
+  const thinking = body.thinking as
+    { type?: unknown; budget_tokens?: unknown } | undefined;
+  if (
+    [
+      "thinking.budget_tokens",
+      "thinking_token_budget",
+      "thinking_budget",
+      "thinking_budget_tokens",
+    ].some((key) => Object.hasOwn(body, key)) ||
+    (thinking && Object.hasOwn(thinking, "budget_tokens"))
+  )
+    throw Error("BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED");
+  const mismatch = () => {
+    throw Error("CAPACITY_REASONING_CHANGED_BY_ADAPTER");
+  };
+  const level = streamReasoning(model, budget);
+  const nested = body.reasoning as { effort?: unknown } | undefined;
+  if (
+    body.enable_thinking !== undefined ||
+    body.chat_template_kwargs !== undefined ||
+    body.chat_template_args !== undefined
+  )
+    mismatch();
+  if (!model.reasoning) {
+    if (
+      thinking !== undefined ||
+      body.reasoning_effort !== undefined ||
+      nested !== undefined
+    )
+      mismatch();
+  } else if (deepSeek(model)) {
+    if (
+      nested !== undefined ||
+      thinking?.type !== (level ? "enabled" : "disabled") ||
+      Object.keys(thinking ?? {}).length !== 1 ||
+      (level && model.thinkingLevelMap?.low !== "low") ||
+      (!level && model.thinkingLevelMap?.off === null) ||
+      body.reasoning_effort !== level
+    )
+      mismatch();
+  } else if (budget.generation_policy?.adapter_reasoning) {
+    const responses = model.api === "openai-responses";
+    if (
+      thinking !== undefined ||
+      (responses ? body.reasoning_effort : nested) !== undefined ||
+      (responses ? nested?.effort : body.reasoning_effort) !==
+        (level ?? model.thinkingLevelMap?.off ?? "none")
+    )
+      mismatch();
+  }
 }
 // Public provider hook runs after adapter transformations and before its HTTP send.
 // Bound both the final body and output field. Missing output caps cannot silently pass.
@@ -476,22 +722,32 @@ export function assertFinalPayload(
   const body = payload as Record<string, unknown>;
   if (!body || typeof body !== "object")
     throw Error("CAPACITY_INVALID_PAYLOAD");
-  const fields =
-    model.api === "openai-responses"
-      ? [body.max_output_tokens]
-      : [body.max_tokens, body.max_completion_tokens];
-  const values = fields.filter((value) => value !== undefined);
+  const fields = [
+    "max_tokens",
+    "max_completion_tokens",
+    "max_output_tokens",
+  ].filter((key) => Object.hasOwn(body, key));
+  const output = body[fields[0]];
   if (
-    values.length !== 1 ||
-    typeof values[0] !== "number" ||
-    !Number.isSafeInteger(values[0]) ||
-    values[0] <= 0
+    fields.length !== 1 ||
+    typeof output !== "number" ||
+    !Number.isSafeInteger(output) ||
+    output <= 0
   )
     throw Error("CAPACITY_OUTPUT_LIMIT_MISSING_OR_AMBIGUOUS");
-  const output = values[0];
-  if (output !== budget.effective_output_tokens)
+  const field =
+    model.api === "openai-responses"
+      ? "max_output_tokens"
+      : (model.compat as { maxTokensField?: string } | undefined)
+          ?.maxTokensField;
+  if (
+    output !== budget.effective_output_tokens ||
+    (field && fields[0] !== field) ||
+    (model.api !== "openai-responses" && fields[0] === "max_output_tokens")
+  )
     throw Error("CAPACITY_OUTPUT_LIMIT_CHANGED_BY_ADAPTER");
   if (body.model !== model.id) throw Error("CAPACITY_PAYLOAD_MODEL_CHANGED");
+  verifyReasoning(model, body, budget);
   if (expected !== undefined) assertImages(expected, body);
   const vision = visionEstimate(model, body);
   if (
@@ -555,6 +811,13 @@ function wireLimit() {
 
 // Transport owns the role and final budget; credential wrappers reuse it.
 export const streamBudgets = new WeakMap<object, RequestBudget>();
+// The final Pi wrapper also witnesses custom fetch injection and checks
+// that a stream decorator did not replace the body after the durable hook.
+export type StreamHooks = {
+  payloadHash?: string;
+  capture: (response: Response) => void;
+};
+export const streamHooks = new WeakMap<object, StreamHooks>();
 
 export function checkpointTokens(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8") + 256;

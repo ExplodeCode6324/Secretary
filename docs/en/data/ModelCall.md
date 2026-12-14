@@ -31,11 +31,17 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `guidance_cutoff` | integer | No |  {"minimum": 0, "maximum": 9007199254740991} |
 | `alignment_rejection_status` | integer or null | No |  |
 | `alignment_rejection_source` | fetch / reported or null | No |  |
+| `request_slot_id` | Digest | No |  Related: [Digest](Digest.md) |
 
 ## Combined constraints
 
 ```json
 {
-  "additionalProperties": false
+  "additionalProperties": false,
+  "dependentRequired": {
+    "request_slot_id": [
+      "logical_key"
+    ]
+  }
 }
 ```

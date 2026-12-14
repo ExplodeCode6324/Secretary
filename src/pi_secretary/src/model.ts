@@ -18,7 +18,11 @@ import {
   assertFinalPayload,
   type BudgetRole,
   streamBudgets,
+  streamHooks,
+  streamReasoning,
+  modelPolicy,
 } from "./budget.ts";
+import { fingerprintHash } from "./request-fingerprint.ts";
 import { getModel, streamSimple } from "@earendil-works/pi-ai/compat";
 export const fixtureModel: Model<Api> = {
   id: "secretary-fixture",
@@ -231,7 +235,11 @@ export function roleModel(
   const stream: StreamFn = (m, context, options) => {
     if (m.api !== "openai-completions" && m.api !== "openai-responses")
       throw Error(`CAPACITY_UNSUPPORTED_ADAPTER: ${m.api}`);
+    if (options?.thinkingBudgets !== undefined)
+      throw Error("BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED");
+    const identity = JSON.stringify(modelPolicy(m));
     const managed = streamBudgets.get(context);
+    const hooks = streamHooks.get(context);
     const budget =
       managed ??
       assertRequestBudget(m, context.messages, {
@@ -242,20 +250,23 @@ export function roleModel(
       ...options,
       apiKey,
       maxRetries: 0,
+      fetch: async (url, init) => {
+        const response = await (options?.fetch ?? globalThis.fetch)(url, init);
+        hooks?.capture(response);
+        return response;
+      },
       maxTokens: budget.effective_output_tokens,
       onPayload: async (payload, actualModel) => {
         const changed = await options?.onPayload?.(payload, actualModel);
         const final = changed === undefined ? payload : changed;
+        if (JSON.stringify(modelPolicy(actualModel)) !== identity)
+          throw Error("CAPACITY_PAYLOAD_MODEL_CHANGED");
         if (!managed) assertFinalPayload(actualModel, final, budget, context);
+        else if (hooks?.payloadHash !== fingerprintHash(final))
+          throw Error("CAPACITY_PAYLOAD_CHANGED_AFTER_VALIDATION");
         return final;
       },
-      // The alignment JSON shares its output ceiling with optional reasoning.
-      // Let Pi express the off setting for the actual adapter. Main and
-      // alignment may share this stream, so use the managed request role.
-      reasoning:
-        budget.role === "alignment" && m.thinkingLevelMap?.off !== null
-          ? undefined
-          : "low",
+      reasoning: streamReasoning(m, budget),
       transport: "sse",
       headers: {
         ...options?.headers,

@@ -406,6 +406,27 @@ for (const stage of ["summary-checkpoint", "before-local", "after-local"])
         child.once("close", (_code, sig) => resolve(sig));
       });
       assert.equal(signal, "SIGKILL", stage + stderr);
+      if (stage === "summary-checkpoint") {
+        // Changing only an auxiliary role still changes the complete runtime.
+        const previous = process.env;
+        process.env = {
+          ...previous,
+          SECRETARY_ALIGNMENT_REQUEST_OUTPUT_TOKENS: "701",
+        };
+        try {
+          await assert.rejects(
+            () =>
+              App.open(
+                dir,
+                { model: fixtureModel, stream: fixtureStream },
+                dsn,
+              ),
+            /SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME/,
+          );
+        } finally {
+          process.env = previous;
+        }
+      }
       app = await App.open(
         dir,
         { model: fixtureModel, stream: fixtureStream },

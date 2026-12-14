@@ -20,8 +20,8 @@ if (
 process.env.SECRETARY_MEMORY_UPDATE_TURNS = "1";
 // Keep summary input + output feasible in this deliberately small context.
 // The fixture exercises SIGKILL/projection recovery, not maximum summary output.
-process.env.SECRETARY_COMPACTION_OUTPUT_TOKENS = "8192";
-process.env.SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS = "8192";
+process.env.SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS = "8192";
+process.env.SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS = "8192";
 process.env.SECRETARY_SUMMARY_CONTEXT_WINDOW = "49152";
 process.env.SECRETARY_EXTRACTION_CONTEXT_WINDOW = "49152";
 let work = fs.existsSync(directory + "/seeded.json");

@@ -148,7 +148,7 @@ RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.sear
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 
-容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4；`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史 v3 读取及四种覆盖水位见[固定周期对齐观察](diagnostics-contract.md#固定周期对齐观察)。
+容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4。概览与调用提供可选角色生成策略，调用返回可得的实发生成和推理参数、停止原因及用量。`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史读取及四种覆盖水位见[诊断合同](diagnostics-contract.md#固定周期对齐观察)。
 
 ## owner 维护控制
 
@@ -157,6 +157,8 @@ RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.sear
 提案动作 `link_current`、`reject`、`defer`、`adopt_into_authority` 需要 `proposal_id` 和冻结来源的原文引文。涉及现有目标时带 `target_id`、`target_revision`。`adopt_into_authority` 通过 `authority_action` 指定创建事项或承诺，或增加、撤回、原子替换约束。原子替换提交 `old_constraint` 与 `value`。owner 显式决定由宿主记录，独立于候选原文的来源核验。
 
 修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。
+
+同一 POST 的 `action=abandon_model_call` 供本机 owner 封存结果未明且业务已停止的 Main、Task、Summary 或 Extraction 调用。提交 `ModelCallAbandonCommand`，使用调用诊断给出的 `expected_call_revision`、`request_sha256`，并明确提交 `acknowledge_unresolved_debit=true`。请求字段、业务状态和处置回执见[运维说明](../../operations.md#结果未明的模型调用)。
 
 同一 POST 的 `action=retry_alignment` 仅限本机 owner，使用独立的 [AlignmentRetryCommand](schema.json)。所有分支都带新 UUID `request_id`、非空 `note`、当前 `alignment_job_id` 和 `expected_job_revision`。涉及调用时另带 `call_id`、`expected_call_revision` 和 `request_sha256`（ModelCall 的 request）。版本为整数，摘要为原件的小写十六进制 SHA-256。分支字段互斥，不混入普通周期字段。
 

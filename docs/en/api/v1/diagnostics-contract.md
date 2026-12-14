@@ -29,15 +29,23 @@ GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 
 Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route.
 
+Call list and detail can include `outcome_unknown` for Main, Task, Summary, or Extraction calls with unknown outcomes under the current policy, including abandoned calls. `expected_call_revision` and `request_sha256` identify the current call revision and stored request digest. `abandonment_operation_id` identifies the committed Operation and is null before disposition. See the [operations guide](../../operations.md#model-calls-with-unknown-outcomes) for the owner command's prerequisites.
+
 ## Capacity and usage
 
-Catalog context/output limits, effective context, usable input, output, tool, safety and World reserves are reported separately. `usage.input` is uncached input only; single-call prompt occupancy is `input + cacheRead + cacheWrite`. Missing, zero, malformed or interrupted observations are unknown, never zero cache hits.
+Overview estimates the initial tier with empty input for Main, Task, Summary, Extraction, and Alignment separately. Call `budget` reports the catalog window and output limit, effective window, usable input, and reserves. `requested_output_tokens` retains the selected tier's original request. `effective_output_tokens` records the narrowed allowance.
 
-Within a live call chain, final wire requests reuse trustworthy usage only for a strict message prefix; model, tool, settings, earlier-message changes and recovery fall back. Never subtract estimated removed content. Local tokenizer envelopes are not provider-exact counts; every path retains safety reserves and provider-limit error evidence. Context is an immutable pre-send snapshot; linked `model.payload` evidence holds the final budget.
+The optional `budget.generation_policy` has `version=1`. It reports the `tier`, initial and retry settings, deployment window, input residency limit, role and business generation ceilings, `requested_reasoning`, `adapter_reasoning`, `reasoning_fallback`, and ordered `reduction_reasons`. `reasoning_token_limit=unsupported` describes independent hard-limit support. `policy_id` binds the model, endpoint, adapter configuration, and actual role policy. Main also identifies `memory_layout_version=2`.
+
+Call detail and list can report `wire_generation.output_field`, `output_tokens`, `thinking_type`, and `reasoning_effort` from the linked final `model.payload`. `output_field` identifies `max_tokens`, `max_completion_tokens`, or `max_output_tokens`. `stop_reason` comes from Pi response evidence and preserves outcomes such as `length`. A missing parameter or response evidence yields `null`. Compare actual wire fields against policy on each call.
+
+`usage.prompt_tokens` is the checked input total, Pi's `input + cacheRead + cacheWrite`. `usage.output_tokens` is total generation, and `usage.reasoning_tokens` is its reasoning subset. Missing, late, malformed, contradictory, or incomplete-response usage remains `null` where evidence is unavailable. Explicitly observed zero values can be reported.
+
+A final wire request reuses provider-checked prompt usage only in the same live chain with the same policy and configuration and an exact match of the complete message prefix. Model, tool, settings, early message or layout changes and recovery fall back to a conservative estimate. The preflight `Context` budget is immutable. Final measurements and fallback reasons come from the linked `model.payload`. The local tokenizer envelope is an estimate and still requires safety margins and evidence of provider capacity refusals.
 
 ## Stable prefixes and provenance
 
-Static system content retains instructions, stable profile and scopes. Current source IDs, dynamic recall and failure actions live in the protected host carrier immediately before the current real input batch. Its body and hash freeze in the same snapshot commit, recovery verifies identity, and completed carriers are removed across turns. Summary, extraction and input identity exclude only snapshot-verified carriers; forged matching text remains ordinary input. Working-memory header v2 omits bookkeeping revision from visible text while the host marker retains its version; v1 remains supported.
+The static system prompt holds instructions, a stable profile, and Scope. Layout 2 places a single frozen Working Memory message after completed history and before the host turn carrier and genuine input. The carrier holds current source IDs, dynamic recall, and failure actions. The snapshot freezes contents and provenance. Recovery checks the loop, genuine claims, and protected boundary. Only host material verified by identity or historical evidence is omitted from historical projection. Genuine Inputs with the same tag or text are preserved. The v2 Working Memory header omits the bookkeeping revision, while the host marker retains the version. See the [data model](../../data-model.md#main-layout-and-call-identity) for historical v1 header recognition.
 
 Evidence blocks follow actual serialized property and message order, without claiming the provider internal cache layout. Cache is observational, without a universal hit-rate threshold. `exited_input_ids` only describes source differences between actual requests; it alone proves neither maintenance commit, source coverage, nor permanent exit.
 
@@ -55,9 +63,9 @@ Nullable `origin` and `alignment_finding_id` link targets and receipts to alignm
 
 ## Follow-up extensions and upgrades
 
-`#124` adds events, sources and revisions, `#147` adds maintenance stages and exit eligibility, `#144` adds recall observations, and `#145` adds separate alignment diagnostics. Benchmark `#7` tracks v4 migration for external read-only consumers. `#125` covers integration and benchmark `#8` covers formal scoring. Additive fields are optional or gated by a capability version. Historical unknowns retain their original meaning.
+`#124` adds item events, provenance, and revisions. `#147` adds maintenance stages and exit qualification. `#144` adds recall observations, and `#145` adds alignment diagnostics. `#189` adds optional generation fields to live v4/4. Historical records are read according to their own version. The active benchmark `#7` read-only consumer uses the new budget and layout contract. `#125` owns integration, and formal scoring belongs to benchmark `#8`.
 
-Changes to budget policy and system prompts change the Settings runtimeHash. Before upgrade, confirm Main is `IDLE` and no SettingsApplication is unfinished, then back up the complete data domain. First startup queues memory recomputation. Once new records such as `MaintenanceCycle` or v2 exit structures have been written, rollback to old code requires restoring the complete pre-upgrade snapshot.
+Budget policy and system prompt changes affect the Settings runtimeHash. The fingerprint includes all five resolved role configurations and the Main layout. Check active calls, Main, and Settings in the original runtime before upgrading. Use the [backup and restore procedure](../../operations.md#backup-and-upgrades). The first transition of an idle existing data domain queues a memory rebuild.
 
 ## Complete maintenance and observed exits
 

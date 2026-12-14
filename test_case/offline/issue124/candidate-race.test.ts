@@ -25,25 +25,38 @@ import type {
 import { id, now, revise } from "../../../src/pi_secretary/src/store.ts";
 
 const model = { ...fixtureModel, contextWindow: 120_000, maxTokens: 8192 };
-// The stream helper exposes both a visibility promise and a release gate.
+// Race entry against completion so a failed or skipped call cannot strand the test.
 function control() {
   let armed = false;
   let signal!: () => void;
   let release!: () => void;
-  let opened = false;
   const entered = new Promise<void>((resolve) => (signal = resolve));
   const released = new Promise<void>((resolve) => (release = resolve));
   return {
-    arm: () => (armed = true),
-    entered,
-    release: () => {
-      opened = true;
-      release();
+    async during<T>(app: App, update: () => T) {
+      assert.equal(
+        app.host.session.state,
+        "IDLE",
+        app.host.session.recovery_error ?? "",
+      );
+      armed = true;
+      const running = app.host.compact();
+      try {
+        await Promise.race([
+          entered,
+          running.then(() => {
+            throw Error("Compaction finished before the armed model call");
+          }),
+        ]);
+        return update();
+      } finally {
+        release();
+        await running;
+      }
     },
     async hold() {
       signal();
       await released;
-      return opened;
     },
     get armed() {
       return armed;
@@ -67,17 +80,67 @@ const item = (summary: string): WorkItem => ({
 async function fixture(
   run: (f: {
     app: App;
+    createItem: (
+      text: string,
+      kind?: "item" | "commitment",
+    ) => Promise<{ delta: Delta; result: MemoryDeltaReceipt }>;
     accept: (text: string) => { loopID: string; eventID: string };
   }) => Promise<void>,
   stream: StreamFn,
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue124-race-"));
-  const app = await App.open(dir, { model, stream });
+  let seed: Delta | undefined;
+  const app = await App.open(dir, {
+    model,
+    stream: (m, c, o) => {
+      if (!seed) return stream(m, c, o);
+      const delta = seed;
+      seed = undefined;
+      return replyStream(
+        [
+          {
+            type: "toolCall",
+            id: id(),
+            name: "memory_update",
+            arguments: delta,
+          },
+        ],
+        m,
+      );
+    },
+  });
+  // Seed through a complete Main turn with a real claim and tool receipt.
+  const createItem = async (
+    text: string,
+    kind: "item" | "commitment" = "item",
+  ) => {
+    const input = app.host.accept(text);
+    const delta: Delta = {
+      target_kind: kind,
+      target_revision: 0,
+      change: "create",
+      source_event_ids: [...app.store.inputAcceptedEventIDs(input.id)],
+      source_quote: text,
+      interpretation: "explicit item request",
+      obligation_scope: text,
+      text,
+    };
+    seed = delta;
+    await app.host.drain();
+    assert.equal(
+      app.host.session.state,
+      "IDLE",
+      app.host.session.recovery_error ?? "",
+    );
+    assert.equal(app.store.get<Input>("Input", input.id).state, "HANDLED");
+    const receipts = app.store.all<MemoryDeltaReceipt>("MemoryDeltaReceipt");
+    assert.equal(receipts.length, 1);
+    assert.deepEqual(receipts[0].source_event_ids, delta.source_event_ids);
+    return { delta, result: receipts[0] };
+  };
+  // Only the late write is injected. Host serializes its normal drain with compact.
   const accept = (text: string) => {
-    app.host.accept(text);
-    const input = app.store
-      .indexed<Input>("Input", "session_id", [app.host.sessionID])
-      .at(-1)!;
+    const input = app.host.accept(text);
     const loopID = id();
     app.store.commit([revise(input, { state: "CLAIMED", loop_id: loopID })]);
     return {
@@ -86,43 +149,12 @@ async function fixture(
     };
   };
   try {
-    await run({ app, accept });
+    await run({ app, createItem, accept });
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-const createItem = (
-  app: App,
-  accept: (text: string) => { loopID: string; eventID: string },
-  text: string,
-  kind: "item" | "commitment" = "item",
-) => {
-  const source = accept(text);
-  const delta: Delta = {
-    target_kind: kind,
-    target_revision: 0,
-    change: "create",
-    source_event_ids: [source.eventID],
-    source_quote: text,
-    interpretation: "explicit item request",
-    obligation_scope: text,
-    text,
-  };
-  return {
-    source,
-    delta,
-    result: applyMemoryDelta(
-      app.store,
-      {
-        sessionID: app.host.sessionID,
-        loopID: source.loopID,
-        operationID: id(),
-      },
-      delta,
-    ),
-  };
-};
 const commitDelta = (
   app: App,
   source: { loopID: string; eventID: string },
@@ -172,29 +204,26 @@ test("in-flight summary candidate merges after an unrelated bookkeeping revision
     }
     return replyStream([{ type: "text", text: "ok" }], m);
   };
-  await fixture(async ({ app, accept }) => {
-    createItem(app, accept, "bookkeeping race obligation");
+  await fixture(async ({ app, createItem }) => {
+    await createItem("bookkeeping race obligation");
     app.host.accept("New source needed for a summary.");
     await app.host.drain();
-    summary.arm();
-    const running = app.host.compact();
-    await summary.entered;
-    const cs = app.store.get<Consciousness>(
-      "Consciousness",
-      app.host.session.consciousness_id,
-    );
-    const before = cs.revision;
-    app.store.commit([revise(cs, { memory_updated_at: now() })]);
-    assert.equal(
-      app.store.get<Consciousness>(
+    await summary.during(app, () => {
+      const cs = app.store.get<Consciousness>(
         "Consciousness",
         app.host.session.consciousness_id,
-      ).revision,
-      before + 1,
-      "unrelated bookkeeping bumps only the Store/Global revision",
-    );
-    summary.release();
-    await running;
+      );
+      const before = cs.revision;
+      app.store.commit([revise(cs, { memory_updated_at: now() })]);
+      assert.equal(
+        app.store.get<Consciousness>(
+          "Consciousness",
+          app.host.session.consciousness_id,
+        ).revision,
+        before + 1,
+        "unrelated bookkeeping bumps only the Store/Global revision",
+      );
+    });
     const job = latestJob(app);
     assert.equal(job.state, "COMMITTED", job.validation_errors.join("\n"));
     assert.equal(job.progress_ref !== null, true);
@@ -248,27 +277,25 @@ test("in-flight summary candidate cannot overwrite a terminal delta committed wh
     }
     return replyStream([{ type: "text", text: "ok" }], m);
   };
-  await fixture(async ({ app, accept }) => {
-    const created = createItem(app, accept, "paused summary target");
+  await fixture(async ({ app, accept, createItem }) => {
+    const created = await createItem("paused summary target");
     app.host.accept(
       "A later summary source that must not outrun the terminal delta.",
     );
     await app.host.drain();
-    summary.arm();
-    const running = app.host.compact();
-    await summary.entered;
-    const finish = accept("finish the paused summary target");
-    const completed = commitDelta(app, finish, {
-      ...created.delta,
-      target_id: created.result.target_id,
-      target_revision: 1,
-      change: "complete",
-      source_event_ids: [finish.eventID],
-      source_quote: "finish the paused summary target",
+    const finish = await summary.during(app, () => {
+      const finish = accept("finish the paused summary target");
+      const completed = commitDelta(app, finish, {
+        ...created.delta,
+        target_id: created.result.target_id,
+        target_revision: 1,
+        change: "complete",
+        source_event_ids: [finish.eventID],
+        source_quote: "finish the paused summary target",
+      });
+      assert.equal(completed.state, "COMPLETED");
+      return finish;
     });
-    assert.equal(completed.state, "COMPLETED");
-    summary.release();
-    await running;
     const job = latestJob(app);
     assert.equal(job.state, "COMMITTED", job.validation_errors.join("\n"));
     const cs = app.store.get<Consciousness>(
@@ -329,27 +356,22 @@ test("delayed extraction merge retains a commitment cancelled while its call was
       );
     return replyStream([{ type: "text", text: "ok" }], m);
   };
-  await fixture(async ({ app, accept }) => {
+  await fixture(async ({ app, accept, createItem }) => {
     const text = "send the synthetic report after review";
-    const created = createItem(app, accept, text, "commitment");
+    const created = await createItem(text, "commitment");
     app.host.accept("Please send the synthetic report after review. " + text);
     await app.host.drain();
-    extraction.arm();
-    const running = app.host.compact();
-    // Extraction is enqueued by summary and drained inside compact; the hold
-    // starts at its first model call.
-    await extraction.entered;
-    const cancel = accept("cancel the synthetic report request");
-    commitDelta(app, cancel, {
-      ...created.delta,
-      target_id: created.result.target_id,
-      target_revision: 1,
-      change: "cancel",
-      source_event_ids: [cancel.eventID],
-      source_quote: "cancel the synthetic report request",
+    await extraction.during(app, () => {
+      const cancel = accept("cancel the synthetic report request");
+      commitDelta(app, cancel, {
+        ...created.delta,
+        target_id: created.result.target_id,
+        target_revision: 1,
+        change: "cancel",
+        source_event_ids: [cancel.eventID],
+        source_quote: "cancel the synthetic report request",
+      });
     });
-    extraction.release();
-    await running;
     const cs = app.store.get<Consciousness>(
       "Consciousness",
       app.host.session.consciousness_id,
@@ -417,27 +439,23 @@ test("late reworded extraction uses real journal cuts and cannot recreate a clos
       );
     return replyStream([{ type: "text", text: "ok" }], m);
   };
-  await fixture(async ({ app, accept }) => {
+  await fixture(async ({ app, accept, createItem }) => {
     const text = "deliver the report after approval";
-    const created = createItem(app, accept, text, "commitment");
+    const created = await createItem(text, "commitment");
     app.host.accept("Please send the synthetic report after review. " + text);
     await app.host.drain();
-    extraction.arm();
-    const running = app.host.compact();
-    // Extraction is enqueued by summary and drained inside compact; the hold
-    // starts at its first model call.
-    await extraction.entered;
-    const cancel = accept("cancel the synthetic report request");
-    commitDelta(app, cancel, {
-      ...created.delta,
-      target_id: created.result.target_id,
-      target_revision: 1,
-      change: "cancel",
-      source_event_ids: [cancel.eventID],
-      source_quote: "cancel the synthetic report request",
+    const cancel = await extraction.during(app, () => {
+      const cancel = accept("cancel the synthetic report request");
+      commitDelta(app, cancel, {
+        ...created.delta,
+        target_id: created.result.target_id,
+        target_revision: 1,
+        change: "cancel",
+        source_event_ids: [cancel.eventID],
+        source_quote: "cancel the synthetic report request",
+      });
+      return cancel;
     });
-    extraction.release();
-    await running;
     const cs = app.store.get<Consciousness>(
       "Consciousness",
       app.host.session.consciousness_id,
@@ -521,27 +539,25 @@ test("late summary new identity is deferred using the real message/input sequenc
     }
     return replyStream([{ type: "text", text: "ok" }], m);
   };
-  await fixture(async ({ app, accept }) => {
-    const created = createItem(app, accept, "paused summary target");
+  await fixture(async ({ app, accept, createItem }) => {
+    const created = await createItem("paused summary target");
     app.host.accept(
       "A later summary source that must not outrun the terminal delta.",
     );
     await app.host.drain();
-    summary.arm();
-    const running = app.host.compact();
-    await summary.entered;
-    const finish = accept("finish the paused summary target");
-    const completed = commitDelta(app, finish, {
-      ...created.delta,
-      target_id: created.result.target_id,
-      target_revision: 1,
-      change: "complete",
-      source_event_ids: [finish.eventID],
-      source_quote: "finish the paused summary target",
+    const finish = await summary.during(app, () => {
+      const finish = accept("finish the paused summary target");
+      const completed = commitDelta(app, finish, {
+        ...created.delta,
+        target_id: created.result.target_id,
+        target_revision: 1,
+        change: "complete",
+        source_event_ids: [finish.eventID],
+        source_quote: "finish the paused summary target",
+      });
+      assert.equal(completed.state, "COMPLETED");
+      return finish;
     });
-    assert.equal(completed.state, "COMPLETED");
-    summary.release();
-    await running;
     const job = latestJob(app);
     assert.equal(job.state, "COMMITTED", job.validation_errors.join("\n"));
     const cs = app.store.get<Consciousness>(

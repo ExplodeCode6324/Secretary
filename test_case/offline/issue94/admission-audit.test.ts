@@ -13,11 +13,14 @@ const owners: Record<string, string[]> = {
   budget: [
     "integer",
     "ratio",
+    "limits",
     "budgetConfig",
+    "reasoningPolicy",
     "validCapacity",
     "requestTokens",
     "requestBudget",
     "assertRequestBudget",
+    "assertFits",
   ],
 };
 test("new pre-admission error literals require an explicit delivery classification", () => {
@@ -48,4 +51,6 @@ test("new pre-admission error literals require an explicit delivery classificati
     );
   assert(found.has("ATTACHMENT_TOO_LARGE"));
   assert(found.has("BUDGET_CONFIG_INVALID"));
+  assert(found.has("BUDGET_CONFIG_RETIRED"));
+  assert(found.has("BUDGET_REASONING_UNSUPPORTED"));
 });

@@ -24,6 +24,7 @@ import { scenario } from "../issue21/helpers.ts";
 import { base, id, now } from "../../../src/pi_secretary/src/store.ts";
 import type {
   Input,
+  ObjectRef,
   TaskResult,
 } from "../../../src/pi_secretary/src/contracts.ts";
 import {
@@ -44,10 +45,7 @@ import os from "node:os";
 import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
-import {
-  requestBudget,
-  streamBudgets,
-} from "../../../src/pi_secretary/src/budget.ts";
+import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
 import { roleModel } from "../../../src/pi_secretary/src/model.ts";
 import {
   assertCampaignClosed,
@@ -578,26 +576,47 @@ test("all exact model descriptors traverse the product adapter and physical-send
       const context = normalizeContext({
         messages: [{ role: "user", content: "Ready?", timestamp: 1 }],
       });
-      if (alignment)
-        streamBudgets.set(
-          context,
-          requestBudget(model, context.messages, {
-            role: "alignment",
-            maxTokens: 128,
-          }),
-        );
-      const answer = await (
-        await config.stream(model, context, { maxTokens: 128 })
-      ).result();
       if (alignment) {
+        // The managed role and the final payload witness belong to the
+        // same durable attempt. Exercise the real shared Main wrapper.
+        await scenario(undefined, async (app) => {
+          const stream = durableStream(
+            app.store,
+            config.stream,
+            {
+              session_id: app.host.sessionID,
+              task_id: null,
+              execution_id: null,
+            },
+            randomUUID(),
+            "ALIGNMENT",
+            { maxTokens: 128 },
+          );
+          const answer = await (await stream(model, context)).result();
+          assert.equal(answer.stopReason, "stop", answer.errorMessage);
+          const events = app.store.events("model.payload");
+          assert.equal(events.length, 1);
+          const payload = app.store.read<{
+            role: string;
+            payload_ref: ObjectRef;
+          }>(events[0].payload);
+          assert.equal(payload.role, "alignment");
+          assert.deepEqual(app.store.read(payload.payload_ref), bodies[0]);
+          assert.equal(bodies[0].reasoning.effort, "none");
+        });
         const capture = JSON.parse(
           fs.readFileSync(path.join(evidence, "live-contexts.jsonl"), "utf8"),
         );
         assert.equal(capture.role, "alignment");
+      } else {
+        const answer = await (
+          await config.stream(model, context, { maxTokens: 128 })
+        ).result();
+        assert.equal(answer.stopReason, "stop", answer.errorMessage);
       }
-      assert.notEqual(answer.stopReason, "error", answer.errorMessage);
       assert.equal(bodies.length, 1);
       assert.equal(bodies[0].model, id);
+      assert.equal(bodies[0].max_output_tokens ?? bodies[0].max_tokens, 128);
       assert.equal(ledger(root).entries.size, 1);
       assert.equal([...ledger(root).entries.values()][0].settled, true);
     } finally {

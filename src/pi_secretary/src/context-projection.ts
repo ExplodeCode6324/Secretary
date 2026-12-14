@@ -23,9 +23,23 @@ import { migrateCommitments } from "./memory.ts";
 import { historicalMasterMessages } from "./historical-inputs.ts";
 import { hash, type Store } from "./store.ts";
 
-/** Exact prefix shared with the host working-memory header format. */
-export const WORKING_MEMORY_PREFIX =
-  "Working memory (source history remains queryable): ";
+import {
+  WORKING_MEMORY_PREFIX,
+  isOwnedHeader,
+  headerData,
+  type HeaderMessage,
+  type FrozenMemory,
+} from "./context-memory.ts";
+export {
+  WORKING_MEMORY_PREFIX,
+  isVerifiedMemoryHeader,
+} from "./context-memory.ts";
+
+export type MemoryLayout = {
+  header: HeaderMessage;
+  // Coordinates are always in the unprojected checkpoint.
+  protectedFromIndex: number;
+};
 
 export type ProjectContextArgs = {
   store: Store;
@@ -34,6 +48,8 @@ export type ProjectContextArgs = {
   consciousness: Consciousness;
   /** Complete checkpoint messages; never mutated. */
   messages: AgentMessage[];
+  /** Omitted only for a completed-history preview. */
+  layout?: MemoryLayout;
 };
 
 export type BuildCompactionArgs = ProjectContextArgs & {
@@ -61,74 +77,17 @@ export type ProjectionCandidate = {
 
 type CropMapping = NonNullable<Consciousness["context_compaction"]>;
 
-type HeaderIdentity = {
-  version: 1 | 2;
-  session_id: string;
-  consciousness_id: string;
-  revision: number;
-  content_sha256: string;
-};
-type HeaderMessage = Extract<AgentMessage, { role: "user" }> & {
-  secretary_memory_header: HeaderIdentity;
-};
-
 type HeaderIndex = {
   sessionID: string;
   consciousnessID: string;
   revision: number;
-  /** Text hashes of every real Input of the session (all producers). */
   anchors: Set<string>;
-  /** Input record counts per `<payload sha256>:<received_at ms>` source identity. */
-  counts: Map<string, number>;
-  textCounts: Map<string, number>;
-  canonical: string;
-  enabled: boolean;
-  timestamp: number;
+  header: HeaderMessage;
 };
 
 function clampIndex(value: number, length: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(length, Math.trunc(value)));
-}
-
-function inputIndex(
-  store: Store,
-  sessionID: string,
-): {
-  anchors: Set<string>;
-  counts: Map<string, number>;
-  textCounts: Map<string, number>;
-} {
-  const anchors = new Set<string>();
-  const counts = new Map<string, number>();
-  const textCounts = new Map<string, number>();
-  for (const input of store.indexed<Input>("Input", "session_id", [
-    sessionID,
-  ])) {
-    if (input.session_id !== sessionID) continue;
-    anchors.add(input.payload.sha256);
-    textCounts.set(
-      input.payload.sha256,
-      (textCounts.get(input.payload.sha256) ?? 0) + 1,
-    );
-    const received = Date.parse(input.received_at);
-    if (!Number.isFinite(received)) continue;
-    const key = `${input.payload.sha256}:${received}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return { anchors, counts, textCounts };
-}
-
-function isHeaderShaped(text: string): boolean {
-  if (!text.startsWith(WORKING_MEMORY_PREFIX)) return false;
-  try {
-    const parsed: unknown = JSON.parse(
-      text.slice(WORKING_MEMORY_PREFIX.length),
-    );
-    return !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
-  } catch {
-    return false;
-  }
 }
 
 export function canonicalHeader(
@@ -209,7 +168,7 @@ export function canonicalHeader(
 export function workingMemoryMessage(
   cs: Consciousness,
   store?: Store,
-): AgentMessage {
+): HeaderMessage {
   const text = canonicalHeader(cs, store);
   return {
     role: "user",
@@ -225,30 +184,80 @@ export function workingMemoryMessage(
   } as HeaderMessage;
 }
 
+// Only committed summary or Settings activation replaces the visible freeze.
+// Exit-only maintenance changes the view over history, not authority or text.
+export function advanceMemory(
+  store: Store,
+  frozen: FrozenMemory,
+  current: Consciousness,
+): FrozenMemory {
+  const previous = frozen.consciousness;
+  if (previous.id !== current.id || previous.session_id !== current.session_id)
+    throw Error("MEMORY_SNAPSHOT_MISMATCH");
+  if (
+    current.settings_application_id !== previous.settings_application_id ||
+    current.last_job_id !== previous.last_job_id
+  ) {
+    const settings =
+      current.settings_application_id !== previous.settings_application_id;
+    const owner = settings
+      ? current.settings_application_id &&
+        store.find<import("./contracts.ts").SettingsApplication>(
+          "SettingsApplication",
+          current.settings_application_id,
+        )
+      : current.last_job_id &&
+        store.find<import("./contracts.ts").CompactionJob>(
+          "CompactionJob",
+          current.last_job_id,
+        );
+    if (
+      !owner ||
+      owner.session_id !== current.session_id ||
+      (owner.record_type === "SettingsApplication"
+        ? owner.state !== "APPLIED"
+        : owner.mode !== "WORKING_MEMORY" || owner.state !== "COMMITTED")
+    )
+      throw Error("MEMORY_PUBLICATION_MISMATCH");
+    return {
+      consciousness: current,
+      header: workingMemoryMessage(current, store),
+    };
+  }
+  return {
+    header: frozen.header,
+    consciousness: {
+      ...previous,
+      context_compaction: current.context_compaction,
+      input_projection_ref: current.input_projection_ref,
+    },
+  };
+}
+
 function headerIndex(
   store: Store,
   sessionID: string,
   consciousness: Consciousness,
+  layout?: MemoryLayout,
 ): HeaderIndex {
-  const inputs = inputIndex(store, sessionID);
-  return {
+  const index: HeaderIndex = {
     sessionID,
     consciousnessID: consciousness.id,
     revision: consciousness.revision,
-    anchors: inputs.anchors,
-    counts: inputs.counts,
-    textCounts: inputs.textCounts,
-    canonical: canonicalHeader(consciousness, store),
-    // Only version 3 flows carry host-attested headers; legacy arrays stay untouched.
-    enabled:
-      typeof consciousness.id === "string" &&
-      consciousness.id.length > 0 &&
-      consciousness.maintenance_version === 3 &&
-      (!!consciousness.last_job_id || !!consciousness.settings_application_id),
-    timestamp: Date.parse(
-      consciousness.memory_updated_at ?? consciousness.updated_at,
+    anchors: new Set(
+      store
+        .indexed<Input>("Input", "session_id", [sessionID])
+        .map((i) => i.payload.sha256),
     ),
+    header: layout?.header ?? workingMemoryMessage(consciousness, store),
   };
+  if (
+    !consciousness.id ||
+    consciousness.session_id !== sessionID ||
+    !isOwnedHeader(index, index.header)
+  )
+    throw Error("MEMORY_SNAPSHOT_MISMATCH");
+  return index;
 }
 
 /**
@@ -316,186 +325,71 @@ function applyCrop(
   return [...replacement, ...messages.slice(prefix.length)];
 }
 
-/**
- * Match unresolved header candidates against persisted host snapshots by CAS
- * hash only (no body reads), stopping as soon as every candidate is resolved.
- */
-function evidencedShas(
+// Legacy unmarked headers are removable only by exact message CAS and
+// revision at the historical host position. Preserve every ambiguous copy,
+// including all real Input occurrences, even with the same timestamp/text.
+export function historicalHeaders(
   store: Store,
-  sessionID: string,
-  wanted: Set<string>,
-): Set<string> {
-  const matched = new Set<string>();
-  if (!wanted.size) return matched;
-  for (const context of store.all<Context>("Context")) {
+  index: Pick<HeaderIndex, "revision" | "sessionID">,
+  messages: AgentMessage[],
+) {
+  const candidates = new Map<string, number>();
+  for (const message of messages) {
     if (
-      context.session_id !== sessionID ||
-      context.consciousness_revision === null
+      message.role !== "user" ||
+      typeof message.content !== "string" ||
+      "secretary_input" in message ||
+      "secretary_memory_header" in message ||
+      "secretary_turn_context" in message
     )
       continue;
-    for (const entry of context.messages) {
-      if (entry.role !== "user") continue;
-      const sha = entry.content.sha256;
-      if (!wanted.has(sha)) continue;
-      matched.add(sha);
-      if (matched.size === wanted.size) return matched;
-    }
+    const revision = headerData(message.content)?.revision;
+    if (
+      typeof revision === "number" &&
+      Number.isSafeInteger(revision) &&
+      revision > 0 &&
+      revision <= index.revision &&
+      !store
+        .indexed<Input>("Input", "payload.sha256", [hash(message.content)])
+        .some((input) => input.session_id === index.sessionID)
+    )
+      candidates.set(hash(JSON.stringify(message)), revision);
   }
-  return matched;
+  const owned = new Set<string>();
+  if (candidates.size)
+    for (const c of store.all<Context>("Context")) {
+      if (
+        c.session_id !== index.sessionID ||
+        c.purpose !== "MAIN" ||
+        !c.consciousness_revision
+      )
+        continue;
+      const entry = c.messages.find((m) => m.role !== "system");
+      if (
+        entry?.role === "user" &&
+        candidates.get(entry.content.sha256) === c.consciousness_revision
+      )
+        owned.add(entry.content.sha256);
+      if (owned.size === candidates.size) break;
+    }
+  return owned;
 }
 
-/**
- * This metadata is written only on host-created message objects. Master text
- * becomes content of a new plain UserMessage; it cannot set these object fields.
- * Keep the identity in ordinary JSON so a CAS read/restart cannot turn our own
- * header into an Input just because some historical Input has identical text.
- * Providers select their supported role/content fields; this tag is local evidence.
- */
-function isOwnedHeader(index: HeaderIndex, message: AgentMessage): boolean {
-  if (message.role !== "user") return false;
-  const marker = (message as Partial<HeaderMessage>).secretary_memory_header;
-  if (!marker || typeof marker !== "object") return false;
-  const text = contentText(message.content);
-  return (
-    (marker.version === 1 || marker.version === 2) &&
-    marker.session_id === index.sessionID &&
-    marker.consciousness_id === index.consciousnessID &&
-    Number.isSafeInteger(marker.revision) &&
-    marker.revision > 0 &&
-    marker.content_sha256 === hash(text) &&
-    isHeaderShaped(text) &&
-    (marker.version === 2 ||
-      JSON.parse(text.slice(WORKING_MEMORY_PREFIX.length)).revision ===
-        marker.revision)
-  );
-}
-
-/**
- * Keep exactly one current memory header: remove the stale host header(s),
- * never remove a real Input (source identity: payload hash + received time),
- * never guess from the prefix alone. A user message that byte-equals the
- * canonical header while carrying real Input identity is kept; hidden
- * provenance is only used to find removals, never to preserve a header.
- */
 function normalizeHeaders(
   store: Store,
-  sessionID: string,
   index: HeaderIndex,
   messages: AgentMessage[],
 ): AgentMessage[] {
-  if (!index.enabled) return messages;
-  type Entry = {
-    text: string;
-    canonical: boolean;
-    certified: boolean;
-    shaped: boolean;
-    sha: string | null;
-  };
-  const owned = messages.map((message) => isOwnedHeader(index, message));
-  const entries: (Entry | null)[] = messages.map((message, position) => {
-    // An unfamiliar or damaged explicit identity is not legacy evidence.
-    // Preserve it rather than reinterpret it by text and accidentally delete it.
-    if (
-      message.role !== "user" ||
-      owned[position] ||
-      "secretary_memory_header" in message ||
-      !!attachmentForm(store, message)
-    )
-      return null;
-    const text = contentText(message.content);
-    if (!text.startsWith(WORKING_MEMORY_PREFIX)) return null;
-    return {
-      text,
-      canonical: text === index.canonical,
-      certified: false,
-      shaped: isHeaderShaped(text),
-      sha: null,
-    };
-  });
-  // Certified real inputs: per source identity (text, timestamp) at most one
-  // occurrence per Input record; the latest occurrences are protected so an
-  // injected header that byte-equals an input is never certified as its own.
-  const groups = new Map<string, number[]>();
-  for (let i = 0; i < messages.length; i++) {
-    const entry = entries[i];
-    if (!entry) continue;
-    const timestamp = messages[i].timestamp;
-    if (!Number.isFinite(timestamp)) continue;
-    const key = `${hash(entry.text)}:${timestamp}`;
-    const list = groups.get(key);
-    if (list) list.push(i);
-    else groups.set(key, [i]);
-  }
-  for (const [key, indices] of groups) {
-    const records = index.counts.get(key) ?? 0;
-    const protectedCount = Math.min(records, indices.length);
-    for (let n = 0; n < protectedCount; n++) {
-      const entry = entries[indices[indices.length - 1 - n]];
-      if (entry) entry.certified = true;
-    }
-  }
-  // Legacy snapshots may not use Input.received_at as their timestamp. Preserve
-  // legacy occurrences conservatively by text count, preferring the latest.
-  // Explicit host identities were excluded above: unused historical Input
-  // counts can never certify newly injected headers on a later projection.
-  // Ambiguous old unmarked copies may remain; deleting real input is worse.
-  const textGroups = new Map<string, Entry[]>();
-  for (const entry of entries) {
-    if (!entry) continue;
-    const key = hash(entry.text),
-      group = textGroups.get(key) ?? [];
-    group.push(entry);
-    textGroups.set(key, group);
-  }
-  for (const [key, group] of textGroups) {
-    let remaining = Math.max(
-      0,
-      (index.textCounts.get(key) ?? 0) -
-        group.filter((e) => e.certified).length,
-    );
-    for (let i = group.length - 1; i >= 0 && remaining > 0; i--)
-      if (!group[i].certified) {
-        group[i].certified = true;
-        remaining--;
-      }
-  }
-  // Lazy evidence: only unresolved, non-canonical, header-shaped candidates are
-  // matched against persisted snapshots; with no candidates nothing is scanned.
-  const wanted = new Set<string>();
-  for (let i = 0; i < messages.length; i++) {
-    const entry = entries[i];
-    if (!entry || entry.certified || entry.canonical || !entry.shaped) continue;
-    entry.sha = hash(JSON.stringify(messages[i]));
-    wanted.add(entry.sha);
-  }
-  const evidenced = wanted.size
-    ? evidencedShas(store, sessionID, wanted)
-    : new Set<string>();
-  const kept: AgentMessage[] = [];
-  for (let i = 0; i < messages.length; i++) {
-    if (owned[i]) continue;
-    const entry = entries[i];
-    if (entry && !entry.certified) {
-      if (entry.canonical) continue;
-      if (entry.sha !== null && evidenced.has(entry.sha)) continue;
-    }
-    kept.push(messages[i]);
-  }
-  const header: HeaderMessage = {
-    role: "user",
-    content: index.canonical,
-    timestamp: index.timestamp,
-    secretary_memory_header: {
-      version: 2,
-      session_id: index.sessionID,
-      consciousness_id: index.consciousnessID,
-      revision: index.revision,
-      content_sha256: hash(index.canonical),
-    },
-  };
-  const first = kept.findIndex((message) => message.role !== "system");
-  const at = first < 0 ? kept.length : first;
-  return [...kept.slice(0, at), header, ...kept.slice(at)];
+  const history = stripCompletedTurnContexts(store, messages);
+  const historical = historicalHeaders(store, index, history);
+  const kept = history.filter(
+    (m) =>
+      !isOwnedHeader(index, m) &&
+      (!historical.size ||
+        m.role !== "user" ||
+        !historical.has(hash(JSON.stringify(m)))),
+  );
+  return [...kept, index.header];
 }
 
 function isMandatory(
@@ -525,6 +419,32 @@ function completedSequence(store: Store, sessionID: string): number {
     )
       sequence = Math.max(sequence, event.sequence);
   return sequence;
+}
+
+// A checkpoint boundary cannot interrupt a protocol group. Validate again
+// after applying an exact mapping, as one half could be absent from the CAS.
+export function checkHistoryTools(history: AgentMessage[]) {
+  const pending = new Map<string, string>();
+  for (const m of history) {
+    if (m.role === "toolResult") {
+      if (
+        !pending.has(m.toolCallId) ||
+        pending.get(m.toolCallId) !== m.toolName
+      )
+        throw Error("PROMPT_CHECKPOINT_MISMATCH: orphan tool result");
+      pending.delete(m.toolCallId);
+      continue;
+    }
+    if (pending.size) throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
+    if (m.role === "assistant")
+      for (const p of m.content) {
+        if (p.type !== "toolCall") continue;
+        if (pending.has(p.id))
+          throw Error("PROMPT_CHECKPOINT_MISMATCH: duplicate tool call");
+        pending.set(p.id, p.name);
+      }
+  }
+  if (pending.size) throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
 }
 
 /**
@@ -613,28 +533,32 @@ export function projectContext({
   sessionID,
   consciousness,
   messages,
+  layout,
 }: ProjectContextArgs): AgentMessage[] {
-  const index = headerIndex(store, sessionID, consciousness);
+  const index = headerIndex(store, sessionID, consciousness, layout);
   const mapping = consciousness.context_compaction;
+  // Constrain every lossy operation to the eligible prefix. The active turn
+  // never needs a best-effort index mapping, including after a crop or exit.
+  const at = layout?.protectedFromIndex ?? messages.length;
+  if (at !== clampIndex(at, messages.length))
+    throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
+  const prefix = messages.slice(0, at);
+  if (layout && mapping) checkHistoryTools(prefix);
   const view = mapping
     ? applyCrop(
         store,
-        messages,
+        prefix,
         mapping,
         index,
         !!consciousness.input_projection_ref,
       )
-    : messages;
-  return applyInputProjection(
-    store,
-    consciousness,
-    normalizeHeaders(
-      store,
-      sessionID,
-      index,
-      stripCompletedTurnContexts(store, view),
-    ),
-  );
+    : prefix;
+  if (layout) checkHistoryTools(view);
+  const normalized = normalizeHeaders(store, index, view);
+  return [
+    ...applyInputProjection(store, consciousness, normalized),
+    ...messages.slice(at),
+  ];
 }
 
 /**
@@ -654,25 +578,21 @@ export function buildCompaction({
   protectedFromIndex,
   model,
   searchReady = false,
+  layout,
 }: BuildCompactionArgs): ProjectionCandidate | null {
   if (!messages.length) return null;
-  const index = headerIndex(store, sessionID, consciousness);
+  const index = headerIndex(store, sessionID, consciousness, layout);
   const config = budgetConfig();
-  const mapping = consciousness.context_compaction;
-  const current = normalizeHeaders(
+  if (layout && layout.protectedFromIndex !== protectedFromIndex)
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  const limit = toolSafeLimit(messages, protectedFromIndex);
+  const current = projectContext({
     store,
     sessionID,
-    index,
-    mapping
-      ? applyCrop(
-          store,
-          messages,
-          mapping,
-          index,
-          !!consciousness.input_projection_ref,
-        )
-      : messages,
-  );
+    consciousness,
+    messages,
+    layout: layout ?? { header: index.header, protectedFromIndex: limit },
+  });
   // An already small request is never compacted without need.
   if (requestBudget(model, current).occupancy < config.normal) return null;
   // Only history already covered by committed working memory may be cropped.
@@ -682,10 +602,6 @@ export function buildCompaction({
     !consciousness.memory_source_ref
   )
     return null;
-  const limit = toolSafeLimit(
-    messages,
-    clampIndex(protectedFromIndex, messages.length),
-  );
   const source = messages.slice(0, limit);
   if (!source.length) return null;
   const historical = historicalMasterMessages(
@@ -701,12 +617,18 @@ export function buildCompaction({
   const anchors = source.filter((message) =>
     isMandatory(store, index, message, historical),
   );
+  const tail = messages.slice(source.length);
+  const projectCandidate = (prefix: AgentMessage[]) => [
+    ...normalizeHeaders(store, index, prefix),
+    ...tail,
+  ];
+  const selectionView = projectCandidate(anchors);
   const selection = selectInputProjection({
     store,
     consciousness,
-    messages: [...anchors, ...messages.slice(source.length)],
+    messages: selectionView,
     model,
-    protectedFromIndex: anchors.length,
+    protectedFromIndex: selectionView.length - tail.length,
     searchReady,
   });
   const selectedCS = selection.receiptRef
@@ -716,10 +638,7 @@ export function buildCompaction({
     applyInputProjection(store, selectedCS, view);
   const mandatoryOnly = keepProjection(anchors);
   if (sameMessages(mandatoryOnly, source)) return null;
-  const minimal = normalizeHeaders(store, sessionID, index, [
-    ...mandatoryOnly,
-    ...messages.slice(source.length),
-  ]);
+  const minimal = projectCandidate(mandatoryOnly);
   if (requestBudget(model, minimal).occupancy > config.target)
     return {
       source,
@@ -746,10 +665,7 @@ export function buildCompaction({
       ...source.slice(cut),
     ]);
     if (sameMessages(candidate, source)) continue;
-    const projection = normalizeHeaders(store, sessionID, index, [
-      ...candidate,
-      ...messages.slice(source.length),
-    ]);
+    const projection = projectCandidate(candidate);
     if (requestBudget(model, projection).occupancy <= config.target) {
       replacement = candidate;
       targetReached = true;
@@ -759,10 +675,7 @@ export function buildCompaction({
   return {
     source,
     replacement,
-    projected: normalizeHeaders(store, sessionID, index, [
-      ...replacement,
-      ...messages.slice(source.length),
-    ]),
+    projected: projectCandidate(replacement),
     targetReached,
     inputProjectionRef: selection.receiptRef,
   };

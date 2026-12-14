@@ -51,8 +51,8 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [ExecutorSpec](ExecutorSpec.md) | 5 |  |
 | [Session](Session.md) | 16 | Logical main session; only the host writes state changes, which survive process shutdown. |
 | [Input](Input.md) | 18 | External input; tool returns do not create this object. |
-| [Context](Context.md) | 34 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
-| [ModelCall](ModelCall.md) | 21 | Model transport lifecycle; parse tool requests only after storing the full response. |
+| [Context](Context.md) | 35 | Immutable full CHECKPOINT for recovery; MODEL_REQUEST may be sent only after the full normalized request passes the capacity budget check. |
+| [ModelCall](ModelCall.md) | 22 | Model transport lifecycle; parse tool requests only after storing the full response. |
 | [WorkItem](WorkItem.md) | 23 | A work item is distinct from a task; an unfulfilled item with no assignee is not removed. |
 | [Consciousness](Consciousness.md) | 22 | Current working memory; all summary commits and carried-forward originals are saved together. |
 | [CompactionJob](CompactionJob.md) | 26 | Fixed-scope summary job; new inputs do not join its coverage set. |
@@ -95,7 +95,7 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [JournalTransaction](JournalTransaction.md) | 10 | Single-writer transaction; frame wraps the checksum of raw payload bytes; the entire frame applies or none does. |
 | [MemoryCommitment](MemoryCommitment.md) | 18 |  |
 | [UserInstructions](UserInstructions.md) | 7 | Currently active Master instructions. The UI saves a draft first; after full summarization and context rebuilding, commit it together with application state. |
-| [MainPromptSnapshot](MainPromptSnapshot.md) | 14 |  |
+| [MainPromptSnapshot](MainPromptSnapshot.md) | 17 |  |
 | [SettingsDraft](SettingsDraft.md) | 6 | Master’s pending changes; payload is SettingsPayload, not active settings. |
 | [SettingsApplication](SettingsApplication.md) | 18 | Fixed-batch settings application; after database commit, rebuilding must finish before the main session can continue. |
 | [WorldEdit](WorldEdit.md) | 20 |  |
@@ -148,3 +148,4 @@ Runtime source: [contracts.schema.json](../../../src/contracts/contracts.schema.
 | [CheckEvidence](CheckEvidence.md) | 0 |  |
 | [CheckReceipt](CheckReceipt.md) | 4 |  |
 | [CriterionResult](CriterionResult.md) | 14 |  |
+| [GenerationPolicy](GenerationPolicy.md) | 14 |  |

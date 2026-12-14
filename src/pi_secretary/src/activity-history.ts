@@ -67,9 +67,10 @@ export class ActivityHistory {
       | "call_id"
       | "input_ids"
       | "purpose"
+      | "capture_kind"
       | "session_id"
       | "execution_id"
-    > & { index: number }
+    > & { assistantIndex: number }
   >();
   private latestContext = new Map<string, string>();
   private calls = new Map<string, Association>();
@@ -168,6 +169,14 @@ export class ActivityHistory {
           order + ((index + 1) / (frame.mutations.length + 1)) * 100;
         if (change.object_type === "Context") {
           const c = this.store.read<Context>(change.snapshot);
+          // Host keys tool calls by the assistant position in the raw Agent
+          // checkpoint. Projection can add memory and omit earlier messages.
+          const source =
+            c.purpose === "MAIN" &&
+            c.capture_kind === "MODEL_REQUEST" &&
+            c.source_context_id
+              ? this.contexts.get(c.source_context_id)
+              : undefined;
           this.contexts.set(c.id, {
             loop_id: c.loop_id,
             call_id: c.call_id,
@@ -175,7 +184,14 @@ export class ActivityHistory {
             purpose: c.purpose,
             session_id: c.session_id,
             execution_id: c.execution_id,
-            index: c.messages.length - 1,
+            capture_kind: c.capture_kind,
+            assistantIndex:
+              source?.capture_kind === "CHECKPOINT" &&
+              source.purpose === "MAIN" &&
+              source.loop_id === c.loop_id &&
+              source.session_id === c.session_id
+                ? source.assistantIndex
+                : c.messages.length,
           });
           this.latestContext.set(c.execution_id ?? c.session_id ?? "", c.id);
         } else if (change.object_type === "TaskPlan") {
@@ -242,7 +258,7 @@ export class ActivityHistory {
         session: c.scope.session_id,
         execution: c.scope.execution_id,
         anchor: this.inputEvents.get(context.input_ids.at(-1) ?? ""),
-        index: context.index + 1,
+        index: context.assistantIndex,
       };
       this.calls.set(c.id, association);
     }
