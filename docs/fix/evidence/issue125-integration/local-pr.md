@@ -1,6 +1,6 @@
 # #125 G · 本地送审与验收 / Local review and acceptance
 
-2026-12-14 HKT · [索引 / Index](../../README.md) · [中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [计划复核 / Plan review](plan-review.md) · [九项要求 / Issue](https://github.com/ExplodeCode6324/Secretary/issues/125) · [实测 / Live evidence](f.md)
+2026-12-14 HKT · [索引 / Index](../../README.md) · [中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [计划复核 / Plan review](plan-review.md) · [九项要求 / Issue](https://github.com/ExplodeCode6324/Secretary/issues/125) · [实测 / Live evidence](f.md) · [实施复核 / Implementation review](implementation-review.md)
 
 **可交付单工作域工程证据。持续使用未放行。** 当前证明了来源保护、容量拒绝、普通周期恢复、同域冷用和受控审批。原题自动研究未完成双核验，首次无关更新的一个输入在一次合法重试后仍阻塞，已完成输入最慢 390.980 秒。保留未决、语义失败和部署差异。本次不能据此保证自主完整交付、交互时限或所有积压均可恢复。
 
@@ -8,11 +8,11 @@
 
 ## 变更与版本 / Changes and builds
 
-`ExplodeCode6324/Secretary` · `codex/issue125-integration` from `ecea5c2df5606db218452c4815b251ae09a31b8a` → `main`. 仅两组产品变化。其余为测试、证据和文档。首轮计划 R1 要求修改，R2 在 `b76f7de` 通过计划。准确实施 HEAD、独立复核与 CI 另记。
+`ExplodeCode6324/Secretary` · `codex/issue125-integration` from `ecea5c2df5606db218452c4815b251ae09a31b8a` → `main`. 仅两组产品变化。其余为测试、证据和文档。首轮计划 R1 要求修改，R2 在 `b76f7de` 通过计划。实施 R1 在 `5e1011c` 给出 PASS_PENDING_CI。追加变更需另审。
 
 - [A](a.md) `25d17fb` 核验普通 HOST 文本资格，按当时已发布的完整周期证据退出并能查回，v3 覆盖快照保持来源和既有权限。保留历史退出，旧版回退须用升级前整套快照。[现行合同](../../../memory-and-prompts.md#原文退出与历史找回) · [English](../../../en/memory-and-prompts.md) · [数据模型](../../../data/InputCoverageSnapshot.md) · [Schema](../../../en/data/InputCoverageSnapshot.md)。
 - [工具修正](tools.md) `546f17e` 在已核准用量和相同投影前缀上估算 Main 工具结果，保留最终门禁与所有预留。已存切片按实际交付推进，放不下时保留原游标，避免递归指针。没有修改生产模型、调度或权限。
-- The two product changes authenticate eligible HOST text for projection and retrieval, then align Main tool sizing with verified usage and retain saved cursors. Existing authority, final budget checks and production model choices remain intact. Restore the complete pre-upgrade snapshot with an older reader. Other changes concern tests, documentation and evidence. Plan approval is separate from implementation review and CI.
+- The two product changes authenticate eligible HOST text for projection and retrieval, then align Main tool sizing with verified usage and retain saved cursors. Existing authority, final budget checks and production model choices remain intact. Restore the complete pre-upgrade snapshot with an older reader. Other changes concern tests, documentation and evidence. Implementation R1 at `5e1011c` returned PASS_PENDING_CI. Review later changes separately.
 
 | Core | 完整提交 / Commit | 用途 / Scope |
 | --- | --- | --- |
