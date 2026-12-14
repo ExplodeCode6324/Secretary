@@ -84,16 +84,18 @@ test("BUDGET config rejects nonfinite, zero capacity, invalid order and independ
       SECRETARY_TASK_CONTEXT_WINDOW: "40000",
       SECRETARY_MAIN_INPUT_TOKENS: "8000",
       SECRETARY_MAIN_OUTPUT_TOKENS: "1024",
+      SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "8192",
+      SECRETARY_TASK_REQUEST_OUTPUT_TOKENS: "6144",
     },
     () => {
       const main = requestBudget(model, user);
       assert.equal(main.effective_context_window, 20000);
+      assert.equal(main.requested_output_tokens, 8192);
       assert.equal(main.effective_output_tokens, 1024);
       assert.equal(main.usable_input_tokens, 8000 - 2048);
-      assert.equal(
-        requestBudget(model, user, { role: "task" }).effective_context_window,
-        40000,
-      );
+      const task = requestBudget(model, user, { role: "task" });
+      assert.equal(task.effective_context_window, 40000);
+      assert.equal(task.effective_output_tokens, 6144);
     },
   );
 });
@@ -140,16 +142,25 @@ test("BUDGET counts complete calibrated request, replays removals and reserves o
   );
 });
 test("BUDGET hard gate covers exhausted output, output cap, missing model metadata and final mutations", () => {
-  const clamped = assertRequestBudget(
-    { ...model, contextWindow: 32768 },
-    user,
-    { maxTokens: 32768 },
-  );
-  assert(
-    clamped.effective_output_tokens +
-      clamped.safety_margin_tokens +
-      clamped.estimated_tokens <=
-      32768,
+  env({ SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "32768" }, () => {
+    const clamped = assertRequestBudget(
+      { ...model, contextWindow: 32768 },
+      user,
+    );
+    assert.equal(clamped.requested_output_tokens, 32768);
+    assert.deepEqual(clamped.generation_policy?.reduction_reasons, [
+      "pi_context",
+    ]);
+    assert(
+      clamped.effective_output_tokens +
+        clamped.safety_margin_tokens +
+        clamped.estimated_tokens <=
+        32768,
+    );
+  });
+  assert.equal(
+    requestBudget(model, user, { maxTokens: 32768 }).effective_output_tokens,
+    4096,
   );
   assert.equal(summaryOutputBudget(model, 1), 16384);
   assert.equal(summaryOutputBudget(model, 2), 32768);
@@ -214,9 +225,14 @@ test("BUDGET largest fitting input passes and one extra character blocks", () =>
 test("BUDGET Responses minimum output and disabled output cap are explicit", () => {
   const responses = { ...model, api: "openai-responses" as const };
   assert.equal(
-    requestBudget(responses, user, { maxTokens: 1 }).effective_output_tokens,
+    requestBudget(responses, user, { maxTokens: 16 }).effective_output_tokens,
     16,
   );
+  for (const maxTokens of [1, 15])
+    assert.throws(
+      () => requestBudget(responses, user, { maxTokens }),
+      /CAPACITY_OUTPUT_LIMIT/,
+    );
   assert.throws(
     () => requestBudget({ ...responses, maxTokens: 8 }, user),
     /OUTPUT_LIMIT/,
@@ -279,7 +295,12 @@ for (const id of ["deepseek-v4.1-flash", "gpt-5.6-luna"]) {
       const live = { ...registered, baseUrl: url };
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "secretary-budget-"));
       const store = await Store.open(dir);
+      const key = id.includes("luna")
+        ? "SECRETARY_TASK_REQUEST_OUTPUT_TOKENS"
+        : "SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS";
+      const previous = process.env[key];
       try {
+        process.env[key] = "16384";
         const raw = roleModel(
           live,
           "synthetic-local-key",
@@ -291,7 +312,6 @@ for (const id of ["deepseek-v4.1-flash", "gpt-5.6-luna"]) {
           { session_id: null, execution_id: null, task_id: null },
           "00000000-0000-4000-8000-000000000001",
           id.includes("luna") ? "TASK" : "MAIN",
-          { maxTokens: 16384 },
         );
         const response = await (
           await stream(
@@ -316,6 +336,7 @@ for (const id of ["deepseek-v4.1-flash", "gpt-5.6-luna"]) {
         );
         assert(Array.isArray(bodies[0].tools));
         const context = store.all<Context>("Context")[0];
+        assert.equal(context.request_budget?.requested_output_tokens, 16384);
         assert.equal(context.request_budget?.effective_output_tokens, 16384);
         assert.equal(
           store.all<ModelCall>("ModelCall")[0].state,
@@ -344,6 +365,8 @@ for (const id of ["deepseek-v4.1-flash", "gpt-5.6-luna"]) {
           "mutated final ceiling must not reach HTTP",
         );
       } finally {
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
         await store.close();
         fs.rmSync(dir, { recursive: true, force: true });
       }

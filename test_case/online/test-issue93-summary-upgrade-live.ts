@@ -31,7 +31,6 @@ fs.cpSync(path.join(sourceRoot, "objects"), path.join(core, "objects"), {
   recursive: true,
 });
 process.env.SECRETARY_MODE = "live";
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = "8192";
 configureLiveOutputBudget(8192);
 const usage: LiveUsage = { main: 0, task: 0, tools: 0, calls: [] };
 const limits = {

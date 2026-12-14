@@ -21,9 +21,13 @@ export const budgetEnv = {
   SECRETARY_MAIN_OUTPUT_TOKENS: "8192",
   SECRETARY_SUMMARY_OUTPUT_TOKENS: "8192",
   SECRETARY_EXTRACTION_OUTPUT_TOKENS: "4096",
-  SECRETARY_MAX_OUTPUT_TOKENS: "4096",
-  SECRETARY_COMPACTION_OUTPUT_TOKENS: "4096",
-  SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS: "8192",
+  SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "4096",
+  SECRETARY_TASK_REQUEST_OUTPUT_TOKENS: "4096",
+  SECRETARY_EXTRACTION_REQUEST_OUTPUT_TOKENS: "4096",
+  SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS: "4096",
+  SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS: "8192",
+  SECRETARY_ALIGNMENT_REQUEST_OUTPUT_TOKENS: "4096",
+  SECRETARY_ALIGNMENT_RETRY_REQUEST_OUTPUT_TOKENS: "8192",
 };
 
 export function applyBudget() {
@@ -31,18 +35,19 @@ export function applyBudget() {
   const roles = ["main", "summary", "extraction"] as const;
   return Object.fromEntries(
     roles.map((role) => {
-      const budget = requestBudget(model, [], {
-        role,
-        maxTokens: role === "extraction" ? 4096 : 8192,
-      });
+      const budget = requestBudget(model, [], { role });
       assert.equal(
         budget.effective_context_window,
         windowTokens,
         "CATALOG_WINDOW_BELOW_FROZEN_LIMIT",
       );
-      assert(
-        budget.effective_output_tokens <= (role === "extraction" ? 4096 : 8192),
-      );
+      assert.equal(budget.effective_output_tokens, 4096);
+      if (role === "summary")
+        assert.equal(
+          requestBudget(model, [], { role, tier: "retry" })
+            .effective_output_tokens,
+          8192,
+        );
       return [role, budget];
     }),
   );

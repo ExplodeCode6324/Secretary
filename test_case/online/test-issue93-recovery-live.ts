@@ -34,7 +34,6 @@ assert(root.startsWith(path.resolve(".demo-data/issue93") + path.sep));
 assert(!fs.existsSync(root));
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
 process.env.SECRETARY_MODE = "live";
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = "8192";
 configureLiveOutputBudget(8192);
 const usage: LiveUsage = { main: 0, task: 0, tools: 0, calls: [] };
 const limits = {

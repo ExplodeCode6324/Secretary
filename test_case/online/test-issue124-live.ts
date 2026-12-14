@@ -211,7 +211,8 @@ assert(
 );
 ledger.runs.push(freeze.runID);
 saveLedger();
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = "2048";
+process.env.SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS = "2048";
+process.env.SECRETARY_TASK_REQUEST_OUTPUT_TOKENS = "2048";
 const model = getModel("deepseek", "deepseek-flash");
 const base = roleModel(model, key);
 let transportStopped = false;

@@ -8,8 +8,11 @@ import {
   acceptanceAdapter,
   acceptanceModel,
 } from "../../online/issue84-model.ts";
-import { Issue84Budget } from "../../online/issue84-budget.ts";
+import { Issue84Budget, outputCap } from "../../online/issue84-budget.ts";
 import { fixtureResponse } from "../../online/issue84-fixture.ts";
+
+process.env.SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS = String(outputCap);
+process.env.SECRETARY_TASK_REQUEST_OUTPUT_TOKENS = String(outputCap);
 
 test("SDK cannot hide local admission refusal as a retryable connection error", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue84-adapter-"));
@@ -52,6 +55,9 @@ test("SDK cannot hide local admission refusal as a retryable connection error", 
   assert.equal(result.stopReason, "error");
   assert.match(result.errorMessage!, /BUDGET_ISSUE84_MAINTENANCE_HEADROOM/);
   assert.equal(physical, 6);
+  assert(
+    budget.state.attempts.every((attempt) => attempt.output === outputCap),
+  );
 });
 
 test("observe adapter admits text materials, rejects invalid material shape, and keeps Task attribution", async (t) => {
@@ -115,6 +121,7 @@ test("observe adapter admits text materials, rejects invalid material shape, and
       sessionId: "execution-1",
     })
   ).result();
+  assert.equal(budget.state.attempts.at(-1)!.output, outputCap);
   assert.deepEqual(budget.state.attempts.at(-1)!.inputIds, []);
   assert.equal(budget.state.attempts.at(-1)!.sessionId, "execution-1");
 });

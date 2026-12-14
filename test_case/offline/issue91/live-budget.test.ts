@@ -8,7 +8,6 @@ import { randomUUID } from "node:crypto";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { getModel } from "@earendil-works/pi-ai/compat";
 import { configureLiveOutputBudget } from "../../online/issue91-budget.ts";
-import { summaryOutputBudget } from "../../../src/pi_secretary/src/budget.ts";
 import {
   roleModel,
   type StreamFn,
@@ -22,6 +21,8 @@ for (const lower of [false, true]) {
     const keys = [
       "SECRETARY_MAIN_OUTPUT_TOKENS",
       "SECRETARY_TASK_OUTPUT_TOKENS",
+      "SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS",
+      "SECRETARY_TASK_REQUEST_OUTPUT_TOKENS",
     ];
     const saved = keys.map((key) => process.env[key]);
     const bodies: Record<string, unknown>[] = [];
@@ -45,7 +46,7 @@ for (const lower of [false, true]) {
         process.env[keys[0]] = "1024";
         process.env[keys[1]] = "2048";
       }
-      configureLiveOutputBudget(4096);
+      configureLiveOutputBudget(8192);
       const model = {
         ...getModel("opencode-go", "deepseek-v4.1-flash")!,
         baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
@@ -55,20 +56,20 @@ for (const lower of [false, true]) {
         const bounded: StreamFn = (m, c, o) =>
           raw.stream(m, c, {
             ...o,
-            maxTokens: Math.min(o?.maxTokens ?? 4096, 4096),
+            maxTokens: Math.min(o?.maxTokens ?? 8192, 8192),
           });
-        for (const tokens of [
-          4096,
-          summaryOutputBudget(model, 1, role),
-          summaryOutputBudget(model, 2, role),
-        ]) {
+        for (const [purpose, tier, requested] of [
+          [role === "main" ? "MAIN" : "TASK", "initial", 8192],
+          ["COMPACTION", "initial", 16384],
+          ["COMPACTION", "retry", 32768],
+        ] as const) {
           const stream = durableStream(
             store,
             bounded,
             { session_id: null, task_id: null, execution_id: null },
             randomUUID(),
-            role === "main" ? "COMPACTION" : "TASK",
-            { maxTokens: tokens },
+            purpose,
+            { tier },
           );
           const response = await (
             await stream(
@@ -85,13 +86,12 @@ for (const lower of [false, true]) {
             )
           ).result();
           assert.notEqual(response.stopReason, "error", response.errorMessage);
-          const expected = lower ? (role === "main" ? 1024 : 2048) : 4096;
+          const expected = lower ? (purpose === "TASK" ? 2048 : 1024) : 8192;
           assert.equal(bodies.at(-1)?.max_tokens, expected);
-          assert.equal(
-            store.all<Context>("Context").at(-1)?.request_budget
-              ?.effective_output_tokens,
-            expected,
-          );
+          const budget = store.all<Context>("Context").at(-1)?.request_budget;
+          assert.equal(budget?.requested_output_tokens, requested);
+          assert.equal(budget?.effective_output_tokens, expected);
+          assert.equal(budget?.generation_policy?.tier, tier);
         }
       }
       assert.equal(bodies.length, 6);

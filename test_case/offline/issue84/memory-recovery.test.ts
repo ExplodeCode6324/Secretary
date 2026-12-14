@@ -70,9 +70,10 @@ async function fixture(
 ) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "issue84-memory-"));
   const names = [
-    "SECRETARY_MAX_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_OUTPUT_TOKENS",
-    "SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS",
+    "SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS",
+    "SECRETARY_TASK_REQUEST_OUTPUT_TOKENS",
+    "SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS",
+    "SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS",
   ];
   const saved = names.map((n) => process.env[n]);
   names.forEach((n) => (process.env[n] = "8192"));

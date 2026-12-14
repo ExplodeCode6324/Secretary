@@ -110,7 +110,6 @@ function budget() {
   )
     throw Error("LIVE_TIME_BUDGET_EXHAUSTED");
 }
-process.env.SECRETARY_MAX_OUTPUT_TOKENS = String(limits.output_tokens);
 configureLiveOutputBudget(limits.output_tokens);
 const keys = JSON.parse(
   fs.readFileSync(".demo-data/deepseek-credentials.json", "utf8"),
