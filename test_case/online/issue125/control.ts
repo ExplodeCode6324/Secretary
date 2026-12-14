@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  checkSelection,
+  checkApproval,
+  candidates,
+  type Expansion,
+} from "./selection.ts";
 import { randomUUID } from "node:crypto";
 import { deploymentGuard, repository, noLinks } from "../benchmark/io.ts";
 import {
@@ -19,10 +25,18 @@ import {
 } from "../../../src/pi_secretary/src/budget.ts";
 import { inputWindowConfig } from "../../../src/pi_secretary/src/input-projection.ts";
 import {
-  config,
-  profile,
+  integration,
+  branch,
+  firstWindow,
+  campaign,
+  workload,
+  opportunityPolicy,
+  workPolicy,
+  matrix,
+  asWindow,
+  type Window,
   roles,
-  admit,
+  admitIntegration,
   alignmentProfile,
   model,
   endpoint,
@@ -31,17 +45,14 @@ import {
   type Scenario,
 } from "./plan.ts";
 
-export function location(label: string, create = false) {
+export function preflight() {
   process.umask(0o077);
   process.env.LC_ALL = "C";
-  assert(/^[a-z0-9][a-z0-9-]{0,48}$/.test(label));
+
   assert.equal(process.cwd(), repository);
   if (process.env.PWD) assert.equal(process.env.PWD, repository);
   assert.equal(run("git", ["rev-parse", "--show-toplevel"]), repository);
-  assert.equal(
-    run("git", ["symbolic-ref", "--short", "HEAD"]),
-    "codex/issue189-budget-memory",
-  );
+  assert.equal(run("git", ["symbolic-ref", "--short", "HEAD"]), branch);
   assert(
     !Object.keys(process.env).some((k) =>
       /^(SECRETARY_|PG|GIT_|WP6_|DEEPSEEK_|OPENAI_|OPENCODE_|DATABASE_URL|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_|NODE_USE_ENV_PROXY)/.test(
@@ -51,13 +62,37 @@ export function location(label: string, create = false) {
     "UNCLEAN_ENV",
   );
   deploymentGuard(repository);
+  cleanBuild();
+}
+function cleanBuild() {
   assert.equal(
-    run("git", ["check-ignore", ".local/issue189-driver/"]),
-    ".local/issue189-driver/",
+    run("git", [
+      "-c",
+      "core.fsmonitor=false",
+      "status",
+      "--porcelain",
+      "--untracked-files=all",
+      "--ignore-submodules=none",
+    ]),
+    "",
+    "DIRTY_BUILD",
   );
-  const root = repository + "/.local/issue189-driver";
+}
+export function location(label: string, create = false) {
+  assert(/^[a-z0-9][a-z0-9-]{0,48}$/.test(label));
+  preflight();
+  assert.equal(
+    run("git", ["check-ignore", ".local/issue125-v3/"]),
+    ".local/issue125-v3/",
+  );
+  const root = repository + "/.local/issue125-v3";
   noLinks(root);
   if (create) fs.mkdirSync(root, { recursive: true });
+  const local = fs.lstatSync(repository + "/.local");
+  assert(
+    local.uid === process.getuid!() && !(local.mode & 0o022),
+    "UNSAFE_LOCAL",
+  );
   const dir = owned(root) + "/" + label;
   if (create) fs.mkdirSync(dir);
   return owned(dir);
@@ -86,83 +121,147 @@ export function credential() {
   assert(/^\S+$/.test(key), "BAD_KEY_FORMAT");
   return key;
 }
-export function billing(file: string) {
-  const raw = read(privateFile(path.resolve(file)));
-  for (const name of [
-    "workspace",
-    "account",
-    "balance",
-    "quota",
-    "useBalance",
-    "source",
-    "at",
-  ])
+// Only immutable routing and account identity are relevant to P4. Existing
+// statements are usable as-is. Financial fields are neither used nor copied.
+export function identityOf(raw: Record<string, unknown>, keyHash: string) {
+  for (const name of ["workspace", "account", "source", "at"]) {
+    const value = raw[name];
     assert(
-      typeof raw[name] === "string" && raw[name].trim(),
+      typeof value === "string" && value.trim() && value.trim() !== "UNKNOWN",
       "MISSING_" + name,
     );
+  }
+  const at = String(raw.at);
+  assert.match(keyHash, /^[a-f0-9]{64}$/);
   assert(
-    ![raw.workspace, raw.account].includes("UNKNOWN") &&
-      raw.sameHermesGo === true &&
-      raw.fundsConfirmed === true &&
-      /(?:Z|[+-]\d\d:\d\d)$/.test(raw.at) &&
+    raw.sameHermesGo === true &&
+      /(?:Z|[+-]\d\d:\d\d)$/.test(at) &&
       raw.model === model.id &&
       raw.endpoint === endpoint &&
-      Date.parse(raw.at) <= Date.now(),
+      Date.parse(at) <= Date.now(),
     "UNCONFIRMED_ACCOUNT",
   );
-  if ([raw.balance, raw.quota, raw.useBalance].includes("UNKNOWN"))
-    assert(raw.reason, "MISSING_REASON");
   return {
-    identity: digest([raw.workspace, raw.account, hash(credential())]),
-    sha: digest(raw),
-    at: raw.at,
-    balance: raw.balance,
-    quota: raw.quota,
-    useBalance: raw.useBalance,
-    reason: raw.reason ?? null,
+    identity: digest([raw.workspace, raw.account, keyHash]),
+    sha: digest([
+      raw.workspace,
+      raw.account,
+      raw.model,
+      raw.endpoint,
+      raw.source,
+      at,
+    ]),
   };
 }
-export function build(scenario: Scenario, live: boolean, quick = false) {
-  admit(scenario, live, quick);
+export function account(file: string) {
+  const ref = privateFile(path.resolve(file));
+  return { ref, ...identityOf(read(ref), hash(credential())) };
+}
+
+export function checkDispatch(selection: Record<string, any>) {
+  assert(!process.env.BENCHMARK_DISABLE_TARGET, "TARGET_DISABLED");
+  assert(Date.parse(selection.deadline) > Date.now(), "W_EXPIRED");
+}
+function liveApproval(snapshot: any, approval: any) {
+  checkApproval(snapshot, approval);
+  checkDispatch(approval.selection);
+  assert.deepEqual(
+    account(approval.before.ref),
+    approval.before,
+    "ACCOUNT_DRIFT",
+  );
+  assert.equal(hash(credential()), approval.key);
+}
+// An expansion is private and consumed only once across fixture and live
+// freezes, variants, policy changes and new labels on this execution tree.
+function checkExpansion(
+  dir: string,
+  expansion: Expansion | null,
+  create = false,
+) {
+  if (!expansion) return;
+  const file = owned(path.dirname(dir)) + "/.p4-expansion.json";
+  if (create && !fs.existsSync(file)) seal(file, expansion);
+  assert.deepEqual(
+    read(privateFile(file)),
+    expansion,
+    "W_EXPANSION_ALREADY_PINNED",
+  );
+}
+export type Options = { expansion: Expansion | null };
+export const initial: Options = { expansion: null };
+export function options(file?: string, sha?: string): Options {
+  if (!file && !sha) return initial;
+  assert(file && sha, "OPTIONS_REQUIRED");
+  const raw = read(privateFile(path.resolve(file)));
+  assert.equal(digest(raw), sha, "OPTIONS_DRIFT");
+  candidates(raw);
+  return { expansion: raw };
+}
+export function selected(file: string, sha: string) {
+  const record = read(privateFile(path.resolve(file)));
+  assert.equal(digest(record), sha, "W_RECEIPT_DRIFT");
+  checkSelection(record, run("git", ["rev-parse", "HEAD"]));
+  checkDispatch(record);
+  return record;
+}
+export function build(
+  scenario: Scenario,
+  live: boolean,
+  quick = false,
+  window: Window = firstWindow,
+  params: Options = initial,
+) {
+  admitIntegration(scenario, live, quick);
+  const order = candidates(params.expansion);
+  assert.equal(order.at(-1), window, "W_CANDIDATE_ORDER");
+  const configuration = matrix(window);
   const git = (...args: string[]) =>
     run("git", ["-c", "core.fsmonitor=false", ...args]);
-  if (live)
-    assert.equal(
-      git("status", "--porcelain", "--untracked-files=all"),
-      "",
-      "DIRTY_BUILD",
-    );
+  if (live) preflight();
   const pi = git("rev-parse", "HEAD:src/pi_resource");
   assert.equal(pi, "16787ad5b2dc748047f314ca1bfe7708f30f54f3");
   assert.equal(git("-C", "src/pi_resource", "rev-parse", "HEAD"), pi);
   assert.equal(git("-C", "src/pi_resource", "status", "--porcelain"), "");
   const script = plan(scenario);
   const env = {
-    ...config,
+    ...configuration.env,
     SECRETARY_MODE: live ? "live" : "fixture",
   };
-  const old = { ...process.env };
-  Object.assign(process.env, env);
-  const policies = {
-    roles: Object.fromEntries(
-      (["main", "task", "summary", "extraction", "alignment"] as const).map(
-        (r) => [r, budgetConfig(r)],
+  const old = process.env;
+  let policies;
+  try {
+    process.env = { ...old, ...env };
+    policies = {
+      roles: Object.fromEntries(
+        (["main", "task", "summary", "extraction", "alignment"] as const).map(
+          (r) => [r, budgetConfig(r)],
+        ),
       ),
-    ),
-    overview: Object.keys(roles).map((role) => ({
-      role,
-      status: "available",
-      configured_budget: requestBudget(model, [], {
-        role: role as keyof typeof roles,
-      }),
-    })),
-    recent: inputWindowConfig(),
-  };
-  process.env = old;
+      overview: Object.keys(roles).map((role) => ({
+        role,
+        status: "available",
+        configured_budget: requestBudget(model, [], {
+          role: role as keyof typeof roles,
+        }),
+      })),
+      recent: inputWindowConfig(),
+    };
+  } finally {
+    process.env = old;
+  }
   return JSON.parse(
     JSON.stringify({
-      profile,
+      profile: integration,
+      branch,
+      campaign,
+      workload,
+      opportunityPolicy,
+      candidates: order,
+      expansion: params.expansion,
+      workPolicy,
+      window,
+      configuration: digest(configuration),
       scenario,
       live,
       quick,
@@ -182,7 +281,9 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
       node: process.version,
       npm: run("npm", ["--version"]),
       core: git("rev-parse", "HEAD:src/pi_secretary/src"),
-      drivers: live ? git("rev-parse", "HEAD:test_case/online/issue125") : null,
+      drivers: git("rev-parse", "HEAD:test_case/online/issue125"),
+      source: git("rev-parse", "HEAD:src"),
+      tests: git("rev-parse", "HEAD:test_case"),
       files: Object.fromEntries(
         [
           "package-lock.json",
@@ -201,7 +302,7 @@ export function build(scenario: Scenario, live: boolean, quick = false) {
         sdkRetries: 0,
         allowRedirect: false,
         timeoutMs: 120000,
-        reasoning: "low",
+        reasoning: configuration.roles.main.reasoning,
         alignment: alignmentProfile,
         sampling: "adapter defaults",
         service: "OpenCode Go",
@@ -217,9 +318,16 @@ export function freeze(
   live: boolean,
   approval?: object,
   quick = false,
+  window: Window = firstWindow,
+  params: Options = initial,
 ) {
-  const snapshot = build(scenario, live, quick);
+  const snapshot = build(scenario, live, quick, window, params);
+  if (live) {
+    assert(approval);
+    liveApproval(snapshot, approval);
+  }
   if (live) assert.equal(location(path.basename(dir)), dir);
+  checkExpansion(dir, params.expansion, true);
   const value = {
     snapshot,
     label: path.basename(dir),
@@ -237,22 +345,24 @@ export function freeze(
 export function verify(dir: string, token: string) {
   const data = read(privateFile(dir + "/freeze.json"));
   assert.equal(digest(data), token, "FREEZE_MISMATCH");
-  assert.equal(data.snapshot.profile, profile);
+  assert.equal(data.snapshot.profile, integration, "OLD_FREEZE");
+  asWindow(data.snapshot.window);
   assert.equal(new Set(data.requests).size, data.snapshot.script.length + 4);
   assert.equal(digest(read(dir + "/expected.json")), data.snapshot.answerHash);
   assert.deepEqual(
     data.snapshot,
-    build(data.snapshot.scenario, data.snapshot.live, data.snapshot.quick),
+    build(
+      data.snapshot.scenario,
+      data.snapshot.live,
+      data.snapshot.quick,
+      data.snapshot.window,
+      data.snapshot,
+    ),
   );
+  checkExpansion(dir, data.snapshot.expansion);
   if (data.snapshot.live) {
     assert.equal(location(path.basename(dir)), dir);
-    assert(data.approval?.before?.identity);
-    const pin = data.approval.before;
-    assert.equal(hash(credential()), data.approval.key);
-    if (data.snapshot.scenario !== "probe")
-      assert(
-        data.approval.probe && pin.identity === data.approval.probe.identity,
-      );
+    liveApproval(data.snapshot, data.approval);
   }
   return data;
 }
@@ -267,4 +377,34 @@ export function consume(dir: string, token: string) {
   seal(dir + "/reserved.json", { at: stamp(), token });
   fs.mkdirSync(dir + "/calls");
   return data;
+}
+
+// Run immediately before each network send, including continuations. The
+// worker has already installed the frozen env, unlike the parent controller.
+export function beforeSend(dir: string, token: string, snapshot: any) {
+  assert(snapshot.live && snapshot.profile === integration);
+  const frozen = read(privateFile(dir + "/freeze.json"));
+  assert.equal(digest(frozen), token, "FREEZE_MISMATCH");
+  assert.deepEqual(frozen.snapshot, snapshot);
+  checkExpansion(dir, snapshot.expansion);
+  liveApproval(snapshot, frozen.approval);
+  deploymentGuard(repository);
+  assert.equal(run("git", ["symbolic-ref", "--short", "HEAD"]), branch);
+  assert.equal(run("git", ["rev-parse", "HEAD"]), snapshot.head);
+  cleanBuild();
+  assert.equal(
+    run("git", ["-C", "src/pi_resource", "rev-parse", "HEAD"]),
+    snapshot.pi,
+  );
+
+  for (const [name, sha] of Object.entries(snapshot.files))
+    assert.equal(hash(fs.readFileSync(name)), sha, "FILE_DRIFT");
+  if (snapshot.scenario !== "probe")
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => k.startsWith("SECRETARY_")),
+      ),
+      snapshot.env,
+      "ENV_DRIFT",
+    );
 }

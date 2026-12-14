@@ -5,9 +5,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
-import { audit, verifyThinking, parse } from "./wire.ts";
+import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
 import {
   endpoint,
+  integration,
+  readMatrix,
+  priorIntegration,
+  secondStage,
+  readWindow,
+  type Window,
+  admitIntegration,
+  isInventory,
   profile,
   config,
   admit,
@@ -16,8 +24,10 @@ import {
   model,
 } from "./plan.ts";
 import { generation } from "./generation.ts";
-import { layout } from "./layout.ts";
+import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
+import { summarizePressure, verifyRecovery } from "./pressure.ts";
+import { checkApproval, checkSnapshot } from "./selection.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
@@ -31,7 +41,7 @@ type Call = {
   diagnosis?: Row;
 };
 const headers = (call: Call): Row[] =>
-  call.q.profile === profile
+  call.q.profile === profile || secondStage(call.q.profile)
     ? call.header
       ? [call.header]
       : []
@@ -106,6 +116,7 @@ function cold(
   targets: { atom: string; original: string }[],
   answer: string,
   restart?: Row,
+  second = false,
 ) {
   const main = calls.filter((c) => c.q.role === "main");
   const ask = main.find((c) => c.q.step === step);
@@ -155,6 +166,17 @@ function cold(
         exit,
         answer,
         restart,
+        residents: second
+          ? (seq) => [
+              ...j
+                .latest("WorldAssertion", seq)
+                .filter((a) => a.status === "LIVE"),
+              ...j.latest("Consciousness", seq).map((cs) => ({
+                items: cs.items,
+                commitments: cs.commitments,
+              })),
+            ]
+          : undefined,
       });
     }
     const later = main.filter(
@@ -242,7 +264,13 @@ function cold(
     };
   });
 }
-export function projections(j: Journal, main: Call[], current: boolean) {
+export function projections(
+  j: Journal,
+  main: Call[],
+  current: boolean,
+  window?: Window,
+) {
+  const safety = window === undefined ? 5000 : readMatrix(window).safety;
   const crops = current
     ? j.events
         .filter((e) => e.event_type === "context.compacted")
@@ -267,7 +295,7 @@ export function projections(j: Journal, main: Call[], current: boolean) {
             assert.equal(budget.effective_output_tokens, 8192);
             assert.equal(
               budget.usable_input_tokens,
-              100000 - 5000 - 8192 - budget.tool_reserve_tokens,
+              (window ?? 100000) - safety - 8192 - budget.tool_reserve_tokens,
             );
             assert.equal(
               budget.occupancy,
@@ -552,14 +580,31 @@ export function report(dir: string, sha: string) {
   const expected = load("expected"),
     snapshot = freeze.snapshot;
   assert.equal(snapshot.answerHash, digest(expected));
-  const current = snapshot.profile === profile;
+  const p4 = snapshot.profile === integration;
+  const second = secondStage(snapshot.profile);
+  if (p4) checkSnapshot(snapshot);
+  const current = snapshot.profile === profile || second;
+  assert(current || snapshot.profile === undefined, "UNKNOWN_PROFILE");
+  const window = second
+    ? readWindow(snapshot.window, snapshot.profile)
+    : undefined;
   if (current) {
-    admit(snapshot.scenario, snapshot.live, snapshot.quick);
+    if (window !== undefined) {
+      admitIntegration(snapshot.scenario, snapshot.live, snapshot.quick);
+      if (snapshot.live)
+        checkApproval(
+          snapshot,
+          freeze.approval,
+          snapshot.profile === priorIntegration,
+        );
+      else assert.equal(freeze.approval, null);
+      assert.equal(snapshot.configuration, digest(readMatrix(window)));
+    } else admit(snapshot.scenario, snapshot.live, snapshot.quick);
     assert.deepEqual(snapshot.script, plan(snapshot.scenario));
     assert.deepEqual(expected, oracle(snapshot.scenario));
     assert.deepEqual(snapshot.model, model);
     assert.deepEqual(snapshot.env, {
-      ...config,
+      ...(window === undefined ? config : readMatrix(window).env),
       SECRETARY_MODE: snapshot.live ? "live" : "fixture",
     });
     assert.equal(snapshot.endpoint, endpoint);
@@ -572,7 +617,27 @@ export function report(dir: string, sha: string) {
   );
   const basic = {
     head: snapshot.head,
-    ...(current ? { profile } : {}),
+    ...(current ? { profile: snapshot.profile } : {}),
+    ...(second ? { window, configuration: snapshot.configuration } : {}),
+    ...(p4
+      ? {
+          branch: snapshot.branch,
+          candidates: snapshot.candidates,
+          expansion: snapshot.expansion,
+          opportunityPolicy: snapshot.opportunityPolicy,
+          workPolicy: snapshot.workPolicy,
+          workload: snapshot.workload,
+          campaign: snapshot.campaign,
+        }
+      : {}),
+    ...(second && snapshot.live
+      ? {
+          campaign: freeze.approval.selection.version,
+          windowRun: freeze.approval.selection.run,
+          windowReceipt: freeze.approval.selectionHash,
+          variant: freeze.approval.selection.variant,
+        }
+      : {}),
     token: closed.token,
     scenario: snapshot.scenario,
     live: snapshot.live,
@@ -580,14 +645,57 @@ export function report(dir: string, sha: string) {
     expected,
     incomplete,
   };
-  if (closed.exit !== 0 || incomplete.length || !names.includes("end.json"))
+  if (closed.exit !== 0 || incomplete.length || !names.includes("end.json")) {
+    const partial =
+      p4 && names.includes("core/journal.jsonl") ? journal(dir) : null;
+    const available = partial
+      ? names
+          .filter((n) => n.endsWith(".request"))
+          .map((n) => ({
+            q: read(dir + "/" + n),
+            r: incomplete.includes(n)
+              ? null
+              : read(dir + "/" + n.slice(0, -8) + ".result"),
+          }))
+          .sort((a, b) => a.q.sequence - b.q.sequence)
+      : [];
     return {
+      ...(partial
+        ? {
+            pressure: summarizePressure(
+              available,
+              snapshot.live,
+              partial.events,
+              partial.get,
+            ),
+          }
+        : {}),
+      ...(p4
+        ? {
+            accountBlocked: names.some(
+              (n) =>
+                n.endsWith(".error") &&
+                read(dir + "/" + n).accountBlocked === true,
+            ),
+          }
+        : {}),
       ...basic,
       status: "INCOMPLETE",
+      ...(second
+        ? {
+            exit: closed.exit,
+            reservations: names.filter((n) => n.endsWith(".request")).length,
+            interrupted: names.includes("interrupted.json")
+              ? (load("interrupted").sessionState.recovery_error ?? null)
+              : null,
+            progress: names.filter((n) => /^save-\d+-\d+-\d+\.json$/.test(n)),
+          }
+        : {}),
       failure: names.includes("first-failure.json")
         ? load("first-failure")
         : null,
     };
+  }
   const j = journal(dir),
     end = load("end");
   const restore = load("restore-check");
@@ -653,6 +761,7 @@ export function report(dir: string, sha: string) {
     .map((name) => {
       const { a, b } = read(dir + "/" + name);
       assert.deepEqual(a.result, b.result);
+      if (second) assert.deepEqual(a.before, b.before);
       assert.equal(a.sha, b.sha);
       assert.equal(digest(a.result), a.sha);
       assert.equal(
@@ -701,8 +810,8 @@ export function report(dir: string, sha: string) {
       assert.equal(body.stream_options?.include_usage, true);
       // Replay F1 with its original low-only contract.
       const off = snapshot.transport.alignment?.reasoning === "off";
-      verifyThinking(q.role, body, off);
-      if (off && q.role === "alignment")
+      verifyThinking(q.role, body, off, p4);
+      if (p4 || (off && q.role === "alignment"))
         assert.deepEqual(parse(r.wire, true), r.parsed);
     }
     assert.deepEqual(j.get(payload.payload_ref), body);
@@ -718,11 +827,12 @@ export function report(dir: string, sha: string) {
     );
     const diagnosis = observed.find((c: Row) => c.id === q.call.id);
     assert(diagnosis && diagnosis.role === q.role);
-    assert.equal(diagnosis.budget.effective_context_window, 100000);
+    assert.equal(diagnosis.budget.effective_context_window, window ?? 100000);
     assert.equal(payload.inputTokens, q.budget.estimated_tokens);
     assert.equal(payload.outputTokens, body.max_tokens);
     if (!current) return { q, r, payload, body };
-    assert.equal(q.profile, profile);
+    assert.equal(q.profile, snapshot.profile);
+    assert.equal(q.window, window);
     assert(event.frame <= q.sequence);
     assert.equal(q.call.transport_attempt, 1);
     assert.equal(q.call.logical_key, call.logical_key);
@@ -746,7 +856,7 @@ export function report(dir: string, sha: string) {
     assert.deepEqual(diagnosis.budget, q.budget);
     assert.deepEqual(
       diagnosis.wire_generation,
-      generation(q.role, body, q.budget),
+      generation(q.role, body, q.budget, window),
     );
     assert.equal(diagnosis.stop_reason, saved.stopReason);
     assert.equal(saved.stopReason, r.done.stopReason);
@@ -785,6 +895,21 @@ export function report(dir: string, sha: string) {
             payload.evidence.blocks,
           )
         : undefined;
+    if (second && header) {
+      Object.assign(header, {
+        snapshot: context.memory_snapshot_ref.sha256,
+        host: context.messages[header.index + 1].content.sha256,
+      });
+      for (const { id, index } of header.inputPositions) {
+        const input = j.latest("Input", q.sequence).find((i) => i.id === id);
+        assert(input && input.session_id === q.session);
+        assert.equal(
+          hash(text(body.messages[index])),
+          input.payload.sha256,
+          "INPUT_BYTES_DRIFT",
+        );
+      }
+    }
     return { q, r, payload, body, header, diagnosis };
   });
   assert.equal(
@@ -802,9 +927,15 @@ export function report(dir: string, sha: string) {
         ),
       );
   }
+  let expectedVersion =
+    second && snapshot.live ? freeze.approval.probe.returnedVersion : "UNKNOWN";
   const metrics = ledger.map((call) => {
     const { q, r, payload, body, diagnosis } = call;
     const u = r.parsed.usage;
+    const service = second
+      ? serviceMetadata(r.wire, expectedVersion)
+      : undefined;
+    if (service) expectedVersion = service.returnedVersion;
     const [prompt, cached, completion, reasoning] = current
       ? [
           r.observation.counts.prompt,
@@ -835,6 +966,19 @@ export function report(dir: string, sha: string) {
       estimated: q.budget.estimated_tokens,
       budget: q.budget,
       model: r.parsed.model,
+      ...(second
+        ? {
+            ...service,
+            countMethod: q.budget.count_method,
+            countSource: q.budget.count_source,
+            estimatedHeadroom:
+              q.budget.usable_input_tokens - q.budget.estimated_tokens,
+            providerHeadroom:
+              !snapshot.live || prompt === null
+                ? null
+                : q.budget.usable_input_tokens - prompt,
+          }
+        : {}),
       ids: r.parsed.ids,
       billing: u?.opencode?.billing_source ?? "UNKNOWN",
       listCost: u?.opencode?.list_cost ?? null,
@@ -861,13 +1005,23 @@ export function report(dir: string, sha: string) {
           }
         : {}),
       prefix: payload.evidence.prefix_match_bytes,
+      ...(second
+        ? { bytes: Buffer.byteLength(q.body), config: snapshot.configuration }
+        : {}),
       body: q.bodyHash,
       wire: r.sha,
       finish: r.parsed.finish,
     };
   });
   const main = ledger.filter((x) => x.q.role === "main");
-  const projection = projections(j, main, current);
+  const projection = projections(j, main, current, window);
+  const pressure = p4
+    ? summarizePressure(ledger, snapshot.live, j.events, j.get)
+    : null;
+  if (pressure) verifyRecovery(pressure, j, projection, main, names, load);
+  const turnCounts = second
+    ? frozenTurns(main.map((c) => c.header!))
+    : undefined;
   const steps: Step[] = snapshot.script;
   const questions = steps.flatMap(([op], i) =>
     op === "ask" ? [{ step: i, answer: load("reply-" + i).answer }] : [],
@@ -875,17 +1029,16 @@ export function report(dir: string, sha: string) {
   const last = questions.at(-1);
   const targets = steps.flatMap(([op, v]) => {
     if (op !== "main" && op !== "inventory") return [];
-    const atoms =
-      snapshot.scenario === "cold"
-        ? expected.slice(0, 4)
-        : snapshot.scenario === "T4"
-          ? ["栎木 G7V-42 缎面", "YL0943"]
-          : [];
+    const atoms = isInventory(snapshot.scenario)
+      ? expected.slice(0, 4)
+      : snapshot.scenario === "T4"
+        ? ["栎木 G7V-42 缎面", "YL0943"]
+        : [];
     return atoms
       .filter((atom: string) => String(v).includes(atom))
       .map((atom: string) => ({ atom, original: String(v) }));
   });
-  if (current && snapshot.scenario === "cold") {
+  if (current && isInventory(snapshot.scenario)) {
     assert(starts.length >= 2 && last && targets.length === 4);
     assert.equal(j.latest("Execution").length, 0);
     assert.equal(j.latest("Operation").length, 0);
@@ -913,6 +1066,7 @@ export function report(dir: string, sha: string) {
         targets,
         last.answer,
         current ? starts.at(-1) : undefined,
+        second,
       )
     : [];
   const input = j.latest("Input").map((i) => {
@@ -951,6 +1105,18 @@ export function report(dir: string, sha: string) {
               due: s.due,
               prefix: s.prefix,
               backlog: s.backlog,
+              ...(p4
+                ? {
+                    block: s.block,
+                    blockedAt: s.blockedAt,
+                    failedAt: s.failedAt,
+                    upper: s.upper,
+                    generation: s.generation,
+                    round: s.round,
+                    firstError: s.firstError,
+                    elapsedMs: s.elapsedMs,
+                  }
+                : {}),
               state: s.sessionState.state,
             }
           : {}),
@@ -997,6 +1163,65 @@ export function report(dir: string, sha: string) {
     starts,
     diagnoses,
     roleTotals,
+    ...(pressure ? { pressure } : {}),
+    ...(second
+      ? {
+          turnCounts,
+          tasks: steps.flatMap(([op], i) => {
+            if (op !== "check-task") return [];
+            const check = load("task-check-" + i);
+            const t = j.latest("TaskPlan").find((t) => t.id === check.task.id);
+            const e = j
+              .latest("Execution")
+              .find((e) => e.id === check.execution.id);
+            assert(t && e && e.task_id === t.id && e.state === "SUCCEEDED");
+            assert.equal(t.task_mode, check.task.task_mode);
+            assert.equal(e.task_mode, check.execution.task_mode);
+            assert.equal(e.result_id, check.execution.result.id);
+            const strict = snapshot.scenario === "strict";
+            if (strict) {
+              assert.deepEqual(check.files, ["strict.txt"]);
+              assert.equal(
+                all["core/workspaces/" + t.id + "/work/strict.txt"],
+                hash("STRICT_APPROVED_OK"),
+              );
+              assert.equal(j.latest("AuthorizationRequest").length, 1);
+              assert.equal(
+                j.latest("AuthorizationRequest")[0].state,
+                "CONSUMED",
+              );
+              assert.equal(j.latest("Operation").length, 1);
+              assert.equal(j.latest("Operation")[0].effect, "APPLIED");
+            }
+            return [
+              {
+                id: t.id,
+                execution: e.id,
+                mode: e.task_mode,
+                files: check.files,
+                criteria: check.execution.result.criterion_results,
+              },
+            ];
+          }),
+          quiet: names
+            .filter((n) => /^quiet-\d+-\d+\.json$/.test(n))
+            .map((n) => {
+              const s = read(dir + "/" + n);
+              assert.equal(j.chain[s.sequence], s.digest);
+              assert(Number(s.schedule.next_due_ms) > s.due);
+              assert.equal(
+                s.Input.length,
+                load("before-" + s.step).Input.length,
+              );
+              return {
+                due: s.due,
+                at: s.at,
+                schedule: s.schedule,
+                sequence: s.sequence,
+              };
+            }),
+        }
+      : {}),
     ...(current
       ? {
           overview: final.overview[0].roles,

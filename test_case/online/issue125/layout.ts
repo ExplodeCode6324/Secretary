@@ -114,3 +114,28 @@ export function layout(
     revision: cs.revision,
   };
 }
+
+// Same-loop tool calls and recovery must use the exact frozen pair. A new
+// loop gets a distinct host envelope even when the memory text is unchanged.
+export function frozenTurns(turns: Row[]) {
+  const seen = new Map<string, string>();
+  const inputs = new Map<string, string>();
+  for (const turn of turns) {
+    const signature = digest([
+      turn.inputs,
+      turn.frozen,
+      turn.snapshot,
+      turn.host,
+      turn.revision,
+    ]);
+    if (seen.has(turn.loop))
+      assert.equal(seen.get(turn.loop), signature, "TURN_SNAPSHOT_DRIFT");
+    seen.set(turn.loop, signature);
+    for (const id of turn.inputs) {
+      if (inputs.has(id))
+        assert.equal(inputs.get(id), turn.loop, "INPUT_LOOP_DRIFT");
+      inputs.set(id, turn.loop);
+    }
+  }
+  return { turns: seen.size, continuations: turns.length - seen.size };
+}

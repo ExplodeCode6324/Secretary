@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import { answer, proposal } from "../../offline/issue127/d/samples.ts";
-import { model, busyText, type Scenario } from "./plan.ts";
+import { model, isInventory, busyText, type Scenario } from "./plan.ts";
 export { transport } from "../../offline/issue127/d/samples.ts";
 
 // Only the provider and IETF are simulated. Pi, budgets, final payload,
@@ -67,7 +67,7 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
   }
   if (
     role === "main" &&
-    scenario === "cold" &&
+    isInventory(scenario) &&
     body.messages.some(
       (m: any) => m.role === "user" && plain(m).includes("请回查潮汐展旧清册"),
     )
