@@ -158,6 +158,8 @@ RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.sear
 
 修复动作 `replan`、`retry_merge`、`repair_source` 需要 `extraction_job_id` 与 `expected_job_revision`。可从[维护诊断](diagnostics-contract.md#完整维护与实际退出观察)读取周期、阶段和下一动作。
 
+同一 POST 的 `action=abandon_model_call` 供本机 owner 封存结果未明且业务已停止的 Main、Task、Summary 或 Extraction 调用。提交 `ModelCallAbandonCommand`，使用调用诊断给出的 `expected_call_revision`、`request_sha256`，并明确提交 `acknowledge_unresolved_debit=true`。请求字段、业务状态和处置回执见[运维说明](../../operations.md#结果未明的模型调用)。
+
 同一 POST 的 `action=retry_alignment` 仅限本机 owner，使用独立的 [AlignmentRetryCommand](schema.json)。所有分支都带新 UUID `request_id`、非空 `note`、当前 `alignment_job_id` 和 `expected_job_revision`。涉及调用时另带 `call_id`、`expected_call_revision` 和 `request_sha256`（ModelCall 的 request）。版本为整数，摘要为原件的小写十六进制 SHA-256。分支字段互斥，不混入普通周期字段。
 
 中断或终局拒绝对账用 `mode=reconcile_interruption`。必须显式提交 `acknowledge_unresolved_debit=true`，并用私有台账核对 `payload_event_id`（对应的 model.payload 事件）与 `payload_sha256`（最终请求体）。仅当该调用尚无已提交的 payload 事件时，两者都填 null。操作回执和决定事件保留未决扣费确认。请求只指定最后一次尝试。宿主核对整条尝试链及可用的 HTTP 证据。客户端不得在此分支自报状态或提交拒绝正文。

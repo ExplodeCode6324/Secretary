@@ -77,7 +77,7 @@ Core 启动时读取 `SECRETARY_ALIGNMENT_PERIOD_SECONDS`。未设置时显示 `
 
 | 类别 | API 路径（前缀 `/api/v1`） |
 | --- | --- |
-| 对话与恢复 | `POST messages`、`session/resume`、`inputs/{id}/withdraw`；`GET timeline`、`requests/{id}` |
+| 对话与恢复 | `POST messages`、`session/resume`、`inputs/{id}/withdraw`、[owner 调用处置](#结果未明的模型调用)与 `GET timeline`、`requests/{id}` |
 | 工作范围 | `GET/POST scopes`；`POST scopes/{id}`、`scopes/{id}/archive` |
 | 任务与决定 | `POST task-requests`、`tasks/{id}/mode`、`decisions/{id}/answer`；`GET tasks/{id}`、`executions/{id}`、`task-browser` |
 | 审批与规则 | `POST authorizations/{id}/decision`；`GET authorization-rules`；`POST admin/authorization-rules/{id}/disable` |
@@ -130,9 +130,33 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 
 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 在既有 Task Log 与 CAS 保存受限 IETF 原始响应和已提取正文，一并纳入上述备份。读取旧有提案或结果无需回填。旧版严格读者在读取新检查、来源或内建规则枚举前须升级。
 
-[#189](https://github.com/ExplodeCode6324/Secretary/issues/189) 切换前先排空活动 Main、已领取输入和未完成 Settings，在升级前完整备份中保留原代码版本及有效运行配置。旧在途调用须用原运行环境完成或对账。未知发送或效果保留原槽和证据，禁止重新派发。用[新角色变量](memory-and-prompts.md#容量与配置)替换旧请求量变量，包括服务管理器和脚本中的环境。带旧变量启动会报 `BUDGET_CONFIG_RETIRED`。新旧策略不匹配时旧数据仍可供诊断，活动 Main 或未完成 Settings 分别受 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` 或 `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME` 门禁约束。空闲旧域首次按新配置启动会排一次重算，并从下一轮使用布局 2。
+[#189](https://github.com/ExplodeCode6324/Secretary/issues/189) 切换前，在完整备份中保留原代码、模型和数据库的有效配置。先在隔离副本使用同一运行环境排空活动 Main、已领取输入、未完成 Settings、仍在执行或等待的 Task、未结算或待重试的摘要与提取、仍持有执行权的对齐作业。核对没有等待处理的旧 `PREPARED` 或 `IN_FLIGHT` 调用。用原环境正常完成或对账，保留原调用槽、已保存响应及私有回执。供应商效果或扣费仍未明时保留未决记录，禁止按新配置重新派发。
+
+当新旧运行配置指纹不同，活动 Main 或已领取输入触发 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`。旧配置的未完成 Settings，以及仍未结算且缺少模型请求标记、新请求策略、槽位 ID 或逻辑键的旧调用，触发 `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`。调用触发拒绝时，错误会列出 ModelCall ID。门禁在排队记忆重算前检查。调度器和宿主的初始化、恢复先于门禁。拒绝后回原版本和精确原配置处理备份副本。已结算历史可读取，尚无旧模型调用绑定的普通排队工作可通过此项检查。
+
+用[新角色变量](memory-and-prompts.md#容量与配置)替换旧请求量变量，包括服务管理器和脚本中的环境。带退役变量启动会报 `BUDGET_CONFIG_RETIRED`，空值或新旧混用也会拒绝。空闲旧域首次按新配置启动会排一次重算，并从下一轮使用布局 2。
 
 #189 回退时停止对应 Core，保全升级后的数据，再在隔离位置验证升级前完整快照与原代码、配置。禁止旧运行环境直接打开已经写入新版快照或调用身份的数据域。
+
+## 结果未明的模型调用
+
+Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接建立前失败，沿原调用槽和退避规则最多尝试三次，含首次尝试。符合重试条件且由宿主接收的空拒绝也沿原槽处理。连接后中断且无完整响应，以及其他结果未明的故障保留原调用槽与请求证据，避免跨代重发。供应商仍可能已完成并扣费，先核对私有供应商回执、请求与用量。可核验的已保存成功响应沿原槽本地恢复。Alignment 使用[独立对齐对账流程](#固定周期对齐的配置与排查)。
+
+确认原工作已停止后，本机 owner 可用 Bearer token 调用 `POST /api/v1/memory/maintenance/control`，提交 `action=abandon_model_call`。从 `GET /api/v1/core` 取活动 `data_domain_id` 与 `session_id`。从 `GET /api/v1/diagnostics/calls/{id}` 取 `loop_id`、用作 `call_id` 的诊断 `id` 与 `outcome_unknown`。Task 调用的顶层 `session_id` 可以为空，请求仍使用 Core 返回的活动会话。
+
+确认 `outcome_unknown.abandonment_operation_id` 为 null。提交 `data_domain_id`、`session_id`、`loop_id`、`call_id`，从 `outcome_unknown` 复制 `expected_call_revision` 与 `request_sha256`。带上新 UUID `request_id`、`acknowledge_unresolved_debit=true` 和非空 `note`（最多 4000 字符）。
+
+当前进程仍在派发或已经保存成功响应的调用不能封存。旧进程留下的 `IN_FLIGHT` 调用须等当前工作进入下表状态。受理返回 `202`，`resource_ids` 包含 Operation，若有悬空 `IN_FLIGHT` 调用被封存还包含相应 ModelCall。核对 `GET /api/v1/requests/{id}` 与调用诊断中的 `outcome_unknown.abandonment_operation_id`。相同 `request_id` 和请求体可重取同一回执。重复使用新的 UUID 无法再次封存同一调用。
+
+封存操作保留原调用与回执，记录 owner 的处置及未决扣费确认。受理只登记处置，之前的供应商结果与扣费仍待核实。需要继续业务时，使用下表入口。新的业务尝试可能另计费。
+
+| 工作 | 封存所需状态 | 封存后的业务入口 |
+| --- | --- | --- |
+| Main | 原 loop 已进入 `RECOVERY_BLOCKED` | `POST /api/v1/session/resume` |
+| Task | 原 Execution 为 `FAILED`、`CANCELLED` 或 `EXPIRED` | 对账已有操作与效果后，另行发起 Task |
+| 普通摘要 | `FAILED` 且无 `next_attempt_at` | `POST /api/v1/session/compact` |
+| Settings 摘要 | 原 Settings 应用为 `FAILED` | `POST /api/v1/settings/applications/{id}/retry` |
+| 提取 | `FAILED`、无下次尝试且工作关联同一 `call_id` | `POST /api/v1/memory/extraction/retry` |
 
 ## 故障排查
 
@@ -142,9 +166,12 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | 核对 `SECRETARY_DATA`、`SECRETARY_MODE` 与 `core-endpoint.json` 属主及 `0600` 权限 |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | 检查 `GET /api/v1/memory`、模型预算配置与 PostgreSQL 检索水位，修复索引后重试维护 |
 | `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | 清除退役变量，检查五角色请求量、限制和重试档。通过 `GET /api/v1/diagnostics/overview` 核对各角色首档 |
-| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对模型与适配器实际支持的推理映射，移除独立思考 token 上限设置 |
-| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，从原运行环境核对冻结配置、调用槽位和供应商结果 |
-| `RECOVERY_BLOCKED` | 检查错误中的 checkpoint、ModelCall 与工具回执，通过 `POST /api/v1/session/resume` 恢复 |
+| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对[模型与适配器的推理映射](memory-and-prompts.md#容量与配置)，移除独立思考 token 上限设置 |
+| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，按原运行版本核对冻结配置、调用槽位与 Main 布局 |
+| `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` | 保留原调用并核对供应商证据，使用[当前运行环境的 owner 处置](#结果未明的模型调用) |
+| `MAINTENANCE_OWNER_REQUIRED` | 核对本机 owner 身份与 `GET /api/v1/core` 返回的数据域 |
+| `MODEL_CALL_CONFLICT` / `MAINTENANCE_REQUEST_CONFLICT` | 重读活动工作状态、调用版本、请求摘要与原处置回执。同意图重试沿用原 `request_id` 与请求体 |
+| `RECOVERY_BLOCKED` | 检查 checkpoint、ModelCall 与工具回执。处理结果未明的调用后，再从 `POST /api/v1/session/resume` 恢复 |
 | `RESULT_UNKNOWN` | 对文件写入执行 `verify-write`，其余外部效果按实证调用 `resolve`，待进程确认停止后收束 |
 | Settings `BLOCKED` | 使用与未完成应用匹配的运行配置重试或恢复草稿 |
 | `RESYNC_REQUIRED` | 重新获取 `sync/cursor` 并全量刷新资源，在途命令按原 `request_id` 对账 |

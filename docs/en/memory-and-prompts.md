@@ -214,6 +214,8 @@ Request amounts and role ceilings are positive safe integers. Presence of any re
 
 The DeepSeek Chat Completions path maps `low` to `thinking.type=enabled` and `reasoning_effort=low`. It maps `off` to `thinking.type=disabled` with the effort field omitted. After adapter transformation, Core still validates the model, single output ceiling, reasoning parameters, attachments, and actual capacity.
 
+DeepSeek requires `thinkingLevelMap.low="low"` in the current model catalog to use `low`. The pinned catalog provides it for the default `deepseek/deepseek-flash`. The `deepseek/deepseek-v4-pro` entry has a null `low` mapping, so it is unsupported for roles that require `low`. An unmapped default `low` fails startup with `BUDGET_REASONING_MAPPING_UNSUPPORTED`. An explicit `low` fails with `BUDGET_REASONING_UNSUPPORTED`. For models with an `off` mapping, set `SECRETARY_<ROLE>_REASONING=off` for each affected role.
+
 The selected tier's requested amount is narrowed in order by the role ceiling, model ceiling, half-window cap for Summary or Alignment, any smaller business limit, and the Pi context clamp. Summary packs at retry-tier capacity and sends at the tier for the actual attempt. `openai-responses` requires at least 16 generation tokens. Usable input is `min(effective window − final generation allowance, input limit or effective window) − tool growth reserve − safety margin`. With an empty effective tool set, there is no tool growth reserve. Input accounting includes rendered tools, attachments, and any applicable World reserve.
 
 This example sets Main's initial request and role ceiling to 8192 and configures both Summary tiers independently. Task uses its own defaults.

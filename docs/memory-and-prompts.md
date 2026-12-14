@@ -210,6 +210,8 @@ RFC 的 `CheckEvidence.event_id` 可显式传入 `memory_read(source=log,event_i
 
 DeepSeek Chat Completions 路径的 `low` 对应 `thinking.type=enabled` 和 `reasoning_effort=low`。`off` 对应 `thinking.type=disabled` 并省略 effort。适配器转换后仍会校验模型、唯一输出上限、推理参数、附件及实际容量。
 
+DeepSeek 的 `low` 需要当前模型目录显式提供 `thinkingLevelMap.low="low"`。固定目录的默认 `deepseek/deepseek-flash` 提供该映射，`deepseek/deepseek-v4-pro` 的 `low` 为 null，因而无法用于要求 `low` 的角色。默认 `low` 无映射时启动报 `BUDGET_REASONING_MAPPING_UNSUPPORTED`，显式设置 `low` 时启动报 `BUDGET_REASONING_UNSUPPORTED`。对于可映射 `off` 的模型，可以设置对应的 `SECRETARY_<ROLE>_REASONING=off`。
+
 最终额度从所选档原请求依次按角色上限、模型上限、摘要或对齐半窗限制、较窄业务限制和 Pi 夹限收窄。Summary 使用重试档可用额度装箱，按实际尝试发送首档或重试档。`openai-responses` 要求至少 16 个生成 token。可用输入为 `min(有效窗口 − 最终生成量, 输入上限或有效窗口) − 工具增长预留 − 安全余量`。实际工具集合为空时不扣工具增长预留。输入计量仍包含已渲染工具、附件及适用的 World 预留。
 
 以下示例将 Main 的首档请求量与角色上限都设为 8192，并为 Summary 独立指定两档。Task 沿用自身默认值。

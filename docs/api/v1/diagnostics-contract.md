@@ -25,6 +25,8 @@ GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 
 调用分页支持 `role`、`purpose`、`execution_id`、`loop_id`，每页最多 200 条。游标绑定过滤条件、会话与首屏调用集合边界；新增调用不会使游标失效，各页按自身水位报告该集合的最新状态。边界损坏或过滤改变返回 `STALE_OR_INVALID_CURSOR`。请求原文只留在私有 CAS，API 仅返回引用、统计与 hash，不提供原文下载路由。
 
+调用列表和详情可为新策略下结果未明的 Main、Task、Summary 或 Extraction 返回 `outcome_unknown`，包括已封存的调用。`expected_call_revision` 和 `request_sha256` 对应当前调用修订与存档请求摘要。`abandonment_operation_id` 为已提交的封存 Operation ID，尚无处置时为 null。owner 命令的前置条件见[运维说明](../../operations.md#结果未明的模型调用)。
+
 ## 容量与 usage
 
 概览对 Main、Task、Summary、Extraction 和 Alignment 分别提供首档空输入试算。调用 `budget` 提供目录窗口与输出上限、有效窗口、可用输入及各项预留。`requested_output_tokens` 保留选中档的原请求，`effective_output_tokens` 是收窄后的额度。

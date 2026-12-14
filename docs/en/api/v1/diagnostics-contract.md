@@ -29,6 +29,8 @@ GET /api/v1/diagnostics/alignment?view=jobs|sweeps|findings
 
 Call pagination supports `role`, `purpose`, `execution_id`, and `loop_id`, with at most 200 calls per page. Cursors bind filters, session identity, and the first page’s call-set boundary; appended calls do not invalidate them. Each page reports current states within that finite set at its own watermark. Invalid boundaries or changed filters return `STALE_OR_INVALID_CURSOR`. Raw requests remain in private CAS; the API returns only references, statistics, and hashes, with no raw-body download route.
 
+Call list and detail can include `outcome_unknown` for Main, Task, Summary, or Extraction calls with unknown outcomes under the current policy, including abandoned calls. `expected_call_revision` and `request_sha256` identify the current call revision and stored request digest. `abandonment_operation_id` identifies the committed Operation and is null before disposition. See the [operations guide](../../operations.md#model-calls-with-unknown-outcomes) for the owner command's prerequisites.
+
 ## Capacity and usage
 
 Overview estimates the initial tier with empty input for Main, Task, Summary, Extraction, and Alignment separately. Call `budget` reports the catalog window and output limit, effective window, usable input, and reserves. `requested_output_tokens` retains the selected tier's original request. `effective_output_tokens` records the narrowed allowance.
