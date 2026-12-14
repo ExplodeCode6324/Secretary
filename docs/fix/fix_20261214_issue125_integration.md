@@ -54,6 +54,8 @@ Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的
 
 Master 已授权实施，C1 可本地执行。后续仍按上述顺序逐包验收。文档检查、两仓候选 CI、实施后准确 HEAD 独立复核和 Master 终审尚未完成，正式跑批与评分继续关闭。
 
+[C1/C2 实施与本地验证](evidence/issue125-integration/p5-core.md)记录逐笔历史对照、首错及生命周期回归。候选冻结以同一干净提交的私有回执为准。
+
 ## P4 · 共同窗口与原生恢复（R5 计划通过）
 
 2026-12-14 · Core `c9b6a988172ec8b435a9ca8bdeaea06734b8b112` · benchmark `1cd4be83ef76d72d1fe32c6a5a8ff3f2bc02900a` + `a0193553f61ebfe9a96eacc390f7ef97c3a6d83d` · `codex/benchmark8-p4-window` → `main`

@@ -54,6 +54,8 @@ Adopted the recommendation to expand the actual candidate test manifest and repo
 
 Master authorized implementation. Local C1 may proceed, followed by package acceptance in the sequence above. Documentation checks, both candidate CI runs, independent implementation review on exact heads and Master's final approval remain pending. Formal execution and grading remain closed.
 
+[C1/C2 implementation and local validation](evidence/issue125-integration/p5-core.md) records each historical comparison, first failures and lifecycle regressions. The private receipts on the same clean commit govern the candidate freeze.
+
 ## P4 · Common window and native recovery, R5 plan passed
 
 2026-12-14 · Core `c9b6a988172ec8b435a9ca8bdeaea06734b8b112` · benchmark `1cd4be83ef76d72d1fe32c6a5a8ff3f2bc02900a` + `a0193553f61ebfe9a96eacc390f7ef97c3a6d83d` · `codex/benchmark8-p4-window` → `main`
