@@ -61,7 +61,7 @@ assert.deepEqual(
   admission,
   "CONTROLLER_REQUIRED",
 );
-const { snapshot, requests } = verify(dir, token);
+const { snapshot, requests, approval } = verify(dir, token);
 const {
   scenario,
   script,
@@ -131,6 +131,7 @@ const driver = capture({
   during: async (role) => hook?.(role),
   key: live ? credential() : undefined,
   window: snapshot.window,
+  expectedVersion: approval?.probe?.returnedVersion,
   beforeSend: () => beforeSend(dir, token, snapshot),
   simulate: fixture?.fixture,
 });

@@ -9,6 +9,7 @@ import {
 } from "../../../src/pi_secretary/src/budget.ts";
 import { digest, read, seal, manifest } from "../issue145/common.ts";
 import { freeze, verify } from "./control.ts";
+import { serviceMetadata } from "./wire.ts";
 import { report } from "./report.ts";
 import { generation } from "./generation.ts";
 import { exposureBeforeRead } from "./cold.ts";
@@ -255,4 +256,117 @@ test("pointer, retained answer, visible target and complete row are separate obs
   assert(!scan("H-73003 Q8M-317").row);
   assert(scan(input).row);
   assert(!scan(input).pointerOnly);
+});
+
+test("W binds the private pair, stock exclusions, same candidate and workload capacity", async () => {
+  const { checkSelection, checkApproval, checkCapacity, campaign } =
+    await import("./selection.ts");
+  const core = "1".repeat(40),
+    benchmark = "2".repeat(40);
+  const record = {
+    version: campaign,
+    purpose: "W",
+    track: "private",
+    run: "pair-fixture",
+    core,
+    benchmark,
+    configuration: digest(matrix(100000)),
+    window: 100000,
+    variant: "original",
+    servedVersion: "UNKNOWN",
+    materials: digest("materials"),
+    opportunities: digest("opportunities"),
+    decision: digest("decision"),
+    evidence: { secretary: digest("source"), prokbot: digest("control") },
+    excluded: [],
+    coreCapacity: { label: "positive", closed: digest("closed") },
+  };
+  assert.equal(checkSelection(record, core), 100000);
+  const excluded = windows.map((window) => ({
+    window,
+    reason: "unverified",
+    evidence: digest(window),
+  }));
+  checkSelection({ ...record, variant: "native-budget-v1", excluded }, core);
+  for (const change of [
+    { purpose: "F" },
+    { version: profile },
+    { track: "public" },
+    { core: benchmark },
+    { benchmark: "dirty" },
+    { run: "../run" },
+    { window: 64000 },
+    { variant: "native-budget-v1" },
+    { variant: "native-budget-v1", excluded: excluded.toReversed() },
+    { evidence: { ...record.evidence, pi: digest("other") } },
+    { evidence: { secretary: digest("one") } },
+    { evidence: { ...record.evidence, secretary: record.evidence.prokbot } },
+    { coreCapacity: null },
+    { opportunities: "" },
+    { inputs: digest("other") },
+  ])
+    assert.throws(() => checkSelection({ ...record, ...change }, core));
+  const selectionHash = digest(record);
+  const approval = {
+    selection: record,
+    benchmark,
+    selectionHash,
+    probe: { selection: selectionHash, benchmark },
+  };
+  const snapshot = {
+    head: core,
+    window: 100000,
+    scenario: "cold",
+    configuration: record.configuration,
+  };
+  checkApproval(snapshot, approval);
+  assert.throws(() =>
+    checkApproval(snapshot, {
+      ...approval,
+      probe: { ...approval.probe, selection: digest("other") },
+    }),
+  );
+  assert.throws(() =>
+    checkApproval(snapshot, {
+      ...approval,
+      selection: { ...record, run: "other" },
+    }),
+  );
+  const result = {
+    ...snapshot,
+    status: "FIXTURE_ONLY",
+    profile: integration,
+    live: false,
+    projection: { actualBoundaries: [12, 34] },
+    starts: [{}, {}],
+    gap: [],
+  };
+  checkCapacity(record, result);
+  for (const change of [
+    { live: true },
+    { window: 64000 },
+    { head: benchmark },
+    { scenario: "task" },
+    { status: "INCOMPLETE" },
+    { gap: [{}] },
+    { starts: [{}] },
+    { projection: { actualBoundaries: [12] } },
+  ])
+    assert.throws(
+      () => checkCapacity(record, { ...result, ...change }),
+      /W_CORE_CAPACITY/,
+    );
+});
+
+test("model version is never inferred from the stream fingerprint", () => {
+  const data = (version?: string) =>
+    "data: " +
+    JSON.stringify({ model_version: version, system_fingerprint: "routing" });
+  assert.deepEqual(serviceMetadata(data()), {
+    returnedVersion: "UNKNOWN",
+    serviceFingerprints: ["routing"],
+  });
+  assert.equal(serviceMetadata(data("one"), "one").returnedVersion, "one");
+  for (const raw of [data(), data("two"), data("one") + "\n" + data("two")])
+    assert.throws(() => serviceMetadata(raw, "one"), /SERVICE_VERSION_DRIFT/);
 });

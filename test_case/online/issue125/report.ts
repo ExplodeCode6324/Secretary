@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
-import { audit, verifyThinking, parse } from "./wire.ts";
+import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
 import {
   endpoint,
   integration,
@@ -24,6 +24,7 @@ import {
 import { generation } from "./generation.ts";
 import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
+import { checkApproval } from "./selection.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
@@ -167,12 +168,10 @@ function cold(
               ...j
                 .latest("WorldAssertion", seq)
                 .filter((a) => a.status === "LIVE"),
-              ...j
-                .latest("Consciousness", seq)
-                .map((cs) => ({
-                  items: cs.items,
-                  commitments: cs.commitments,
-                })),
+              ...j.latest("Consciousness", seq).map((cs) => ({
+                items: cs.items,
+                commitments: cs.commitments,
+              })),
             ]
           : undefined,
       });
@@ -585,6 +584,8 @@ export function report(dir: string, sha: string) {
   if (current) {
     if (window !== undefined) {
       admitIntegration(snapshot.scenario, snapshot.live, snapshot.quick);
+      if (snapshot.live) checkApproval(snapshot, freeze.approval);
+      else assert.equal(freeze.approval, null);
       assert.equal(snapshot.configuration, digest(matrix(window)));
     } else admit(snapshot.scenario, snapshot.live, snapshot.quick);
     assert.deepEqual(snapshot.script, plan(snapshot.scenario));
@@ -606,6 +607,14 @@ export function report(dir: string, sha: string) {
     head: snapshot.head,
     ...(current ? { profile: snapshot.profile } : {}),
     ...(second ? { window, configuration: snapshot.configuration } : {}),
+    ...(second && snapshot.live
+      ? {
+          campaign: freeze.approval.selection.version,
+          windowRun: freeze.approval.selection.run,
+          windowReceipt: freeze.approval.selectionHash,
+          variant: freeze.approval.selection.variant,
+        }
+      : {}),
     token: closed.token,
     scenario: snapshot.scenario,
     live: snapshot.live,
@@ -862,9 +871,15 @@ export function report(dir: string, sha: string) {
         ),
       );
   }
+  let expectedVersion =
+    second && snapshot.live ? freeze.approval.probe.returnedVersion : "UNKNOWN";
   const metrics = ledger.map((call) => {
     const { q, r, payload, body, diagnosis } = call;
     const u = r.parsed.usage;
+    const service = second
+      ? serviceMetadata(r.wire, expectedVersion)
+      : undefined;
+    if (service) expectedVersion = service.returnedVersion;
     const [prompt, cached, completion, reasoning] = current
       ? [
           r.observation.counts.prompt,
@@ -895,6 +910,19 @@ export function report(dir: string, sha: string) {
       estimated: q.budget.estimated_tokens,
       budget: q.budget,
       model: r.parsed.model,
+      ...(second
+        ? {
+            ...service,
+            countMethod: q.budget.count_method,
+            countSource: q.budget.count_source,
+            estimatedHeadroom:
+              q.budget.usable_input_tokens - q.budget.estimated_tokens,
+            providerHeadroom:
+              !snapshot.live || prompt === null
+                ? null
+                : q.budget.usable_input_tokens - prompt,
+          }
+        : {}),
       ids: r.parsed.ids,
       billing: u?.opencode?.billing_source ?? "UNKNOWN",
       listCost: u?.opencode?.list_cost ?? null,

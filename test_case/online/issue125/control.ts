@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { checkSelection, checkApproval } from "./selection.ts";
 import { randomUUID } from "node:crypto";
 import { deploymentGuard, repository, noLinks } from "../benchmark/io.ts";
 import {
@@ -149,10 +150,6 @@ export function billing(file: string) {
     reason: raw.reason ?? null,
   };
 }
-// Live dispatch stays closed until W has its own reviewed, versioned receipt.
-export function checkSelection(_selection: unknown, _head: string): Window {
-  throw Error("W_REVISION_PENDING");
-}
 export function selected(file: string, sha: string) {
   const record = read(privateFile(path.resolve(file)));
   assert.equal(digest(record), sha, "W_RECEIPT_DRIFT");
@@ -265,7 +262,10 @@ export function freeze(
   window: Window = 100000,
 ) {
   const snapshot = build(scenario, live, quick, window);
-  if (live) checkApproval(snapshot, approval);
+  if (live) {
+    assert(approval);
+    checkApproval(snapshot, approval);
+  }
   if (live) assert.equal(location(path.basename(dir)), dir);
   const value = {
     snapshot,
@@ -280,19 +280,6 @@ export function freeze(
   seal(dir + "/expected.json", oracle(scenario));
   seal(dir + "/freeze.json", value);
   return digest(value);
-}
-function checkApproval(snapshot: any, approval: any) {
-  assert.equal(
-    checkSelection(approval.selection, snapshot.head),
-    snapshot.window,
-  );
-  assert.equal(approval.benchmark, approval.selection.benchmark);
-  if (snapshot.scenario !== "probe")
-    assert.equal(
-      approval.probe?.selection,
-      digest(approval.selection),
-      "DIFFERENT_PROBE_WINDOW",
-    );
 }
 export function verify(dir: string, token: string) {
   const data = read(privateFile(dir + "/freeze.json"));

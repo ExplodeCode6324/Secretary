@@ -53,6 +53,36 @@ export function verifyThinking(
     assert.equal(body.reasoning_effort, "low");
   }
 }
+// model_version is distinct from a routing fingerprint and the public name.
+// Keep legacy parse() unchanged for byte-for-byte historical observations.
+export function serviceMetadata(wire: string, expectedVersion = "UNKNOWN") {
+  const versions = new Set<string>();
+  const fingerprints = new Set<string>();
+  for (const line of wire.split(/\r?\n/)) {
+    if (!line.startsWith("data:") || line.slice(5).trim() === "[DONE]")
+      continue;
+    const frame = JSON.parse(line.slice(5));
+    if (frame.model_version != null) {
+      assert(
+        typeof frame.model_version === "string" && frame.model_version.trim(),
+        "INVALID_SERVICE_VERSION",
+      );
+      versions.add(frame.model_version);
+    }
+    if (
+      typeof frame.system_fingerprint === "string" &&
+      frame.system_fingerprint
+    )
+      fingerprints.add(frame.system_fingerprint);
+  }
+  const returnedVersion = [...versions][0] ?? "UNKNOWN";
+  assert(
+    versions.size <= 1 &&
+      (expectedVersion === "UNKNOWN" || returnedVersion === expectedVersion),
+    "SERVICE_VERSION_DRIFT",
+  );
+  return { returnedVersion, serviceFingerprints: [...fingerprints] };
+}
 export function parse(wire: string, disabled = false) {
   const data = wire
     .split(/\r?\n/)
@@ -272,6 +302,7 @@ export function capture(args: {
   key?: string;
   window?: Window;
   beforeSend?: () => void;
+  expectedVersion?: string;
   simulate?: typeof fixture;
 }) {
   const selected = args.window === undefined ? profile : integration;
@@ -294,6 +325,14 @@ export function capture(args: {
   const slots = new Set(saved.map((x) => x.q.call.logical_key));
   const business = new Set(saved.map((x) => x.q.call.request_slot_id));
   const responseIDs = new Set(saved.flatMap(({ r }) => r.parsed.ids));
+  let expectedVersion = args.expectedVersion ?? "UNKNOWN";
+  if (selected === integration)
+    for (const { r } of saved) {
+      expectedVersion = serviceMetadata(
+        r.wire,
+        expectedVersion,
+      ).returnedVersion;
+    }
   // Product admission permits partial checks. The independent final oracle
   // still requires full coverage and both VERIFIED results.
   const check = guard({ allowPartial: true }),
@@ -456,6 +495,17 @@ export function capture(args: {
         assert.equal(http, 200);
         const parsed = parse(wire, role === "alignment");
         const observed = observation(wire, role === "alignment");
+        if (selected === integration) {
+          expectedVersion = serviceMetadata(
+            wire,
+            expectedVersion,
+          ).returnedVersion;
+          if (args.key && observed.counts.prompt !== null)
+            assert(
+              observed.counts.prompt < request.budget.usable_input_tokens,
+              "PROVIDER_INPUT_HEADROOM",
+            );
+        }
         for (const id of parsed.ids) {
           assert(!responseIDs.has(id), "REPLAYED_RESPONSE");
           responseIDs.add(id);

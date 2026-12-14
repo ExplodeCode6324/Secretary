@@ -30,6 +30,7 @@ import {
   asWindow,
   type Scenario,
 } from "./plan.ts";
+import { checkCapacity } from "./selection.ts";
 import { report } from "./report.ts";
 import { audit } from "./wire.ts";
 import { prepareResume, resumable } from "./recovery.ts";
@@ -130,7 +131,7 @@ async function execute(
     console.log(label, token, receipt.exit, digest(receipt));
   }
 }
-// Task is a supplement to a sealed live run only. Require the same K,
+// Task is a supplement to a sealed live run only. Require the same S,
 // benchmark reader, account, probe and a fresh post-run billing observation.
 function supplement(label: string, closed: string, probeReceipt: any) {
   const dir = location(label);
@@ -213,7 +214,11 @@ if (command === "matrix") {
   assert.equal(rest.length, value === "probe" ? 3 : value === "task" ? 7 : 5);
   const [bill, receipt, sha, probeLabel, probeHash, coldLabel, closed] = rest;
   const selection = selected(receipt, sha);
-  const { benchmark, window } = selection;
+  const { benchmark, window, coreCapacity } = selection;
+  checkCapacity(
+    selection,
+    report(location(coreCapacity.label), coreCapacity.closed),
+  );
   const dir = location(label, true);
   const before = billing(bill);
   const passed = value === "probe" ? null : approveProbe(probeLabel, probeHash);
@@ -239,6 +244,7 @@ if (command === "matrix") {
         source,
         benchmark,
         selection,
+        selectionHash: sha,
         key: hash(credential()),
         before,
         probe: passed,
@@ -260,6 +266,7 @@ if (command === "matrix") {
   assert.equal(digest(closed), value);
   const data = verify(dir, closed.token);
   assert(data.snapshot.live && data.snapshot.scenario !== "probe");
+  report(dir, value);
   const after = billing(rest[0]);
   assert.equal(after.identity, data.approval.before.identity);
   assert(Date.parse(after.at) >= Date.parse(closed.at));

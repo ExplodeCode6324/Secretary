@@ -10,7 +10,7 @@ import {
   verify,
 } from "./control.ts";
 import { model, endpoint } from "./plan.ts";
-import { parse } from "./wire.ts";
+import { parse, serviceMetadata } from "./wire.ts";
 import { observation } from "./generation.ts";
 
 function probeBody(text: string) {
@@ -73,6 +73,7 @@ export async function probe(dir: string, token: string) {
       wire,
       sha: hash(wire),
       parsed,
+      service: serviceMetadata(wire, data.approval.selection.servedVersion),
       observation: observation(wire),
       requestHash: digest(request),
     };
@@ -114,6 +115,10 @@ export function approveProbe(label: string, token: string, bill?: string) {
   assert.equal(r.http, 200);
   assert.equal(r.sha, hash(r.wire));
   assert.deepEqual(r.parsed, parse(r.wire));
+  assert.deepEqual(
+    r.service,
+    serviceMetadata(r.wire, data.approval.selection.servedVersion),
+  );
   assert.deepEqual(r.observation, observation(r.wire));
   assert(r.parsed.finish === "stop" && /^OK[.!]?$/i.test(r.parsed.text.trim()));
   const result = {
@@ -121,6 +126,7 @@ export function approveProbe(label: string, token: string, bill?: string) {
     label,
     identity: data.approval.before.identity,
     sha: digest(r),
+    returnedVersion: r.service.returnedVersion,
     benchmark: data.approval.benchmark,
     selection: digest(data.approval.selection),
   };
