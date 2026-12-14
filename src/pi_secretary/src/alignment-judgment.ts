@@ -286,7 +286,6 @@ export function planSegment(
   function fits(rows: SourceRead[]) {
     const budget = requestBudget(model, transcript(rows), {
       role: "alignment",
-      maxTokens,
     });
     return (
       budget.estimated_tokens + adapterReserve <= budget.usable_input_tokens
@@ -297,7 +296,6 @@ export function planSegment(
   while (ledger.length > (focus ? 1 : 0)) {
     const b = requestBudget(model, transcript([]), {
       role: "alignment",
-      maxTokens,
     });
     if (b.occupancy <= 0.55) break;
     ledger.pop();

@@ -402,6 +402,9 @@ export async function execute(
       ? this.store.read<AgentMessage[]>(saved.raw_context)
       : [];
   let display: { call: ModelCall; response: AssistantMessage } | undefined;
+  // Pi may rebuild the initial tool declaration. Resume the exact saved
+  // request once, then let ordinary continuations use the current transcript.
+  let frozen = recoveryRequest;
   const taskStream = durableStream(
     this.store,
     this.stream,
@@ -447,6 +450,10 @@ export async function execute(
     streamFn: async (...args) => {
       display = undefined;
       try {
+        if (frozen) {
+          args[1] = frozen;
+          frozen = null;
+        }
         return await taskStream(...args);
       } catch (error) {
         display = undefined;

@@ -70,7 +70,6 @@ export async function extractionRequest({
       consciousnessRevision,
       onPrepared,
       requestKey,
-      maxTokens: Math.min(model.maxTokens, 4096),
     },
   );
   let requested = false;

@@ -47,7 +47,6 @@ export function extractionFits(
     ],
     {
       role: "extraction",
-      maxTokens: Math.min(model.maxTokens, 4096),
       tools: [],
     },
   );

@@ -21,6 +21,8 @@ import type {
   Operation,
 } from "./contracts.ts";
 import { requestBudget, type BudgetRole } from "./budget.ts";
+import type { ProviderUsage } from "./provider-usage.ts";
+import type { DiagnosticsCall } from "./api/contracts.ts";
 import { observeUsage } from "./request-fingerprint.ts";
 import { ApiError } from "./api/protocol.ts";
 import { waitingKindOf } from "./execution-utils.ts";
@@ -35,6 +37,44 @@ type Payload = {
   evidence?: RequestEvidence;
   resident_input_ids?: string[];
 };
+function wireGeneration(
+  body: Record<string, unknown>,
+): DiagnosticsCall["wire_generation"] {
+  const fields = (
+    ["max_tokens", "max_completion_tokens", "max_output_tokens"] as const
+  ).filter((key) => Object.hasOwn(body, key));
+  const value = body[fields[0]];
+  if (
+    fields.length !== 1 ||
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1
+  )
+    return null;
+  const thinking = (body.thinking as { type?: unknown } | undefined)?.type;
+  const effort =
+    body.reasoning_effort ??
+    (body.reasoning as { effort?: unknown } | undefined)?.effort;
+  return {
+    output_field: fields[0],
+    output_tokens: value,
+    thinking_type:
+      thinking === "enabled" || thinking === "disabled" ? thinking : null,
+    reasoning_effort:
+      (
+        [
+          "none",
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max",
+        ] as const
+      ).find((level) => effort === level) ?? null,
+  };
+}
 type Projection = {
   mainRequests: { sequence: number; id: string | null }[];
   summaryOrder: string[];
@@ -220,9 +260,21 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
     return { ...common, ...maintenanceDiagnostics(app, q) };
   function callView(call: ModelCall) {
     const ctx = p.contexts.get(call.id)!,
-      payload = p.payloads.get(call.id);
+      linked = p.payloads.get(call.id),
+      payload = linked?.context_id === ctx.id ? linked : undefined;
+    let wire: DiagnosticsCall["wire_generation"] = null;
+    if (payload)
+      try {
+        wire = wireGeneration(store.read(payload.payload_ref));
+      } catch {}
     let response:
-      { usage?: unknown; secretary_raw_prompt_tokens?: number } | undefined;
+      | {
+          usage?: unknown;
+          stopReason?: DiagnosticsCall["stop_reason"];
+          secretary_raw_prompt_tokens?: number;
+          secretary_raw_usage?: ProviderUsage | null;
+        }
+      | undefined;
     if (call.response)
       try {
         response = store.read(call.response);
@@ -234,6 +286,8 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       response?.usage,
       call.state === "RESPONSE_SAVED",
       response?.secretary_raw_prompt_tokens,
+      response?.secretary_raw_usage ??
+        (ctx.request_budget?.generation_policy ? null : undefined),
     );
     const previous = payload?.evidence?.previous_call_id
       ? p.payloads.get(payload.evidence.previous_call_id)
@@ -270,8 +324,10 @@ export function diagnosticsQuery(app: App, route: string, q: URLSearchParams) {
       adapter_version: ctx.adapter_version,
       budget,
       usage,
+      wire_generation: wire,
+      stop_reason: response?.stopReason ?? null,
       cache: {
-        status: usage.status === "observed" ? "observed" : "unknown",
+        status: usage.cached_input_tokens !== null ? "observed" : "unknown",
         cached_input_tokens: usage.cached_input_tokens,
         uncached_input_tokens: usage.uncached_input_tokens,
       },

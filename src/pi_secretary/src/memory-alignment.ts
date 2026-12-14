@@ -315,8 +315,15 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
           throw new AlignmentStale("ALIGNMENT_RESPONSE_INCOMPLETE");
         return message;
       }
-      if (job.result_ref)
-        return checked(store.read<AssistantMessage>(job.result_ref));
+      const previous = job.replaces_id
+        ? store.get<AlignmentJob>("AlignmentJob", job.replaces_id)
+        : undefined;
+      const retry =
+        previous?.state === "STALE" &&
+        previous.result_ref &&
+        invalidAlignmentResponse(previous.last_error) &&
+        previous.selection_ref &&
+        previous.selection_ref.sha256 === job.selection_ref?.sha256;
       const prepared = (call: ModelCall) =>
         save({
           state: "JUDGING",
@@ -332,12 +339,14 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
         "ALIGNMENT",
         {
           role: "alignment",
-          maxTokens,
+          tier: retry ? "retry" : "initial",
+          maxTokens: job.call_id ? undefined : maxTokens,
           requestKey: job.id,
           resumeCallID: job.call_id ?? undefined,
           consciousnessRevision: job.base_revision,
-          onPrepared: prepared,
+          onPrepared: job.result_ref ? undefined : prepared,
           onSaved(call) {
+            if (job.result_ref) return;
             save({
               state: "VALIDATING",
               stage: "VALIDATE",
@@ -346,9 +355,7 @@ export async function runAlignment(host: Host, runner: AlignmentRunner) {
           },
         },
       );
-      const response = await stream(model, normalizeContext({ messages }), {
-        maxTokens,
-      });
+      const response = await stream(model, normalizeContext({ messages }));
       return checked(await response.result());
     },
   };

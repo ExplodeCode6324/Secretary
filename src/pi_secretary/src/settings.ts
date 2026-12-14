@@ -40,7 +40,12 @@ import {
   inputWindowConfig,
   type InputProjectionReceipt,
 } from "./input-projection.ts";
-import { budgetConfig } from "./budget.ts";
+import {
+  budgetConfig,
+  modelPolicy,
+  reasoningPolicy,
+  type BudgetRole,
+} from "./budget.ts";
 import { SUMMARY_POLICY } from "./summary.ts";
 const DRAFT_ID = "21b45476-750e-44ae-82f9-5b6f49a7377c";
 type Changes = {
@@ -61,33 +66,28 @@ export class Settings {
         policy_version: "settings-memory-v3",
         summary_policy: SUMMARY_POLICY,
         input_window: inputWindowConfig(),
-        main_budget: budgetConfig("main"),
-        task_budget: budgetConfig("task"),
-        summary_budget: budgetConfig("summary"),
-        extraction_budget: budgetConfig("extraction"),
-        model: [
-          host.model.id,
-          host.model.provider,
-          host.model.api,
-          host.model.baseUrl,
-          host.model.contextWindow,
-          host.model.maxTokens,
-        ],
-        task_model: [
-          host.scheduler.model.id,
-          host.scheduler.model.provider,
-          host.scheduler.model.api,
-          host.scheduler.model.baseUrl,
-          host.scheduler.model.contextWindow,
-          host.scheduler.model.maxTokens,
-        ],
+        memory_layout_version: 2,
+        budgets: (
+          ["main", "task", "summary", "extraction", "alignment"] as BudgetRole[]
+        ).map((role) => {
+          const config = budgetConfig(role);
+          return {
+            role,
+            config,
+            reasoning: reasoningPolicy(
+              role === "task" ? host.scheduler.model : host.model,
+              config,
+            ),
+          };
+        }),
+        model: modelPolicy(host.model),
+        task_model: modelPolicy(host.scheduler.model),
         base_prompt: hash(BASE_SYSTEM),
         task_prompt: hash(EXECUTOR_SYSTEM),
         runtime_options: [
           process.env.SECRETARY_MEMORY_UPDATE_TURNS ?? "8",
           process.env.SECRETARY_MEMORY_UPDATE_SECONDS ?? "60",
           process.env.SECRETARY_MEMORY_MIN_INTERVAL_SECONDS ?? "120",
-          process.env.SECRETARY_MAX_OUTPUT_TOKENS ?? "4096",
           process.env.SECRETARY_MAX_WORKERS ?? "2",
         ],
         world_policy: "world-store-v1",

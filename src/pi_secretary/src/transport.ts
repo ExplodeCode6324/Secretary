@@ -1,4 +1,4 @@
-import { providerPromptTokens } from "./provider-usage.ts";
+import { providerUsage, type ProviderUsage } from "./provider-usage.ts";
 import { previousRequestEvidence } from "./request-evidence-index.ts";
 import { residentInputIDs } from "./input-projection.ts";
 import { requestEvidence, type RequestEvidence } from "./request-evidence.ts";
@@ -12,11 +12,15 @@ import { putEvidence } from "./evidence.ts";
 import {
   effectiveTools,
   assertRequestBudget,
+  recoveredBudget,
+  modelPolicy,
   assertFinalPayload,
   requestBudget,
   type RequestBudget,
   type BudgetRole,
   streamBudgets,
+  streamHooks,
+  type StreamHooks,
   transcriptFingerprint,
 } from "./budget.ts";
 import { activitiesFor } from "./activity.ts";
@@ -26,7 +30,14 @@ import {
 } from "@earendil-works/pi-ai";
 import { previewsFor, type PreviewUpdate } from "./preview.ts";
 import type { StreamFn } from "./model.ts";
-import type { Scope, ModelCall, Context, AlignmentJob } from "./contracts.ts";
+import type {
+  Scope,
+  ModelCall,
+  Context,
+  AlignmentJob,
+  MainPromptSnapshot,
+  Session,
+} from "./contracts.ts";
 import { Store, base, now, revise, hash } from "./store.ts";
 import { saveContext } from "./context.ts";
 import {
@@ -74,6 +85,106 @@ function savedResponse(message: AssistantMessage) {
   replay.end(message);
   return replay;
 }
+type StreamContext = Parameters<StreamFn>[1];
+function transcript(context: StreamContext) {
+  return {
+    ...context,
+    messages: context.messages.map(({ timestamp, ...message }) => message),
+  };
+}
+function mismatch(callID: string): never {
+  throw Error("BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH:" + callID);
+}
+// A business slot is independent of the current policy. Look it up before
+// deriving a concrete key. Never reopen an unversioned slot for dispatch.
+function locateRequest(
+  store: Store,
+  model: Parameters<StreamFn>[0],
+  context: StreamContext,
+  scope: Scope,
+  loopID: string,
+  purpose: Context["purpose"],
+  role: BudgetRole,
+  generation: number,
+  requestKey?: string,
+  resume?: ModelCall,
+  sourceContextID?: string | null,
+) {
+  const base = { scope, loopID, purpose, generation };
+  const identity = requestKey ?? transcript(context);
+  const slot = hash(JSON.stringify({ ...base, identity }));
+  const body = hash(JSON.stringify(transcript(context)));
+  const logicalKey = (budget: RequestBudget) =>
+    hash(
+      JSON.stringify({
+        slot,
+        body,
+        policy: budget.policy_id,
+        maxTokens: budget.effective_output_tokens,
+      }),
+    );
+  let last: ModelCall | undefined;
+  let frozen: RequestBudget | undefined;
+  let saved: StreamContext | undefined;
+  for (const ctx of store.indexed<Context>("Context", "loop_id", [loopID])) {
+    if (ctx.capture_kind === "CHECKPOINT" || ctx.purpose !== purpose) continue;
+    const call = store.find<ModelCall>("ModelCall", ctx.call_id);
+    if (!call) continue; // The context commit can precede PREPARED.
+    const budget = ctx.request_budget;
+    if (
+      ctx.capture_kind !== "MODEL_REQUEST" ||
+      !budget ||
+      !call.logical_key ||
+      call.context_id !== ctx.id ||
+      !call.request_slot_id ||
+      !budget.generation_policy
+    )
+      mismatch(call.id);
+    if (call.request_slot_id !== slot) {
+      // Different chunks and retries share a maintenance loop. An unfinished
+      // transport, an explicit ID or the same checkpoint cannot be skipped.
+      if (
+        call.id === resume?.id ||
+        call.logical_key === logicalKey(budget) ||
+        call.state === "IN_FLIGHT" ||
+        call.state === "PREPARED" ||
+        purpose === "ALIGNMENT" ||
+        (!generation &&
+          sourceContextID &&
+          sourceContextID === ctx.source_context_id)
+      )
+        mismatch(call.id);
+      continue;
+    }
+    const request = store.read<StreamContext>(call.request);
+    if (
+      ctx.provider_profile !== model.id ||
+      ctx.adapter_version !== "pi-0.87.0" ||
+      ctx.session_id !== scope.session_id ||
+      ctx.execution_id !== scope.execution_id ||
+      JSON.stringify(call.scope) !== JSON.stringify(scope) ||
+      budget.role !== role ||
+      call.logical_key !== logicalKey(budget) ||
+      call.transport_attempt !== (last?.transport_attempt ?? 0) + 1 ||
+      (last &&
+        (last.logical_key !== call.logical_key ||
+          last.request.sha256 !== call.request.sha256 ||
+          last.failure_kind !== "TRANSIENT" ||
+          !last.retry_at)) ||
+      hash(JSON.stringify(transcript(request))) !== body ||
+      JSON.stringify(store.read(ctx.raw_context)) !==
+        JSON.stringify(request.messages) ||
+      (call.state === "RESPONSE_SAVED" && !call.response)
+    )
+      mismatch(call.id);
+    last = call;
+    frozen = budget;
+    saved = request;
+  }
+  if (resume && last?.id !== resume.id) mismatch(resume.id);
+  return { slot, logicalKey, last, frozen, saved };
+}
+
 // No stream, including one containing tool calls, reaches Agent before durable success.
 export function durableStream(
   store: Store,
@@ -94,6 +205,7 @@ export function durableStream(
     ) => void;
     attemptID?: string;
     maxTokens?: number;
+    tier?: "initial" | "retry";
     requestKey?: string;
     resumeCallID?: string;
     generation?: number;
@@ -121,7 +233,14 @@ export function durableStream(
         !resume.logical_key
       )
         throw Error("MODEL_RECOVERY_IDENTITY_MISMATCH");
-      context = store.read<Parameters<StreamFn>[1]>(resume.request);
+      const stored = store.read<StreamContext>(resume.request);
+      if (
+        context.messages.length &&
+        JSON.stringify(transcript(context)) !==
+          JSON.stringify(transcript(stored))
+      )
+        mismatch(resume.id);
+      context = stored;
     }
     if (
       purpose === "ALIGNMENT" &&
@@ -142,75 +261,95 @@ export function durableStream(
     };
     if (++count > 20) throw Error("MODEL_CALL_LIMIT");
     const requestMetadata = metadata.requestMetadata?.();
-    const frozenBudget = resume
-      ? store.get<Context>("Context", resume.context_id).request_budget
-      : undefined;
+    const role =
+      metadata.role ??
+      (purpose === "ALIGNMENT"
+        ? "alignment"
+        : purpose === "TASK"
+          ? "task"
+          : purpose === "COMPACTION"
+            ? "summary"
+            : "main");
+    if (
+      (purpose === "MAIN" && role !== "main") ||
+      (purpose === "TASK" && role !== "task") ||
+      (purpose === "COMPACTION" && role !== "summary" && role !== "extraction")
+    )
+      throw Error("BUDGET_ROLE_MISMATCH");
+    const snapshot =
+      purpose === "MAIN"
+        ? store.find<MainPromptSnapshot>("MainPromptSnapshot", loopID)
+        : undefined;
+    if (
+      snapshot &&
+      (snapshot.session_id !== scope.session_id ||
+        snapshot.memory_layout_version !== 2)
+    )
+      throw Error("BUDGET_MAIN_SNAPSHOT_MISMATCH");
     const budgetOptions = {
       baseline,
-      role:
-        metadata.role ??
-        (purpose === "ALIGNMENT"
-          ? ("alignment" as const)
-          : purpose === "TASK"
-            ? ("task" as const)
-            : purpose === "COMPACTION"
-              ? ("summary" as const)
-              : ("main" as const)),
-      maxTokens:
-        frozenBudget?.effective_output_tokens ??
-        metadata.maxTokens ??
-        options?.maxTokens,
+      role,
+      tier: metadata.tier,
+      maxTokens: metadata.maxTokens ?? options?.maxTokens,
     };
-    let budget: RequestBudget;
-    try {
-      budget = assertRequestBudget(model, context.messages, budgetOptions);
-    } catch (error) {
-      let diagnostic: RequestBudget | undefined;
-      try {
-        diagnostic = requestBudget(model, context.messages, budgetOptions);
-      } catch {}
-      store.commit(
-        [],
-        [
-          store.event(
-            "model.capacity_blocked",
-            {
-              loop_id: loopID,
-              purpose,
-              model: model.id,
-              provider: model.provider,
-              api: model.api,
-              request_ref: putEvidence(store, context),
-              request_budget: diagnostic ?? null,
-              source_context_id: requestMetadata?.sourceContextID ?? null,
-              error: String(error),
-              sent: false,
-            },
-            scope,
-          ),
-        ],
-      );
-      throw error;
-    }
-    // Agent-created prompt timestamps change on recovery; content and position do not.
-    const key = hash(
-      JSON.stringify({
-        scope,
-        loopID,
-        purpose,
-        generation: metadata.generation ?? 0,
-        model: [model.provider, model.api, model.id, model.baseUrl],
-        identity: metadata.requestKey ?? {
-          ...context,
-          messages: context.messages.map(({ timestamp, ...m }) => m),
-        },
-        maxTokens: budget.effective_output_tokens,
-      }),
+    const located = locateRequest(
+      store,
+      model,
+      context,
+      scope,
+      loopID,
+      purpose,
+      role,
+      metadata.generation ?? 0,
+      metadata.requestKey,
+      resume ?? undefined,
+      requestMetadata?.sourceContextID,
     );
-    if (resume && key !== resume.logical_key)
-      throw Error("MODEL_RECOVERY_IDENTITY_MISMATCH");
-    const prior = store.modelCallsFor(key);
-    let last = prior.at(-1);
+    let last = located.last;
+    let budget: RequestBudget;
+    if (last) {
+      baseline = undefined;
+      context = located.saved!;
+      budget = recoveredBudget(
+        model,
+        context.messages,
+        budgetOptions,
+        located.frozen!,
+        last.state === "RESPONSE_SAVED",
+      );
+    } else
+      try {
+        budget = assertRequestBudget(model, context.messages, budgetOptions);
+      } catch (error) {
+        let diagnostic: RequestBudget | undefined;
+        try {
+          diagnostic = requestBudget(model, context.messages, budgetOptions);
+        } catch {}
+        store.commit(
+          [],
+          [
+            store.event(
+              "model.capacity_blocked",
+              {
+                loop_id: loopID,
+                purpose,
+                model: model.id,
+                provider: model.provider,
+                api: model.api,
+                request_ref: putEvidence(store, context),
+                request_budget: diagnostic ?? null,
+                source_context_id: requestMetadata?.sourceContextID ?? null,
+                error: String(error),
+                sent: false,
+              },
+              scope,
+            ),
+          ],
+        );
+        throw error;
+      }
+    const key = located.logicalKey(budget);
+    const identity = JSON.stringify(modelPolicy(model));
     const guidanceCutoff = resume
       ? resume.guidance_cutoff
       : last
@@ -242,17 +381,19 @@ export function durableStream(
       });
       observe({ type: "saved", id: last.id });
       const stored = store.read<
-        AssistantMessage & { secretary_raw_prompt_tokens?: number }
+        AssistantMessage & {
+          secretary_raw_prompt_tokens?: number;
+          secretary_raw_usage?: ProviderUsage | null;
+        }
       >(last.response);
-      const { secretary_raw_prompt_tokens: _hostUsage, ...response } = stored;
+      const {
+        secretary_raw_prompt_tokens: _hostPrompt,
+        secretary_raw_usage: _hostUsage,
+        ...response
+      } = stored;
       // Provider transcript replay excludes host-only diagnostic annotations.
       metadata.onSaved?.(last, response);
       return savedResponse(response);
-    }
-    // Frozen request bytes also retain the original existing-ledger snapshot on replay.
-    if (last) {
-      context = store.read<Parameters<StreamFn>[1]>(last.request);
-      budget = assertRequestBudget(model, context.messages, budgetOptions);
     }
     if (
       purpose === "ALIGNMENT" &&
@@ -260,6 +401,26 @@ export function durableStream(
         store.find<AlignmentJob>("AlignmentJob", loopID)?.replaced_by)
     )
       throw Error("ALIGNMENT_TRANSPORT_UNKNOWN");
+    if (snapshot && last) {
+      const session = store.get<Session>("Session", snapshot.session_id);
+      const source = requestMetadata?.sourceContextID;
+      if (
+        session.active_loop_id !== loopID ||
+        !source ||
+        source !== session.last_context_id ||
+        (session.model_retry_generation !== undefined &&
+          session.model_retry_generation !== (metadata.generation ?? 0))
+      )
+        throw Error("BUDGET_MAIN_CHECKPOINT_MISMATCH:" + last.id);
+    }
+    // A lost external dispatch has no proof of rejection or debit. Retain
+    // the call for reconciliation. Offline fixtures have no external effects.
+    if (
+      last?.state === "IN_FLIGHT" &&
+      (model.provider !== "fixture" ||
+        store.inFlightEpoch(last.id) === store.epoch)
+    )
+      throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
     if (last?.state === "IN_FLIGHT") {
       last = revise(last, {
         state: "INTERRUPTED",
@@ -272,6 +433,12 @@ export function durableStream(
       });
       store.commit([last]);
     }
+    if (
+      last?.failure_kind === "TRANSIENT" &&
+      !last.retry_at &&
+      last.transport_attempt < 3
+    )
+      throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
     const failure = (call: ModelCall) =>
       Error(
         `MODEL_TRANSPORT_${call.failure_kind ?? "LOCAL"}:${call.id}: ${call.error ?? "failed"}`,
@@ -305,6 +472,11 @@ export function durableStream(
           options?.signal,
         );
       options?.signal?.throwIfAborted();
+      if (last) {
+        const current = store.modelCallsFor(key).at(-1);
+        if (current?.id !== last.id || current.revision !== last.revision)
+          mismatch(last.id);
+      }
       const input =
         last?.state === "PREPARED"
           ? store.get<Context>("Context", last.context_id)
@@ -335,6 +507,7 @@ export function durableStream(
               scope,
               transport_attempt: attempt,
               logical_key: key,
+              request_slot_id: located.slot,
               ...(guidanceCutoff !== undefined
                 ? { guidance_cutoff: guidanceCutoff }
                 : {}),
@@ -427,12 +600,36 @@ export function durableStream(
         after: string | null = null,
         networkError: unknown;
       let refusal: Buffer | null = null;
-      let rawPrompt: number | undefined;
+      let raw: ProviderUsage | null = null;
+      const capture = new AbortController();
       let complete: AssistantMessage | undefined;
       let finalFingerprint: RequestFingerprint | undefined;
       try {
         signal.throwIfAborted();
+        if (identity !== JSON.stringify(modelPolicy(model)))
+          throw Error("CAPACITY_PAYLOAD_MODEL_CHANGED");
+        // A caller can reuse a TranscriptContext for multiple roles.
+        // Scope both weak maps to this attempt, including overlapping calls.
+        context = { ...context };
         streamBudgets.set(context, budget);
+        let observed = false;
+        const hooks: StreamHooks = {
+          capture(response) {
+            if (!response.ok || capture.signal.aborted || observed) return;
+            observed = true;
+            try {
+              void providerUsage(response.clone(), capture.signal)
+                .then((value) => {
+                  raw = value ?? null;
+                })
+                .catch(() => {});
+            } catch {} // An uncloneable stream is not a transport failure.
+          },
+        };
+        streamHooks.set(context, hooks);
+        // Every transport attempt starts from the original preflight. Wire
+        // measurements belong to its payload event, never its stored Context.
+        const wireBudget = { ...budget };
         const response = await Promise.race([
           Promise.resolve(
             stream(model, context, {
@@ -453,10 +650,7 @@ export function durableStream(
                   fetchStatus = status = response.status;
                   if (purpose === "ALIGNMENT" && response.status === 402)
                     refusal = await rejectionBytes(response);
-                  else
-                    void providerPromptTokens(response.clone(), (value) => {
-                      rawPrompt = value;
-                    });
+                  else hooks.capture(response);
                   after = response.headers.get("retry-after");
                   return response;
                 } catch (error) {
@@ -476,17 +670,44 @@ export function durableStream(
                 );
                 if (purpose === "ALIGNMENT") signal.throwIfAborted();
                 const final = changed === undefined ? payload : changed;
-                const facts = assertFinalPayload(
-                  actualModel,
-                  final,
-                  budget,
-                  context,
-                  baseline,
-                );
+                let facts;
+                try {
+                  if (identity !== JSON.stringify(modelPolicy(actualModel)))
+                    throw Error("CAPACITY_PAYLOAD_MODEL_CHANGED");
+                  facts = assertFinalPayload(
+                    actualModel,
+                    final,
+                    wireBudget,
+                    context,
+                    baseline,
+                  );
+                } catch (error) {
+                  store.commit(
+                    [],
+                    [
+                      store.event(
+                        "model.capacity_blocked",
+                        {
+                          stage: "final",
+                          loop_id: loopID,
+                          purpose,
+                          call_id: call.id,
+                          context_id: input.id,
+                          request_ref: call.request,
+                          request_budget: wireBudget,
+                          error: String(error),
+                          sent: false,
+                        },
+                        scope,
+                      ),
+                    ],
+                  );
+                  throw error;
+                }
                 finalFingerprint = requestFingerprint(
                   actualModel,
                   final,
-                  budget.policy_id,
+                  wireBudget.policy_id,
                 );
                 const previous = previousRequestEvidence(
                   store,
@@ -510,15 +731,15 @@ export function durableStream(
                         call_id: call.id,
                         context_id: input.id,
                         payload_ref: putEvidence(store, final),
-                        count_method: budget.count_method,
+                        count_method: wireBudget.count_method,
                         role: budgetOptions.role,
                         budget_override: {
-                          estimated_tokens: budget.estimated_tokens,
-                          occupancy: budget.occupancy,
-                          count_source: budget.count_source,
-                          fallback_reason: budget.fallback_reason,
-                          ...(budget.baseline_call_id
-                            ? { baseline_call_id: budget.baseline_call_id }
+                          estimated_tokens: wireBudget.estimated_tokens,
+                          occupancy: wireBudget.occupancy,
+                          count_source: wireBudget.count_source,
+                          fallback_reason: wireBudget.fallback_reason,
+                          ...(wireBudget.baseline_call_id
+                            ? { baseline_call_id: wireBudget.baseline_call_id }
                             : {}),
                         },
                         evidence,
@@ -538,6 +759,7 @@ export function durableStream(
                     ),
                   ],
                 );
+                hooks.payloadHash = hash(JSON.stringify(final));
                 return final;
               },
               sessionId: scope.execution_id ?? scope.session_id ?? loopID,
@@ -567,9 +789,7 @@ export function durableStream(
               state: "RESPONSE_SAVED",
               response: store.put({
                 ...complete,
-                ...(rawPrompt !== undefined
-                  ? { secretary_raw_prompt_tokens: rawPrompt }
-                  : {}),
+                secretary_raw_usage: raw,
               }),
               completed_at: now(),
               error: null,
@@ -582,10 +802,10 @@ export function durableStream(
             },
           ],
         );
-        const observation = observeUsage(complete.usage, true, rawPrompt);
+        const observation = observeUsage(complete.usage, true, undefined, raw);
         baseline =
           finalFingerprint &&
-          rawPrompt !== undefined &&
+          observation.validation === "provider_prompt_checked" &&
           observation.prompt_tokens !== null
             ? {
                 fingerprint: finalFingerprint,
@@ -631,6 +851,15 @@ export function durableStream(
         const rejection =
           Number.isInteger(code) && code >= 400 && code <= 599 ? code : null;
         const witnessed = rejection !== null && rejection === fetchStatus;
+        // A dropped stream is not a refusal. Only an empty, witnessed
+        // rejection can be automatically retried against an external endpoint.
+        const unresolved =
+          kind === "TRANSIENT" &&
+          (purpose === "ALIGNMENT" || model.provider !== "fixture") &&
+          (!witnessed ||
+            !!networkError ||
+            signal.aborted ||
+            (complete && !emptyRefusal(complete)));
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,
@@ -656,15 +885,7 @@ export function durableStream(
               }
             : {}),
           retry_at:
-            kind === "TRANSIENT" &&
-            attempt < 3 &&
-            // An interrupted 2xx stream or unknown network outcome may have
-            // been billed. Only retry a confirmed transient rejection.
-            (purpose !== "ALIGNMENT" ||
-              (witnessed &&
-                !networkError &&
-                !signal.aborted &&
-                (!complete || emptyRefusal(complete))))
+            kind === "TRANSIENT" && attempt < 3 && !unresolved
               ? new Date(
                   retryNow(store) +
                     Math.max(
@@ -687,6 +908,8 @@ export function durableStream(
           );
         } catch {}
         if (purpose === "ALIGNMENT") throw failure(last);
+        if (unresolved)
+          throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
         if (kind !== "TRANSIENT" || attempt === 3) {
           if (
             complete &&
@@ -711,6 +934,9 @@ export function durableStream(
           throw failure(last);
         }
       } finally {
+        capture.abort();
+        streamHooks.delete(context);
+        streamBudgets.delete(context);
         signal.removeEventListener("abort", onAbort);
       }
     }
