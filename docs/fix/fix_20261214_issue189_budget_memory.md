@@ -2,7 +2,7 @@
 
 2026-12-14 HKT · [English plan](fix_20261214_issue189_budget_memory.en.md) · [验收条件](https://github.com/ExplodeCode6324/Secretary/issues/189) · [#125 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7685867951) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [本轮记录](#交付与恢复) · [R1 与处置](evidence/issue189-budget-memory/plan-review.md)
 
-> **实施期间最新决定（2026-12-14 HKT）** Master 指定完成后只使用新配置。移除旧请求量变量及旧在途发送兼容，现役 #7 reader 采用单一新策略，历史数据与证据依原版本保留。下文保留 R2 所审方案，兼容相关条款以[本轮决定和 I1 交接](evidence/issue189-budget-memory/decision.md)为准。阶段 C 实测待办。
+> **实施期间最新决定（2026-12-14 HKT）** Master 指定完成后只使用新配置。移除旧请求量变量及旧在途发送兼容，现役 #7 reader 采用单一新策略，历史数据与证据依原版本保留。下文保留 R2 所审方案，兼容相关条款以[本轮决定和 I1 交接](evidence/issue189-budget-memory/decision.md)为准。当前进度见[本地 PR 与交接](evidence/issue189-budget-memory/local-pr.md)。
 
 ## 起点与边界
 
@@ -118,3 +118,7 @@ A 用表驱动正反例覆盖五角色覆盖与继承、单改上限、预检边
 本轮记录放 `docs/fix/evidence/issue189-budget-memory/` 并双向回链。P 仅交计划、索引与复核记录。R1 要求修改，修订待回审，尚无实施、功能与实测或 CI 结论。D 对照 issue 九项依次列五角色配置、最终参数与物理边界、校准与真实输出、唯一布局、身份和恢复、前缀与用量、容量退出与回源、消费者兼容、文档与交接。逐项给出证据、失败、未测和风险。记录 K 完整 SHA、源码树、依赖、诊断/布局版本、各角色配置与实发值、受影响入口、分段、用量、延迟和同一轨迹。证据提交与 K 分列并核无行为漂移。#125 以 K 为唯一实测候选，先核可复用项，再补两种来源边界、工具预算与恢复、共同窗口及其余联调。后续行为或配置变化重冻对应证据。不能推断部署可用、普遍记忆性能或得分提升。
 
 不迁移历史数据。沿用 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`、`SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`。未完成的旧 Main 或 Settings 在已备份隔离域按原代码和原配置完成或对账，应用级验证旧域活动 Main 或已领取输入拒绝升级、空闲旧域仅排一次重算并从旧 v1/v2 或重建头进入新轮、K 上崩溃在 K 恢复。无布局标识的旧 Main 重放仅做单元验证，不能宣称 K 经 `App.open` 接续旧活动轮。非 Main 旧键按角色在可达的任务/传输路径测 `resumeCallID` 和 `requestKey`，记录实际入口与阻断。回退使用旧代码、配置和升级前完整数据域，禁止旧读者直接回放新记录。停止本轮自有设施并核身份，按工作流对私有 journal、CAS、PG 逻辑备份、首错与清单本地打包 tar.gz，核实私有 NAS 挂载后复制、回读校验并在新目录恢复核对。保留未决、未知归属、活动设施及另管凭据。共享文档只放脱敏回执。实施追加变更回审，按 [复核流程](../../workflows/review.md) 登记准确 HEAD、CI 和 Master 终审。合并、关闭、部署分别记录。
+
+## D · 本地送审与交接
+
+2026-12-14 HKT · [计划 R2 已通过](evidence/issue189-budget-memory/plan-review.md)。上文为原计划。[K1 本地 PR 与九项验收](evidence/issue189-budget-memory/local-pr.md)汇总配置、首错、验证和 #125 同候选余项。[真实链](evidence/issue189-budget-memory/live.md)证实一行原件退出与重启回源，整册严格冷用 0/4。[归档回读](evidence/issue189-budget-memory/archive.md)已核验。Core 实施独立复核、推送授权、CI 和终审待办。
