@@ -4,6 +4,14 @@
 
 Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的 DeepSeek V4.1 Flash。沿用[第一阶段用途与判据](fix_20261213_issue125_integration.md)和[九项验收](https://github.com/ExplodeCode6324/Secretary/issues/125)，按下文更新角色配置、版本及缺口。Core 负责产品与实测判读。通用设施、题包、正式运行与评分合同归 `ExplodeCode6324/secretary-benchmark` 的 `docs/fix/fix_20261214_issue8_formal.md` 及英文版。两仓均以 `main` 为目标。计划先交未参与调度或编写的本机 Claude Code 独立复核，按结论和 Master 授权推进。
 
+## P3 · 2026-12-14 · 双臂私题优先，待独立回审
+
+Master 将 Secretary 与 ProkBot 列为第一优先。P3 更新 Core `81bb2fa` 与 benchmark `d141d20` 的 R2 排程。回审通过后，本轮按 **`issue8-private-pair-v1`** 执行，原复核结论只适用原范围。R-B、H2–H6 先交两臂需要的最小工具和验证，W → R-Core 实测 → F → E → G → D 均按双臂私题范围验收。优先复验 #125 受影响路径，R-Core 只实测 Secretary，按两臂共同窗交九项矩阵。保留 Core 产品依赖 Pi、隔离、真实身份、恢复、预算和独立评分要求。
+
+- **材料与顺序。** H1 代码 `25f5f0c`、回执 `aa33529`（benchmark `docs/fix/evidence/issue8-formal/H1.md`）通过静态核验。按 `issue8-private-materials-pair-v1` 核 74 文件及全表、双臂输入、评分、审计四项完整摘要。S/P 在臂序中指 Secretary/ProkBot，单独的候选 S 指 Core 提交。原 C3 顺序过滤到两臂。F 的 E1 六代表分支各一次，12 臂次、56 观察，仅预检。正式 E2 为 12 场景、36 分支 × 2 臂 × 3 独立重复，每分支按 SP、PS、SP 串行，每臂次新域。共 216 臂次、798 分支内 + 12 跨项 = 810 观察，每臂 405。G 只在正式批逐键封存后独立评，分列执行和判分缺失、各臂绝对值及同条件配对交集，预检与旧 #122 数据不计分。
+- **准入与防混跑。** R-B 用已验收的干净 S 和双臂脚本长链、恢复及角色证据。W 另锁最小实发提交、私有非评分材料、机会与证据摘要。Core `b707426` 记录了 `52fa282` 驱动开发期的 cold 模拟，64000、32768 在本地容量检查受阻，100000 可达。见 Core `docs/fix/evidence/issue125-integration/r-core-preparation.md`。模拟不等于选窗、实发或 S 准入。逐请求记录 OpenCode Go 实际 `count_method`、来源和 wire 余量，保留 `utf8_bytes_upper_estimate_v1` 与 `local_tokenizer_envelope_v2` 的区别，禁止按策略名推定。F 复核 W 后另冻正式批。清单绑定 P3 版本、用途、轨道、臂及构建、S、工具提交、配置、材料、顺序、控制和逐键摘要。启动、恢复、每次发送及复算均校验，跨批、异版、错轨、错臂、缺键或重复拒绝。各用途独立编号、域、台账和封存，禁止借旧冻结续跑。
+- **迁移期衔接。** pi + pi-hermes-memory（pi-hermes）及 LongMemEval 可与 Rust 迁移并行。两者的准备、dev[0] 45 条 HOST 历史及问题、公共控制和 smoke 均延期，D 单列 DEFERRED，既不阻断本轮也不计本轮成败。D 只交阶段验收，不能宣称 #8 全部通过。保留 R2 三臂两轨独立批，恢复三臂 W、同窗复验、全量 F、原 C3 轮转、私题 E1 18/84、E2 324/1215、公共 6 dev 和 50 smoke 及三方和两两分析。另冻版本与编号，逐键追溯本批封存摘要及相同 S、有效代码和构建、模型、窗口、工具、材料、顺序、处理机会和裁判条件。迁移期恢复 dev[0] 预检和公共控制。只有一致且证据完整的键可作同版对照，缺失或变化另测，禁止把第三臂直接拼入双臂批、跨 Rust 版本合分或复用运行游标。
+
 ## 基线与复用
 
 - `ExplodeCode6324/Secretary` 的 `codex/benchmark8-integration` 从 [#190](https://github.com/ExplodeCode6324/Secretary/pull/190) 合入的 `9e58f198370ea27f27c024fb2d0e0054e7ddcb7c` 起。benchmark [#13](https://github.com/ExplodeCode6324/secretary-benchmark/pull/13)、[#14](https://github.com/ExplodeCode6324/secretary-benchmark/pull/14) 已合入，基线 `c8fd7e72a62a41bc6aabee6acecb3e6873c2faaf` 的 v3 gitlink 固定 K2 `ec24400a5b174a86322038fa36574f47fb9fa2eb`。Core 基线与 K2 的 src、test_case、Pi 和依赖锁一致。K2 [本地验证](evidence/issue189-budget-memory/local-pr.md) 2089/2089，零实发。issue 状态与代码合入分列。
@@ -21,10 +29,10 @@ Master 已指定本轮工作模型为本机 Hermes 配置的 OpenCode API 上的
 | R-Core 准备 | 核对 #190、#14 CI、未决交接及树差异。由下列受限驱动和局部测试产出干净提交 **S**。产品、测试驱动、提示、Pi、依赖及配置矩阵已定，模拟、负例、断点和只读复算通过后，交 R-B 完整 Git SHA、各树与配置摘要、递归依赖、候选窗、角色和诊断合同。此时才可固定 S。 |
 | R-B | 按配套计划接收 S，在 benchmark 同步 `sut/secretary-v3`、`sut.v3.lock.json`、`measurement/v3/source.ts` 及 F 固定值断言。保留 v2。未发布的 S 用本地对象联验，保留规范远端和清洁检查，发布依赖前核验远端新检出。交校准提交、逐角色/臂可行性表、原始请求和重算回执。 |
 | H1/H2 → H3S/H3N | H1 题包、H2 合同及传输可在 P 后与 R 并行。H2 和 R-B 移交后，H3S 与 H3N 分文件并行，先交 W 需要的最小实发、观察、恢复及防重能力。R-B 仅脚本校准，不能决定共同窗。 |
-| W | 仅在 R-B 和最小实发能力验收后，用 S 及对应适配提交，小规模、非评分、三系统逐一实发，按下表选窗。交实际角色与路由、请求和响应、压力及排除证据、所选配置摘要和准入结论。W 未确认共同窗时禁止 R-Core 实发、F 冻结及 E。 |
+| W | 仅在 R-B 和最小实发能力验收后，用 S 及对应适配提交，小规模、非评分、双臂逐一实发，按下表选窗。交实际角色与路由、请求和响应、压力及排除证据、所选配置摘要和准入结论。W 未确认共同窗时禁止 R-Core 实发、F 冻结及 E。 |
 | R-Core 实测 | W 确定共同可行窗后方可实发。锁同一 S、W 的窗口、预算、工具及服务配置，逐项交九项矩阵、首错、恢复和阻断处置。与其他实发、压测错开。 |
 | H4/H5 → H6 | H1、H2 交付后独立准备排程与盲评，验证答案隔离、独立裁判资格和评分恢复。H3 完整适配及 H4/H5 汇合后由 H6 整合和测试。与 R-Core 实测无共享资源的离线工作可并行。 |
-| F → E | R-Core 实测与 H6 均验收后，F 用正式驱动再次实发核对三臂共同窗。窗口、角色预算或运行条件有变则暂停冻结，回到受影响的 R/H 和 W，按新条件完整重做 R-Core 实测第 2–4 项及其他受影响项，重新验收并重做 F。仅在一致且通过后独立冻结同一 S 和正式 harness、材料、机会、重复、评分版本及恢复规则。E 按冻结完成三系统×两轨，逐单元核输入位置、状态、效果、封存与遗漏。 |
+| F → E | R-Core 实测与 H6 均验收后，F 用正式驱动再次实发核对双臂共同窗。窗口、角色预算或运行条件有变则暂停冻结，回到受影响的 R/H 和 W，按新条件完整重做 R-Core 实测第 2–4 项及其他受影响项，重新验收并重做 F。仅在一致且通过后独立冻结同一 S 和正式 harness、材料、机会、重复、评分版本及恢复规则。E 按冻结完成两臂私题 E2，逐单元核输入位置、状态、效果、封存与遗漏。 |
 | G → D | G 按下节核评分、归因和覆盖，交可重建报告。D 核恢复、归档、双语现行文档、索引及 #126 材料。调度整体验收后交独立 reviewer 审查本地 PR 的准确 HEAD 和追加差异，分别记录 CI、Master 终审、合并、合并后 CI、部署及关闭决定。 |
 
 ### W 的选择规则与排除条件
@@ -38,12 +46,12 @@ R-Core 准备阶段就在 S 中声明以下三档，R-B、W、R-Core 实测与 F
 | 32768 | 2048 | 8192 | 4096 | 8192/15360 | 4096 | 4096/8192 |
 
 - 按 [budget.ts](../../src/pi_secretary/src/budget.ts) 取安全余量 `max(2048, ceil(5% × 窗口))`，与 v3 显式设置对齐。小窗摘要重试预设为 `(32768 - 2048) / 2 = 15360`，符合 v3 半窗门禁。工具启用时预留 4096，否则 0。Main 按 World 上限 6144 扣除已呈现部分后计入估值。对齐 off，其余 low。旧 [plan.ts](../../test_case/online/issue125/plan.ts) 和 generation.ts 的 100k 断言须按配置矩阵扩充，禁止给旧证据套用新档位。
-- pi 与 ProkBot 每窗按配套计划 §4 的原生角色、工具、上限及阈值核对。按 100000、64000、32768 顺序检查原版，首个三方均可验证的共同配置即入选。记录静态不支持的依据。脚本失败先查接线、材料和观察，配置受支持的窗口须由 W 实发验证。Master 于 2026-12-14 明确允许原版无法核实共同窗时使用修订版。仅此时才可将明确标注的 `native-budget-v1` 用作正式第三臂，按其已支持的 100000 窗重新核 W，保留原版证据，披露版本、路由、预算及可比性差异，分列结果。
+- ProkBot 每窗按配套计划 §4 的原生角色、工具、上限及阈值核对。按 100000、64000、32768 顺序检查原版，首个双方均可验证的共同配置即入选。记录静态不支持的依据。脚本失败先查接线、材料和观察，配置受支持的窗口须由 W 实发验证。Master 于 2026-12-14 明确允许原版无法核实共同窗时使用修订版。仅此时才可将明确标注的 `native-budget-v1` 用作正式 ProkBot 臂，按其已支持的 100000 窗重新核 W，保留原版证据，披露版本、路由、预算及可比性差异，分列结果。
 - 对尚可行的候选以新域实发一条代表性长链及必要的角色探针，统一材料、处理机会及重启位置，验证真实服务身份、各角色输入与生成余量、原生维护和长轨迹至少两轮实际容量压力。超窗、无余量、适配不支持或有效上限缺证均不得准入。区分不可行、未知及未触发，禁止以本地预留假定服务端上限。压力不足先补非评分材料或配置并重验。无解则保留逐窗原因、停止依赖派发并交调度，禁止按得分选窗。
 
 ### R 的入口与判据
 
-1. **隔离与驱动。** 非部署 Mac 核实系统、Node/npm、PG、磁盘和资源，递归校验 `src/pi_resource`、`npm ci` 与锁文件。禁用部署路径及别名、敏捷服务、数据、凭据和根启停器。通用设施只用 `npm run benchmark -- ...`。Core 专项复用 [run.ts](../../test_case/online/issue125/run.ts)、[控制器](../../test_case/online/issue125/control.ts)、[原操作次序](evidence/issue189-budget-memory/driver.md)。当前锁旧分支，实发只准 probe/cold/task。另立本分支和独立私有根的版本化 profile，显式列入本轮场景，更新 plan、control、run、worker、wire、generation、layout、cold、recovery、report 所需部分。拒绝旧冻结、旧配置变量、跨域、脏树、非法档位与重复后继。禁止直调 worker。先用以下命令和新编号验证，保留旧读者。
+1. **隔离与驱动。** 非部署 Mac 核实系统、Node/npm、PG、磁盘和资源，递归校验 `src/pi_resource`、`npm ci` 与锁文件。禁用部署路径及别名、敏捷服务、数据、凭据和根启停器。通用设施只用 `npm run benchmark -- ...`。Core 专项复用 [run.ts](../../test_case/online/issue125/run.ts)、[控制器](../../test_case/online/issue125/control.ts)、[原操作次序](evidence/issue189-budget-memory/driver.md)。R2 基线锁旧分支，实发只准 probe/cold/task。另立本分支和独立私有根的版本化 profile，显式列入本轮场景，更新 plan、control、run、worker、wire、generation、layout、cold、recovery、report 所需部分。拒绝旧冻结、旧配置变量、跨域、脏树、非法档位与重复后继。禁止直调 worker。先用以下命令和新编号验证，保留旧读者。
 
    ```sh
    npm run check
@@ -54,7 +62,7 @@ R-Core 准备阶段就在 S 中声明以下三档，R-B、W、R-Core 实测与 F
 
    按各测试合同配隔离 PG，另演练 checkpoint → resume → 重复拒绝。按改动补相邻回归，标明平台与跳过，不重跑无关全套。操作者提供既有授权的私有测试凭据文件，或由获准的保护机制向驱动提供等效引用。目录 0700、文件 0600，禁止链接和入档。仅受控运行时使用，agent 不读取 Hermes 私有配置、不查看密钥值。公开记录仅留脱敏准入结论、服务身份、统计及证据摘要，排除凭据引用值、账户标识、账单原件与请求正文。沿用同工作区、账户、路由及资金核验。独立 freeze → probe → record-probe，对账后逐场景 freeze → live → report → record-run。按实际身份核目录、请求和返回模型、流、工具、推理及 usage。仅 `App.open` 测试注入 `opencode-go/deepseek-v4.1-flash`，核 `/inference/go/openai/v1/chat/completions`，保留生产 `RETIRED_LIVE_PROVIDER`。身份不明、额度阻断或权限拒绝停发对账，不换路由、改账户或自动回退。
 
-2. **预算与窗口（#123/#189）。** 按上表核对 W 入选配置。按 [budget.ts](../../src/pi_secretary/src/budget.ts) 核 requested、角色及业务允许值、目录/窗口收窄原因、effective 和 wire 的 max_tokens、thinking、effort、stop、usage。七档用确定性边界，五角色须有实发，未自然重试分列。推理计入总生成，独立硬限 unsupported。核可用输入、工具 4096（有工具时）、对应安全余量、World 预留、缓存仍占窗。R-B 用 `npm run benchmark -- measure-v3 preflight --config "$CONFIG"` 复验非评分长轨迹、dev[0] 45 条 HOST 历史及问题，不升级为 Master。脚本 deepseek-flash 配置须与实际 OpenCode 区分。R-B 脚本、W 实发、R-Core 实测与 F 确认分列，按各原生策略记录维护、退出、重置。
+2. **预算与窗口（#123/#189）。** 按上表核对 W 入选配置。按 [budget.ts](../../src/pi_secretary/src/budget.ts) 核 requested、角色及业务允许值、目录/窗口收窄原因、effective 和 wire 的 max_tokens、thinking、effort、stop、usage。七档用确定性边界，五角色须有实发，未自然重试分列。推理计入总生成，独立硬限 unsupported。核可用输入、工具 4096（有工具时）、对应安全余量、World 预留、缓存仍占窗。R-B 用 `npm run benchmark -- measure-v3 preflight --config "$CONFIG"` 复验双臂非评分长轨迹及恢复。旧入口强制 dev[0] 时，R-B 增加独立的私题脚本路径，保留旧门禁。脚本 deepseek-flash 配置须与实际 OpenCode 区分。R-B 脚本、W 实发、R-Core 实测与 F 确认分列，按各原生策略记录维护、退出、重置。
 
 3. **布局与恢复。** 用 [v4 诊断](../api/v1/diagnostics-contract.md)（schema "4"、capability 4、generation_policy v1、Main layout 2）核 overview、calls、memory、memory-receipts、maintenance、alignment、recall。同 epoch/水位/摘要分页，游标失效全取，静止双读无写入或推进。按实际最终序列化请求核完成历史 → 唯一 Working Memory → 当轮宿主 → 真实输入，工具组完整、来源与权限不变。同轮续调、重试、换进程保持冻结快照，下一轮替换并及时纠正。验证工具预算与续读进度。按 [F1](evidence/issue189-budget-memory/f1.md) 用隔离产品传输验证拒绝重定向、可证未建连重试、在途未知及 owner 处置。真实重试记录原键、间隔及停止原因，无机会标未测。派发前持久预留，已保存成功仅本地重放。未知请求与效果先停发对账，禁止换号重发。计划重启先等空闲，核旧进程退出、域、journal/CAS、PG、游标、槽位和封存摘要后只准唯一合法后继。故障注入与实际恢复分列。
 
@@ -66,14 +74,14 @@ R-Core 准备阶段就在 S 中声明以下三档，R-B、W、R-Core 实测与 F
 
 ## 正式结果及交接
 
-- F 固定运行环境、S、读取器、配置、题目/来源/时间、工具权限、处理机会、独立裁判及同版校准和正式盲评合同。E 用 Secretary、pi + pi-hermes-memory、ProkBot 的正常入口。私有复杂轨迹、M1–M6、C16 与 cleaned S LongMemEval 分轨，核 6 dev、50 smoke 清单，dev 和旧组件结果排除在正式分母外。default 主测，strict 限制题单列。原生维护、重启与冷启动分开。无累计调用、token、费用或全场时限截断。用量缺失记 UNKNOWN。
-- G 逐臂逐轨给计划、已跑、可判、PASS/FAIL、UNRESOLVED、前提缺失、未测、未适配与设施失败。分首次滚动前、一次后、多次后，按相同题目、条件和重复给绝对值及三方共同与两两配对差异、翻转和不确定性。分开宿主效果、机制、语义与评分争议。同模型配置材料下，按角色与稳定追加、无变化、更新、退出、重启报告最终长度、prompt、cached/uncached、输出/推理、次数、重复维护和时延。禁以缓存省略必要读取。能力失败和有效未决不得择优重跑。产品缺陷回 Core，测量缺口归 benchmark。阻断最小修复后另冻并复验受影响整链，禁止跨候选拼分。仅文档追加核树差异，保留原实测 SHA。
+- F 固定运行环境、S、读取器、配置、题目/来源/时间、工具权限、处理机会、独立裁判及同版校准和正式盲评合同。E 用 Secretary 与 ProkBot 的正常入口。私有复杂轨迹、M1–M6、C16 分项列示，E1 和旧组件结果排除在正式分母外。default 主测，strict 限制题单列。原生维护、重启与冷启动分开。无累计调用、token、费用或全场时限截断。用量缺失记 UNKNOWN。
+- G 逐臂逐轨给计划、已跑、可判、PASS/FAIL、UNRESOLVED、前提缺失、未测、未适配与设施失败。分首次滚动前、一次后、多次后，按相同题目、条件和重复给绝对值及双臂配对差异、翻转和不确定性。分开宿主效果、机制、语义与评分争议。同模型配置材料下，按角色与稳定追加、无变化、更新、退出、重启报告最终长度、prompt、cached/uncached、输出/推理、次数、重复维护和时延。禁以缓存省略必要读取。能力失败和有效未决不得择优重跑。产品缺陷回 Core，测量缺口归 benchmark。阻断最小修复后另冻并复验受影响整链，禁止跨候选拼分。仅文档追加核树差异，保留原实测 SHA。
 - D 按 [#126](https://github.com/ExplodeCode6324/Secretary/issues/126) 交 G0 冻结/隔离有效性、G1 权威/状态/效果、G2 冷用/查漏/任务质量、G3 真实负载与恢复、G4 Core/PG/Mac/Linux/online、必要 CI 和文档状态，列出首错、证据、风险和未测。持续使用、部署配置等价、agile 同域与 Master 验收仍归 #126。闲置四小时软退出未施加，归 #167/#168。其他规模归 #130。
 - 私有保留请求与恢复台账、源引用、journal/CAS、PG 备份、封存和首次失败。确认归属及停机后打 tar.gz，验证指定私有 NAS 挂载、复制及清单回读，隔离恢复同版代码/配置/数据，禁派发重算并比对报告。只发布脱敏回执。保护凭据、活动及混合或未知数据。迁移、不可逆处理或新增范围交 Master。
 
 ## 本轮记录
 
-P 仅交计划与索引。后续回执放 `evidence/issue125-integration/`，以本轮阶段区分，双向链接中英文计划。`npm run docs:check` 首跑因 Pi 未检出出现两条 README 断链。按锁初始化 Pi 子模块 `16787ad5` 后，825 份 Markdown、6795 条链接、本地化及 `git diff --cached --check` 通过。本轮实现、实发、评分与 CI 均未执行。
+P 仅交计划与索引。后续回执放 `evidence/issue125-integration/`，以本轮阶段区分，双向链接中英文计划。`npm run docs:check` 首跑因 Pi 未检出出现两条 README 断链。按锁初始化 Pi 子模块 `16787ad5` 后，825 份 Markdown、6795 条链接、本地化及 `git diff --cached --check` 通过。P 提交时实现、实发、评分与 CI 均未执行。
 
 **R1 · CHANGES_REQUIRED。** 本机独立 Claude Code 审阅两仓完整中英计划、索引、Core 工作流及驱动门禁、benchmark #7 L、#189 读取器、X3/V 决定、评分读取器与测试/数据清单。Core `d0934d82b7f3d476d8deea74d5cc3f4f84e2c4dd`。复核者未能核实 benchmark HEAD，由执行者另核 `3877f3e604c9e062b33af38f587758bed7cf7824`。复核原文 SHA-256 `6e7114ba5f0f4ff36c1797b71ab3608d57255914dfddc8990944df8b35207208`。采纳 B1，新增 W、三窗预算及冻结前强制复验。B2 按 Master 后续原版优先授权落实。已补凭据隔离及脱敏口径。裁判路由、时长估算和每次发送核验归配套计划。计数与命令范围无阻断意见。回修后 825 份 Markdown、6797 条链接、本地化及 Git 空白检查通过。提交独立回审。
 
@@ -82,3 +90,5 @@ P 仅交计划与索引。后续回执放 `evidence/issue125-integration/`，以
 - 补充说明已撤回 R2 末尾等待计划分支 CI 的意见。两仓登记复核记录及索引后，即可按 Master 对 #8 的授权本地实施。两仓候选 PR 的必需 CI 仍须在合并前通过，实施独立复核与 Master 终审待办。
 - 执行意见全部采纳。W 中如修改 Secretary 产品或驱动，生成新 S，由 benchmark 重新固定并重做 W。配套计划 §7 估时计入 W 串行时间。启用后备版本时说明三系统的可比性。
 - 计划内测试均保留，包括 R-B 校准、最小实发适配、三系统 W、按 W 选窗的 R-Core 实测、F 确认及必要复验后冻结、E 和评分逐次发送核验、Core 正确性、记忆回归、文档检查及两仓候选 PR CI。
+
+**P3 · 待独立回审。** 回审上文双臂范围、准入和迁移期衔接。W 期间若改 Secretary 产品或驱动，仍须另建 S、重新固定并重做 W。本次仅调整计划与索引，未实发、评分或运行候选 CI。
