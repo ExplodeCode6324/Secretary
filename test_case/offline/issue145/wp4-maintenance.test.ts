@@ -29,7 +29,10 @@ import {
   extractionReply,
   summaryReply,
 } from "../issue147/helpers/regression-harness.ts";
+import { assertDue, stagedApp, waitForStage } from "./helpers/stages.ts";
 import {
+  Script,
+  maintenanceModel,
   assertBelowMaintenance,
   fixture,
   maintenanceFixture,
@@ -247,63 +250,75 @@ test("terminal extraction cannot release its originals or obstruct effective Set
     );
   }));
 
-test("queued manual full refresh waits for alignment, propagates failure and retries exclusively despite a pending finding", () =>
-  maintenanceFixture(async (app, s) => {
-    const { host, store } = app;
-    await input(app, rule);
-    const cs = memory(app);
-    store.commit([
-      revise(cs, {
-        pending_raw_refs: [
-          ...cs.pending_raw_refs,
-          store.put([{ role: "user", content: "other", timestamp: 1 }]),
-        ],
-      }),
-    ]);
-    const entered = signal(),
-      leave = signal(),
-      refresh = signal(),
-      finish = signal();
-    s.propose = (p) => create(p);
-    s.before = async () => {
-      entered.open();
-      await leave.wait;
-    };
-    const real = host.fullMemoryRefresh!;
-    let attempts = 0;
-    host.fullMemoryRefresh = async () => {
-      attempts++;
-      if (attempts === 1) throw Error("FIXTURE_REFRESH_FAILED");
-      refresh.open();
-      await finish.wait;
-      await real();
-    };
+test("queued manual full refresh waits for alignment, propagates failure and retries exclusively despite a pending finding", async (t) => {
+  const s = new Script();
+  const app = await stagedApp(t, "10", s.stream, maintenanceModel);
+  const { host, store } = app;
+  await input(app, rule);
+  const cs = memory(app);
+  store.commit([
+    revise(cs, {
+      pending_raw_refs: [
+        ...cs.pending_raw_refs,
+        store.put([{ role: "user", content: "other", timestamp: 1 }]),
+      ],
+    }),
+  ]);
+  const entered = signal(),
+    leave = signal(),
+    refresh = signal(),
+    finish = signal();
+  s.propose = (p) => create(p);
+  s.before = async () => {
+    entered.open();
+    await leave.wait;
+  };
+  const real = host.fullMemoryRefresh!;
+  let attempts = 0;
+  host.fullMemoryRefresh = async () => {
+    attempts++;
+    if (attempts === 1) throw Error("FIXTURE_REFRESH_FAILED");
+    refresh.open();
+    await finish.wait;
+    await real();
+  };
+  let compact: Promise<void> | undefined;
+  try {
     at(app);
+    assertDue(app);
+    assertBelowMaintenance(app);
     await app.pump();
-    await entered.wait;
-    const a = host.compact();
-    assert.equal(host.compact(), a);
+    await waitForStage(app, "WP4 alignment", entered.wait);
+    compact = host.compact();
+    assert.equal(host.compact(), compact);
     assert.equal(attempts, 0);
     leave.open();
-    await assert.rejects(a, /FIXTURE_REFRESH_FAILED/);
+    await assert.rejects(compact, /FIXTURE_REFRESH_FAILED/);
     assert.equal(findings(app)[0].state, "PENDING_FORWARD_CHECK");
     assert.equal(cycles(app).length, 0);
-    const b = host.compact();
-    await refresh.wait;
+    compact = host.compact();
+    await waitForStage(app, "WP4 refresh", refresh.wait, compact);
     at(app);
     await app.pump();
     assert(schedule(app).pending);
-    assert.equal(host.compact(), b);
+    assert.equal(host.compact(), compact);
     assert.equal(reviews(app).length, 1);
     finish.open();
-    await b;
+    await compact;
     assert.equal(attempts, 2);
     assert.equal(app.settings.applications().at(-1)?.state, "APPLIED");
     assert.equal(reviews(app).length, 1);
     assertBelowMaintenance(app);
     await tick(app);
     assert(reviews(app).length >= 2);
-  }));
+  } finally {
+    leave.open();
+    finish.open();
+    await compact?.catch((error) =>
+      console.error("WP4 compact at teardown", error),
+    );
+  }
+});
 
 test("ordinary v5 retains a historical-only adopted constraint twice, rejects a new topic and holds exit until a real replacement", () =>
   fixture(async (app, s) => {

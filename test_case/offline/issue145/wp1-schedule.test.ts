@@ -1,4 +1,5 @@
 import test from "node:test";
+import { assertDue, stagedApp, waitForStage } from "./helpers/stages.ts";
 import { refused } from "./helpers/http-refusal.ts";
 import { assertBelowMaintenance, maintenanceModel } from "./helpers/wp4.ts";
 import assert from "node:assert/strict";
@@ -35,7 +36,10 @@ import {
 } from "../../../src/pi_secretary/src/memory-alignment-contract.ts";
 import { maintenanceControl } from "../../../src/pi_secretary/src/maintenance-control.ts";
 import { coreIdentity } from "../../../src/pi_secretary/src/core-identity.ts";
-import { budgetConfig } from "../../../src/pi_secretary/src/budget.ts";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { base, id, revise, hash } from "../../../src/pi_secretary/src/store.ts";
 import { emptySettings } from "../../../src/pi_secretary/src/settings-payload.ts";
@@ -513,22 +517,23 @@ for (const mode of ["PREPARED", "JUDGING"])
       }),
   );
 
-test("queued manual requests overlap a single alignment segment then run a real compaction before resumption", () =>
-  fixture(async (open) => {
-    let summaries = 0;
-    const entered = signal(),
-      release = signal(),
-      summaryEntered = signal(),
-      summaryRelease = signal();
-    const app = await open("5", async (...args) => {
-      if (JSON.stringify(args[1]).includes("CONSCIOUSNESS:")) {
-        summaries++;
-        summaryEntered.release();
-        await summaryRelease.wait;
-      }
-      return fixtureStream(...args);
-    });
-    const { host, store } = app;
+test("queued manual requests overlap a single alignment segment then run a real compaction before resumption", async (t) => {
+  let summaries = 0;
+  const entered = signal(),
+    release = signal(),
+    summaryEntered = signal(),
+    summaryRelease = signal();
+  const app = await stagedApp(t, "5", async (...args) => {
+    if (JSON.stringify(args[1]).includes("CONSCIOUSNESS:")) {
+      summaries++;
+      summaryEntered.release();
+      await summaryRelease.wait;
+    }
+    return fixtureStream(...args);
+  });
+  const { host, store } = app;
+  let compact: Promise<void> | undefined;
+  try {
     host.accept("prior completed input");
     await host.drain();
     let ms = Date.parse(schedule(app).next_due_at!);
@@ -548,31 +553,39 @@ test("queued manual requests overlap a single alignment segment then run a real 
       }
       return unchanged;
     };
+    assertDue(app);
+    const status = host.memoryStatus();
+    assert.equal(status.state, "NOT_NEEDED");
+    assert.equal(status.extraction_pending_count, 0);
+    const budget = requestBudget(host.model, host.previewContext());
+    assert.equal(budget.effective_context_window, 73_728);
+    assert(budget.occupancy < budgetConfig().normal, JSON.stringify(budget));
     await app.pump();
-    await entered.wait;
+    await waitForStage(app, "WP1 alignment", entered.wait);
     const owner = job(app).id;
     let done = false;
-    const compact = host.compact();
+    compact = host.compact();
+    // Observe rejection immediately, retaining the original promise for await.
+    void compact.then(
+      () => {
+        done = true;
+      },
+      () => {},
+    );
     assert.equal(host.compact(), compact);
-    void compact.then(() => {
-      done = true;
-    });
     ms += 15000;
     await app.pump();
     assert.equal(schedule(app).pending?.coalesced, 2);
     assert.equal(schedule(app).owner_job_id, owner);
     release.release();
-    await summaryEntered.wait;
-    try {
-      assert.equal(segments, 1);
-      assert.equal(done, false);
-      ms += 5000;
-      await app.pump();
-      assert.equal(schedule(app).pending?.coalesced, 3);
-      assert.equal(summaries, 1);
-    } finally {
-      summaryRelease.release();
-    }
+    await waitForStage(app, "WP1 summary", summaryEntered.wait, compact);
+    assert.equal(segments, 1);
+    assert.equal(done, false);
+    ms += 5000;
+    await app.pump();
+    assert.equal(schedule(app).pending?.coalesced, 3);
+    assert.equal(summaries, 1);
+    summaryRelease.release();
     await compact;
     await host.settingsIdle();
     assert.equal(done, true);
@@ -598,7 +611,14 @@ test("queued manual requests overlap a single alignment segment then run a real 
     await tick(app);
     assert.equal(store.all("AlignmentJob").length, 2);
     assert.equal(schedule(app).owner_job_id, null);
-  }));
+  } finally {
+    release.release();
+    summaryRelease.release();
+    await compact?.catch((error) =>
+      console.error("WP1 compact at teardown", error),
+    );
+  }
+});
 
 test("Main and Settings preempt resumed work; a stopped schedule retains the owner and independent pending due", () =>
   fixture(async (open) => {

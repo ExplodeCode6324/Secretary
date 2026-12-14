@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { refused } from "./helpers/http-refusal.ts";
 import { durableStream } from "../../../src/pi_secretary/src/transport.ts";
+import { assertDue, waitForStage } from "./helpers/stages.ts";
 import { input } from "./helpers/wp4.ts";
 import { streamBudgets } from "../../../src/pi_secretary/src/budget.ts";
 import { maintenanceControl } from "../../../src/pi_secretary/src/maintenance-control.ts";
@@ -105,8 +106,9 @@ test("App.close during judgment blocks until owner reconciliation then resumes o
     entered();
     return new Promise(() => {});
   });
+  assertDue(first.app);
   await first.app.pump();
-  await ready;
+  await waitForStage(first.app, "R1 judgment", ready);
   const live = interrupted(first.app);
   await assert.rejects(
     first.client.command(route, live),
