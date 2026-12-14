@@ -1,6 +1,6 @@
 # #189 角色生成预算、推理策略与 Main 工作记忆布局
 
-2026-12-14 HKT · [English plan](fix_20261214_issue189_budget_memory.en.md) · [验收条件](https://github.com/ExplodeCode6324/Secretary/issues/189) · [#125 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7685867951) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [本轮记录](#交付与恢复)
+2026-12-14 HKT · [English plan](fix_20261214_issue189_budget_memory.en.md) · [验收条件](https://github.com/ExplodeCode6324/Secretary/issues/189) · [#125 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7685867951) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [本轮记录](#交付与恢复) · [R1 与处置](evidence/issue189-budget-memory/plan-review.md)
 
 ## 起点与边界
 
@@ -33,7 +33,16 @@ A、B 同树分文件并行，各自单独使用私有目录、端口及独立 P
 
 ### 策略与兼容
 
-`R` 为 `MAIN|TASK|SUMMARY|EXTRACTION|ALIGNMENT`。拟用 `SECRETARY_<R>_REQUEST_OUTPUT_TOKENS` 设置实际请求总生成量，摘要、对齐另有 `SECRETARY_<R>_RETRY_REQUEST_OUTPUT_TOKENS`。保持 `SECRETARY_<R>_CONTEXT_WINDOW`、`INPUT_TOKENS`、`OUTPUT_TOKENS` 分别为部署窗、输入驻留上限和角色生成上限。三项各自先取本角色，摘要和提取再取 Main，对齐再按摘要、Main 顺序，Task 独立。未设仍受模型上限。单改上限不承诺请求量改变。
+变量前缀为 `SECRETARY_<R>_`，R 取 MAIN、TASK、SUMMARY、EXTRACTION 或 ALIGNMENT。按下表各行独立解析。
+
+| 后缀 | 语义与优先级 |
+| --- | --- |
+| `CONTEXT_WINDOW` | 部署窗口。先取本角色，摘要与提取回退 Main，对齐按摘要、Main 顺序回退，Task 独立。仍受模型限制。 |
+| `INPUT_TOKENS` | 输入驻留上限。继承顺序同上。 |
+| `OUTPUT_TOKENS` | 角色允许上限。继承顺序同上。提高 `SECRETARY_MAIN_OUTPUT_TOKENS` 会提高未覆盖的摘要、提取及间接继承的对齐上限，不会改变请求量。 |
+| `REQUEST_OUTPUT_TOKENS` | 本角色首轮请求量。缺省用下表对应旧值，角色间不继承。 |
+| `RETRY_REQUEST_OUTPUT_TOKENS` | 仅摘要和对齐各自的重试请求量。缺省用旧重试值。 |
+| `REASONING` | 本角色开关和强度。按下文解析。 |
 
 | 角色 | 新请求量缺省时的旧入口与产品初值 | 本轮 100,000 窗校准起值，按请求量 / 角色上限 / 推理列出 |
 | --- | --- | --- |
@@ -43,11 +52,11 @@ A、B 同树分文件并行，各自单独使用私有目录、端口及独立 P
 | extraction | 旧发送与装箱均固定 4096，保留缺省行为 | 4096 / 4096 / low |
 | alignment | 独立沿用旧 compaction 两档，16384、32768 | 4096 → 8192 / 8192 / off |
 
-新角色变量逐档优先于表中旧值，其他角色的新请求变量不串用。新请求必须是正安全整数，重试请求不得小于首轮，未显式设重试仍按旧回退并校验。非法空值、过大整数、非法比例、窗口无余量及显式不支持的设置在外发前报错。旧摘要和对齐保留半窗限制、重试余量与原定触发条件。新调用先解析再按尝试冻结，内部 `maxTokens` 只承接该次已选预算或已有更窄业务限制。旧冻结优先于当前配置，冲突时按恢复规则处理。
+新角色变量逐档优先于表中旧值，其他角色的新请求变量不串用。新请求必须是正安全整数，重试请求不得小于首轮，未显式设重试仍按旧回退并校验。非法空值、过大整数、非法比例、窗口无余量及显式不支持的设置在外发前报错。旧摘要和对齐保留半窗限制、重试余量与原定触发条件。新调用先解析再按尝试冻结，内部 `maxTokens` 只承接该次已选预算或已有更窄业务限制。旧冻结优先于当前配置，冲突时按恢复规则处理。 对新请求，`budgetConfig(role)` 提供本角色解析后的首轮请求量。`requestBudget()` 未传 `maxTokens` 时默认使用该值，未传角色时为 Main。`assertRequestBudget()`、预估、压力决策和实际发送同源，Task 同理。
 
-`SECRETARY_<R>_REASONING` 表达开关与档位，至少验证 `off` 和 `low`。缺省沿用 low，对齐在支持时 off，否则记录回落。区分请求档位、适配器可表达的档位、实际发出值及服务端证据。仅接收当前模型和适配路径能确切映射的显式值，不能把近似降档、SDK 默认或忽略的参数标作支持。非推理模型及 fixture 保持原能力。独立思考 token 硬限记 unsupported，拒绝把 `thinking.budget_tokens` 当有效上限。正文、工具参数和推理共用总生成量，正文空间仅用于规划。
+`SECRETARY_<R>_REASONING` 表达开关与档位，至少验证 `off` 和 `low`。缺省沿用 low，对齐在支持时 off，否则记录回落。区分请求档位、适配器可表达的档位、实际发出值及服务端证据。仅接收当前模型和适配路径能确切映射的显式值，不能把近似降档、SDK 默认或忽略的参数标作支持。非推理模型及 fixture 保持原能力。独立思考 token 硬限记 unsupported，拒绝把 `thinking.budget_tokens` 当有效上限。正文、工具参数和推理共用总生成量，正文空间仅用于规划。 当前路径在最后变换后核对 `thinkingLevelMap.low` 与实际 `reasoning_effort`（当前均为 low），拒绝 `thinking.budget_tokens`、`thinking_token_budget` 及 Pi 兼容别名 `thinking_budget`、`thinking_budget_tokens`。用注入反例证明拒发。
 
-保留产品初值以免在没有新证据时挤占小窗。校准将 Main 现有专项上限用于实际请求，摘要以 #127 e2 为起点并给 #125 的截断重试留空间，其他角色沿用 #125 已观察配置。I 先固定这组数和预期，C 用少量非评分请求验证，逐项发布产品默认、实测值、与 #125 原条件的差异和交给 #125 的建议值。若协议或容量反例要求修改，记录原因、首错，退回对应包后重新冻结受影响路径。正式 #8 配置留给后续，不按题目、答案、分数调参。
+保留产品初值以免在没有新证据时挤占小窗。校准将 Main 现有专项上限用于实际请求，摘要以 #127 e2 为起点并给 #125 的截断重试留空间，其他角色沿用 #125 已观察配置。I 先固定这组数和预期，C 用少量非评分请求验证，逐项发布产品默认、实测值、与 #125 原条件的差异和交给 #125 的建议值。若协议或容量反例要求修改，记录原因、首错，退回对应包后重新冻结受影响路径。正式 #8 配置留给后续，不按题目、答案、分数调参。 核对摘要按重试量装箱、对齐按 `max(1, floor(maxTokens/240))` 限行。记录分片、行数和受限原因，避免把分段变化误归因于模型。
 
 ### 同一解析结果与持久身份
 
@@ -68,15 +77,27 @@ A 用表驱动正反例覆盖五角色覆盖与继承、单改上限、预检边
 2. **定位与裁剪。** 沿 `main-loop.ts` 的 loop、已领取 `input_ids`、`protected_from_index` 和已验证的 turn 快照确定分界，核对会话、真实批次、顺序、载体和附件。历史预投影无当前轮时以已完成历史末端为候选，最后发送时在真实分界重新归一。同步 `boundMainRecall` 预估顺序、`projectForRequest`、工具结果预算、`context-assembly.ts`、`buildCompaction` 所有候选和最终投影。原始 checkpoint 坐标不改写。通过受保护尾部或逐步索引映射跨越精确前缀裁剪、已完成载体剔除、旧头清理、附件及输入投影。保留跨界工具组整体，边界冲突或快照损坏时报错，不猜最后一个 user，不移动或拆分活动组。
 3. **所有权。** 校验 `secretary_memory_header` 版本、会话、意识对象、revision 和内容 hash，以及 turn 标签、快照引用和 CAS。按真实输入 ID、来源、数量、时间、附件和已有历史证明去重旧宿主材料。排除仅凭前缀或同文删除，保留可疑的未标旧文本。特别核查 `context.ts` 的首个同文误认、`request-evidence.ts` 的文本集合和 #125 报告的前缀匹配。按已验证消息位置、顺序和转换后内容对应 wire，歧义标记未知。不得使宿主材料成为 Master、授权、摘要或提取的新证据。保持原有 Scope、recall、纠正、失败动作与反馈权限。
 4. **冻结。** 复用 `memory_snapshot_ref`，注意 `canonicalHeader` 还会读取 `fieldContext`。在需要时保存渲染后消息的不可变 CAS 引用，与快照和实际 checkpoint 绑定，校验哈希。覆盖首次领取、首次 checkpoint、`message_end`、`prepare` 和维护后发前的崩溃间隙。普通续调、退避和重启沿用相同字节与位置。纯 revision、游标或无差异检查不改可见内容。沿原规则在真正提交的摘要或 Settings 生效点换用新快照，单纯退出只更新裁剪和输入映射。变更后的有效冻结必须先于对应派发持久化，恢复不重复工具。跨轮只保留当前宿主块，及时体现实际纠正与权限变化。
-5. **验收。** 固定配置与历史，走 `App.open`、Host、Pi 和截获的最终 HTTP body，对照 CAS 与 #123 分段 hash。验证首轮、稳定追加、无变化、仅记忆语义更新、同文多输入、伪标记、附件、多个 tool call/result、两轮替换、重试、裁剪及换进程，含旧 v1/v2 头和旧键。仅记忆更新时其前方的相同历史逐字稳定，`earliest_changed_block` 指向新位置。真实历史改变和工具或配置变化另列。4096 字节分块只报前缀下界。A/B 联测 transcript 和 wire 两层，只有同配置、完整可信前缀、同存活链路且已核实的用量可复用。布局、策略、正文、工具、裁剪、视觉或重启失效时保守重算，不从旧精确值减差。比较可用输入、占用、阈值前后、误拦和超窗，缓存率及时延只作观察。
+5. **验收。** 固定配置与历史，走 `App.open`、Host、Pi 和截获的最终 HTTP body，对照 CAS 与 #123 分段 hash。验证首轮、稳定追加、无变化、仅记忆语义更新、同文多输入、伪标记、附件、多个 tool call/result、两轮替换、重试、裁剪及换进程，含旧 v1/v2 头和旧键。按下表核对 `earliest_changed_block`，另列工具、配置或更早历史变化。4096 字节分块只报前缀下界。A/B 联测 transcript 和 wire 两层，只有同配置、完整可信前缀、同存活链路且已核实的用量可复用。布局、策略、正文、工具、裁剪、视觉或重启失效时保守重算，不从旧精确值减差。比较可用输入、占用、阈值前后、误拦和超窗，缓存率及时延只作观察。
+
+| 比较条件 | 最早变化点与核对 |
+| --- | --- |
+| 同轮稳定追加 | 保留原消息前缀，从新增 assistant/tool 的首块起不同，工具等后置属性可顺移。 |
+| 无变化 | 同历史同请求字节，结果为 null。核有可比前次请求，缺基线另报。 |
+| 仅记忆更新 | 固定相同历史或同轮采用新摘要，首变在工作记忆，其前历史字节一致。 |
+| 跨轮 | 即使记忆不变，旧快照移除后通常从上一轮边界开始不同，按实际首差判读。 |
+| 退出 | 从最早移除或替换的块重新比较，合法退出可早于记忆块。 |
+| 重启 | 同一冻结应复原相同消息，跨轮依上项判读。分段可比较不等于恢复了可信用量。 |
 
 ## I · 集成与兼容
 
+- **I 的预算一致性测试。** 用通用 4096、Main 8192、Task 6144（仅此离线样例，角色上限足够）对照默认和显式路径。逐点核对 `main-loop.ts` 的召回、压力与附件、`context-projection.ts` 所有候选、`context-assembly.ts` 裁剪前后、`memory-maintenance.ts`、`input-projection.ts` 退出、`main-tools.ts` 续读、`settings.ts` 保留上下文、`diagnostics.ts` 概览，及 Task 经 `durableStream` 的预检与最终 Pi body。同配置、输入与工具下，`effective_output_tokens` 和 `usable_input_tokens` 必须与最终预算一致。100,000 窗、安全 5000、工具 4096、无其他夹限时 Main 为 8192/82712，Task 为 6144/84760。无显式 tools 时 `effectiveTools` 仍可从消息恢复声明。逐点记录实际预留，仅对确有差异的工具集按预留差额核算，不能豁免生成量漂移。
 - 保持 [诊断合同](../api/v1/diagnostics-contract.md) 的 v4/capability 4、旧字段、只读权限与水位，用可选字段同步 `DiagnosticsBudget`、`DiagnosticsCall`、`DiagnosticsUsage` 和必要的证据版本。旧 v3/v4 历史按自身能力读，缺失保持 unknown。用同水位重复查询、分页、重启和损坏样例验证读无副作用。对照 `model.payload` 和实际请求摘要，不能只看 DTO。
 - 用 [benchmark #7 版本](https://github.com/ExplodeCode6324/secretary-benchmark/tree/8e2acce86a8a8f69f33aa685336dab30d91c3a92/test_case/online/benchmark/measurement/v3) 和现役读取器核对旧配置、扩展样例及旧冻结。重点看 `contract.ts` 严格字段、`config.ts`、`secretary/worker.ts` 环境白名单、`secretary/budget.ts` 的概览深比较与分档上限、`lifecycle/requests.ts` 的用量及 `lifecycle/` 的版本校验。`8e2acce` 与 #13 `0680062` 的 worker 均不允许新增角色变量，预算核对还固定了 `request-local-tokenizer-v2`、普通请求量和共享两档。旧冻结按原版本验证，K 另验独立请求量及推理，不能用旧配置通过代替。若实际拒读或错误解释，另派 X 从 benchmark 最新 main 建独立分支，仅修受影响读取、合同和离线样例，核 #13 兼容，保留历史冻结含义，不改 #13。X 可在接口确定后与 Core 集成并行，交付前用 K 核对，无真实跑批。若无需修改，给出可读取的回执。
-- 以 `test_case/online/issue125/{control,plan,wire,worker,run,probe,report,recovery,diagnostics}.ts` 为入口，保留 #125 历史资料与解析规则。增加显式 #189 受限配置，核对本分支和独立私有目录，放行范围只含本轮探针、`cold` 和必要定向样例。替换新配置的写死额度和推理断言，校验最终 body、冻结角色、唯一调用及预算。旧 `report.ts` 的 strictCandidate 只检查 exit 对象，且只查 `memory_read`。新增或独立核验下节的真正退出与两种回源路径，补无实际退出、同文、漏工具片段及已有答案等误报反例。
+- 以 `test_case/online/issue125/{control,plan,wire,worker,run,probe,report,recovery,diagnostics}.ts` 为入口，保留 #125 历史资料与解析规则。增加显式 #189 受限配置，核对本分支和独立私有目录，放行范围只含本轮探针、`cold` 和必要定向样例。替换新配置的写死额度和推理断言，校验最终 body、冻结角色、唯一调用及预算。旧 `report.ts` 的 strictCandidate 只检查 exit 对象，且只查 `memory_read`。新增或独立核验下节的真正退出与两种回源路径，补无实际退出、同文、漏工具片段及已有答案等误报反例。 I 分别用确定性样例验证 `memory_search`、`memory_read` 原片进入下一请求。C 按自然发生路径判读，未发生的一侧仅列模拟。
 - 同步 [配置与记忆](../memory-and-prompts.md)、[诊断](../api/v1/diagnostics-contract.md)、受影响的数据模型、运行说明、`docs/i18n/translations.json` 和生成的 `docs/en/**`。用 `npm run types:generate`、`npm run api:generate`、`npm run docs:generate` 检查生成结果及重复生成无漂移，执行 `npm run check`、`npm run docs:check`、改动文件 Prettier 和 `git diff --check`。
 - 在非部署 Mac 固定 Node、npm、Pi、锁文件及隔离 PG 版本，只将本轮专用 Unix socket 的测试 DSN 传入所需用例。以 `node --import tsx --test --test-concurrency=1` 按文件去重运行新增测试及受影响集合。重点为 `test_case/offline/` 的 `issue2/{budget,projection,summary-settings}`、`issue81/{input,provider}`、`issue93/{summary-budget,recovery}`、`issue123/{capacity,diagnostics,request-stability,replay,upgrade}`、`issue125-projection/`、`issue125/{tools,churn,recovery}`、`issue145/{wp2-review,wp6-transport,wp6-response}`、`issue147/{summary-freeze,regression-exit,regression-pressure,regression-recovery}` 对应 `.test.ts` 及线上驱动的离线测试。加 Task 回放、Settings 升级和五角色模拟 SSE，核原配置与新配置。完整模拟一次原节拍 `cold` 与封存重算，另用受控中断测续接和拒绝重复。逐组保留命令、首次失败、跳过及复测。
+
+**K 放行。** I 在洁净候选 K 上以独占测试 PG、私有临时域与 `SECRETARY_TEST_DATABASE_URL`，隔离真实密钥和部署设施，执行一次完整 `npm run verify`（类型、文档、全量离线 `npm test`，含 `issue124/main-delta.test.ts` 与 `runtime/memory.test.ts`）。通过方可冻结和开始 C 的任何付费派发，含探针。记录 K、环境、完整分母、跳过和首错。失败先分组修复、定向复测，重新指定候选后验证通过再放行，避免每次局部修复反复全量。托管 CI 单列。
 
 ## C · 一条真实容量闭环
 
@@ -92,6 +113,6 @@ A 用表驱动正反例覆盖五角色覆盖与继承、单改上限、预检边
 
 ## 交付与恢复
 
-本轮记录放 `docs/fix/evidence/issue189-budget-memory/` 并双向回链。P 阶段只有计划和索引，构建、功能与真实测试、独立复核、CI 未作结论。D 对照 issue 九项依次列五角色配置、最终参数与物理边界、校准与真实输出、唯一布局、身份和恢复、前缀与用量、容量退出与回源、消费者兼容、文档与交接。逐项给出证据、失败、未测和风险。记录 K 完整 SHA、源码树、依赖、诊断/布局版本、各角色配置与实发值、受影响入口、分段、用量、延迟和同一轨迹。证据提交与 K 分列并核无行为漂移。#125 以 K 为唯一实测候选，先核可复用项，再补两种来源边界、工具预算与恢复、共同窗口及其余联调。后续行为或配置变化重冻对应证据。不能推断部署可用、普遍记忆性能或得分提升。
+本轮记录放 `docs/fix/evidence/issue189-budget-memory/` 并双向回链。P 仅交计划、索引与复核记录。R1 要求修改，修订待回审，尚无实施、功能与实测或 CI 结论。D 对照 issue 九项依次列五角色配置、最终参数与物理边界、校准与真实输出、唯一布局、身份和恢复、前缀与用量、容量退出与回源、消费者兼容、文档与交接。逐项给出证据、失败、未测和风险。记录 K 完整 SHA、源码树、依赖、诊断/布局版本、各角色配置与实发值、受影响入口、分段、用量、延迟和同一轨迹。证据提交与 K 分列并核无行为漂移。#125 以 K 为唯一实测候选，先核可复用项，再补两种来源边界、工具预算与恢复、共同窗口及其余联调。后续行为或配置变化重冻对应证据。不能推断部署可用、普遍记忆性能或得分提升。
 
-不迁移历史数据。沿用 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`、`SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`。未完成的旧 Main 或 Settings 在已备份隔离域按原代码和原配置完成或对账，验证空闲升级只排一次重算。回退使用旧代码、配置和升级前完整数据域，禁止旧读者直接回放新记录。停止本轮自有设施并核身份，按工作流对私有 journal、CAS、PG 逻辑备份、首错与清单本地打包 tar.gz，核实私有 NAS 挂载后复制、回读校验并在新目录恢复核对。保留未决、未知归属、活动设施及另管凭据。共享文档只放脱敏回执。实施追加变更回审，按 [复核流程](../../workflows/review.md) 登记准确 HEAD、CI 和 Master 终审。合并、关闭、部署分别记录。
+不迁移历史数据。沿用 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`、`SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`。未完成的旧 Main 或 Settings 在已备份隔离域按原代码和原配置完成或对账，应用级验证旧域活动 Main 或已领取输入拒绝升级、空闲旧域仅排一次重算并从旧 v1/v2 或重建头进入新轮、K 上崩溃在 K 恢复。无布局标识的旧 Main 重放仅做单元验证，不能宣称 K 经 `App.open` 接续旧活动轮。非 Main 旧键按角色在可达的任务/传输路径测 `resumeCallID` 和 `requestKey`，记录实际入口与阻断。回退使用旧代码、配置和升级前完整数据域，禁止旧读者直接回放新记录。停止本轮自有设施并核身份，按工作流对私有 journal、CAS、PG 逻辑备份、首错与清单本地打包 tar.gz，核实私有 NAS 挂载后复制、回读校验并在新目录恢复核对。保留未决、未知归属、活动设施及另管凭据。共享文档只放脱敏回执。实施追加变更回审，按 [复核流程](../../workflows/review.md) 登记准确 HEAD、CI 和 Master 终审。合并、关闭、部署分别记录。
