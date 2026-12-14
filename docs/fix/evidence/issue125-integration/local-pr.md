@@ -1,6 +1,6 @@
 # #125 G · 本地送审与验收 / Local review and acceptance
 
-2026-12-14 HKT · [索引 / Index](../../README.md) · [中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [计划复核 / Plan review](plan-review.md) · [九项要求 / Issue](https://github.com/ExplodeCode6324/Secretary/issues/125) · [实测 / Live evidence](f.md) · [实施复核 / Implementation review](implementation-review.md)
+2026-12-14 HKT · [索引 / Index](../../README.md) · [中文计划](../../fix_20261213_issue125_integration.md) · [English plan](../../fix_20261213_issue125_integration.en.md) · [计划复核 / Plan review](plan-review.md) · [九项要求 / Issue](https://github.com/ExplodeCode6324/Secretary/issues/125) · [实测 / Live evidence](f.md) · [实施复核 / Implementation review](implementation-review.md) · [基包归档 / Base archive](archive.md)
 
 **可交付单工作域工程证据。持续使用未放行。** 当前证明了来源保护、容量拒绝、普通周期恢复、同域冷用和受控审批。原题自动研究未完成双核验，首次无关更新的一个输入在一次合法重试后仍阻塞，已完成输入最慢 390.980 秒。保留未决、语义失败和部署差异。本次不能据此保证自主完整交付、交互时限或所有积压均可恢复。
 
@@ -65,6 +65,6 @@ Preserve the historical T4 and T5 failures. The cold-use case and resident T4 ca
 
 ### G · 文档检查 / Documentation checks
 
-`npm run docs:generate` 更新现行双语工具续读合同。纳入新增文件后 `npm run docs:check` 核 800 份 Markdown、6,355 个本地链接、156 份源文档、158 份本地化页面、1,007 条翻译。另核索引与双语计划到 G/F 的双向链接、`git diff --check`、角色与场景表主组及对照的响应数和缓存分量一致。归档以另附的恢复验收为准。
+`npm run docs:generate` 更新现行双语工具续读合同。纳入新增文件后 `npm run docs:check` 核 800 份 Markdown、6,355 个本地链接、156 份源文档、158 份本地化页面、1,007 条翻译。另核索引与双语计划到 G/F 的双向链接、`git diff --check`、角色与场景表主组及对照的响应数和缓存分量一致。基包已完成 NAS 回读与隔离复算，后续增量单列。
 
-Generated the updated English tool-continuation contract. Documentation and localization checks passed with the counts above after staging the new files. Also checked two-way navigation, whitespace and agreement between role and workload totals for both groups. Archive acceptance is recorded separately.
+Generated the updated English tool-continuation contract. Documentation and localization checks passed with the counts above after staging the new files. Also checked two-way navigation, whitespace and agreement between role and workload totals for both groups. Base NAS readback and isolated replay completed. Later increments remain separate.
