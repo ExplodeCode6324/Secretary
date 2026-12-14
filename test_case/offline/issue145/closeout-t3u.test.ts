@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
+import { fixtureModel } from "../../../src/pi_secretary/src/model.ts";
 import { alignmentDiagnostics } from "../../../src/pi_secretary/src/alignment-diagnostics.ts";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import type { AlignmentProposal } from "../../../src/pi_secretary/src/memory-alignment-contract.ts";
@@ -163,7 +168,16 @@ testPostgres(
           repaired.source_refs.length,
           before.source_refs.length + 1,
         );
+        // Layout 2 also renders the item before the first ordinary summary.
+        // The reopen tool continuation must remain below normal pressure.
         assert.equal(cycles(app).length, 0);
+        assert.equal(
+          app.store.events("context.maintenance_decision").length,
+          0,
+        );
+        const pressure = () =>
+          requestBudget(app.host.model, app.host.previewContext()).occupancy;
+        assert(pressure() < budgetConfig().normal);
         const script = countStream({
           main: () => textReply("Recorded"),
           summary: () =>
@@ -187,6 +201,12 @@ testPostgres(
         // Fixed window across restart. Cross the normal occupancy threshold
         // only after repair so the ordinary proof, index and crop all run.
         await input(app, "Routine archive. ".repeat(420));
+        const decisions = app.store.events("context.maintenance_decision");
+        assert.equal(decisions.length, 1);
+        assert.equal(
+          app.store.read<{ band: string }>(decisions[0].payload).band,
+          "NORMAL",
+        );
         await app.host.compact();
         assert.equal(
           cycles(app).at(-1)?.state,
@@ -233,6 +253,13 @@ testPostgres(
         assert.equal(cold.store.all("TaskPlan").length, 0);
       },
       s.stream,
+      // Charge the 3,412-unit repaired header at the 70% threshold, keeping
+      // both the 5% safety reserve and the post-repair pressure workload.
+      {
+        ...fixtureModel,
+        contextWindow:
+          fixtureModel.contextWindow + Math.ceil(3_412 / (0.95 * 0.7)),
+      },
     );
   },
 );

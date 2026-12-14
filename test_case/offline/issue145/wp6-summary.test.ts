@@ -10,6 +10,11 @@ import {
   summaryEdit,
   worldSummaryEdit,
 } from "../../../src/pi_secretary/src/alignment-summary.ts";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
+import { fixtureModel } from "../../../src/pi_secretary/src/model.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import {
   canonicalHeader,
@@ -20,9 +25,8 @@ import {
   memory,
 } from "../issue147/helpers/regression-harness.ts";
 import {
-  assertBelowMaintenance,
   fixture,
-  maintenanceFixture,
+  maintenanceModel,
   input,
   until,
   deltas,
@@ -104,11 +108,32 @@ test("verified summary substitution requires a unique span, exact full after-ima
   );
 });
 
-for (const mode of ["world", "log"] as const)
+for (const mode of ["world", "log"] as const) {
+  const base = mode === "log" ? maintenanceModel : fixtureModel;
+  // Restore each scenario's pre-summary margin at the 60% threshold.
+  // The published header includes the correction and WAITING guidance.
+  const headerCost = mode === "log" ? 3_153 : 3_146;
+  const model = {
+    ...base,
+    contextWindow: base.contextWindow + Math.ceil(headerCost / (0.95 * 0.6)),
+  };
+  const run = (work: Parameters<typeof fixture>[0]) => fixture(work, model);
   test(
     "full forward proof and exact scoped summary substitution from " + mode,
     () =>
-      (mode === "log" ? maintenanceFixture : fixture)(async (app, s, f) => {
+      run(async (app, s, f) => {
+        const assertBelowMaintenance = () => {
+          const budget = requestBudget(
+            f.app.host.model,
+            f.app.host.previewContext(),
+          );
+          assert.equal(budget.effective_context_window, model.contextWindow);
+          assert(
+            budget.occupancy < budgetConfig().normal,
+            JSON.stringify(budget),
+          );
+          assert.equal(f.app.store.all("MaintenanceCycle").length, 0);
+        };
         const { store, host } = app;
         const origin = await input(app, before);
         let source = "",
@@ -197,9 +222,9 @@ for (const mode of ["world", "log"] as const)
               target_revision: 1,
               patch: current,
             }));
+        assertBelowMaintenance();
         let firstProof;
         if (mode === "log") {
-          assertBelowMaintenance(app);
           await until(app, () => findings(app)[0]?.state === "UNRESOLVED");
           const rejected = findings(app)[0];
           assert.equal(
@@ -274,6 +299,7 @@ for (const mode of ["world", "log"] as const)
         ]);
         const adopted = findings(app)[0];
         const header = canonicalHeader(memory(app), store);
+        assertBelowMaintenance();
         let seen = false;
         const propose = s.propose;
         s.propose = (p) =>
@@ -323,5 +349,7 @@ for (const mode of ["world", "log"] as const)
         );
         assert.equal(canonicalHeader(memory(reopened), reopened.store), header);
         assert.equal(deltas(reopened).length, 1);
+        assertBelowMaintenance();
       }),
   );
+}

@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import {
   fixtureModel,
@@ -218,7 +222,16 @@ for (const mode of ["saved", "validated", "prepared", "published"]) {
     "SIGKILL " +
       mode +
       " replays the same forward job with one atomic delta, no new call or raw exit",
-    async () => {
+    async (t) => {
+      // The crash worker uses the same 73,728 window. Account for the
+      // published 1,712-unit header at the ordinary boundary in both processes.
+      const previous = process.env.SECRETARY_COMPACTION_THRESHOLD;
+      t.after(() => {
+        if (previous === undefined)
+          delete process.env.SECRETARY_COMPACTION_THRESHOLD;
+        else process.env.SECRETARY_COMPACTION_THRESHOLD = previous;
+      });
+      process.env.SECRETARY_COMPACTION_THRESHOLD = String(0.6 + 1_712 / 61_849);
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "issue145-wp4-kill-"));
       const s = new Script();
       s.propose = (p) => create(p);
@@ -259,6 +272,11 @@ for (const mode of ["saved", "validated", "prepared", "published"]) {
         await tick(app, ms);
         await tick(app, ms);
         assert.equal(s.order.length, before);
+        const budget = requestBudget(host.model, host.previewContext());
+        assert.equal(budget.usable_input_tokens, 61_849);
+        assert(
+          budget.occupancy >= 0.6 && budget.occupancy < budgetConfig().normal,
+        );
         const job = reviews(app).at(-1)!;
         assert.equal(job.id, old.id);
         assert.equal(job.state, "COMMITTED", job.last_error ?? "");
@@ -308,6 +326,31 @@ for (const mode of ["saved", "validated", "prepared", "published"]) {
     },
   );
 }
+
+test("a published forward repair crossing normal pressure schedules ordinary work without repeating the judgment", () =>
+  fixture(async (app, s) => {
+    s.propose = (p) => create(p);
+    await input(app, rule);
+    await until(app, () => findings(app)[0]?.state === "ADOPTED");
+    assert.equal(cycles(app).length, 0);
+    const budget = requestBudget(app.host.model, app.host.previewContext());
+    assert.equal(budgetConfig().normal, 0.6);
+    assert(
+      budget.occupancy >= budgetConfig().normal &&
+        budget.occupancy < budgetConfig().forced,
+    );
+    const before = s.order.length;
+    const proof = findings(app)[0].forward_ref;
+    assert(proof);
+    await tick(app);
+    assert.deepEqual(s.order.slice(before), ["summary", "extraction"]);
+    assert.deepEqual(
+      cycles(app).map((c) => c.state),
+      ["COMPLETE"],
+    );
+    assert.deepEqual(findings(app)[0].forward_ref, proof);
+    assert.equal(deltas(app).length, 1);
+  }));
 
 for (const race of [
   "unrelated",

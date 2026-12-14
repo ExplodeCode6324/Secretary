@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { contentText } from "@earendil-works/pi-ai";
 import {
+  fixtureModel,
   replyStream,
   type StreamFn,
 } from "../../../src/pi_secretary/src/model.ts";
-import { withApp } from "../issue147/helpers/regression-harness.ts";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
+import { withApp, cycles } from "../issue147/helpers/regression-harness.ts";
 import {
   create,
   deltas,
@@ -55,10 +60,20 @@ test("forward checks explicitly account for every source and reject a missing ar
       model,
     );
   };
-  await withApp("issue145-forward-retry-", stream, async (f) => {
+  // Replace the 707 units consumed by the new empty header at 60%
+  // normal pressure after safety, including on both restarts.
+  const model = {
+    ...fixtureModel,
+    contextWindow: fixtureModel.contextWindow + Math.ceil(707 / (0.95 * 0.6)),
+  };
+  const run: Parameters<typeof withApp>[2] = async (f) => {
     await input(f.app, rule);
     await input(f.app, "A separate topic.");
     await input(f.app, reversal);
+    assert(
+      requestBudget(model, f.app.host.previewContext()).occupancy <
+        budgetConfig().normal,
+    );
     await until(f.app, () => systems.length === 1);
     const forward = () =>
       reviews(f.app).filter((j) => j.lane === "forward-check");
@@ -83,6 +98,7 @@ test("forward checks explicitly account for every source and reject a missing ar
       assert.deepEqual(job.read_ref, first.read_ref);
       assert.deepEqual(job.selection_ref, first.selection_ref);
     }
+    assert.equal(cycles(f.app).length, 0);
     assert.equal(systems.length, 3);
     assert.equal(new Set(users).size, 1);
     const ids = (JSON.parse(users[0]) as Packet).sources.map((s) => s.key);
@@ -100,5 +116,6 @@ test("forward checks explicitly account for every source and reject a missing ar
       assert(format.includes('"proposals":[]'));
       assert.match(format, /Use "clear".*no bearing.*only in "reason"/);
     }
-  });
+  };
+  await withApp("issue145-forward-retry-", stream, run, { model });
 });

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contentText } from "@earendil-works/pi-ai";
+import {
+  budgetConfig,
+  requestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import type { WorldAssertion } from "../../../src/pi_secretary/src/contracts.ts";
 import {
@@ -20,9 +24,8 @@ import {
   textReply,
 } from "../issue147/helpers/regression-harness.ts";
 import {
-  assertBelowMaintenance,
   fixture,
-  maintenanceFixture,
+  maintenanceModel,
   input,
   until,
   findings,
@@ -309,8 +312,26 @@ test("malformed proposals, invalid verdicts and unoffered IDs elicit fixed hints
   });
 });
 
+// The fifth turn carries a 3,258-unit header with both corrections.
+// Offset only that charge at 60% normal pressure and 5% safety.
+const correctionModel = {
+  ...maintenanceModel,
+  contextWindow:
+    maintenanceModel.contextWindow + Math.ceil(3_258 / (0.95 * 0.6)),
+};
+const correctionFixture = (work: Parameters<typeof fixture>[0]) =>
+  fixture(work, correctionModel);
 test("older independent evidence survives newer progress and a fresh Master source can reinstate the original value", () =>
-  maintenanceFixture(async (app, s) => {
+  correctionFixture(async (app, s) => {
+    const assertBelowMaintenance = () => {
+      const budget = requestBudget(app.host.model, app.host.previewContext());
+      assert.equal(
+        budget.effective_context_window,
+        correctionModel.contextWindow,
+      );
+      assert(budget.occupancy < budgetConfig().normal, JSON.stringify(budget));
+      assert.equal(app.store.all("MaintenanceCycle").length, 0);
+    };
     const { store } = app;
     const original = "Use violet",
       revised = "Use silver",
@@ -341,7 +362,7 @@ test("older independent evidence survives newer progress and a fresh Master sour
     store.commit([
       revise(memory(app), { items: [item], memory_updated_at: activity }),
     ]);
-    assertBelowMaintenance(app);
+    assertBelowMaintenance();
     const row = () =>
       memory(app).items.find((i) => i.item_id === item.item_id)!;
     const replace = async (
@@ -381,11 +402,12 @@ test("older independent evidence survives newer progress and a fresh Master sour
       );
     };
     await replace(correction, original, revised);
+    assertBelowMaintenance();
     await replace(older, null, qualifier);
     assert.deepEqual(row().decisions, [revised]);
     assert.equal(memory(app).memory_updated_at, activity);
     const fresh = await input(app, "Reinstate the initial choice. " + original);
-    assertBelowMaintenance(app);
+    assertBelowMaintenance();
     await replace(fresh, revised, original);
     assert.deepEqual(row().decisions, [original]);
     assert.deepEqual(row().constraints, [qualifier]);
@@ -398,4 +420,5 @@ test("older independent evidence survives newer progress and a fresh Master sour
     assert.equal(updates.length, 1);
     assert.equal(updates[0].replacement, original);
     assert.equal(updates[0].source_id, fresh);
+    assertBelowMaintenance();
   }));
