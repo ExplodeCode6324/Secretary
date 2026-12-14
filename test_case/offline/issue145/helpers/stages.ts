@@ -63,7 +63,7 @@ export async function waitForStage(
     timer = setTimeout(() => resolve(false), 15_000);
   });
   try {
-    const waits = [entered, timeout];
+    const waits: Promise<void | false>[] = [entered, timeout];
     if (compact)
       waits.push(
         compact.then(() => assert.fail(`compact finished before ${stage}`)),
