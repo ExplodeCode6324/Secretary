@@ -130,6 +130,10 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 
 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) 在既有 Task Log 与 CAS 保存受限 IETF 原始响应和已提取正文，一并纳入上述备份。读取旧有提案或结果无需回填。旧版严格读者在读取新检查、来源或内建规则枚举前须升级。
 
+[#189](https://github.com/ExplodeCode6324/Secretary/issues/189) 切换前先排空活动 Main、已领取输入和未完成 Settings，在升级前完整备份中保留原代码版本及有效运行配置。旧在途调用须用原运行环境完成或对账。未知发送或效果保留原槽和证据，禁止重新派发。用[新角色变量](memory-and-prompts.md#容量与配置)替换旧请求量变量，包括服务管理器和脚本中的环境。带旧变量启动会报 `BUDGET_CONFIG_RETIRED`。新旧策略不匹配时旧数据仍可供诊断，活动 Main 或未完成 Settings 分别受 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` 或 `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME` 门禁约束。空闲旧域首次按新配置启动会排一次重算，并从下一轮使用布局 2。
+
+#189 回退时停止对应 Core，保全升级后的数据，再在隔离位置验证升级前完整快照与原代码、配置。禁止旧运行环境直接打开已经写入新版快照或调用身份的数据域。
+
 ## 故障排查
 
 | 状态 / 错误码 | 处置方式 |
@@ -137,6 +141,9 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 | `OWNER_BUSY` | 连接或停止该数据目录已运行的 Core 进程 |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | 核对 `SECRETARY_DATA`、`SECRETARY_MODE` 与 `core-endpoint.json` 属主及 `0600` 权限 |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | 检查 `GET /api/v1/memory`、模型预算配置与 PostgreSQL 检索水位，修复索引后重试维护 |
+| `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | 清除退役变量，检查五角色请求量、限制和重试档。通过 `GET /api/v1/diagnostics/overview` 核对各角色首档 |
+| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对模型与适配器实际支持的推理映射，移除独立思考 token 上限设置 |
+| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，从原运行环境核对冻结配置、调用槽位和供应商结果 |
 | `RECOVERY_BLOCKED` | 检查错误中的 checkpoint、ModelCall 与工具回执，通过 `POST /api/v1/session/resume` 恢复 |
 | `RESULT_UNKNOWN` | 对文件写入执行 `verify-write`，其余外部效果按实证调用 `resolve`，待进程确认停止后收束 |
 | Settings `BLOCKED` | 使用与未完成应用匹配的运行配置重试或恢复草稿 |

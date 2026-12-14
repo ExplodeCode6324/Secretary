@@ -3061,5 +3061,143 @@
   ],
   "Main 按本轮冻结的请求投影估算工具结果，计入已返回的其他工具和全部预留，另留 128 个 token。只有已经保存的模型响应和通过校验的相同前缀才能提供用量基线。新一轮、重放和重启后缺少可信基线时使用保守估算。最终请求仍须通过发送前校验。若已保存的 JSON 切片只交付一部分，按实际交付的 Unicode 码点推进原回执的偏移。一个码点也放不下时，返回 `tool_result_capacity` 和原事件、偏移、长度，保留未完成状态。此时没有读取进展，不再为同一切片嵌套新回执。": [
     "Main estimates tool results against the frozen projection for this loop, including earlier tool results, all reserves and an extra 128 tokens. A usage baseline requires a saved model response and a verified matching prefix. A new loop, replay or restart uses conservative estimates when that baseline is unavailable. The final request still passes through the preflight check. A partial read of a saved JSON slice advances the original receipt by the Unicode code points delivered. If even one code point cannot fit, `tool_result_capacity` preserves the event, offset, length and incomplete status. The read has made no progress and creates no nested receipt."
+  ],
+  "主会话请求由 [main-system](../src/pi_secretary/src/main-system.ts) 组装以下材料。前四项在静态 system，第五、六项与当前来源 ID 在受保护尾部的宿主轮次载体。": [
+    "Main assembles the following material through [main-system](../src/pi_secretary/src/main-system.ts). The first four items go in the static system prompt. The last two and current source IDs go in the host turn carrier in the protected tail."
+  ],
+  "Main 布局 2 依次投影稳定指令与工具声明、已完成历史、唯一冻结工作记忆、宿主轮次载体、真实输入批次及本轮已发生的 assistant/tool 链。工具声明沿用 Pi 适配器的协议表示。续调把新 assistant/tool 消息追加在受保护尾部。": [
+    "Main layout 2 projects stable instructions and tool declarations, completed history, a single frozen Working Memory message, the host turn carrier, the genuine input batch, and the assistant/tool continuation in that order. Tool declarations use the Pi adapter's protocol representation. Each continuation appends new assistant/tool messages within the protected tail."
+  ],
+  "Host 在领取输入前完成自动选取及原件展开，随领取保存 `MainPromptSnapshot`。快照冻结系统文本、工具声明、Scope、`recall_ref`、轮次载体及独立的工作记忆源和渲染消息引用。重启恢复从轮次、实际领取批次及 `protected_from_index` 核对身份和顺序，再从检查点恢复；当前输入包含同文文本或附件时仍保留原身份。已完成历史中的宿主头只按可核验身份或历史证据排除。裁剪与原文退出只作用于当前保护区之前的历史，跨边界的工具协议组会阻止派发。": [
+    "Before claiming inputs, Host selects recall and expands the original sources. The claim also saves `MainPromptSnapshot`. The snapshot freezes system text, tool declarations, Scope, `recall_ref`, the turn carrier, and separate references to the Working Memory source and rendered message. Recovery checks identity and ordering against the loop, actual claim, and `protected_from_index`, then resumes from the checkpoint. Identical text or attachments in a genuine Input retain their identity. Only verified identity or historical evidence allows the projection to omit host headers from completed history. Cropping and source exit apply to history before the protected region. A tool protocol group spanning the boundary blocks dispatch."
+  ],
+  "同一轮的工具续调复用冻结内容，无需再查自动召回。只有已提交的同会话摘要或已应用的 Settings 发布可以推进工作记忆冻结版本。仅退出原文时更新裁剪和输入映射。未改变模型可见内容的记录变更保持请求分段字节稳定。旧活动轮缺布局 2 时以 `MAIN_MEMORY_LAYOUT_UNSUPPORTED` 停止，升级与回退见[运行手册](operations.md#备份与升级)。": [
+    "Tool continuations within a turn reuse the frozen contents and recall. A committed summary in the same session or applied Settings publication can advance the Working Memory freeze. Source exit alone updates crop and input mappings. Bookkeeping changes that leave model-visible contents intact keep the request blocks byte-stable. An active legacy turn without layout 2 stops with `MAIN_MEMORY_LAYOUT_UNSUPPORTED`. See the [operations guide](operations.md#备份与升级) for upgrade and rollback."
+  ],
+  "[durableStream](../src/pi_secretary/src/transport.ts) 对单次逻辑模型调用最多发送 3 次，默认退避 2 秒和 10 秒。服务端 `Retry-After` 更长时优先。外部请求只有宿主实际收到明确的瞬态 HTTP 拒绝并无已生成内容或用量证据时才自动重试。断流、超时或其他未决外部派发保留原槽待对账。已保存响应在核对新策略和业务槽位后只从本地重放。": [
+    "[durableStream](../src/pi_secretary/src/transport.ts) allows at most three sends per logical call, with default backoff of two and ten seconds. A longer server `Retry-After` takes precedence. An external request qualifies for automatic retry only when Host receives an explicit transient HTTP refusal with no evidence of generation or usage. Broken streams, timeouts, and other indeterminate dispatches keep their original slot for reconciliation. A saved response is replayed locally after verification of the new policy and business slot."
+  ],
+  "## 容量与配置": [
+    "## Capacity and configuration"
+  ],
+  "角色变量前缀为 `SECRETARY_<ROLE>_`。窗口、输入和输出上限逐项取本角色显式值，然后按继承链取第一个已配置值。Main、Task 各自独立。Summary 和 Extraction 继承 Main。Alignment 依次继承 Summary、Main。请求量与推理按角色独立读取。": [
+    "Role variables use the prefix `SECRETARY_<ROLE>_`. Resolve context, input, and output limits independently, using the explicit role value and then the first configured value in the inheritance chain. Main and Task are independent. Summary and Extraction inherit from Main. Alignment inherits from Summary, then Main. Request amounts and reasoning are read independently for each role."
+  ],
+  "| 角色前缀 | 首档请求量 | 重试请求量 | 推理默认值 |": [
+    "| Role prefix | Initial request | Retry request | Default reasoning |"
+  ],
+  "| `MAIN` | 4096 | 无 | `low` |": [
+    "| `MAIN` | 4096 | None | `low` |"
+  ],
+  "| `TASK` | 4096 | 无 | `low` |": [
+    "| `TASK` | 4096 | None | `low` |"
+  ],
+  "| `EXTRACTION` | 4096 | 无 | `low` |": [
+    "| `EXTRACTION` | 4096 | None | `low` |"
+  ],
+  "| `ALIGNMENT` | 16384 | 32768 | `off`，不支持时记录回落 |": [
+    "| `ALIGNMENT` | 16384 | 32768 | `off`, with a reported fallback when unavailable |"
+  ],
+  "| 角色变量后缀 | 用途 |": [
+    "| Role variable suffix | Purpose |"
+  ],
+  "| `CONTEXT_WINDOW` | 部署窗口上限，取它与模型目录窗口的较小值 |": [
+    "| `CONTEXT_WINDOW` | Deployment window ceiling, bounded by the model catalog window |"
+  ],
+  "| `INPUT_TOKENS` | 输入驻留上限，仍受工具、安全和可用上下文限制 |": [
+    "| `INPUT_TOKENS` | Input residency ceiling, subject to tool and safety reserves and available context |"
+  ],
+  "| `OUTPUT_TOKENS` | 角色允许的生成上限。单独提高它不会提高请求量 |": [
+    "| `OUTPUT_TOKENS` | Role generation ceiling. Raising it alone leaves the request amount unchanged |"
+  ],
+  "| `REQUEST_OUTPUT_TOKENS` | 首档总生成请求量。未设置时用本角色默认值 |": [
+    "| `REQUEST_OUTPUT_TOKENS` | Initial total generation request. Defaults to the value for the role |"
+  ],
+  "| `RETRY_REQUEST_OUTPUT_TOKENS` | 仅 Summary 和 Alignment 可设，须大于或等于首档。未设置时仍校验默认值 |": [
+    "| `RETRY_REQUEST_OUTPUT_TOKENS` | Summary and Alignment only. Must be at least the initial amount, including when the default is used |"
+  ],
+  "| `REASONING` | `off` 或 `low`。显式设置必须能由当前模型与适配器精确映射 |": [
+    "| `REASONING` | `off` or `low`. Explicit settings must map exactly through the current model and adapter |"
+  ],
+  "请求量和角色上限均为正安全整数。三项退役变量 `SECRETARY_MAX_OUTPUT_TOKENS`、`SECRETARY_COMPACTION_OUTPUT_TOKENS`、`SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` 只要存在就报 `BUDGET_CONFIG_RETIRED`，包括空值或与新变量混设。完整升级步骤见[运行手册](operations.md#备份与升级)。": [
+    "Request amounts and role ceilings are positive safe integers. Presence of any retired variable causes `BUDGET_CONFIG_RETIRED`, including empty values or mixing them with new settings. The retired variables are `SECRETARY_MAX_OUTPUT_TOKENS`, `SECRETARY_COMPACTION_OUTPUT_TOKENS`, and `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS`. See the [operations guide](operations.md#备份与升级) for the full upgrade procedure."
+  ],
+  "`low` 表示推理强度。正文、工具参数和推理共用生成额度。独立思考 token 上限在该合同中标记 `unsupported`。如模型或适配器不能表达默认推理，诊断会记录实际映射与回落原因。显式请求无法映射时，在发送前报 `BUDGET_REASONING_UNSUPPORTED`。": [
+    "`low` is a reasoning effort setting. Visible output, tool arguments, and reasoning share the total generation allowance. The contract reports a separate hard reasoning-token limit as `unsupported`. Diagnostics expose the resolved mapping and fallback reason when the model or adapter cannot express the default. An unsupported explicit setting fails before dispatch with `BUDGET_REASONING_UNSUPPORTED`."
+  ],
+  "最终额度从所选档原请求依次按角色上限、模型上限、摘要或对齐半窗限制、较窄业务限制和 Pi 夹限收窄。Summary 使用重试档可用额度装箱，按实际尝试发送首档或重试档。`openai-responses` 要求至少 16 个生成 token。可用输入为 `min(有效窗口 − 最终生成量, 输入上限或有效窗口) − 工具增长预留 − 安全余量`。实际工具集合为空时不扣工具增长预留。输入计量仍包含已渲染工具、附件及适用的 World 预留。": [
+    "The selected tier's requested amount is narrowed in order by the role ceiling, model ceiling, half-window cap for Summary or Alignment, any smaller business limit, and the Pi context clamp. Summary packs at retry-tier capacity and sends at the tier for the actual attempt. `openai-responses` requires at least 16 generation tokens. Usable input is `min(effective window − final generation allowance, input limit or effective window) − tool growth reserve − safety margin`. With an empty effective tool set, there is no tool growth reserve. Input accounting includes rendered tools, attachments, and any applicable World reserve."
+  ],
+  "以下示例将 Main 的首档请求量与角色上限都设为 8192，并为 Summary 独立指定两档。Task 沿用自身默认值。": [
+    "This example sets Main's initial request and role ceiling to 8192 and configures both Summary tiers independently. Task uses its own defaults."
+  ],
+  "有效窗口为 100000、最终生成量为 8192、使用工具且其余预留取默认值时，Main 的可用输入为 82712。上述示例是配置说明。各请求的实发参数以[只读诊断](api/v1/diagnostics-contract.md#容量与-usage)为准。": [
+    "With an effective window of 100000, final generation of 8192, tools enabled and default reserves, Main has 82712 usable input tokens. These values illustrate configuration. Consult [read-only diagnostics](api/v1/diagnostics-contract.md#容量与-usage) for the actual parameters of each send."
+  ],
+  "| 通用环境变量 | 默认值或用途 |": [
+    "| Shared environment variable | Default or purpose |"
+  ],
+  "- **有效容量计量（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 与 [#189](https://github.com/ExplodeCode6324/Secretary/issues/189)）**。预算区分模型目录和角色窗口。同一存活请求链有经核验的完整前缀时可用 provider prompt usage 校准，本地估算口径见[诊断合同](api/v1/diagnostics-contract.md#容量与-usage)。": [
+    "- **Effective capacity measurement ([#123](https://github.com/ExplodeCode6324/Secretary/issues/123) and [#189](https://github.com/ExplodeCode6324/Secretary/issues/189)).** Budgets distinguish model catalog and role windows. A verified complete prefix in the same live request chain enables calibration from provider prompt usage. See the [diagnostics contract](api/v1/diagnostics-contract.md#容量与-usage) for local estimates."
+  ],
+  "概览对 Main、Task、Summary、Extraction 和 Alignment 分别提供首档空输入试算。调用 `budget` 提供目录窗口与输出上限、有效窗口、可用输入及各项预留。`requested_output_tokens` 保留选中档的原请求，`effective_output_tokens` 是收窄后的额度。": [
+    "Overview estimates the initial tier with empty input for Main, Task, Summary, Extraction, and Alignment separately. Call `budget` reports the catalog window and output limit, effective window, usable input, and reserves. `requested_output_tokens` retains the selected tier's original request. `effective_output_tokens` records the narrowed allowance."
+  ],
+  "可选 `budget.generation_policy` 为 `version=1`。记录 `tier`、首档和重试配置、部署窗口、输入驻留上限、角色和业务生成上限、`requested_reasoning`、`adapter_reasoning`、`reasoning_fallback` 与有序 `reduction_reasons`，并以 `reasoning_token_limit=unsupported` 表示独立硬限能力。`policy_id` 绑定模型、端点、适配配置与实际角色策略。Main 策略还标记 `memory_layout_version=2`。": [
+    "The optional `budget.generation_policy` has `version=1`. It reports the `tier`, initial and retry settings, deployment window, input residency limit, role and business generation ceilings, `requested_reasoning`, `adapter_reasoning`, `reasoning_fallback`, and ordered `reduction_reasons`. `reasoning_token_limit=unsupported` describes independent hard-limit support. `policy_id` binds the model, endpoint, adapter configuration, and actual role policy. Main also identifies `memory_layout_version=2`."
+  ],
+  "调用详情与列表可从关联最终 `model.payload` 给出 `wire_generation.output_field`、`output_tokens`、`thinking_type` 和 `reasoning_effort`。`output_field` 对应 `max_tokens`、`max_completion_tokens` 或 `max_output_tokens`。`stop_reason` 来自 Pi 响应证据，保留 `length` 等结果。缺失参数或响应证据对应 `null`。实际字段和策略配置可逐调用比对。": [
+    "Call detail and list can report `wire_generation.output_field`, `output_tokens`, `thinking_type`, and `reasoning_effort` from the linked final `model.payload`. `output_field` identifies `max_tokens`, `max_completion_tokens`, or `max_output_tokens`. `stop_reason` comes from Pi response evidence and preserves outcomes such as `length`. A missing parameter or response evidence yields `null`. Compare actual wire fields against policy on each call."
+  ],
+  "`usage.prompt_tokens` 是已核计输入总量，即 Pi 的 `input + cacheRead + cacheWrite`。`usage.output_tokens` 是总生成，`usage.reasoning_tokens` 是其中的推理。缺失、迟到、畸形、矛盾或未完成响应的用量按证据保留 `null`，明确观测到的零值可报告。": [
+    "`usage.prompt_tokens` is the checked input total, Pi's `input + cacheRead + cacheWrite`. `usage.output_tokens` is total generation, and `usage.reasoning_tokens` is its reasoning subset. Missing, late, malformed, contradictory, or incomplete-response usage remains `null` where evidence is unavailable. Explicitly observed zero values can be reported."
+  ],
+  "最终 wire 请求仅在同一存活调用链、相同策略和配置且完整消息前缀精确匹配时复用经 provider prompt 核验的用量。模型、工具、设置、早期消息或布局变更以及恢复时回退到保守估算。发前 `Context` 预算不可变，最终计量及回退原因以关联 `model.payload` 为准。本地 tokenizer 包络是估计，仍须保留安全余量和 provider 超限证据。": [
+    "A final wire request reuses provider-checked prompt usage only in the same live chain with the same policy and configuration and an exact match of the complete message prefix. Model, tool, settings, early message or layout changes and recovery fall back to a conservative estimate. The preflight `Context` budget is immutable. Final measurements and fallback reasons come from the linked `model.payload`. The local tokenizer envelope is an estimate and still requires safety margins and evidence of provider capacity refusals."
+  ],
+  "静态 system 保留指令、稳定画像与 Scope。布局 2 将唯一冻结工作记忆放在已完成历史之后、宿主轮次载体与真实输入之前。当前来源 ID、动态召回和故障动作放入宿主轮次载体。快照冻结内容与来源，恢复校验轮次、真实领取输入和保护边界。只有通过身份或历史证据核验的宿主材料才从历史投影排除，同名或同文的真实输入保留。工作记忆 v2 头省略 bookkeeping revision，宿主 marker 保留版本。旧 v1 头的历史识别规则见[数据模型](../../data-model.md#main-布局与调用身份)。": [
+    "The static system prompt holds instructions, a stable profile, and Scope. Layout 2 places a single frozen Working Memory message after completed history and before the host turn carrier and genuine input. The carrier holds current source IDs, dynamic recall, and failure actions. The snapshot freezes contents and provenance. Recovery checks the loop, genuine claims, and protected boundary. Only host material verified by identity or historical evidence is omitted from historical projection. Genuine Inputs with the same tag or text are preserved. The v2 Working Memory header omits the bookkeeping revision, while the host marker retains the version. See the [data model](../../data-model.md#main-布局与调用身份) for historical v1 header recognition."
+  ],
+  "`#124` 增加事项事件、来源和版本，`#147` 增加完整维护阶段与退出资格，`#144` 增加召回观察，`#145` 增加独立对齐诊断。`#189` 在实时 v4/4 上增加可选生成诊断字段，历史原记录按各自版本读取。benchmark `#7` 的现役只读消费者采用新预算与布局合同，`#125` 负责联调，正式评分仍属 benchmark `#8`。": [
+    "`#124` adds item events, provenance, and revisions. `#147` adds maintenance stages and exit qualification. `#144` adds recall observations, and `#145` adds alignment diagnostics. `#189` adds optional generation fields to live v4/4. Historical records are read according to their own version. The active benchmark `#7` read-only consumer uses the new budget and layout contract. `#125` owns integration, and formal scoring belongs to benchmark `#8`."
+  ],
+  "预算策略与系统提示词变更会改变 Settings runtimeHash。本轮把五角色有效配置及 Main 布局纳入指纹。升级前核对原运行中的活动调用、Main 和 Settings，使用[运行手册](../../operations.md#备份与升级)的成套备份与恢复流程。空闲旧域首次切换时排队记忆重算。": [
+    "Budget policy and system prompt changes affect the Settings runtimeHash. The fingerprint includes all five resolved role configurations and the Main layout. Check active calls, Main, and Settings in the original runtime before upgrading. Use the [backup and restore procedure](../../operations.md#备份与升级). The first transition of an idle existing data domain queues a memory rebuild."
+  ],
+  "容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4。概览与调用提供可选角色生成策略，调用返回可得的实发生成和推理参数、停止原因及用量。`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史读取及四种覆盖水位见[诊断合同](diagnostics-contract.md#固定周期对齐观察)。": [
+    "Capacity and request evidence are described in the [read-only diagnostics contract](diagnostics-contract.md). `capabilities.diagnostics` from `GET core` declares live diagnostics v4. Overview and calls provide an optional role generation policy. Calls give available wire generation and reasoning parameters, stop reason, and usage. `GET diagnostics/alignment` uses its own v1 capability for scheduling, review, findings, and repair evidence. See the [diagnostics contract](diagnostics-contract.md#固定周期对齐观察) for pagination, historical reads, and the four coverage watermarks."
+  ],
+  "[ModelCall](data/ModelCall.md) 的 `request_slot_id` 是私有的业务槽位摘要，涵盖 Scope、loop、用途、代次和转录身份或显式业务请求键。`logical_key` 再绑定转录摘要、预算策略和有效生成量。恢复先在同 loop 查槽，再校验存档请求、角色、策略与 Main 布局；旧记录可缺这些新字段，归档读取保留其时点。活动请求缺少新身份时拒绝发送。": [
+    "A [ModelCall](data/ModelCall.md) `request_slot_id` is a private business slot digest covering Scope, loop, purpose, generation, and transcript identity or an explicit business request key. `logical_key` further binds the transcript digest, budget policy, and effective generation. Recovery locates the slot in the same loop, then verifies the stored request, role, policy, and Main layout. Old archival records can omit the new fields and retain the meaning they had when recorded. An active request missing the new identity fails before dispatch."
+  ],
+  "工作记忆宿主 marker 校验会话、属主、版本和内容摘要。历史无标记头还需同会话 Main Context 中的首个非 system 消息及修订证据。真实同文 Input 或身份存疑的内容留在投影中。原始记录、快照与旧诊断按原样保留。": [
+    "A Working Memory host marker is checked against session, owner, version, and content digest. An unmarked historical header also requires revision evidence and a matching first non-system message in a Main Context of the same session. Genuine same-text Inputs and content whose owner is uncertain stay in the projection. Original records, snapshots, and old diagnostics are preserved as recorded."
+  ],
+  "[ApplicationService](../src/pi_secretary/src/application-service.ts) 将命令受理与首次领域变更绑定在同笔事务。[主循环](../src/pi_secretary/src/main-loop.ts) 领取输入批次时保存布局 2 的 `MainPromptSnapshot`，冻结指令、World 画像和召回、工具、Scope、工作记忆及宿主轮次载体。工作记忆投影在已完成历史和本轮载体之间。模型调用经 [durableStream](../src/pi_secretary/src/transport.ts) 保存完整响应后，才交给 Agent 执行工具。恢复校验调用槽与冻结配置后复用已保存响应和工具回执。流式预览通过 `call_id` 关联最终消息。": [
+    "[ApplicationService](../src/pi_secretary/src/application-service.ts) binds command admission and the first domain transition in one transaction. The [Main loop](../src/pi_secretary/src/main-loop.ts) saves a layout 2 `MainPromptSnapshot` when it claims the input batch. The snapshot freezes instructions, World profile and recall, tools, Scope, Working Memory, and the host turn carrier. Working Memory projects between completed history and the carrier. [durableStream](../src/pi_secretary/src/transport.ts) saves the complete model response before handing it to the Agent for tool execution. Recovery verifies the call slot and frozen configuration before reusing saved responses and tool receipts. The streaming preview joins to the final message through `call_id`."
+  ],
+  "[#189](https://github.com/ExplodeCode6324/Secretary/issues/189) 切换前先排空活动 Main、已领取输入和未完成 Settings，在升级前完整备份中保留原代码版本及有效运行配置。旧在途调用须用原运行环境完成或对账。未知发送或效果保留原槽和证据，禁止重新派发。用[新角色变量](memory-and-prompts.md#容量与配置)替换旧请求量变量，包括服务管理器和脚本中的环境。带旧变量启动会报 `BUDGET_CONFIG_RETIRED`。新旧策略不匹配时旧数据仍可供诊断，活动 Main 或未完成 Settings 分别受 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` 或 `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME` 门禁约束。空闲旧域首次按新配置启动会排一次重算，并从下一轮使用布局 2。": [
+    "Before switching to [#189](https://github.com/ExplodeCode6324/Secretary/issues/189), drain active Main work, claimed inputs, and unfinished Settings. Keep the original code revision and effective runtime configuration with the complete pre-upgrade backup. Finish or reconcile old in-flight calls in the original runtime. Preserve the slot and evidence for unknown dispatch or effects and prevent redispatch. Replace the retired request variables with the [new role variables](memory-and-prompts.md#容量与配置) in the environment, including service managers and scripts. A startup that still has a retired variable fails with `BUDGET_CONFIG_RETIRED`. When the policy changes, existing data remains readable for diagnostics. Active Main and unfinished Settings are gated by `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` and `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`, respectively. The first start of an idle old domain under the new configuration queues one rebuild and uses layout 2 from the next turn."
+  ],
+  "#189 回退时停止对应 Core，保全升级后的数据，再在隔离位置验证升级前完整快照与原代码、配置。禁止旧运行环境直接打开已经写入新版快照或调用身份的数据域。": [
+    "To roll back #189, stop the affected Core and preserve the upgraded data. Verify the complete pre-upgrade snapshot with the original code and configuration in an isolated location. Keep the upgraded domain out of the old runtime once it contains new snapshots or call identities."
+  ],
+  "| `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | 清除退役变量，检查五角色请求量、限制和重试档。通过 `GET /api/v1/diagnostics/overview` 核对各角色首档 |": [
+    "| `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | Remove retired variables and check all five roles, limits, and retry tiers. Inspect initial tiers through `GET /api/v1/diagnostics/overview` |"
+  ],
+  "| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对模型与适配器实际支持的推理映射，移除独立思考 token 上限设置 |": [
+    "| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | Check the reasoning mappings supported by the actual model and adapter. Remove separate hard reasoning-token limit settings |"
+  ],
+  "| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，从原运行环境核对冻结配置、调用槽位和供应商结果 |": [
+    "| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | Preserve the call and receipts. Check the frozen configuration, call slot, and provider outcome in the original runtime |"
+  ],
+  "Main 布局与调用身份": [
+    "Main layout and call identity"
+  ],
+  "DeepSeek Chat Completions 路径的 `low` 对应 `thinking.type=enabled` 和 `reasoning_effort=low`。`off` 对应 `thinking.type=disabled` 并省略 effort。适配器转换后仍会校验模型、唯一输出上限、推理参数、附件及实际容量。": [
+    "The DeepSeek Chat Completions path maps `low` to `thinking.type=enabled` and `reasoning_effort=low`. It maps `off` to `thinking.type=disabled` with the effort field omitted. After adapter transformation, Core still validates the model, single output ceiling, reasoning parameters, attachments, and actual capacity."
+  ],
+  "[MainPromptSnapshot](data/MainPromptSnapshot.md) 以 loop ID 为记录 ID，绑定会话与布局 2。`memory_snapshot_ref` 指向冻结的 Consciousness 源，`memory_message_ref` 指向独立的渲染消息。`CHECKPOINT` [Context](data/Context.md) 保存当前有效的同一对引用及保护边界。`MODEL_REQUEST` 保存同轮发前投影、来源检查点和 `request_budget.generation_policy`（见 [GenerationPolicy](data/GenerationPolicy.md)）。最终参数、分段与驻留证据关联至 `model.payload`，再由 `call_id` 关联响应。": [
+    "[MainPromptSnapshot](data/MainPromptSnapshot.md) uses the loop ID as its record ID and binds the session and layout 2. `memory_snapshot_ref` points to the frozen Consciousness source. `memory_message_ref` points to the separately rendered message. The `CHECKPOINT` [Context](data/Context.md) keeps the current effective pair of references and protected boundary. `MODEL_REQUEST` captures the preflight projection, source checkpoint, and `request_budget.generation_policy` for that loop. See [GenerationPolicy](data/GenerationPolicy.md) for the stored policy fields. `model.payload` links final parameters, blocks, and residency evidence, and `call_id` joins that evidence to the response."
   ]
 }

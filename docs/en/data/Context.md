@@ -38,17 +38,23 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
 | `instructions_revision` | integer | No |  {"minimum": 0} |
 | `system_prompt_hash` | Digest | No |  Related: [Digest](Digest.md) |
 | `settings_application_id` | ID or null | No |  Related: [ID](ID.md) |
-| `request_budget` | object | No |  {"additionalProperties": false} Related: [Digest](Digest.md) |
+| `request_budget` | object | No |  {"additionalProperties": false} Related: [Digest](Digest.md), [GenerationPolicy](GenerationPolicy.md) |
 | `source_context_id` | ID or null | No |  Related: [ID](ID.md) |
 | `compaction_job_id` | ID or null | No |  Related: [ID](ID.md) |
 | `protected_from_index` | integer | No |  {"minimum": 0} |
 | `current_authority_revision` | ['integer', 'null'] | No |  {"minimum": 1} |
 | `memory_snapshot_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
+| `memory_message_ref` | ObjectRef | No |  Related: [ObjectRef](ObjectRef.md) |
 
 ## Combined constraints
 
 ```json
 {
-  "additionalProperties": false
+  "additionalProperties": false,
+  "dependentRequired": {
+    "memory_message_ref": [
+      "memory_snapshot_ref"
+    ]
+  }
 }
 ```

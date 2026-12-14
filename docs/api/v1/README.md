@@ -148,7 +148,7 @@ RFC 操作沿用授权端点。`POST admin/authorization-rules` 可按 `rfc.sear
 
 历史版本验证记录见[API 验证](verification.md)与[同步验收](issue9-verification.md)。
 
-容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4；`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史 v3 读取及四种覆盖水位见[固定周期对齐观察](diagnostics-contract.md#固定周期对齐观察)。
+容量与请求证据通过[只读诊断合同](diagnostics-contract.md)提供。`GET core` 的 `capabilities.diagnostics` 声明实时诊断 v4。概览与调用提供可选角色生成策略，调用返回可得的实发生成和推理参数、停止原因及用量。`GET diagnostics/alignment` 以独立能力 v1 查询周期、审阅、发现和修复证据。分页、历史读取及四种覆盖水位见[诊断合同](diagnostics-contract.md#固定周期对齐观察)。
 
 ## owner 维护控制
 

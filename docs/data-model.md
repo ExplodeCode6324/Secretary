@@ -34,6 +34,14 @@ RFC 回执沿用 [Operation](data/Operation.md) 的 `receipt` 引用和 `operati
 
 `MainPromptSnapshot.recall_ref` 保存自动召回的查询、选取、原件读取与注入元数据。`CompactionJob.supplement_ref` 以及 `SettingsApplication.supplement_ref` 指向独立 CAS 回执，记录冻结的范围、分页、原件散列、已读切片和未读位置。补充回执不扩展完整周期清单的原文覆盖。旧记录可缺少这些字段，恢复按其已冻结的计划解释。
 
+## Main 布局与调用身份
+
+[MainPromptSnapshot](data/MainPromptSnapshot.md) 以 loop ID 为记录 ID，绑定会话与布局 2。`memory_snapshot_ref` 指向冻结的 Consciousness 源，`memory_message_ref` 指向独立的渲染消息。`CHECKPOINT` [Context](data/Context.md) 保存当前有效的同一对引用及保护边界。`MODEL_REQUEST` 保存同轮发前投影、来源检查点和 `request_budget.generation_policy`（见 [GenerationPolicy](data/GenerationPolicy.md)）。最终参数、分段与驻留证据关联至 `model.payload`，再由 `call_id` 关联响应。
+
+[ModelCall](data/ModelCall.md) 的 `request_slot_id` 是私有的业务槽位摘要，涵盖 Scope、loop、用途、代次和转录身份或显式业务请求键。`logical_key` 再绑定转录摘要、预算策略和有效生成量。恢复先在同 loop 查槽，再校验存档请求、角色、策略与 Main 布局；旧记录可缺这些新字段，归档读取保留其时点。活动请求缺少新身份时拒绝发送。
+
+工作记忆宿主 marker 校验会话、属主、版本和内容摘要。历史无标记头还需同会话 Main Context 中的首个非 system 消息及修订证据。真实同文 Input 或身份存疑的内容留在投影中。原始记录、快照与旧诊断按原样保留。
+
 ## 完整周期与退出回执
 
 [MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。

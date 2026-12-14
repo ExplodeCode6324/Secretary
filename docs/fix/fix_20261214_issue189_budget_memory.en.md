@@ -2,6 +2,8 @@
 
 2026-12-14 HKT · [中文计划](fix_20261214_issue189_budget_memory.md) · [Acceptance criteria](https://github.com/ExplodeCode6324/Secretary/issues/189) · [#125 handoff](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7685867951) · [Queue #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [Records](#delivery-and-recovery) · [R1 and dispositions](evidence/issue189-budget-memory/plan-review.md)
 
+> **Current implementation decision (2026-12-14 HKT)** Master directed a cutover to the new configuration. Retired request settings and old in-flight sends are blocked, the active #7 reader follows the new policy only, and historical data and evidence retain their recorded meaning. The plan below preserves the reviewed R2 text. The [cutover decision and I1 handoff](evidence/issue189-budget-memory/decision.md) governs compatibility-related provisions. Stage C live measurement remains pending.
+
 ## Starting point and scope
 
 `ExplodeCode6324/Secretary`, branch `codex/issue189-budget-memory` from `origin/main` at [2741799b6f9c2ea190dddd10bec0603bb1d92f8b](https://github.com/ExplodeCode6324/Secretary/commit/2741799b6f9c2ea190dddd10bec0603bb1d92f8b), targets `main`. This matches the issue's evidence commit. The `src` tree `5cbb513afb10b84e15912ca1f088fc7ba3e312a3` matches #125 S2–S5. The #125 online harness changed `worker.ts`, `opportunity.ts` and its tests since S4. Use the current checkout.

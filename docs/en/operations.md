@@ -134,6 +134,10 @@ Verify replay and startup on an isolated copy before upgrading. **One-way replay
 
 [#127](https://github.com/ExplodeCode6324/Secretary/issues/127) saves bounded IETF responses and extracted text in the existing Task Log and CAS, both covered by the backup above. Older proposals and results need no backfill. Upgrade strict readers before they consume the new check, evidence or built-in rule variants.
 
+Before switching to [#189](https://github.com/ExplodeCode6324/Secretary/issues/189), drain active Main work, claimed inputs, and unfinished Settings. Keep the original code revision and effective runtime configuration with the complete pre-upgrade backup. Finish or reconcile old in-flight calls in the original runtime. Preserve the slot and evidence for unknown dispatch or effects and prevent redispatch. Replace the retired request variables with the [new role variables](memory-and-prompts.md#capacity-and-configuration) in the environment, including service managers and scripts. A startup that still has a retired variable fails with `BUDGET_CONFIG_RETIRED`. When the policy changes, existing data remains readable for diagnostics. Active Main and unfinished Settings are gated by `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN` and `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`, respectively. The first start of an idle old domain under the new configuration queues one rebuild and uses layout 2 from the next turn.
+
+To roll back #189, stop the affected Core and preserve the upgraded data. Verify the complete pre-upgrade snapshot with the original code and configuration in an isolated location. Keep the upgraded domain out of the old runtime once it contains new snapshots or call identities.
+
 ## Troubleshooting
 
 | State / error code | Resolution |
@@ -141,6 +145,9 @@ Verify replay and startup on an isolated copy before upgrading. **One-way replay
 | `OWNER_BUSY` | Attach to or stop the Core process already running on that data directory |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | Verify `SECRETARY_DATA`, `SECRETARY_MODE`, and `core-endpoint.json` owner and `0600` mode |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | Check `GET /api/v1/memory`, budget config, and PostgreSQL search watermark; restore indexing and retry maintenance |
+| `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | Remove retired variables and check all five roles, limits, and retry tiers. Inspect initial tiers through `GET /api/v1/diagnostics/overview` |
+| `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | Check the reasoning mappings supported by the actual model and adapter. Remove separate hard reasoning-token limit settings |
+| `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | Preserve the call and receipts. Check the frozen configuration, call slot, and provider outcome in the original runtime |
 | `RECOVERY_BLOCKED` | Inspect the checkpoint, ModelCall, and tool receipts cited in the error, then resume via `POST /api/v1/session/resume` |
 | `RESULT_UNKNOWN` | Run `verify-write` for file writes or `resolve` based on evidence for other effects; settle once the process stops |
 | Settings `BLOCKED` | Retry with the runtime config matching the pending application or restore the draft |

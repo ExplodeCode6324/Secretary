@@ -2,6 +2,8 @@
 
 2026-12-14 HKT · [English plan](fix_20261214_issue189_budget_memory.en.md) · [验收条件](https://github.com/ExplodeCode6324/Secretary/issues/189) · [#125 交接](https://github.com/ExplodeCode6324/Secretary/issues/125#issuecomment-7685867951) · [队列 #119](https://github.com/ExplodeCode6324/Secretary/issues/119) · [本轮记录](#交付与恢复) · [R1 与处置](evidence/issue189-budget-memory/plan-review.md)
 
+> **实施期间最新决定（2026-12-14 HKT）** Master 指定完成后只使用新配置。移除旧请求量变量及旧在途发送兼容，现役 #7 reader 采用单一新策略，历史数据与证据依原版本保留。下文保留 R2 所审方案，兼容相关条款以[本轮决定和 I1 交接](evidence/issue189-budget-memory/decision.md)为准。阶段 C 实测待办。
+
 ## 起点与边界
 
 `ExplodeCode6324/Secretary` 的 `codex/issue189-budget-memory` 从 `origin/main` 的 [2741799b6f9c2ea190dddd10bec0603bb1d92f8b](https://github.com/ExplodeCode6324/Secretary/commit/2741799b6f9c2ea190dddd10bec0603bb1d92f8b) 建立，目标 `main`。此提交与 issue 所引问题版本相同，`src` 树 `5cbb513afb10b84e15912ca1f088fc7ba3e312a3` 与 #125 S2–S5 相同。相对 S4，#125 线上工具还改过 `worker.ts`、`opportunity.ts` 及其测试。以当前树为准。

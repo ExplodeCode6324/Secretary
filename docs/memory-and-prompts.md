@@ -2,7 +2,7 @@
 
 ## 请求组成
 
-主会话请求由 [main-system](../src/pi_secretary/src/main-system.ts) 组装以下材料：前四项保留在静态 system，第五、六项与当前来源 ID 放入受保护尾部的宿主轮次载体。
+主会话请求由 [main-system](../src/pi_secretary/src/main-system.ts) 组装以下材料。前四项在静态 system，第五、六项与当前来源 ID 在受保护尾部的宿主轮次载体。
 
 1. [基础说明](../src/pi_secretary/src/instructions.ts)（身份、Scope、任务委派、记忆、反馈与沟通规则）。
 2. 有效 `UserInstructions`（默认简体中文；Settings 接受最多 2000 Unicode 字符，空内容停用自定义部分）。
@@ -11,7 +11,11 @@
 5. 可选失败处置说明 `FAILURE_SYSTEM`（处理 `FAILED`/`CANCELLED` 反馈批次时注入）。
 6. 自动 World / 原始 Log 召回放在动态宿主载体中。`SECRETARY_WORLD_RECALL` 默认 `shadow`。`off` 记录未触发并跳过自动查询，`shadow` 查询并记录但不注入，`on` 在容量允许时将选中的材料注入实际请求。容量不足的选取会记录为延期。画像独立控制，默认 `on`。
 
-Host 在领取输入批次前完成自动选取和原件展开，再随领取保存 `MainPromptSnapshot`。快照冻结系统文本、`recall_ref`、动态载体、工具声明与 Scope。续跑与恢复沿用冻结材料，无需再次查询。同一 Settings application 也复用其已存快照。
+Main 布局 2 依次投影稳定指令与工具声明、已完成历史、唯一冻结工作记忆、宿主轮次载体、真实输入批次及本轮已发生的 assistant/tool 链。工具声明沿用 Pi 适配器的协议表示。续调把新 assistant/tool 消息追加在受保护尾部。
+
+Host 在领取输入前完成自动选取及原件展开，随领取保存 `MainPromptSnapshot`。快照冻结系统文本、工具声明、Scope、`recall_ref`、轮次载体及独立的工作记忆源和渲染消息引用。重启恢复从轮次、实际领取批次及 `protected_from_index` 核对身份和顺序，再从检查点恢复；当前输入包含同文文本或附件时仍保留原身份。已完成历史中的宿主头只按可核验身份或历史证据排除。裁剪与原文退出只作用于当前保护区之前的历史，跨边界的工具协议组会阻止派发。
+
+同一轮的工具续调复用冻结内容，无需再查自动召回。只有已提交的同会话摘要或已应用的 Settings 发布可以推进工作记忆冻结版本。仅退出原文时更新裁剪和输入映射。未改变模型可见内容的记录变更保持请求分段字节稳定。旧活动轮缺布局 2 时以 `MAIN_MEMORY_LAYOUT_UNSUPPORTED` 停止，升级与回退见[运行手册](operations.md#备份与升级)。
 
 组装 Main 快照时若发现必要的历史原件缺失或损坏，Host 将错误持久化为 `RECOVERY_BLOCKED`。尚未领取的输入保持 `ACCEPTED`，快照写入、输入领取与模型派发均等待恢复。恢复精确的冻结原件后，正常 `resume` 路径只处理一次该输入。`RECOVERY_BLOCKED` 状态拒绝显式 `compact`。
 
@@ -175,19 +179,54 @@ RFC 的 `CheckEvidence.event_id` 可显式传入 `memory_read(source=log,event_i
 
 ## 模型与维护重试
 
-[durableStream](../src/pi_secretary/src/transport.ts) 对单次逻辑模型调用最多发送 3 次，默认退避 2 秒、10 秒（服务端 `Retry-After` 更长时优先）。网络故障、超时、408/409/429/5xx 与过载错误触发重试；认证、参数、容量和取消直接终止。
+[durableStream](../src/pi_secretary/src/transport.ts) 对单次逻辑模型调用最多发送 3 次，默认退避 2 秒和 10 秒。服务端 `Retry-After` 更长时优先。外部请求只有宿主实际收到明确的瞬态 HTTP 拒绝并无已生成内容或用量证据时才自动重试。断流、超时或其他未决外部派发保留原槽待对账。已保存响应在核对新策略和业务槽位后只从本地重放。
 
 [维护退避](../src/pi_secretary/src/model-retry.ts) 在首次摘要或提取失败后，按 5 分钟、30 分钟、2 小时最多自动补试 3 轮；认证、容量与来源错误停止自动补试。可通过 `POST /api/v1/session/compact` 重排摘要、`POST /api/v1/memory/extraction/retry` 重排失败提取集合，或通过 `GET /api/v1/memory`、`memory/summary`、`memory/commitments` 查询进度与内容。
 
 ## 容量与配置
 
+角色变量前缀为 `SECRETARY_<ROLE>_`。窗口、输入和输出上限逐项取本角色显式值，然后按继承链取第一个已配置值。Main、Task 各自独立。Summary 和 Extraction 继承 Main。Alignment 依次继承 Summary、Main。请求量与推理按角色独立读取。
 
-| 环境变量 | 默认值或用途 |
+| 角色前缀 | 首档请求量 | 重试请求量 | 推理默认值 |
+| --- | ---: | ---: | --- |
+| `MAIN` | 4096 | 无 | `low` |
+| `TASK` | 4096 | 无 | `low` |
+| `SUMMARY` | 16384 | 32768 | `low` |
+| `EXTRACTION` | 4096 | 无 | `low` |
+| `ALIGNMENT` | 16384 | 32768 | `off`，不支持时记录回落 |
+
+| 角色变量后缀 | 用途 |
 | --- | --- |
-| `SECRETARY_MAIN_CONTEXT_WINDOW` / `SECRETARY_MAIN_INPUT_TOKENS` / `SECRETARY_MAIN_OUTPUT_TOKENS` | 主模型容量上限覆写 |
-| `SECRETARY_TASK_CONTEXT_WINDOW` / `SECRETARY_TASK_INPUT_TOKENS` / `SECRETARY_TASK_OUTPUT_TOKENS` | 任务模型容量上限覆写 |
-| `SECRETARY_MAX_OUTPUT_TOKENS` | `4096`，普通回复输出目标 |
-| `SECRETARY_COMPACTION_OUTPUT_TOKENS` / `SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` | `16384` / `32768`，首轮与重跑摘要输出目标 |
+| `CONTEXT_WINDOW` | 部署窗口上限，取它与模型目录窗口的较小值 |
+| `INPUT_TOKENS` | 输入驻留上限，仍受工具、安全和可用上下文限制 |
+| `OUTPUT_TOKENS` | 角色允许的生成上限。单独提高它不会提高请求量 |
+| `REQUEST_OUTPUT_TOKENS` | 首档总生成请求量。未设置时用本角色默认值 |
+| `RETRY_REQUEST_OUTPUT_TOKENS` | 仅 Summary 和 Alignment 可设，须大于或等于首档。未设置时仍校验默认值 |
+| `REASONING` | `off` 或 `low`。显式设置必须能由当前模型与适配器精确映射 |
+
+请求量和角色上限均为正安全整数。三项退役变量 `SECRETARY_MAX_OUTPUT_TOKENS`、`SECRETARY_COMPACTION_OUTPUT_TOKENS`、`SECRETARY_COMPACTION_RETRY_OUTPUT_TOKENS` 只要存在就报 `BUDGET_CONFIG_RETIRED`，包括空值或与新变量混设。完整升级步骤见[运行手册](operations.md#备份与升级)。
+
+`low` 表示推理强度。正文、工具参数和推理共用生成额度。独立思考 token 上限在该合同中标记 `unsupported`。如模型或适配器不能表达默认推理，诊断会记录实际映射与回落原因。显式请求无法映射时，在发送前报 `BUDGET_REASONING_UNSUPPORTED`。
+
+DeepSeek Chat Completions 路径的 `low` 对应 `thinking.type=enabled` 和 `reasoning_effort=low`。`off` 对应 `thinking.type=disabled` 并省略 effort。适配器转换后仍会校验模型、唯一输出上限、推理参数、附件及实际容量。
+
+最终额度从所选档原请求依次按角色上限、模型上限、摘要或对齐半窗限制、较窄业务限制和 Pi 夹限收窄。Summary 使用重试档可用额度装箱，按实际尝试发送首档或重试档。`openai-responses` 要求至少 16 个生成 token。可用输入为 `min(有效窗口 − 最终生成量, 输入上限或有效窗口) − 工具增长预留 − 安全余量`。实际工具集合为空时不扣工具增长预留。输入计量仍包含已渲染工具、附件及适用的 World 预留。
+
+以下示例将 Main 的首档请求量与角色上限都设为 8192，并为 Summary 独立指定两档。Task 沿用自身默认值。
+
+```sh
+export SECRETARY_MAIN_CONTEXT_WINDOW=100000
+export SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS=8192
+export SECRETARY_MAIN_OUTPUT_TOKENS=8192
+export SECRETARY_SUMMARY_OUTPUT_TOKENS=16384
+export SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS=8192
+export SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS=16384
+```
+
+有效窗口为 100000、最终生成量为 8192、使用工具且其余预留取默认值时，Main 的可用输入为 82712。上述示例是配置说明。各请求的实发参数以[只读诊断](api/v1/diagnostics-contract.md#容量与-usage)为准。
+
+| 通用环境变量 | 默认值或用途 |
+| --- | --- |
 | `SECRETARY_TOOL_GROWTH_RESERVE` | `4096`，工具结果增长预留 |
 | `SECRETARY_CONTEXT_SAFETY_TOKENS` / `SECRETARY_CONTEXT_SAFETY_RATIO` | `max(2048, 5% × C)` |
 | `SECRETARY_COMPACTION_TARGET` / `SECRETARY_COMPACTION_THRESHOLD` / `SECRETARY_COMPACTION_FORCED_THRESHOLD` | `0.30` / `0.60` / `0.80` |
@@ -205,7 +244,7 @@ RFC 的 `CheckEvidence.event_id` 可显式传入 `memory_read(source=log,event_i
 
 以下条目对应 [#119](https://github.com/ExplodeCode6324/Secretary/issues/119) 串行修复队列中的已知缺陷与处理状态：
 
-- **有效容量计量失真（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 修复）**：当前仅用 UTF-8 字节上界估算输入，未结合真实 provider token usage 修正预算，也未在全链路观测中清晰区分模型目录窗口与按角色生效窗口。
+- **有效容量计量（[#123](https://github.com/ExplodeCode6324/Secretary/issues/123) 与 [#189](https://github.com/ExplodeCode6324/Secretary/issues/189)）**。预算区分模型目录和角色窗口。同一存活请求链有经核验的完整前缀时可用 provider prompt usage 校准，本地估算口径见[诊断合同](api/v1/diagnostics-contract.md#容量与-usage)。
 - **事项身份漂移、活动时间失真与一般承诺难关闭（[#124](https://github.com/ExplodeCode6324/Secretary/issues/124) 修复）**：本轮已实现有来源的事项与承诺权威、稳定身份、真实活动时间与只读观察，见上文“有来源的当前轮更新”；在线证据与验收仍属后续工作包，未合并、未部署。
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。

@@ -152,7 +152,7 @@ RFC operations use the existing authorization endpoints. `POST admin/authorizati
 
 Historical versioned verification records are in [API verification](../../../api/v1/verification.md) and [sync verification](../../../api/v1/issue9-verification.md).
 
-The [read-only diagnostic contract](diagnostics-contract.md) covers capacity and request evidence. `capabilities.diagnostics` in `GET core` advertises live diagnostics v4. `GET diagnostics/alignment` exposes its own v1 capability for scheduling, reviews, findings and repair evidence. See [fixed-period alignment observations](diagnostics-contract.md#fixed-period-alignment-observations) for paging, historical v3 compatibility and the four coverage watermarks.
+Capacity and request evidence are described in the [read-only diagnostics contract](diagnostics-contract.md). `capabilities.diagnostics` from `GET core` declares live diagnostics v4. Overview and calls provide an optional role generation policy. Calls give available wire generation and reasoning parameters, stop reason, and usage. `GET diagnostics/alignment` uses its own v1 capability for scheduling, review, findings, and repair evidence. See the [diagnostics contract](diagnostics-contract.md#fixed-period-alignment-observations) for pagination, historical reads, and the four coverage watermarks.
 
 ## Owner maintenance control
 
