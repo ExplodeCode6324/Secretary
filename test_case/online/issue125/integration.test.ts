@@ -9,7 +9,7 @@ import {
 } from "../../../src/pi_secretary/src/budget.ts";
 import { digest, read, seal, manifest } from "../issue145/common.ts";
 import { freeze, verify, identityOf, checkDispatch } from "./control.ts";
-import { pressure } from "./pressure.ts";
+import { pressure, summarizePressure } from "./pressure.ts";
 import { accountBlocked, serviceMetadata } from "./wire.ts";
 import { report } from "./report.ts";
 import { generation } from "./generation.ts";
@@ -491,6 +491,7 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     { starts: [{}] },
     { projection: { actualBoundaries: [12] } },
     { pressure: { peak: { headroom: 0 } } },
+    { pressure: { peak: { headroom: 1 }, blocked: [{ recovered: false }] } },
   ])
     assert.throws(
       () => checkCapacity(record, { ...result, ...change }),
@@ -553,4 +554,94 @@ test("model version is never inferred from the stream fingerprint", () => {
   assert.equal(serviceMetadata(data("one"), "one").returnedVersion, "one");
   for (const raw of [data(), data("two"), data("one") + "\n" + data("two")])
     assert.throws(() => serviceMetadata(raw, "one"), /SERVICE_VERSION_DRIFT/);
+});
+
+test("one evidenced expansion is shared by new labels, variants and restart", (t) => {
+  const root = fs.mkdtempSync(
+    path.join(fs.realpathSync(os.tmpdir()), "i125-expansion-"),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const fresh = (label: string) => {
+    const dir = path.join(root, label);
+    fs.mkdirSync(dir, { mode: 0o700 });
+    return dir;
+  };
+  const expansion = {
+    reason: "HEALTHY_CAPACITY_OVERFLOW",
+    arm: "prokbot",
+    x: 129000,
+    limit: 140000,
+    evidence: digest("test-only"),
+  } as const;
+  const first = fresh("first");
+  assert.throws(
+    () => freeze(first, "cold", false, undefined, false, 129000),
+    /W_CANDIDATE_ORDER/,
+  );
+  const token = freeze(first, "cold", false, undefined, false, 129000, {
+    expansion,
+  });
+  verify(first, token);
+  assert.throws(
+    () =>
+      freeze(fresh("second"), "cold", false, undefined, false, 129001, {
+        expansion: { ...expansion, x: 129001 },
+      }),
+    /W_EXPANSION_ALREADY_PINNED/,
+  );
+  fs.writeFileSync(
+    path.join(root, ".p4-expansion.json"),
+    JSON.stringify({ ...expansion, x: 129001 }),
+  );
+  assert.throws(() => verify(first, token), /W_EXPANSION_ALREADY_PINNED/);
+});
+
+test("pressure counts World once and separates an unsent refusal from an unresolved request", () => {
+  const b = {
+    role: "main",
+    generation_policy: { tier: "initial" },
+    effective_context_window: 128000,
+    estimated_tokens: 104637,
+    safety_margin_tokens: 6400,
+    world_reserve_tokens: 6000,
+    effective_output_tokens: 8192,
+    tool_reserve_tokens: 4096,
+    usable_input_tokens: 109312,
+  };
+  const observed = pressure({ ...b, estimated_tokens: 104630 }, b, "{}", null);
+  assert.equal(observed.x, 116925);
+  assert.equal(observed.lowerBound, 123079);
+  assert.equal(observed.headroom, 4675);
+  const prompt = pressure(b, b, "{}", 109313);
+  assert.equal(prompt.headroom, -1);
+  const refusal = {
+    event_type: "model.capacity_blocked",
+    event_id: "first",
+    payload: {
+      sent: false,
+      loop_id: "same",
+      request_budget: { ...b, estimated_tokens: 111000 },
+    },
+  };
+  const result = summarizePressure(
+    [
+      {
+        q: {
+          call: { id: "second" },
+          role: "main",
+          body: "{}",
+          budget: b,
+          preflight: b,
+        },
+        r: null,
+      },
+    ],
+    true,
+    [refusal],
+    (v) => v,
+  );
+  assert.equal(result.blocked[0].estimate?.headroom, -1688);
+  assert.equal(result.blocked[0].recovered, false);
+  assert.equal(result.requests[0].transport, "UNKNOWN");
+  assert.equal(result.requests[0].prompt, null);
 });

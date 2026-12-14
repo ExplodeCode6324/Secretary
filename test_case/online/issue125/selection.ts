@@ -222,7 +222,9 @@ export function checkCapacity(record: Row, result: Row) {
       result.starts.length >= 2 &&
       !result.gap.length &&
       result.pressure?.peak?.headroom > 0 &&
-      result.pressure.blocked.length === 0,
+      result.pressure.blocked.every(
+        (b: Row) => b.recovered === true && b.successor && b.crops?.length,
+      ),
     "W_CORE_CAPACITY",
   );
   assert.equal(result.workPolicy, workPolicy, "W_COLD_POLICY");

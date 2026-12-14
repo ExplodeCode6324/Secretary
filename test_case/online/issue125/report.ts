@@ -26,7 +26,7 @@ import {
 import { generation } from "./generation.ts";
 import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
-import { summarizePressure } from "./pressure.ts";
+import { summarizePressure, verifyRecovery } from "./pressure.ts";
 import { checkApproval, checkSnapshot } from "./selection.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
@@ -650,10 +650,12 @@ export function report(dir: string, sha: string) {
       p4 && names.includes("core/journal.jsonl") ? journal(dir) : null;
     const available = partial
       ? names
-          .filter((n) => n.endsWith(".request") && !incomplete.includes(n))
+          .filter((n) => n.endsWith(".request"))
           .map((n) => ({
             q: read(dir + "/" + n),
-            r: read(dir + "/" + n.slice(0, -8) + ".result"),
+            r: incomplete.includes(n)
+              ? null
+              : read(dir + "/" + n.slice(0, -8) + ".result"),
           }))
           .sort((a, b) => a.q.sequence - b.q.sequence)
       : [];
@@ -1013,6 +1015,10 @@ export function report(dir: string, sha: string) {
   });
   const main = ledger.filter((x) => x.q.role === "main");
   const projection = projections(j, main, current, window);
+  const pressure = p4
+    ? summarizePressure(ledger, snapshot.live, j.events, j.get)
+    : null;
+  if (pressure) verifyRecovery(pressure, j, projection, main, names, load);
   const turnCounts = second
     ? frozenTurns(main.map((c) => c.header!))
     : undefined;
@@ -1157,9 +1163,7 @@ export function report(dir: string, sha: string) {
     starts,
     diagnoses,
     roleTotals,
-    ...(p4
-      ? { pressure: summarizePressure(ledger, snapshot.live, j.events, j.get) }
-      : {}),
+    ...(pressure ? { pressure } : {}),
     ...(second
       ? {
           turnCounts,

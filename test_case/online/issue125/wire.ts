@@ -615,7 +615,10 @@ export function capture(args: {
           error: String(e).slice(0, 250),
           wire,
         });
-        if (blocked) throw Error("PROVIDER_ACCOUNT_BLOCKED");
+        if (blocked) {
+          console.error("PROVIDER_ACCOUNT_BLOCKED");
+          throw Error("PROVIDER_ACCOUNT_BLOCKED");
+        }
         throw Error(
           file ? "STOP_RECONCILE_BEFORE_DISPATCH" : "PRE_SEND_REFUSED",
         );
