@@ -6,12 +6,36 @@ import { fileURLToPath } from "node:url";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
 import { audit, verifyThinking, parse } from "./wire.ts";
-import { endpoint } from "./plan.ts";
+import {
+  endpoint,
+  profile,
+  config,
+  admit,
+  oracle,
+  plan,
+  model,
+} from "./plan.ts";
+import { generation } from "./generation.ts";
+import { layout } from "./layout.ts";
+import { rawTransition, traceOriginal } from "./cold.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
 type Row = Record<string, any>;
-type Call = { q: Row; r: Row; body: Row; payload: Row };
+type Call = {
+  q: Row;
+  r: Row;
+  body: Row;
+  payload: Row;
+  header?: Row;
+  diagnosis?: Row;
+};
+const headers = (call: Call): Row[] =>
+  call.q.profile === profile
+    ? call.header
+      ? [call.header]
+      : []
+    : memory(call.body);
 const text = (m: Row) =>
   typeof m.content === "string"
     ? m.content
@@ -28,7 +52,7 @@ const memory = (body: Row) =>
 const numbers = (values: unknown[]) =>
   values.map((x) => (typeof x === "number" ? x : null));
 
-function journal(dir: string) {
+export function journal(dir: string) {
   const bytes = (ref: Row) => {
     assert(
       /^[a-f0-9]{64}$/.test(ref.sha256) && ref.path === "objects/" + ref.sha256,
@@ -81,6 +105,7 @@ function cold(
   step: number,
   targets: { atom: string; original: string }[],
   answer: string,
+  restart?: Row,
 ) {
   const main = calls.filter((c) => c.q.role === "main");
   const ask = main.find((c) => c.q.step === step);
@@ -92,7 +117,8 @@ function cold(
       ({ e, m }) =>
         e.frame > ask.q.sequence &&
         m.role === "toolResult" &&
-        m.toolName === "memory_read" &&
+        (m.toolName === "memory_read" ||
+          (restart && m.toolName === "memory_search")) &&
         !m.isError,
     );
   return targets.map(({ atom, original }) => {
@@ -105,6 +131,32 @@ function cold(
         e.event_type === "input.accepted" && j.get(e.payload).id === input.id,
     )!;
     const exit = exits.find((x) => x.id === input.id);
+    if (restart) {
+      assert.equal(input.state, "HANDLED");
+      assert.equal(input.producer, "MASTER");
+      assert.equal(j.bytes(input.payload).toString(), original);
+      assert.equal(input.session_id, restart.session);
+      assert.equal(event.scope.session_id, restart.session);
+      assert.equal(
+        j.events.filter(
+          (e) =>
+            e.event_type === "input.accepted" &&
+            j.get(e.payload).id === input.id,
+        ).length,
+        1,
+      );
+      return traceOriginal({
+        calls,
+        tools,
+        step,
+        event,
+        original,
+        atom,
+        exit,
+        answer,
+        restart,
+      });
+    }
     const later = main.filter(
       (c) =>
         exit && c.q.sequence > exit.frame && c.q.sequence <= ask.q.sequence,
@@ -190,7 +242,50 @@ function cold(
     };
   });
 }
-function projections(j: Journal, main: Call[]) {
+export function projections(j: Journal, main: Call[], current: boolean) {
+  const crops = current
+    ? j.events
+        .filter((e) => e.event_type === "context.compacted")
+        .map((e) => {
+          const { before, after, target_reached, reason, job_id } = j.get(
+            e.payload,
+          );
+          const job = j
+            .latest("CompactionJob", e.frame)
+            .find((c) => c.id === job_id)!;
+          assert.equal(job.mode, "CONTEXT_COMPACTION");
+          assert.equal(job.state, "COMMITTED");
+          assert.equal(job.frame, e.frame);
+          assert.equal(job.target_reached, target_reached);
+          assert.equal(job.policy_id, before.policy_id);
+          assert(
+            before.occupancy >= 0.6 &&
+              after.estimated_tokens < before.estimated_tokens,
+          );
+          for (const budget of [before, after]) {
+            assert.equal(budget.role, "main");
+            assert.equal(budget.effective_output_tokens, 8192);
+            assert.equal(
+              budget.usable_input_tokens,
+              100000 - 5000 - 8192 - budget.tool_reserve_tokens,
+            );
+            assert.equal(
+              budget.occupancy,
+              budget.estimated_tokens / budget.usable_input_tokens,
+            );
+          }
+          if (target_reached) assert(after.occupancy <= 0.3);
+          return {
+            frame: e.frame,
+            job: job_id,
+            before,
+            after,
+            target_reached,
+            reason,
+            pressure: before.occupancy >= 0.8 ? "forced" : "normal",
+          };
+        })
+    : [];
   const covered = new Map<string, Row>();
   const cycles = j
     .latest("MaintenanceCycle")
@@ -206,9 +301,31 @@ function projections(j: Journal, main: Call[]) {
       assert.equal(manifest.end, c.source_end_sequence);
       const jobs = proof.extraction_refs.map((ref: Row) => j.get(ref));
       assert(jobs.every((job: Row) => job.merged && job.state === "SUCCEEDED"));
+      if (current) {
+        assert.equal(owner.mode, "WORKING_MEMORY");
+        assert.equal(c.summary_state, "COMMITTED");
+        assert.equal(proof.session_id, c.session_id);
+        assert.equal(manifest.session_id, c.session_id);
+        assert.equal(manifest.owner_id, owner.id);
+        assert.equal(manifest.start, c.source_start_sequence);
+        assert.deepEqual(proof.manifest_ref, c.source_manifest_ref);
+        assert.equal(
+          j
+            .latest("MaintenanceCycle", proof.journal_sequence)
+            .find((r) => r.id === c.id)?.proof_ref?.sha256,
+          c.proof_ref.sha256,
+        );
+        assert(
+          c.required_source_keys.every((k: string) =>
+            jobs.some((job: Row) => job.source_keys.includes(k)),
+          ),
+        );
+        j.get(owner.final_candidate_ref ?? owner.candidate_ref);
+      }
       const originals = manifest.sources.flatMap((s: Row) => {
         const m = j.get(s.message_ref);
         if (!m.secretary_input) return [];
+        if (current && proof.withdrawn_source_ids?.includes(s.id)) return [];
         const id = m.secretary_input.input_id;
         const input = j
           .latest("Input", proof.journal_sequence)
@@ -230,6 +347,13 @@ function projections(j: Journal, main: Call[]) {
           proof: c.proof_ref.sha256,
           sha: input.payload.sha256,
           original: text(m),
+          ...(current
+            ? {
+                completed: proof.journal_sequence,
+                start: manifest.start,
+                extraction: s.extraction_key,
+              }
+            : {}),
         });
         return [id];
       });
@@ -257,10 +381,22 @@ function projections(j: Journal, main: Call[]) {
           exits.some((e) => e.id === x.id)
         )
           continue;
+        if (current) {
+          assert.equal(coverage.session_id, cs.session_id);
+          assert.equal(r.session_id, cs.session_id);
+          assert.equal(
+            r.considered_journal_sequence,
+            coverage.journal_sequence,
+          );
+          assert(
+            coverage.journal_sequence >= x.completed &&
+              coverage.journal_sequence < cs.frame,
+          );
+        }
         const prior = main.findLast(
           (c) =>
             c.q.sequence <= cs.frame &&
-            c.payload.resident_input_ids?.includes(x.id),
+            (current || c.payload.resident_input_ids?.includes(x.id)),
         );
         const next = main.find((c) => c.q.sequence > cs.frame);
         if (!prior || !next) continue;
@@ -281,6 +417,20 @@ function projections(j: Journal, main: Call[]) {
           fromStep: prior.q.step,
           toStep: next.q.step,
           rawExit,
+          ...(current
+            ? {
+                ...rawTransition(prior, next, x.id, original),
+                pressure:
+                  crops.find(
+                    (c) =>
+                      c.frame === cs.frame &&
+                      c.job === cs.context_compaction?.job_id,
+                  )?.pressure ?? null,
+                considered: r.considered_journal_sequence,
+                window: r.window_input_ids,
+                index: next.q.index,
+              }
+            : {}),
           fragmentCount: samples.filter((s: string) =>
             next.q.body.includes(JSON.stringify(s).slice(1, -1)),
           ).length,
@@ -290,6 +440,7 @@ function projections(j: Journal, main: Call[]) {
   return {
     cycles,
     exits,
+    ...(current ? { crops } : {}),
     actualBoundaries: distinct(
       exits.filter((e) => e.rawExit).map((e) => e.upper),
     ),
@@ -401,6 +552,18 @@ export function report(dir: string, sha: string) {
   const expected = load("expected"),
     snapshot = freeze.snapshot;
   assert.equal(snapshot.answerHash, digest(expected));
+  const current = snapshot.profile === profile;
+  if (current) {
+    admit(snapshot.scenario, snapshot.live, snapshot.quick);
+    assert.deepEqual(snapshot.script, plan(snapshot.scenario));
+    assert.deepEqual(expected, oracle(snapshot.scenario));
+    assert.deepEqual(snapshot.model, model);
+    assert.deepEqual(snapshot.env, {
+      ...config,
+      SECRETARY_MODE: snapshot.live ? "live" : "fixture",
+    });
+    assert.equal(snapshot.endpoint, endpoint);
+  }
   assert.equal(load("reserved").token, closed.token);
   const names = Object.keys(all);
   const incomplete = names.filter(
@@ -409,6 +572,7 @@ export function report(dir: string, sha: string) {
   );
   const basic = {
     head: snapshot.head,
+    ...(current ? { profile } : {}),
     token: closed.token,
     scenario: snapshot.scenario,
     live: snapshot.live,
@@ -476,6 +640,7 @@ export function report(dir: string, sha: string) {
         session: a.session,
         domain: a.domain,
         instance: a.api.instance_id,
+        ...(current ? { index: a.index, genesis: a.genesis } : {}),
         readyMs: a.readyMs,
         sequence: a.sequence,
         rss: a.rss,
@@ -494,6 +659,13 @@ export function report(dir: string, sha: string) {
         j.chain[Number(a.before.journal_sequence)],
         a.before.journal_digest,
       );
+      if (current) {
+        assert.deepEqual(
+          a.result.overview[0].roles,
+          snapshot.policies.overview,
+        );
+        assert.deepEqual(a.index, b.index);
+      }
       const pages = routes.map((r) => {
         const rows = a.result[r];
         assert(rows.length);
@@ -549,21 +721,104 @@ export function report(dir: string, sha: string) {
     assert.equal(diagnosis.budget.effective_context_window, 100000);
     assert.equal(payload.inputTokens, q.budget.estimated_tokens);
     assert.equal(payload.outputTokens, body.max_tokens);
-    return { q, r, payload, body };
+    if (!current) return { q, r, payload, body };
+    assert.equal(q.profile, profile);
+    assert(event.frame <= q.sequence);
+    assert.equal(q.call.transport_attempt, 1);
+    assert.equal(q.call.logical_key, call.logical_key);
+    assert.equal(q.call.request_slot_id, call.request_slot_id);
+    assert.equal(q.call.context_id, call.context_id);
+    const { frame, epoch, ...dispatch } = j
+      .latest("ModelCall", q.sequence)
+      .find((c) => c.id === call.id)!;
+    assert.equal(dispatch.state, "IN_FLIGHT");
+    assert.deepEqual(q.call, dispatch);
+    assert.equal(payload.context_id, call.context_id);
+    const context = j
+      .latest("Context", q.sequence)
+      .find((c) => c.id === call.context_id)!;
+    assert.equal(
+      q.session,
+      call.scope.execution_id ?? call.scope.session_id ?? context.loop_id,
+    );
+    assert.equal(context.call_id, call.id);
+    assert.deepEqual(q.preflight, context.request_budget);
+    assert.deepEqual(diagnosis.budget, q.budget);
+    assert.deepEqual(
+      diagnosis.wire_generation,
+      generation(q.role, body, q.budget),
+    );
+    assert.equal(diagnosis.stop_reason, saved.stopReason);
+    assert.equal(saved.stopReason, r.done.stopReason);
+    assert.equal(
+      r.parsed.finish,
+      saved.stopReason === "toolUse" ? "tool_calls" : saved.stopReason,
+    );
+    assert.deepEqual(diagnosis.request_evidence.semantic, payload.evidence);
+    assert.equal(
+      diagnosis.request_evidence.semantic.model_config.model,
+      model.id,
+    );
+    const { counts } = r.observation;
+    for (const [field, key] of Object.entries({
+      prompt_tokens: "prompt",
+      cached_input_tokens: "cached",
+      output_tokens: "output",
+      reasoning_tokens: "reasoning",
+    })) {
+      const observed = diagnosis.usage[field];
+      if (observed !== null)
+        assert.equal(observed, counts[key], "USAGE_CONFLICT_" + field);
+    }
+    const header =
+      q.role === "main"
+        ? layout(
+            context,
+            j
+              .latest("Context", q.sequence)
+              .find((c) => c.id === context.source_context_id)!,
+            j
+              .latest("MainPromptSnapshot", q.sequence)
+              .find((s) => s.id === context.loop_id)!,
+            j.get,
+            body.messages,
+            payload.evidence.blocks,
+          )
+        : undefined;
+    return { q, r, payload, body, header, diagnosis };
   });
   assert.equal(
     j.events.filter((e) => e.event_type === "model.payload").length,
     ledger.length,
   );
-  const metrics = ledger.map(({ q, r, payload, body }) => {
+  if (current) {
+    assert.equal(ledger.length, observed.length);
+    assert.equal(ledger.length, j.latest("ModelCall").length);
+    for (const { q } of ledger)
+      assert(
+        starts.some(
+          (s) =>
+            s.pid === q.pid && s.epoch === q.epoch && s.sequence <= q.sequence,
+        ),
+      );
+  }
+  const metrics = ledger.map((call) => {
+    const { q, r, payload, body, diagnosis } = call;
     const u = r.parsed.usage;
-    const [prompt, cached, completion, reasoning] = numbers([
-      u?.prompt_tokens,
-      u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens,
-      u?.completion_tokens,
-      u?.completion_tokens_details?.reasoning_tokens ??
-        u?.opencode?.tokens?.reasoning,
-    ]);
+    const [prompt, cached, completion, reasoning] = current
+      ? [
+          r.observation.counts.prompt,
+          r.observation.counts.cached,
+          r.observation.counts.output,
+          r.observation.counts.reasoning,
+        ]
+      : numbers([
+          u?.prompt_tokens,
+          u?.prompt_tokens_details?.cached_tokens ?? u?.prompt_cache_hit_tokens,
+          u?.completion_tokens,
+          u?.completion_tokens_details?.reasoning_tokens ??
+            u?.opencode?.tokens?.reasoning,
+        ]);
     return {
       id: q.call.id,
       phase: q.epoch,
@@ -587,7 +842,24 @@ export function report(dir: string, sha: string) {
       allowance: u?.opencode?.allowance ?? null,
       billedTokens: u?.opencode?.tokens ?? null,
       goSession: q.session ?? null,
-      header: memory(body),
+      header: headers(call),
+      ...(current
+        ? {
+            preflight: q.preflight,
+            wireGeneration: diagnosis!.wire_generation,
+            usage: diagnosis!.usage,
+            reasoningBytes: r.observation.reasoningBytes,
+            piStop: diagnosis!.stop_reason,
+            emptyText: !r.parsed.text.trim(),
+            tools: r.done.content
+              .filter((x: Row) => x.type === "toolCall")
+              .map((x: Row) => x.name),
+            previous: payload.evidence.previous_call_id,
+            firstChangedBlock: payload.evidence.earliest_changed_block,
+            resident: payload.resident_input_ids,
+            index: q.index,
+          }
+        : {}),
       prefix: payload.evidence.prefix_match_bytes,
       body: q.bodyHash,
       wire: r.sha,
@@ -595,7 +867,7 @@ export function report(dir: string, sha: string) {
     };
   });
   const main = ledger.filter((x) => x.q.role === "main");
-  const projection = projections(j, main);
+  const projection = projections(j, main, current);
   const steps: Step[] = snapshot.script;
   const questions = steps.flatMap(([op], i) =>
     op === "ask" ? [{ step: i, answer: load("reply-" + i).answer }] : [],
@@ -613,8 +885,35 @@ export function report(dir: string, sha: string) {
       .filter((atom: string) => String(v).includes(atom))
       .map((atom: string) => ({ atom, original: String(v) }));
   });
+  if (current && snapshot.scenario === "cold") {
+    assert(starts.length >= 2 && last && targets.length === 4);
+    assert.equal(j.latest("Execution").length, 0);
+    assert.equal(j.latest("Operation").length, 0);
+    assert.equal(j.latest("TaskPlan").length, 0);
+    assert.equal(
+      main.findLast((c) => c.q.step === last.step)?.r.parsed.text,
+      last.answer,
+    );
+  }
+  if (current && snapshot.scenario === "task") {
+    assert.equal(ledger.length, 1);
+    assert.equal(ledger[0].q.role, "task");
+    assert.equal(j.latest("Operation").length, 0);
+    assert.equal(j.latest("AuthorizationRequest").length, 0);
+    assert.equal(j.latest("Execution").length, 1);
+    assert.equal(j.latest("Execution")[0].state, "SUCCEEDED");
+    assert.deepEqual(load("task-check-1").files, []);
+  }
   const coldEvidence = last
-    ? cold(j, ledger, projection.exits, last.step, targets, last.answer)
+    ? cold(
+        j,
+        ledger,
+        projection.exits,
+        last.step,
+        targets,
+        last.answer,
+        current ? starts.at(-1) : undefined,
+      )
     : [];
   const input = j.latest("Input").map((i) => {
     const claimed = j
@@ -698,6 +997,30 @@ export function report(dir: string, sha: string) {
     starts,
     diagnoses,
     roleTotals,
+    ...(current
+      ? {
+          overview: final.overview[0].roles,
+          failures: j.history
+            .filter(
+              (x) =>
+                [
+                  "CompactionJob",
+                  "MemoryExtractionJob",
+                  "AlignmentJob",
+                ].includes(x.record_type) && x.state === "FAILED",
+            )
+            .map((x) => ({
+              frame: x.frame,
+              role: x.record_type,
+              id: x.id,
+              error: x.validation_errors ?? x.error ?? x.last_error,
+              retry: x.next_attempt_at,
+            })),
+          ...(snapshot.scenario === "task"
+            ? { task: load("task-result").summary }
+            : {}),
+        }
+      : {}),
     metrics,
     questions,
     input,
@@ -788,7 +1111,8 @@ function activity(
       ];
     });
   if (tasks.length) assert(packets.length, "NO_TASK_PACKET");
-  const requests = calls.map(({ q, r, payload, body }) => {
+  const requests = calls.map((call) => {
+    const { q, r, payload, body } = call;
     const early = j
       .changes("Consciousness")
       .findLast((x) => x.frame <= q.sequence);
@@ -811,7 +1135,9 @@ function activity(
       ...(job?.state === "COMMITTED" || steps[q.step]?.[0] === "correct"
         ? ["content_update"]
         : []),
-      ...(previous && digest(memory(previous.body)) === digest(memory(body))
+      ...(previous &&
+      digest(headers(previous).map((h) => h.sha)) ===
+        digest(headers(call).map((h) => h.sha))
         ? ["same_header"]
         : []),
       ...(lookup ? ["log_result"] : []),
@@ -823,7 +1149,7 @@ function activity(
       at: q.at,
       frame: q.sequence,
       consciousness: early?.revision,
-      mainHeader: memory(body),
+      mainHeader: headers(call),
       phase: q.epoch,
       step: q.step,
       op: steps[q.step]?.[0],

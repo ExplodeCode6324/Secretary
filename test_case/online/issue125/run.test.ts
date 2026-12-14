@@ -17,6 +17,8 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { roleModel } from "../../../src/pi_secretary/src/model.ts";
 import {
   requestBudget,
+  assertFinalPayload,
+  streamHooks,
   streamBudgets,
 } from "../../../src/pi_secretary/src/budget.ts";
 import { resumable } from "./recovery.ts";
@@ -278,6 +280,8 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
       ctx,
       requestBudget(model, ctx.messages, { role, maxTokens: 4096 }),
     );
+    // A managed request requires the final payload hook supplied by durableStream.
+    streamHooks.set(ctx, { capture() {} });
     const adapter = roleModel(
       model,
       "fixture",
@@ -286,6 +290,15 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
     const bodies: Record<string, any>[] = [];
     const stream = await adapter.stream(model, ctx, {
       sessionId: "fixture",
+      onPayload: (body, actualModel) => {
+        assertFinalPayload(
+          actualModel,
+          body,
+          { ...streamBudgets.get(ctx)! },
+          ctx,
+        );
+        streamHooks.get(ctx)!.payloadHash = digest(body);
+      },
       fetch: async (url, init) => {
         assert.equal(String(url), endpoint);
         bodies.push(JSON.parse(String(init?.body)));
@@ -294,7 +307,7 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
         });
       },
     });
-    await stream.result();
+    assert.equal((await stream.result()).stopReason, "stop");
     assert.equal(bodies.length, 1);
     verifyThinking(role, bodies[0], true);
     assert.equal(bodies[0].model, model.id);

@@ -25,7 +25,8 @@ import {
 } from "../issue145/common.ts";
 import { reserve } from "../issue145/wire.ts";
 import { guard } from "../issue127/control.ts";
-import { model, endpoint, type Scenario } from "./plan.ts";
+import { generation, observation } from "./generation.ts";
+import { model, endpoint, profile, admit, type Scenario } from "./plan.ts";
 import type { fixture } from "./fixture.ts";
 
 export function verifyThinking(
@@ -116,7 +117,8 @@ export function parse(wire: string, disabled = false) {
 
 export function audit(root: string, token: string, frozenEndpoint = endpoint) {
   const files = fs.readdirSync(owned(root));
-  const logical = new Set<string>(),
+  const business = new Set<string>(),
+    logical = new Set<string>(),
     seen = new Set<string>();
   const calls = files
     .filter((f) => f.endsWith(".request"))
@@ -130,12 +132,25 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(JSON.parse(q.body).model, model.id);
       assert(!logical.has(q.call.logical_key), "DUPLICATE_SLOT");
       logical.add(q.call.logical_key);
+      if (q.profile === profile) {
+        assert(
+          q.call.request_slot_id && !business.has(q.call.request_slot_id),
+          "DUPLICATE_BUSINESS_SLOT",
+        );
+        business.add(q.call.request_slot_id);
+        generation(q.role, JSON.parse(q.body), q.budget);
+      }
       assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
       const r = read(file + ".result");
       assert.equal(r.requestHash, digest(q));
       assert.equal(r.http, 200);
       assert.equal(hash(r.wire), r.sha);
       assert.deepEqual(parse(r.wire), r.parsed);
+      if (q.profile === profile)
+        assert.deepEqual(
+          observation(r.wire, q.role === "alignment"),
+          r.observation,
+        );
       for (const id of r.parsed.ids) {
         assert(!seen.has(id), "REPLAYED_RESPONSE");
         seen.add(id);
@@ -242,10 +257,18 @@ export function capture(args: {
   key?: string;
   simulate?: typeof fixture;
 }) {
+  admit(args.scenario, Boolean(args.key));
+  assert.notEqual(args.scenario, "probe");
   const root = owned(args.dir + "/calls"),
     saved = audit(root, args.freeze);
   assert(Boolean(args.key) !== Boolean(args.simulate));
+  assert(
+    saved.every(({ q }) => q.profile === profile),
+    "NON_189_LEDGER",
+  );
   const slots = new Set(saved.map((x) => x.q.call.logical_key));
+  const business = new Set(saved.map((x) => x.q.call.request_slot_id));
+  const responseIDs = new Set(saved.flatMap(({ r }) => r.parsed.ids));
   // Product admission permits partial checks. The independent final oracle
   // still requires full coverage and both VERIFIED results.
   const check = guard({ allowPartial: true }),
@@ -270,6 +293,8 @@ export function capture(args: {
             corpus.roles.includes(role) &&
             (role === "task") === (channel === "task"),
         );
+        if (args.scenario === "task")
+          assert(role === "task" && slots.size === 0, "ONLY_ONE_TASK_SEND");
         assert.equal(budget.effective_context_window, 100000);
         assert.equal(m.id, model.id);
         const store = args.app().store;
@@ -305,34 +330,8 @@ export function capture(args: {
             );
             const session = opts?.sessionId;
             assert(session && session.length > 0);
-            if (role === "main" || role === "task") {
-              assert(
-                p.tools?.length &&
-                  p.tools.every(
-                    (t: any) =>
-                      t.type === "function" &&
-                      t.function?.name &&
-                      t.function?.parameters?.type === "object",
-                  ),
-                "BAD_TOOL_SHAPE",
-              );
-            }
-            for (const msg of p.messages) {
-              if (msg.role === "tool") assert(msg.tool_call_id, "UNBOUND_TOOL");
-              if (msg.tool_calls?.length)
-                assert(
-                  typeof msg.reasoning_content === "string",
-                  "MISSING_REASONING_CONTENT",
-                );
-            }
-            assert.equal(p.max_tokens, budget.effective_output_tokens);
-            assert(
-              p.max_tokens > 0 &&
-                p.max_tokens <=
-                  (["task", "extraction"].includes(role) ? 4096 : 8192),
-            );
-            assert.equal(budget.safety_margin_tokens, 5000);
-            const event = store.events("model.payload").findLast((e) => {
+            generation(role, p, budget);
+            const matches = store.events("model.payload").filter((e) => {
               const t = store.read<any>(e.payload);
               return (
                 t.role === role &&
@@ -340,9 +339,30 @@ export function capture(args: {
                 digest(store.read(t.payload_ref)) === digest(p)
               );
             });
-            assert(event, "PAYLOAD_NOT_BOUND");
+            assert.equal(matches.length, 1, "PAYLOAD_NOT_UNIQUELY_BOUND");
+            const [event] = matches;
             const payload = store.read<any>(event.payload);
             const call = store.get<any>("ModelCall", payload.call_id);
+            const context = store.get<any>("Context", call.context_id);
+            assert.equal(context.id, payload.context_id);
+            assert.equal(
+              session,
+              call.scope.execution_id ??
+                call.scope.session_id ??
+                context.loop_id,
+            );
+            assert.deepEqual(context.request_budget, budget);
+            const final = { ...budget, ...payload.budget_override };
+            if (!payload.budget_override.baseline_call_id)
+              delete final.baseline_call_id;
+            generation(role, p, final);
+            assert.equal(final.estimated_tokens, payload.inputTokens);
+            assert.equal(final.effective_output_tokens, payload.outputTokens);
+            assert(
+              call.request_slot_id && !business.has(call.request_slot_id),
+              "DUPLICATE_BUSINESS_SLOT",
+            );
+            business.add(call.request_slot_id);
             assert(
               call.transport_attempt === 1 &&
                 call.logical_key &&
@@ -366,7 +386,10 @@ export function capture(args: {
               session,
               role,
               call,
-              budget,
+              profile,
+              preflight: budget,
+              budget: final,
+              index: args.app().world!.memorySearch.status(),
               body,
               bodyHash,
             };
@@ -405,6 +428,16 @@ export function capture(args: {
         assert(Buffer.from(wire).equals(bytes));
         assert.equal(http, 200);
         const parsed = parse(wire, role === "alignment");
+        const observed = observation(wire, role === "alignment");
+        for (const id of parsed.ids) {
+          assert(!responseIDs.has(id), "REPLAYED_RESPONSE");
+          responseIDs.add(id);
+        }
+        assert(
+          observed.counts.output === null ||
+            observed.counts.output <= request.budget.effective_output_tokens,
+          "PROVIDER_OVERFLOW",
+        );
         assert.equal(done.provider, model.provider);
         assert.equal(done.model, model.id);
         assert(!["error", "aborted"].includes(done.stopReason));
@@ -416,6 +449,7 @@ export function capture(args: {
           wire,
           sha: hash(bytes),
           parsed,
+          observation: observed,
           done,
           requestHash: digest(request),
         });
@@ -430,7 +464,7 @@ export function capture(args: {
           if (item.type === "toolCall") {
             if (
               item.name === "MasterInteract" &&
-              ["strict", "world"].includes(args.scenario)
+              ["strict", "world", "task"].includes(args.scenario)
             )
               localNotice(
                 role,
@@ -443,7 +477,10 @@ export function capture(args: {
               args.scenario === "research-full"
             )
               check(role, item.name, item.arguments);
-            else if (role === "task" && args.scenario === "strict")
+            else if (role === "task" && args.scenario === "task") {
+              assert.equal(item.name, "submit_result", "TASK_EFFECT_FORBIDDEN");
+              assert.deepEqual(item.arguments.artifacts, []);
+            } else if (role === "task" && args.scenario === "strict")
               strictTool(
                 item.name,
                 item.arguments,

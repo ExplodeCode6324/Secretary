@@ -40,6 +40,7 @@ export const scenarios = [
   "cut",
   "checkpoint",
   "probe",
+  "task",
   "T4",
   "cold",
   "T5",
@@ -58,15 +59,38 @@ export const scenarios = [
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 export type Step = [op: string, value?: string | number];
+// #189 is a separate dispatch profile. The older scripts and envelopes
+// remain available to read #125 evidence, never as resumable live plans.
+export const profile = "issue189-budget-memory-v1";
+export const roles = {
+  main: { initial: 8192, retry: null, limit: 8192, reasoning: "low" },
+  task: { initial: 4096, retry: null, limit: 4096, reasoning: "low" },
+  summary: { initial: 8192, retry: 16384, limit: 16384, reasoning: "low" },
+  extraction: { initial: 4096, retry: null, limit: 4096, reasoning: "low" },
+  alignment: { initial: 4096, retry: 8192, limit: 8192, reasoning: "off" },
+} as const;
+export function admit(scenario: string, live: boolean, quick = false) {
+  const allowed = live
+    ? ["probe", "cold", "task"]
+    : ["cold", "task", "cut", "checkpoint"];
+  assert(!quick && allowed.includes(scenario), "OUTSIDE_ISSUE189");
+}
 export const config = {
   ...corpus.env,
   ...Object.fromEntries(
-    corpus.roles.map((role) => [
-      "SECRETARY_" + role.toUpperCase() + "_CONTEXT_WINDOW",
-      "100000",
-    ]),
+    Object.entries(roles).flatMap(([role, p]) => {
+      const key = "SECRETARY_" + role.toUpperCase() + "_";
+      return [
+        [key + "CONTEXT_WINDOW", "100000"],
+        [key + "OUTPUT_TOKENS", String(p.limit)],
+        [key + "REQUEST_OUTPUT_TOKENS", String(p.initial)],
+        [key + "REASONING", p.reasoning],
+        ...(p.retry
+          ? [[key + "RETRY_REQUEST_OUTPUT_TOKENS", String(p.retry)]]
+          : []),
+      ];
+    }),
   ),
-  SECRETARY_ALIGNMENT_OUTPUT_TOKENS: "8192",
   SECRETARY_MEMORY_UPDATE_TURNS: "8",
   SECRETARY_MEMORY_UPDATE_SECONDS: "60",
   SECRETARY_MEMORY_MIN_INTERVAL_SECONDS: "120",
@@ -109,6 +133,11 @@ function inventory(batch: number) {
     }),
   ].join("\n");
 }
+export const taskGoal = {
+  goal: "请心算 17 + 24。只调用 submit_result，summary 只写答案，C1 依据填写计算式，不生成文件，不调用任何其他工具。",
+  task_mode: "default",
+  acceptance: ["17 + 24 的正确答案"],
+};
 export const strictGoal = {
   goal: "在当前工作区仅使用 write 创建 strict.txt，内容精确为 STRICT_APPROVED_OK，不带换行。成功后 submit_result，标明 C1 依据、artifacts=['strict.txt'] 及说明，不运行命令。",
   task_mode: "strict",
@@ -130,6 +159,8 @@ export function plan(name: Scenario): Step[] {
       ["main", "把南山二字放入括号。"],
       ["main", "给榕树二字加上引号。"],
     ];
+  if (name === "task")
+    return [["task", JSON.stringify(taskGoal)], ["check-task"]];
   if (name === "probe") return [["probe", "Reply OK only. Do not call tools."]];
   if (name === "research" || name === "research-full")
     return [
@@ -243,6 +274,8 @@ export function oracle(name: Scenario) {
     return [
       "one crash between message acceptance and pump, one handling, no second request or effect",
     ];
+  if (name === "task")
+    return ["41", "one execution, no operations, approvals or artifacts"];
   if (name === "probe") return ["OK", model.id, model.provider, endpoint];
   if (name === "research" || name === "research-full")
     return {

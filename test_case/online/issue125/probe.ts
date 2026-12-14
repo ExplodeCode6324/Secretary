@@ -4,15 +4,12 @@ import { digest, hash, read, seal, stamp } from "../issue145/common.ts";
 import { consume, credential, billing, location, verify } from "./control.ts";
 import { model, endpoint } from "./plan.ts";
 import { parse } from "./wire.ts";
+import { observation } from "./generation.ts";
 
-// The probe has no Secretary session and never creates a Task or a PG.
-// Re-entry consumes the same one-shot freeze and therefore fails closed.
-export async function probe(dir: string, token: string) {
-  const data = consume(dir, token);
-  assert(data.snapshot.live && data.snapshot.scenario === "probe");
-  const body = JSON.stringify({
+function probeBody(text: string) {
+  return JSON.stringify({
     model: model.id,
-    messages: [{ role: "user", content: data.snapshot.script[0][1] }],
+    messages: [{ role: "user", content: text }],
     stream: true,
     stream_options: { include_usage: true },
     max_tokens: 128,
@@ -34,6 +31,12 @@ export async function probe(dir: string, token: string) {
     thinking: { type: "enabled" },
     reasoning_effort: "low",
   });
+}
+// This probe has no Secretary session, task or PG. The reservation is exclusive.
+export async function probe(dir: string, token: string) {
+  const data = consume(dir, token);
+  assert(data.snapshot.live && data.snapshot.scenario === "probe");
+  const body = probeBody(data.snapshot.script[0][1]);
   const request = { at: stamp(), id: data.requests[0], token, endpoint, body };
   const key = credential();
   seal(dir + "/probe.request", request);
@@ -62,6 +65,7 @@ export async function probe(dir: string, token: string) {
       wire,
       sha: hash(wire),
       parsed,
+      observation: observation(wire),
       requestHash: digest(request),
     };
     seal(dir + "/probe.result", r);
@@ -93,7 +97,8 @@ export function approveProbe(label: string, token: string, bill?: string) {
   const request = read(dir + "/probe.request"),
     r = read(dir + "/probe.result");
   assert(
-    request.token === token &&
+    request.body === probeBody(data.snapshot.script[0][1]) &&
+      request.token === token &&
       request.id === data.requests[0] &&
       request.endpoint === endpoint,
   );
@@ -101,6 +106,7 @@ export function approveProbe(label: string, token: string, bill?: string) {
   assert.equal(r.http, 200);
   assert.equal(r.sha, hash(r.wire));
   assert.deepEqual(r.parsed, parse(r.wire));
+  assert.deepEqual(r.observation, observation(r.wire));
   assert(r.parsed.finish === "stop" && /^OK[.!]?$/i.test(r.parsed.text.trim()));
   const result = {
     token,

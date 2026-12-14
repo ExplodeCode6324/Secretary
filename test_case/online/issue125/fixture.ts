@@ -44,6 +44,14 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
       })),
       proposals: [],
     });
+  if (role === "task" && scenario === "task" && !rows("TaskResult").length)
+    send("submit_result", {
+      outcome: "SUCCEEDED",
+      summary: "41",
+      criteria: [{ id: "C1", met: true, evidence: "17 + 24 = 41" }],
+      artifacts: [],
+      limitations: [],
+    });
   if (role === "task" && scenario === "strict") {
     if (!rows("Operation").length)
       send("write", { path: "strict.txt", content: "STRICT_APPROVED_OK" });
@@ -71,8 +79,19 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
     const replies = app.store
       .events("main.message")
       .map((e) => app.store.read<any>(e.payload))
-      .filter((m) => m.role === "toolResult" && m.toolName === "memory_read");
-    if (replies.length < 2)
+      .filter(
+        (m) =>
+          m.role === "toolResult" &&
+          ["memory_search", "memory_read"].includes(m.toolName),
+      );
+    if (!replies.length)
+      send("memory_search", {
+        query: "H-73003",
+        source: "log",
+        mode: "exact",
+        kinds: ["input"],
+      });
+    else if (replies.length === 1)
       send("memory_read", {
         source: "log",
         event_id: targets[replies.length].event_id,
@@ -82,8 +101,13 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
     else
       text = replies
         .map((m) =>
-          JSON.parse(plain(m))
-            .body?.split("\n")
+          (m.toolName === "memory_search"
+            ? JSON.parse(plain(m)).logs?.hits.find(
+                (h: any) => h.event_id === targets[0].event_id,
+              )?.snippet
+            : JSON.parse(plain(m)).body
+          )
+            ?.split("\n")
             .filter((line: string) => /背签小字|旧签编号/.test(line))
             .join(" "),
         )
@@ -155,6 +179,8 @@ export function fixture(app: App, scenario: Scenario, role: string, body: any) {
       prompt_tokens: prompt,
       completion_tokens: 1,
       total_tokens: prompt + 1,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: 0 },
     },
   };
   return new Response(
