@@ -134,6 +134,8 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 
 当新旧运行配置指纹不同，活动 Main 或已领取输入触发 `SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN`。旧配置的未完成 Settings，以及仍未结算且缺少模型请求标记、新请求策略、槽位 ID 或逻辑键的旧调用，触发 `SETTINGS_RECOVERY_REQUIRES_ORIGINAL_RUNTIME`。调用触发拒绝时，错误会列出 ModelCall ID。门禁在排队记忆重算前检查。调度器和宿主的初始化、恢复先于门禁。拒绝后回原版本和精确原配置处理备份副本。已结算历史可读取，尚无旧模型调用绑定的普通排队工作可通过此项检查。
 
+升级前另查已标为 `FAILED` 且无后续尝试的旧提取作业和失败的 Settings 应用。它们可能通过启动检查，但在新环境手动重试时，旧调用缺少绑定可能触发 `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` 并阻止派发。需要重试时先在原环境核对并处理，保留原始证据。新策略的封存操作无法补齐旧绑定。
+
 用[新角色变量](memory-and-prompts.md#容量与配置)替换旧请求量变量，包括服务管理器和脚本中的环境。带退役变量启动会报 `BUDGET_CONFIG_RETIRED`，空值或新旧混用也会拒绝。空闲旧域首次按新配置启动会排一次重算，并从下一轮使用布局 2。
 
 #189 回退时停止对应 Core，保全升级后的数据，再在隔离位置验证升级前完整快照与原代码、配置。禁止旧运行环境直接打开已经写入新版快照或调用身份的数据域。
@@ -141,6 +143,10 @@ npx tsx src/pi_secretary/scripts/verify-cas.ts DATA_DIRECTORY
 ## 结果未明的模型调用
 
 Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接建立前失败，沿原调用槽和退避规则最多尝试三次，含首次尝试。符合重试条件且由宿主接收的空拒绝也沿原槽处理。连接后中断且无完整响应，以及其他结果未明的故障保留原调用槽与请求证据，避免跨代重发。供应商仍可能已完成并扣费，先核对私有供应商回执、请求与用量。可核验的已保存成功响应沿原槽本地恢复。Alignment 使用[独立对齐对账流程](#固定周期对齐的配置与排查)。
+
+计划重启前，等待 Core 空闲、模型请求结束。即使正常停机，若中断了已开始发送的请求，重启后仍可能需要 owner 核对并封存该调用才能恢复。
+
+若 Main 因结果未明进入 `RECOVERY_BLOCKED`，且只领取了一条带附件的输入，先核对调用和扣费，再决定是否保留该输入。若要封存调用并继续，先封存再恢复。封存产生的 Operation 会阻止撤回附件。若选择撤回且满足撤回条件，撤回会释放原 loop，之后无法再封存该调用。`outcome_unknown` 可能一直没有封存编号。另存私有对账记录，撤回无法取消已发送的请求。
 
 确认原工作已停止后，本机 owner 可用 Bearer token 调用 `POST /api/v1/memory/maintenance/control`，提交 `action=abandon_model_call`。从 `GET /api/v1/core` 取活动 `data_domain_id` 与 `session_id`。从 `GET /api/v1/diagnostics/calls/{id}` 取 `loop_id`、用作 `call_id` 的诊断 `id` 与 `outcome_unknown`。Task 调用的顶层 `session_id` 可以为空，请求仍使用 Core 返回的活动会话。
 

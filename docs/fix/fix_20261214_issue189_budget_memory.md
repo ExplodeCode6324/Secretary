@@ -121,4 +121,4 @@ A 用表驱动正反例覆盖五角色覆盖与继承、单改上限、预检边
 
 ## D · 本地送审与交接
 
-2026-12-14 HKT · [计划 R2 已通过](evidence/issue189-budget-memory/plan-review.md)。上文为原计划。[K1 本地 PR 与九项验收](evidence/issue189-budget-memory/local-pr.md)汇总配置、首错、验证和 #125 同候选余项。[真实链](evidence/issue189-budget-memory/live.md)证实一行原件退出与重启回源，整册严格冷用 0/4。[归档回读](evidence/issue189-budget-memory/archive.md)已核验。Core 实施独立复核、推送授权、CI 和终审待办。
+2026-12-14 HKT · [计划 R2 已通过](evidence/issue189-budget-memory/plan-review.md)。上文保留原计划。[本地 PR 与九项验收](evidence/issue189-budget-memory/local-pr.md)以 K2 `ec24400a` 交接 #125。K2 本地 verify 2089/2089，0 次实发。仅 [K1 实测](evidence/issue189-budget-memory/live.md)证实单行退出和重启取回，严格整册 0/4。[实施复审](evidence/issue189-budget-memory/implementation-review.md)对 K2 和 X 均给出 `PASS_PENDING_CI`。待文档回审、推送授权、CI 与终审。[归档记录](evidence/issue189-budget-memory/archive.md)

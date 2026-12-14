@@ -1,10 +1,12 @@
-# #189 首轮独立实施复核 / First independent implementation review
+# #189 独立实施复核 / Independent implementation review
 
 2026-12-14 HKT · [#189](https://github.com/ExplodeCode6324/Secretary/issues/189) · `ExplodeCode6324/Secretary` · `codex/issue189-budget-memory` → `main`
 
 [批准计划 / Approved plan](../../fix_20261214_issue189_budget_memory.en.md) · [计划复核 / Plan review](plan-review.md) · [Master 切换决定 / Cutover decision](decision.md) · [送审材料 / Local PR](local-pr.md) · [K1 实测 / Live evidence](live.md)
 
-## 送审版本与范围 / Reviewed revision and scope
+**最新结论 / Latest verdict** · Core K2 与 X 分别通过本地增量复核，均为 `PASS_PENDING_CI`。首轮结论及处置如下，文末列出复审范围和 N1–N5。 / Both local delta reviews returned `PASS_PENDING_CI`. The initial findings and dispositions precede the K2 and X reviews below.
+
+## 首轮送审版本与范围 / First revision and scope
 
 | 对象 / Object                                             | 版本 / Identity                                                    |
 | --------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -49,7 +51,7 @@ The reviewer inspected the approved English plan's A–C and delivery sections, 
 - **F4** · 非阻塞观察，补测 1/1。离线夹具使用显式布局，用完成历史 Input 的实际退出验证裁剪候选与精确映射重放的消息和预算一致，并核对在工具组中间分割会被拒绝。候选最终前缀已使用 `keepProjection`，布局边界由 `checkHistoryTools` 核验。记录采用定向回归验证该路径，产品估算逻辑沿原实现。[裁剪估算回归](../../../../test_case/offline/issue189/integration/crop-estimate.test.ts)
 - **F4** · Non-blocking observation with a focused regression passing 1/1. In a fixture with explicit layout the test evicts a completed-history Input and compares crop candidate messages and budgets with exact-mapping replay. It also checks refusal of a split inside a tool group. `keepProjection` already operates on the final candidate prefix and `checkHistoryTools` checks the layout boundary. The regression exercises the existing estimate path. [Crop estimate regression](../../../../test_case/offline/issue189/integration/crop-estimate.test.ts)
 
-## 九项验收 / Nine acceptance criteria
+## 首轮九项验收 / Initial assessment of the nine criteria
 
 | 项 / Item | 复核判定 / Review assessment                                                                                                                                                                                                                                                                                                                                                                            |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,3 +85,36 @@ The evidence covers one source boundary, eviction of the entire Input, and order
 - The revised Chinese configuration, operations and API guides, generated English guides, and translation manifest passed `npm run docs:check`. Two `npm run docs:generate` runs produced identical SHA-256 digests for all 297 generated files.
 - 修订后候选须完整 Verify、重冻受影响证据并明确 K1 实测的适用范围，再对实际新 HEAD 和增量独立复核。交付还依赖托管 CI、X 合成提交的全新递归检出及 CI、Master 终审。#125 在最终候选上复验后，才进入 benchmark #8 冻结。
 - The revised candidate requires full Verify, a new freeze for affected evidence, and an explicit finding on the applicability of K1 live results. Independent review then covers the actual new HEAD and its delta. Release also depends on hosted CI, a fresh recursive checkout and CI for the combined X revision, and Master's final approval. #125 must recheck the final candidate before benchmark #8 freezes.
+
+## K2 与 X 独立回审 / Independent K2 and X re-reviews
+
+2026-12-14 HKT · 本机 Claude Code / local Claude Code · `claude-opus-5-5` · **PASS_PENDING_CI** × 2
+
+| 只读复审 / Read-only review | 准确 HEAD / Exact HEAD | 私有结论 SHA-256 / Private verdict SHA-256 |
+| --- | --- | --- |
+| Core · K1 → K2 | `ec24400a5b174a86322038fa36574f47fb9fa2eb` | `75467f23afd464255c24dc1bbfa59801970cd04e3f4448759754454d9079a011` |
+| X · `cf4f864` → K2 pin | `29649125a4061390b962d302ec948a32e106f60f` | `3e695bca8a3b0d504cbccd41b80ecf10b38c76fa39c6f489673408906f555692` |
+
+快照记录分别核对 3714、4233 个 Git blob。记录者回读私有清单 13/13、12/12。两轮均只读，复核者未执行 Git、测试、网络或 CI。 / The two snapshots recorded 3714 and 4233 verified Git blobs. The recorder checked 13/13 and 12/12 private manifest entries. Neither reviewer ran Git, tests, network commands or CI.
+
+**Core。** [F1](f1.md) 阻塞解除。[F2](f2.md) 通过，保留 N2。F3 文档已补，F4 观察关闭。审查以首轮问题、差异清单、F1/F2 回执和源码为据，覆盖传输、owner 权限与事务、恢复绑定、各角色后继、升级、诊断、附件撤回及命令合同。仅看新增测试标题，未重审完整差异、实测原件、归档、全部中文手册或 X。复核时 K2 全验与模拟尚在运行，后续[结果及适用边界](local-pr.md)由交付方核验。
+
+**Core.** F1's blocker was resolved. F2 passed with residual N2. F3 documentation was accepted and F4 closed as an observation. Review used the prior findings, change list, repair receipts and selected sources for transport, owner authority and atomicity, recovery bindings, role continuations, startup, diagnostics, withdrawal and the command contract. Only new test titles were read. The full diff, live artifacts, archive, full Chinese guides and X were outside this review. The delivery team verified the [later results and limits](local-pr.md) after the review, when full verify and simulation finished.
+
+**X。** 对八条路径的增量核查四处指针、版本与来源校验、K2 诊断 schema、列表与详情比较、分段关联和文档，无必改项。默认选测在 `d6dd004984d8c33e63366e64ef9955730123ec2e`。记录者另核至送审 HEAD 仅变四份文档，gitlink、检出、v3 锁、来源常量与 F 断言均为 K2。并行预检仍可能争用索引锁。实际合成版本需再审。
+
+**X.** The eight-path delta covered all four references, version and origin checks, K2 diagnostics schema, list/detail equality, request joins and docs. No required changes. The recorder verified that only four docs changed from the default-test revision above to review HEAD. The gitlink, checkout, v3 lock, source constant and F assertion match K2. Concurrent preflight may still contend for the index lock. Review the actual combined revision separately.
+
+### N1–N5 · 非阻塞意见与处置 / Nonblocking findings and dispositions
+
+| 项 | 处置与剩余限制 | Disposition and remaining limits |
+| --- | --- | --- |
+| N1 | [手册](../../../operations.md#结果未明的模型调用)补明单条附件输入的两种后果。先撤回会释放 loop，无法再封存未决调用。先封存会因新增 Operation 阻止撤回。未改产品。 | The [guide](../../../en/operations.md#model-calls-with-unknown-outcomes) documents the choice for a single claimed attachment. Withdrawal releases the loop and prevents later abandonment. Abandonment adds an Operation that blocks withdrawal. No product change. |
+| N2 | [升级说明](../../../operations.md#备份与升级)补明无后续尝试的旧失败提取或失败 Settings 可能通过门禁，重试才因身份不匹配拒发。须用原环境处理。未实测普通摘要是否因重算避开此情形。 | The [upgrade guide](../../../en/operations.md#backup-and-upgrades) covers legacy failed extraction without a scheduled retry and failed Settings. Startup may pass while later retry blocks on identity. Use the original runtime. The effect of rebuilding on ordinary summaries remains untested. |
+| N3 | 计划重启先等空闲。发送后即使正常停机也可能留下未决取消，需 owner 对账。#125 分开验证。 | Wait for idle before a planned restart. Even orderly shutdown after dispatch can require owner reconciliation. #125 checks interruption separately. |
+| N4 | X 换为 K2 schema，v4/4 未变。另用诊断副本核 `outcome_unknown`，原样和两种合法结构通过，五种非法结构被拒。仅临时 schema 检查。正常 19 条关联未触发该字段。X 未单独分类，真实未决调用在下游的处理待验。 | X now uses the K2 schema at v4/4. A one-off schema check accepted the original and two valid shapes and rejected five invalid shapes. The 19 normal joins lacked this field. X has no dedicated classifier. Downstream handling of a genuine unknown call is untested. |
+| N5 | 复核者称 K1 实测默认跟随重定向。回查 K1 [wire.ts](../../../../test_case/online/issue125/wire.ts#L397-L404) 与 [probe.ts](../../../../test_case/online/issue125/probe.ts#L53) 均显式设 `redirect: "error"`，纠正该前提。K2 新增非对齐[产品传输层](../../../../src/pi_secretary/src/transport.ts#L681)限制，留 #125 验证。 | The reviewer assumed K1 live requests followed redirects. Both K1 driver paths explicitly rejected them. K2 adds the guard to non-alignment product transport. #125 still needs to check that path. |
+
+复核认可按代码推断 K1 成功路径对验收 1、2、4、6、7 的参考价值，保留原测量归属和限制。第 3、5 项的新重试与恢复行为只获离线支持，复核未要求为 #189 重发。增量文档、托管 CI、X 合成与 Master 终审仍待办理。
+
+The reviewer accepted code-based reuse of K1's successful paths for items 1, 2, 4, 6 and 7 within their original limits. New retry and recovery behavior in items 3 and 5 has offline evidence only. The reviewer required no additional #189 live sends. Documentation delta review, hosted CI, X integration and Master's final approval remain outstanding.

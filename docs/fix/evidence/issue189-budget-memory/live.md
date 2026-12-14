@@ -4,6 +4,8 @@
 
 [验收 / Issue](https://github.com/ExplodeCode6324/Secretary/issues/189) · [中文计划](../../fix_20261214_issue189_budget_memory.md) · [English plan](../../fix_20261214_issue189_budget_memory.en.md) · [新配置决定 / Cutover](decision.md) · [驱动 / Driver](driver.md) · [逐请求 / Calls](live-calls.csv) · [#125 F](../issue125-integration/f.md)
 
+> **归属 / Attribution** · 本文 73 次实发仅属 K1。[交接候选 K2](local-pr.md) 没有实发。K2 对 72 条工作负载的离线复算不含探针，成功路径适用性依据代码与复算推断。 / All 73 sends here belong to K1. K2 issued zero live requests. Its offline check covers the 72 workload calls excluding the probe. Applicability to successful paths is inferred from code and recalculation.
+
 **#189 有一条可核实到原行的容量闭环。** 第三册 H-73448 随原始 Input 在自然压力下退出。换进程后，两个正式工具都将该行送回下一次实际 Main 请求，回答采用原件。**冻结的整册严格冷用仍为 0/4。** 第一册两个答案已提前重现，第三册提前重现的是同册其他段落。按原判据四项均不计。取回 4/4、回答采用 4/4 分列。短问失败，另有两次工具错误。不能据此验收 #125 的两处严格见证。
 
 **One #189 capacity path is verifiable down to the original row.** Volume three's H-73448 left Main with its source Input under natural pressure. After restart both official tools delivered that row to their respective next Main requests. The answer used the original. **The frozen whole-volume strict result stays 0/4.** Both answers from volume one reappeared early. Other passages from volume three also reappeared. Both pairs fail the frozen rule. Retrieval and adoption were each 4/4. The short instruction failed and two tool errors occurred. The two strict witnesses required by #125 remain outstanding.
