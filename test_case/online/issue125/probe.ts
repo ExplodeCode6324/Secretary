@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { digest, hash, read, seal, stamp } from "../issue145/common.ts";
-import { consume, credential, billing, location, verify } from "./control.ts";
+import {
+  beforeSend,
+  consume,
+  credential,
+  billing,
+  location,
+  verify,
+} from "./control.ts";
 import { model, endpoint } from "./plan.ts";
 import { parse } from "./wire.ts";
 import { observation } from "./generation.ts";
@@ -42,6 +49,7 @@ export async function probe(dir: string, token: string) {
   seal(dir + "/probe.request", request);
   let http: number | undefined, wire: string | undefined;
   try {
+    beforeSend(dir, token, data.snapshot);
     const response = await fetch(endpoint, {
       method: "POST",
       body,
@@ -114,6 +122,7 @@ export function approveProbe(label: string, token: string, bill?: string) {
     identity: data.approval.before.identity,
     sha: digest(r),
     benchmark: data.approval.benchmark,
+    selection: digest(data.approval.selection),
   };
   if (bill) {
     const after = billing(bill);

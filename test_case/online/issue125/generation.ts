@@ -3,47 +3,65 @@ import {
   rawUsage,
   type ProviderUsage,
 } from "../../../src/pi_secretary/src/provider-usage.ts";
-import { model, roles } from "./plan.ts";
+import { model, roles, matrix, type Window } from "./plan.ts";
 
 type Row = Record<string, any>;
 
-// Compare final HTTP bytes with the independently frozen #189 policy.
+// Compare final HTTP bytes with the independently frozen role policy.
 // The catalog window is larger than this deployment, so none of the selected
 // tiers can require a Pi or half-window clamp in this exercise.
-export function generation(role: string, body: Row, budget: Row) {
+export function generation(
+  role: string,
+  body: Row,
+  budget: Row,
+  window?: Window,
+) {
+  const selected = window === undefined ? null : matrix(window);
+  const capacity = selected?.window ?? 100000,
+    safety = selected?.safety ?? 5000;
   assert(Object.hasOwn(roles, role));
-  const expected = roles[role as keyof typeof roles],
+  const expected = (selected?.roles ?? roles)[role as keyof typeof roles],
     p = budget.generation_policy;
   assert.equal(budget.role, role);
   assert.equal(budget.catalog_context_window, model.contextWindow);
   assert.equal(budget.catalog_max_output_tokens, model.maxTokens);
-  assert.equal(budget.effective_context_window, 100000);
+  assert.equal(budget.effective_context_window, capacity);
   assert(p && ["initial", "retry"].includes(p.tier), "NO_GENERATION_POLICY");
-  const output = p.tier === "retry" ? expected.retry : expected.initial;
-  assert(output, "INVALID_TIER");
+  const requested = p.tier === "retry" ? expected.retry : expected.initial;
+  assert(requested, "INVALID_TIER");
+  const business = selected ? p.business_output_limit_tokens : null;
+  assert(
+    business === null ||
+      (Number.isSafeInteger(business) && business > 0 && business < requested),
+    "INVALID_BUSINESS_LIMIT",
+  );
+  const output = business ?? requested;
   assert.deepEqual(p, {
     version: 1,
     tier: p.tier,
     initial_request_output_tokens: expected.initial,
     retry_request_output_tokens: expected.retry,
-    deployment_context_window: 100000,
-    input_limit_tokens: null,
+    deployment_context_window: capacity,
+    input_limit_tokens: selected?.window ?? null,
     role_output_limit_tokens: expected.limit,
-    business_output_limit_tokens: null,
+    business_output_limit_tokens: business,
     requested_reasoning: expected.reasoning,
     adapter_reasoning: expected.reasoning,
     reasoning_fallback: null,
     reasoning_token_limit: "unsupported",
-    reduction_reasons: [],
+    reduction_reasons: business === null ? [] : ["business_limit"],
     ...(role === "main" ? { memory_layout_version: 2 } : {}),
   });
   assert.match(budget.policy_id, /^[a-f0-9]{64}$/);
-  assert.equal(budget.requested_output_tokens, output);
+  assert.equal(budget.requested_output_tokens, requested);
   assert.equal(budget.effective_output_tokens, output);
   const reserve = body.tools?.length ? 4096 : 0;
-  assert.equal(budget.safety_margin_tokens, 5000);
+  assert.equal(budget.safety_margin_tokens, safety);
   assert.equal(budget.tool_reserve_tokens, reserve);
-  assert.equal(budget.usable_input_tokens, 100000 - 5000 - reserve - output);
+  assert.equal(
+    budget.usable_input_tokens,
+    capacity - safety - reserve - output,
+  );
   assert(
     Number.isSafeInteger(budget.estimated_tokens) &&
       budget.estimated_tokens > 0 &&
@@ -54,6 +72,27 @@ export function generation(role: string, body: Row, budget: Row) {
     budget.occupancy,
     budget.estimated_tokens / budget.usable_input_tokens,
   );
+  if (selected) {
+    assert.equal(budget.deployment_limit_verified, true);
+    const main = body.messages.find(
+      (m: Row) =>
+        ["system", "developer"].includes(m.role) &&
+        typeof m.content === "string" &&
+        m.content.includes("sole main session"),
+    );
+    const rendered = main
+      ? [
+          ...main.content.matchAll(
+            /<(?:derived-world-profile|world-recall-data)>[\s\S]*?<\/(?:derived-world-profile|world-recall-data)>/g,
+          ),
+        ].reduce((n, m) => n + Buffer.byteLength(m[0]), 0)
+      : 0;
+    assert.equal(
+      budget.world_reserve_tokens,
+      role === "main" && main ? Math.max(0, selected.world - rendered) : 0,
+      "WORLD_RESERVE",
+    );
+  }
   assert.equal(body.model, model.id);
   assert.equal(body.stream, true);
   assert.equal(body.stream_options?.include_usage, true);
@@ -62,6 +101,7 @@ export function generation(role: string, body: Row, budget: Row) {
   assert.deepEqual(body.thinking, { type: off ? "disabled" : "enabled" });
   assert.equal(body.reasoning_effort, off ? undefined : "low");
   for (const field of [
+    "budget_tokens",
     "max_output_tokens",
     "max_completion_tokens",
     "reasoning",

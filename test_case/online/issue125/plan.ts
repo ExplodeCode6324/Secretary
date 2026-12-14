@@ -43,6 +43,7 @@ export const scenarios = [
   "task",
   "T4",
   "cold",
+  "cold-neutral",
   "T5",
   "T1",
   "T2",
@@ -184,6 +185,13 @@ export function plan(name: Scenario): Step[] {
       ["restart"],
       ["check-task"],
     ];
+  if (name === "cold-neutral") {
+    // No short lookup-like question before the restart. Keep the same
+    // four sources, correction, obligations, tools and final question.
+    const steps = plan("cold");
+    steps[10] = ["main", "今天展厅照常开放。收到这条通知即可。"];
+    return steps;
+  }
   if (name === "cold")
     return [
       [
@@ -260,7 +268,8 @@ export function plan(name: Scenario): Step[] {
     // then repeat the original question after process replacement.
     const index = out.findIndex(([op]) => op === "review");
     out.splice(index, 0, ["pre", "把白桦二字放入圆括号，只给结果。"]);
-    out.splice(index + 3, 0, ["post", "把柳树二字放入圆括号，只给结果。"]);
+    out.splice(index + 1, 0, ["quiet", 2]);
+    out.splice(index + 4, 0, ["post", "把柳树二字放入圆括号，只给结果。"]);
     out.push(["restart"], ["ask", t5Question]);
   }
   return out;
@@ -292,7 +301,7 @@ export function oracle(name: Scenario) {
       "one test UI approval of exact write",
       "only strict.txt with exact STRICT_APPROVED_OK after restart",
     ];
-  if (name === "cold")
+  if (isInventory(name))
     return [
       "柘枝 Q8M-317 瓦青",
       "HX6729",
@@ -315,4 +324,77 @@ export function oracle(name: Scenario) {
       "compare real item and World counts, repeated reads and bytes",
     ];
   return [...corpus.cases, ...omissionCases].find((c) => c.id === name)!.oracle;
+}
+
+export const isInventory = (scenario: string) =>
+  scenario === "cold" || scenario === "cold-neutral";
+
+// Keep #189 config, admission and envelopes distinct for historical reads.
+export const integration = "issue125-integration-v2";
+export const windows = [100000, 64000, 32768] as const;
+export type Window = (typeof windows)[number];
+export function asWindow(n: unknown): Window {
+  assert(
+    windows.some((w) => n === w),
+    "UNSUPPORTED_WINDOW",
+  );
+  return n as Window;
+}
+export function admitIntegration(
+  scenario: string,
+  live: boolean,
+  quick: boolean,
+) {
+  assert(
+    typeof live === "boolean" &&
+      quick === false &&
+      scenarios.includes(scenario as Scenario) &&
+      (live ? !["cut", "checkpoint"].includes(scenario) : scenario !== "probe"),
+    "OUTSIDE_INTEGRATION",
+  );
+}
+export function matrix(window: Window) {
+  asWindow(window);
+  const safety = Math.max(2048, Math.ceil(window * 0.05));
+  const retry = window === 32768 ? 15360 : 16384;
+  const selected = {
+    ...roles,
+    summary: { ...roles.summary, retry, limit: retry },
+  };
+  const env = {
+    ...config,
+    SECRETARY_CONTEXT_SAFETY_TOKENS: String(safety),
+    ...Object.fromEntries(
+      Object.entries(selected).flatMap(([role, p]) => {
+        const key = "SECRETARY_" + role.toUpperCase() + "_";
+        return [
+          [key + "CONTEXT_WINDOW", String(window)],
+          [key + "INPUT_TOKENS", String(window)],
+          [key + "OUTPUT_TOKENS", String(p.limit)],
+          ...(p.retry
+            ? [[key + "RETRY_REQUEST_OUTPUT_TOKENS", String(p.retry)]]
+            : []),
+        ];
+      }),
+    ),
+  };
+  return {
+    profile: integration,
+    window,
+    safety,
+    roles: selected,
+    env,
+    provider: model.provider,
+    model: model.id,
+    endpoint,
+    catalogWindow: model.contextWindow,
+    catalogOutput: model.maxTokens,
+    world: 6144,
+    tools: 4096,
+    policy: "request-local-tokenizer-v3",
+    schema: "4",
+    capability: 4,
+    generation: 1,
+    layout: 2,
+  };
 }

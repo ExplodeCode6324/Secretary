@@ -12,6 +12,9 @@ import {
 } from "../issue145/common.ts";
 import { failOnce } from "../issue127/control.ts";
 import {
+  preflight,
+  selected,
+  build,
   location,
   freeze,
   consume,
@@ -20,7 +23,13 @@ import {
   credential,
 } from "./control.ts";
 import { approveProbe, probe } from "./probe.ts";
-import { admit, type Scenario } from "./plan.ts";
+import {
+  admitIntegration,
+  windows,
+  matrix,
+  asWindow,
+  type Scenario,
+} from "./plan.ts";
 import { report } from "./report.ts";
 import { audit } from "./wire.ts";
 import { prepareResume, resumable } from "./recovery.ts";
@@ -44,6 +53,8 @@ async function execute(
             data.snapshot.script.filter(([op]: string[]) => op === "restart")
               .length,
       );
+      const admission = { controller: process.pid, label, token, phase };
+      seal(dir + "/controller-" + phase + ".json", admission);
       const child = spawnSync(
         process.execPath,
         [
@@ -54,7 +65,10 @@ async function execute(
           token,
           String(phase),
         ],
-        { stdio: "inherit" },
+        {
+          stdio: ["pipe", "inherit", "inherit"],
+          input: JSON.stringify(admission),
+        },
       );
       const code = child.status;
       const simulatedCrash =
@@ -136,34 +150,77 @@ function supplement(label: string, closed: string, probeReceipt: any) {
   return { label, closed, after };
 }
 const [command, label, value, ...rest] = process.argv.slice(2);
-if (command === "resume") {
+preflight();
+if (command === "matrix") {
+  assert.equal(process.argv.length, 3);
+  console.log(
+    JSON.stringify(
+      windows.map((window) => {
+        const {
+          head,
+          pi,
+          source,
+          tests,
+          core,
+          drivers,
+          files,
+          policies,
+          configuration,
+        } = build("cold", false, false, window);
+        return {
+          head,
+          pi,
+          source,
+          tests,
+          core,
+          drivers,
+          files,
+          policies,
+          configuration,
+          ...matrix(window),
+        };
+      }),
+    ),
+  );
+} else if (command === "resume") {
+  assert(rest.length === 1 || rest.length === 2);
   const [closed, bill] = rest;
   const resume = prepareResume(value, closed, label, bill);
   await execute(label, resume.dir, resume.token, resume);
 } else if (command === "pause") {
   const dir = location(label);
-  const freeze = read(dir + "/freeze.json");
-  assert.equal(digest(freeze), value);
+  assert(!rest.length);
+  const freeze = verify(dir, value);
   assert(
     resumable(freeze.snapshot.scenario) && !fs.existsSync(dir + "/closed.json"),
   );
   seal(dir + "/pause-request.json", { token: value, at: stamp() });
 } else if (command === "simulate") {
-  admit(value, false);
-  assert(!rest.length);
+  admitIntegration(value, false, false);
+  assert(
+    rest.length <= 1 &&
+      (!rest.length || windows.some((w) => String(w) === rest[0])),
+  );
+  const window = asWindow(Number(rest[0] ?? 100000));
   const dir = location(label, true);
-  await execute(label, dir, freeze(dir, value as Scenario, false));
+  await execute(
+    label,
+    dir,
+    freeze(dir, value as Scenario, false, undefined, false, window),
+  );
 } else if (command === "freeze") {
-  admit(value, true);
-  assert.equal(rest.length, value === "probe" ? 2 : value === "cold" ? 4 : 6);
+  admitIntegration(value, true, false);
+  assert.equal(rest.length, value === "probe" ? 3 : value === "task" ? 7 : 5);
+  const [bill, receipt, sha, probeLabel, probeHash, coldLabel, closed] = rest;
+  const selection = selected(receipt, sha);
+  const { benchmark, window } = selection;
   const dir = location(label, true);
-  const [bill, benchmark, probeLabel, probeHash, coldLabel, closed] = rest;
-  assert(/^[0-9a-f]{40}$/.test(benchmark), "NEED_BENCHMARK_HEAD");
   const before = billing(bill);
   const passed = value === "probe" ? null : approveProbe(probeLabel, probeHash);
   if (passed) {
     assert.equal(before.identity, passed.identity);
     assert.equal(benchmark, passed.benchmark);
+    assert.equal(passed.selection, sha);
     assert(
       Date.parse(before.at) >= Date.parse(passed.after.at),
       "STALE_WORKLOAD_BILLING",
@@ -174,13 +231,21 @@ if (command === "resume") {
   if (source)
     assert(Date.parse(before.at) >= Date.parse(source.after.billing.at));
   console.log(
-    freeze(dir, value as Scenario, true, {
-      source,
-      benchmark,
-      key: hash(credential()),
-      before,
-      probe: passed,
-    }),
+    freeze(
+      dir,
+      value as Scenario,
+      true,
+      {
+        source,
+        benchmark,
+        selection,
+        key: hash(credential()),
+        before,
+        probe: passed,
+      },
+      false,
+      window,
+    ),
   );
 } else if (command === "probe") {
   assert(!rest.length);

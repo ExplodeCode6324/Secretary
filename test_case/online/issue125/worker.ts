@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { App } from "../../../src/pi_secretary/src/app.ts";
 import { serveCore } from "../../../src/pi_secretary/src/api-v1.ts";
 import type {
@@ -32,7 +31,7 @@ import {
 import { capacityOpportunity, dispositionGap } from "./opportunity.ts";
 import { resumable } from "./recovery.ts";
 import { inspect } from "../issue145/pg.ts";
-import { credential, location, verify } from "./control.ts";
+import { beforeSend, credential, location, verify } from "./control.ts";
 import { audit, capture } from "./wire.ts";
 import { diagnostics, watermark } from "./diagnostics.ts";
 import {
@@ -45,7 +44,23 @@ import {
 
 const [label, token, n] = process.argv.slice(2),
   phase = Number(n);
+assert(
+  process.argv.length === 5 && Number.isSafeInteger(phase) && phase >= 0,
+  "CONTROLLER_REQUIRED",
+);
+assert(!process.stdin.isTTY, "CONTROLLER_REQUIRED");
+const admission = { controller: process.ppid, label, token, phase };
 const dir = location(label);
+assert.deepEqual(
+  read(dir + "/controller-" + phase + ".json"),
+  admission,
+  "CONTROLLER_REQUIRED",
+);
+assert.deepEqual(
+  JSON.parse(fs.readFileSync(0, "utf8")),
+  admission,
+  "CONTROLLER_REQUIRED",
+);
 const { snapshot, requests } = verify(dir, token);
 const {
   scenario,
@@ -60,13 +75,20 @@ const continuation = fs.existsSync(resumeFile) ? read(resumeFile) : null;
 const prev =
   continuation?.checkpoint ??
   (phase ? read(dir + "/cut-" + (phase - 1) + ".json") : null);
-if (continuation) {
-  assert.equal(continuation.token, token);
+if (prev) {
+  assert.equal(
+    prev.objects,
+    digest(manifest(dir + "/core/objects")),
+    "CAS_DRIFT",
+  );
   assert.equal(
     prev.journal,
     hash(fs.readFileSync(dir + "/core/journal.jsonl")),
   );
   assert.deepEqual(prev.calls, manifest(dir + "/calls"));
+}
+if (continuation) {
+  assert.equal(continuation.token, token);
   assert.deepEqual(
     continuation.sourceExit,
     read(dir + "/exit-" + (phase - 1) + ".json"),
@@ -108,6 +130,8 @@ const driver = capture({
   step: () => step,
   during: async (role) => hook?.(role),
   key: live ? credential() : undefined,
+  window: snapshot.window,
+  beforeSend: () => beforeSend(dir, token, snapshot),
   simulate: fixture?.fixture,
 });
 app = await App.open(
@@ -242,18 +266,6 @@ const tick = async () => {
     pumping = true;
     try {
       driver.healthy();
-      if (
-        snapshot.quick &&
-        !live &&
-        ["review", "rewind", "interrupt", "tail", "during"].includes(
-          script[step]?.[0],
-        ) &&
-        host.withdrawalIdle &&
-        !schedule().owner_job_id
-      ) {
-        const now = Number(schedule().next_due_ms);
-        retryRuntime.set(store, { now: () => now });
-      }
       await app.pump();
     } catch (e) {
       error = e;
@@ -272,7 +284,11 @@ const pause = async () => {
 };
 app.scheduler.rfcTransport = limited(
   dir,
-  fixture?.transport ?? ietfTransport,
+  fixture?.transport ??
+    ((request, signal) => {
+      beforeSend(dir, token, snapshot);
+      return ietfTransport(request, signal);
+    }),
   new AbortController().signal,
   (stage, e) => {
     error = e;
@@ -363,6 +379,7 @@ function checkpoint(next: number) {
       calls,
       data_domain_id: api.data_domain_id,
       schedule: schedule(),
+      objects: digest(manifest(dir + "/core/objects")),
       journal: hash(fs.readFileSync(dir + "/core/journal.jsonl")),
     });
   if (!live && scenario === "checkpoint" && !phase)
@@ -666,6 +683,22 @@ async function perform(op: string, arg: Step[1]) {
     case "world":
     case "correct":
       return owner(String(arg), op === "correct");
+    case "quiet": {
+      assert.equal(arg, 2);
+      // Two separate, real scheduled opportunities without a new input.
+      // A coalesced or delayed check is evidence, never a second success.
+      for (let n = 1; n <= 2; n++) {
+        const due = Number(schedule().next_due_ms);
+        assert(Number.isSafeInteger(due));
+        await until(
+          () => Number(schedule().next_due_ms) > due,
+          "QUIET",
+          () => Date.now() <= due || retryDue(),
+        );
+        snap("quiet-" + step + "-" + n, { due });
+      }
+      return;
+    }
     case "review":
     case "rewind":
       return review(op === "rewind");
@@ -879,6 +912,9 @@ try {
       }
       snap("cut-" + phase, {
         next: step + 1,
+        journal: hash(fs.readFileSync(dir + "/core/journal.jsonl")),
+        objects: digest(manifest(dir + "/core/objects")),
+        calls: manifest(dir + "/calls"),
         data_domain_id: api.data_domain_id,
       });
       if (!live && scenario === "cut") process.kill(process.pid, "SIGKILL");

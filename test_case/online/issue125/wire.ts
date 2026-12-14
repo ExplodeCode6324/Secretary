@@ -26,7 +26,17 @@ import {
 import { reserve } from "../issue145/wire.ts";
 import { guard } from "../issue127/control.ts";
 import { generation, observation } from "./generation.ts";
-import { model, endpoint, profile, admit, type Scenario } from "./plan.ts";
+import {
+  model,
+  endpoint,
+  profile,
+  integration,
+  asWindow,
+  admit,
+  admitIntegration,
+  type Window,
+  type Scenario,
+} from "./plan.ts";
 import type { fixture } from "./fixture.ts";
 
 export function verifyThinking(
@@ -132,13 +142,18 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(JSON.parse(q.body).model, model.id);
       assert(!logical.has(q.call.logical_key), "DUPLICATE_SLOT");
       logical.add(q.call.logical_key);
-      if (q.profile === profile) {
+      if (q.profile === profile || q.profile === integration) {
         assert(
           q.call.request_slot_id && !business.has(q.call.request_slot_id),
           "DUPLICATE_BUSINESS_SLOT",
         );
         business.add(q.call.request_slot_id);
-        generation(q.role, JSON.parse(q.body), q.budget);
+        generation(
+          q.role,
+          JSON.parse(q.body),
+          q.budget,
+          q.profile === integration ? asWindow(q.window) : undefined,
+        );
       }
       assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
       const r = read(file + ".result");
@@ -146,7 +161,7 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(r.http, 200);
       assert.equal(hash(r.wire), r.sha);
       assert.deepEqual(parse(r.wire), r.parsed);
-      if (q.profile === profile)
+      if (q.profile === profile || q.profile === integration)
         assert.deepEqual(
           observation(r.wire, q.role === "alignment"),
           r.observation,
@@ -255,16 +270,26 @@ export function capture(args: {
   step: () => number;
   during: (role: string) => Promise<void>;
   key?: string;
+  window?: Window;
+  beforeSend?: () => void;
   simulate?: typeof fixture;
 }) {
-  admit(args.scenario, Boolean(args.key));
+  const selected = args.window === undefined ? profile : integration;
+  if (selected === profile) {
+    assert(!args.key, "OLD_PROFILE_READ_ONLY");
+    admit(args.scenario, false);
+  } else {
+    asWindow(args.window);
+    admitIntegration(args.scenario, Boolean(args.key), false);
+    if (args.key) assert(args.beforeSend, "MISSING_SEND_GUARD");
+  }
   assert.notEqual(args.scenario, "probe");
   const root = owned(args.dir + "/calls"),
     saved = audit(root, args.freeze);
   assert(Boolean(args.key) !== Boolean(args.simulate));
   assert(
-    saved.every(({ q }) => q.profile === profile),
-    "NON_189_LEDGER",
+    saved.every(({ q }) => q.profile === selected && q.window === args.window),
+    "CROSS_PROFILE_LEDGER",
   );
   const slots = new Set(saved.map((x) => x.q.call.logical_key));
   const business = new Set(saved.map((x) => x.q.call.request_slot_id));
@@ -295,7 +320,7 @@ export function capture(args: {
         );
         if (args.scenario === "task")
           assert(role === "task" && slots.size === 0, "ONLY_ONE_TASK_SEND");
-        assert.equal(budget.effective_context_window, 100000);
+        assert.equal(budget.effective_context_window, args.window ?? 100000);
         assert.equal(m.id, model.id);
         const store = args.app().store;
         const out = await base.stream(m, ctx, {
@@ -330,7 +355,7 @@ export function capture(args: {
             );
             const session = opts?.sessionId;
             assert(session && session.length > 0);
-            generation(role, p, budget);
+            generation(role, p, budget, args.window);
             const matches = store.events("model.payload").filter((e) => {
               const t = store.read<any>(e.payload);
               return (
@@ -355,7 +380,7 @@ export function capture(args: {
             const final = { ...budget, ...payload.budget_override };
             if (!payload.budget_override.baseline_call_id)
               delete final.baseline_call_id;
-            generation(role, p, final);
+            generation(role, p, final, args.window);
             assert.equal(final.estimated_tokens, payload.inputTokens);
             assert.equal(final.effective_output_tokens, payload.outputTokens);
             assert(
@@ -386,13 +411,15 @@ export function capture(args: {
               session,
               role,
               call,
-              profile,
+              profile: selected,
+              window: args.window,
               preflight: budget,
               budget: final,
               index: args.app().world!.memorySearch.status(),
               body,
               bodyHash,
             };
+            if (args.key) args.beforeSend!();
             file = reserve(root, request);
             // The immutable slot precedes fetch. No SDK retry, redirect or alternate route.
             const pending = args.simulate

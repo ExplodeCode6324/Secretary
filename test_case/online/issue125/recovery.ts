@@ -18,7 +18,21 @@ import { audit } from "./wire.ts";
 import { approveProbe } from "./probe.ts";
 
 export const resumable = (name: string) =>
-  ["cold", "checkpoint"].includes(name);
+  [
+    "cold",
+    "cold-neutral",
+    "checkpoint",
+    "T1",
+    "T2",
+    "T3",
+    "T3U",
+    "T4",
+    "T5",
+    "TO",
+    "control",
+    "unrelated",
+    "settings",
+  ].includes(name);
 
 export function prepareResume(
   source: string,
@@ -54,6 +68,11 @@ export function prepareResume(
     files["core/journal.jsonl"],
     "AFTER_BOUNDARY_JOURNAL",
   );
+  assert.equal(
+    latest.objects,
+    digest(manifest(from + "/core/objects")),
+    "AFTER_BOUNDARY_CAS",
+  );
   assert.deepEqual(
     latest.calls,
     manifest(from + "/calls"),
@@ -71,9 +90,14 @@ export function prepareResume(
     read(from + "/pg-stopped.json").identity.pid,
     read(from + "/pg-verified.json").pid,
   );
+  assert.equal(
+    read(from + "/restore-stopped.json").identity.pid,
+    read(from + "/restore-verified.json").pid,
+  );
   const check = read(from + "/restore-check.json");
   assert.deepEqual(check.original, check.copy);
   assert.equal(files["db.pgcustom"], check.sha256);
+  assert.equal(data.snapshot.live, !!bill, "BAD_RESUME_BILL");
   const before = data.snapshot.live ? billing(bill!) : null;
   if (before) {
     assert.equal(before.identity, data.approval.before.identity);
