@@ -95,6 +95,9 @@ function transcript(context: StreamContext) {
 function mismatch(callID: string): never {
   throw Error("BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH:" + callID);
 }
+const unknownOutcome = (callID: string) =>
+  "BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + callID;
+
 // A business slot is independent of the current policy. Look it up before
 // deriving a concrete key. Never reopen an unversioned slot for dispatch.
 function locateRequest(
@@ -126,6 +129,7 @@ function locateRequest(
   let last: ModelCall | undefined;
   let frozen: RequestBudget | undefined;
   let saved: StreamContext | undefined;
+  let unresolved: string | undefined;
   for (const ctx of store.indexed<Context>("Context", "loop_id", [loopID])) {
     if (ctx.capture_kind === "CHECKPOINT" || ctx.purpose !== purpose) continue;
     const call = store.find<ModelCall>("ModelCall", ctx.call_id);
@@ -140,6 +144,21 @@ function locateRequest(
       !budget.generation_policy
     )
       mismatch(call.id);
+    // A manual resume can change the generation (and hence the slot).
+    // Keep unconfirmed dispatches bound to this loop, purpose and role.
+    // Alignment has its own reconciliation and replacement protocol.
+    if (
+      purpose !== "ALIGNMENT" &&
+      budget.role === role &&
+      call.scope.session_id === scope.session_id &&
+      call.scope.execution_id === scope.execution_id &&
+      call.scope.task_id === scope.task_id &&
+      (call.error?.startsWith(unknownOutcome(call.id)) ||
+        (call.failure_kind === "TRANSIENT" &&
+          !call.retry_at &&
+          call.transport_attempt < 3))
+    )
+      unresolved = call.id;
     if (call.request_slot_id !== slot) {
       // Different chunks and retries share a maintenance loop. An unfinished
       // transport, an explicit ID or the same checkpoint cannot be skipped.
@@ -182,6 +201,8 @@ function locateRequest(
     saved = request;
   }
   if (resume && last?.id !== resume.id) mismatch(resume.id);
+  if (unresolved && last?.state !== "RESPONSE_SAVED")
+    throw Error(unknownOutcome(unresolved));
   return { slot, logicalKey, last, frozen, saved };
 }
 
@@ -420,7 +441,7 @@ export function durableStream(
       (model.provider !== "fixture" ||
         store.inFlightEpoch(last.id) === store.epoch)
     )
-      throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
+      throw Error(unknownOutcome(last.id));
     if (last?.state === "IN_FLIGHT") {
       last = revise(last, {
         state: "INTERRUPTED",
@@ -433,12 +454,6 @@ export function durableStream(
       });
       store.commit([last]);
     }
-    if (
-      last?.failure_kind === "TRANSIENT" &&
-      !last.retry_at &&
-      last.transport_attempt < 3
-    )
-      throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
     const failure = (call: ModelCall) =>
       Error(
         `MODEL_TRANSPORT_${call.failure_kind ?? "LOCAL"}:${call.id}: ${call.error ?? "failed"}`,
@@ -597,6 +612,7 @@ export function durableStream(
       void aborted.catch(() => {});
       let status: number | undefined,
         fetchStatus: number | undefined,
+        fetchStarted = false,
         after: string | null = null,
         networkError: unknown;
       let refusal: Buffer | null = null;
@@ -615,6 +631,7 @@ export function durableStream(
         let observed = false;
         const hooks: StreamHooks = {
           capture(response) {
+            fetchStarted = true;
             if (!response.ok || capture.signal.aborted || observed) return;
             observed = true;
             try {
@@ -640,7 +657,8 @@ export function durableStream(
               // SDK onResponse runs only after withResponse succeeds; fetch captures error headers too.
               fetch: async (url, init) => {
                 try {
-                  if (purpose === "ALIGNMENT") signal.throwIfAborted();
+                  signal.throwIfAborted();
+                  fetchStarted = true;
                   const response = await (options?.fetch ?? globalThis.fetch)(
                     url,
                     init,
@@ -664,11 +682,12 @@ export function durableStream(
                 await options?.onResponse?.(response, actualModel);
               },
               onPayload: async (payload, actualModel) => {
+                signal.throwIfAborted();
                 const changed = await options?.onPayload?.(
                   payload,
                   actualModel,
                 );
-                if (purpose === "ALIGNMENT") signal.throwIfAborted();
+                signal.throwIfAborted();
                 const final = changed === undefined ? payload : changed;
                 let facts;
                 try {
@@ -854,7 +873,8 @@ export function durableStream(
         // A dropped stream is not a refusal. Only an empty, witnessed
         // rejection can be automatically retried against an external endpoint.
         const unresolved =
-          kind === "TRANSIENT" &&
+          (kind === "TRANSIENT" ||
+            (kind === "CANCELLED" && fetchStarted && !witnessed)) &&
           (purpose === "ALIGNMENT" || model.provider !== "fixture") &&
           (!witnessed ||
             !!networkError ||
@@ -863,7 +883,12 @@ export function durableStream(
         last = revise(current, {
           state: complete?.stopReason === "error" ? "FAILED" : "INTERRUPTED",
           response: complete ? store.put(complete) : null,
-          error: String(error),
+          // Attempt three has no retry_at even on a confirmed refusal.
+          // Persist the outcome code alongside the original failure.
+          error:
+            unresolved && purpose !== "ALIGNMENT"
+              ? unknownOutcome(call.id) + ": " + String(error)
+              : String(error),
           completed_at: now(),
           failure_kind: kind,
           ...(purpose === "ALIGNMENT"
@@ -908,8 +933,8 @@ export function durableStream(
           );
         } catch {}
         if (purpose === "ALIGNMENT") throw failure(last);
-        if (unresolved)
-          throw Error("BUDGET_MODEL_RECOVERY_OUTCOME_UNKNOWN:" + last.id);
+        if (unresolved && kind !== "CANCELLED")
+          throw Error(unknownOutcome(last.id));
         if (kind !== "TRANSIENT" || attempt === 3) {
           if (
             complete &&
