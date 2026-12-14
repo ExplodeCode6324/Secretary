@@ -307,6 +307,7 @@ export function sourceObservation(row: SourceRead) {
     total_length: row.total_length,
     original_event_ids: row.original_event_ids,
     derived: row.derived,
+    ...(row.provenance === "ENVIRONMENT" ? { provenance: row.provenance } : {}),
     current: row.current,
   };
 }

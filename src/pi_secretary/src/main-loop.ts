@@ -47,6 +47,7 @@ import { result } from "./main-tool-result.ts";
 import { Agent, type AgentMessage } from "./model.ts";
 import { base, hash, id, now, revise, type Stored } from "./store.ts";
 import { durableStream } from "./transport.ts";
+import type { RequestBaseline } from "./request-fingerprint.ts";
 import { wakeupArguments } from "./wakeups.ts";
 import { recoveredWorldProposal } from "./world-memory.ts";
 
@@ -775,11 +776,17 @@ export async function run(this: MainLoopContext) {
           messages: input,
         });
       let displayCallID: string | undefined;
+      // Only this Agent's latest durably saved response can calibrate its tools.
+      // Replay and unverified usage both clear the previous observation.
+      let toolBaseline: RequestBaseline | undefined;
       const agent = new Agent({
         initialState: {
           model: this.model,
           messages,
-          tools: this.tools(loopID, batch),
+          tools: this.tools(loopID, batch, (raw) => ({
+            messages: projectForRequest(raw),
+            baseline: toolBaseline,
+          })),
         },
         streamFn: durableStream(
           this.store,
@@ -789,6 +796,9 @@ export async function run(this: MainLoopContext) {
           "MAIN",
           {
             generation: this.session.model_retry_generation ?? 0,
+            onSaved: (_call, _response, baseline) => {
+              toolBaseline = baseline;
+            },
             activityPhase: batch.some((i) =>
               ["SCHEDULER", "ENVIRONMENT"].includes(i.producer),
             )

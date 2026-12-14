@@ -38,6 +38,8 @@ RFC 回执沿用 [Operation](data/Operation.md) 的 `receipt` 引用和 `operati
 
 [MaintenanceCycle](data/MaintenanceCycle.md) 记录在既有 Store/journal 中，支持按会话、owner 和状态查询。不可变清单保存来源身份、原文引用、提取键与范围，`base_authority_ref` 冻结语义依赖。完成证明绑定提交序号、owner、必要提取的快照与提案处置证据。历史 v1 [覆盖快照](data/InputCoverageSnapshot.md) 和[退出回执](data/InputProjectionReceipt.md) 保持原有解释。新 v2 快照引用周期证明，v2 回执引用会话内已发布的前序回执，沿用已验证的历史退出。写入新记录或 v2 结构后，回退须恢复升级前完整快照。
 
+有普通 HOST 文本候选时，v2 回执引用 v3 覆盖快照。`environment_input_ids` 只列当次投影中唯一出现的已处理原件。候选还须匹配当时已发布的完整周期证明，且对应来源无需提取。退出仍按每份快照的合格来源减去该次保留集合，沿已发布的回执链累计。v1 和 v2 覆盖快照不推断 HOST 退出。无需迁移历史记录。旧版无法解释 v3 快照，回退需恢复升级前完整快照。
+
 ## 独立对齐记录
 
 [AlignmentSchedule](data/AlignmentSchedule.md) 绑定会话、数据域、genesis、策略、配置版本和时间锚点，引用在办作业、最近作业和已发布轮转。[AlignmentJob](data/AlignmentJob.md) 保存当前段的冻结引用、调用、保存的响应、候选、首错、恢复、替代及发布引用。[AlignmentSweep](data/AlignmentSweep.md) 保存发现代次、冻结 journal/event 边界、游标和覆盖计数。[AlignmentFinding](data/AlignmentFinding.md) 以来源血缘与规范语义识别跨轮发现，分列前向核验、处置与修复回执。

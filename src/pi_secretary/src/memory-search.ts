@@ -4,6 +4,7 @@ import {
   sourceIdentity,
   type SourceRead,
 } from "./memory-sources.ts";
+import { handledEnvironmentText } from "./input-origin.ts";
 import type { Pool, PoolClient } from "pg";
 import type {
   Input,
@@ -21,7 +22,7 @@ import {
   type LexicalPlan,
 } from "./memory-lexical.ts";
 
-export const SEARCH_POLICY = 2;
+export const SEARCH_POLICY = 3;
 export type SearchKind = "input" | "reply" | "task" | "notification";
 export type SearchOptions = {
   query: string;
@@ -340,6 +341,37 @@ export function searchQuery(
   };
 }
 
+/** A HOST input is only readable after delivery. Index the original acceptance
+ * at its handling watermark, including when PG passed acceptance before delivery.
+ * Rebuild uses the same watermark so an older search cursor never gains a row. */
+function* indexEvents(store: Store, frame: Store["projectionFrames"][number]) {
+  for (const event of frame.log_records) {
+    if (
+      event.event_type === "input.accepted" &&
+      event.actor === "HOST" &&
+      frame.mutations.some(
+        (m) =>
+          m.object_type === "Input" &&
+          m.snapshot.sha256 === event.payload.sha256 &&
+          store.find<Input>("Input", m.object_id)?.producer === "ENVIRONMENT",
+      )
+    )
+      continue;
+    yield event;
+    if (event.event_type !== "input.handled") continue;
+    for (const mutation of frame.mutations) {
+      if (mutation.object_type !== "Input") continue;
+      const input = store.find<Input>("Input", mutation.object_id);
+      if (input?.producer !== "ENVIRONMENT" || input.state !== "HANDLED")
+        continue;
+      // A missing original must fail this batch and leave the watermark
+      // behind until recovery. Never mark unindexed HOST text as searchable.
+      const original = handledEnvironmentText(store, input, frame.sequence);
+      if (original?.handledSequence === frame.sequence) yield original.event;
+    }
+  }
+}
+
 /** Disposable SQL projection. The journal and CAS remain the only history authority. */
 export class MemorySearch {
   state:
@@ -422,7 +454,7 @@ export class MemorySearch {
       if (frames.length) {
         await db.query("BEGIN");
         for (const frame of frames)
-          for (const event of frame.log_records) {
+          for (const event of indexEvents(this.store, frame)) {
             if (event.event_type === "input.withdrawn") {
               const input = this.store.read<Input>(event.payload);
               const accepted = [...this.store.inputAcceptedEventIDs(input.id)];

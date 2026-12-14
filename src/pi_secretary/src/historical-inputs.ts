@@ -32,6 +32,7 @@ export function historicalMasterAnchors(
   for (const message of messages) {
     if (
       message.role !== "user" ||
+      "secretary_input" in message ||
       !contentText(message.content).startsWith(HISTORICAL_MASTER_PREFIX)
     )
       continue;
@@ -53,6 +54,7 @@ export function historicalMasterAnchors(
     const matched = messages.filter((message) => {
       if (
         message.role !== "user" ||
+        "secretary_input" in message ||
         !contentText(message.content).startsWith(HISTORICAL_MASTER_PREFIX)
       )
         return false;
@@ -82,6 +84,9 @@ export function historicalMasterAnchors(
     )
       throw Error("INVALID_HISTORICAL_MASTER_EVIDENCE");
     const source = store.read<SettingsSource>(application.source_ref);
+    // rebuiltMessages never mints a historical wrapper from retained_ref.
+    // Copies, including untagged text, must authenticate at the original owner.
+    if (source.retained_ref) continue;
     if (
       source.consciousness?.id !== consciousnessID ||
       source.consciousness.session_id !== sessionID ||

@@ -56,7 +56,6 @@ export interface HostContext {
   recoverTools: OmitThisParameter<typeof mainLoop.recoverTools>;
   tools: OmitThisParameter<typeof mainTools.tools>;
   memoryStatus: OmitThisParameter<typeof memoryMaintenance.memoryStatus>;
-  memoryToolResult: OmitThisParameter<typeof mainTools.memoryToolResult>;
   completedSequence: OmitThisParameter<
     typeof memoryMaintenance.completedSequence
   >;

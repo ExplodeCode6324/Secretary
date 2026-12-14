@@ -28,7 +28,8 @@ import { scopeOf, stableID } from "./execution-utils.ts";
 import { assertMatterScope } from "./master-attention.ts";
 import type { HostContext } from "./host-context.ts";
 import { result } from "./main-tool-result.ts";
-import { tool, type AgentTool } from "./model.ts";
+import { tool, type AgentMessage, type AgentTool } from "./model.ts";
+import type { RequestBaseline } from "./request-fingerprint.ts";
 import { base, hash, now } from "./store.ts";
 import { proposeWorld, readWorld } from "./world-memory.ts";
 
@@ -38,7 +39,6 @@ type MainToolsContext = Pick<
   | "history"
   | "memory"
   | "memoryStatus"
-  | "memoryToolResult"
   | "model"
   | "proposeTask"
   | "scheduler"
@@ -105,11 +105,23 @@ export function proposeTask(
   });
 }
 
+export type ToolBudgetView = (raw: AgentMessage[]) => {
+  messages: AgentMessage[];
+  baseline?: RequestBaseline;
+};
+
+type ResultOrigin =
+  | { execution_id: string }
+  | { source: "tool_result"; event_id: string; offset: number; length: number };
+
 export function tools(
   this: MainToolsContext,
   loopID: string,
   batch?: Input[],
+  view?: ToolBudgetView,
 ): AgentTool[] {
+  const bounded = (value: unknown, origin?: ResultOrigin) =>
+    memoryToolResult.call(this, value, origin, view);
   const failures = failuresFor(this.store);
   const bound = (
     batch ?? failures.inputContext(this.sessionID, loopID).inputs
@@ -510,7 +522,7 @@ export function tools(
           args.execution_id,
         );
         return "result" in data && data.result
-          ? boundedToolResult.call(this, data, data.result.execution_id)
+          ? bounded(data, { execution_id: data.result.execution_id })
           : result(data);
       },
     }),
@@ -595,7 +607,7 @@ export function tools(
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
       }),
       execute: async (_call, args) => {
-        return this.memoryToolResult(
+        return bounded(
           await searchMainMemory(this.store, this.world?.memorySearch, args),
         );
       },
@@ -624,8 +636,7 @@ export function tools(
         history: Type.Optional(Type.Boolean()),
         as_of: Type.Optional(Type.String()),
       }),
-      execute: async (_call, args) =>
-        this.memoryToolResult(readMainRange(this.store, args)),
+      execute: async (_call, args) => bounded(readMainRange(this.store, args)),
     }),
     tool({
       name: "memory_read",
@@ -682,7 +693,7 @@ export function tools(
         if (args.ref) {
           if (args.ref.source !== args.source)
             throw Error("SOURCE_IDENTITY_MISMATCH");
-          return this.memoryToolResult(
+          return bounded(
             readMainSource(
               this.store,
               args.ref as SourceRef,
@@ -752,8 +763,7 @@ export function tools(
           const body = Array.from(this.store.bytes(saved.ref).toString());
           const offset = args.offset ?? 0,
             length = args.length ?? 2000;
-          return boundedToolResult.call(
-            this,
+          return bounded(
             {
               source: "tool_result",
               captured_result: true,
@@ -766,14 +776,13 @@ export function tools(
               next_offset:
                 offset + length < body.length ? offset + length : null,
             },
-            saved.execution_id,
-            saved.external_event_id,
+            { source: "tool_result", event_id: event.event_id, offset, length },
           );
         }
         if (args.source === "world_pending") {
           if (!this.world)
             throw Error("WORLD_UNAVAILABLE: World service is not initialized");
-          return this.memoryToolResult(
+          return bounded(
             this.world.pendingBatches({
               cursor: args.cursor,
               limit: args.limit,
@@ -783,9 +792,7 @@ export function tools(
         if (args.source === "world_batch") {
           if (!this.world || !args.batch_id)
             throw Error("WORLD_BATCH_REQUIRED");
-          return this.memoryToolResult(
-            this.world.batch(args.batch_id, this.sessionID),
-          );
+          return bounded(this.world.batch(args.batch_id, this.sessionID));
         }
         if (args.source === "world") {
           if (args.subject !== undefined && args.subject_id != null)
@@ -793,7 +800,7 @@ export function tools(
               "SELECTOR_CONFLICT: use only one World subject selector",
             );
           if (args.catalog)
-            return this.memoryToolResult(
+            return bounded(
               await readWorld(this.world!, {
                 catalog: args.catalog,
                 cursor: args.cursor,
@@ -801,10 +808,10 @@ export function tools(
               }),
             );
           if (args.fact_id)
-            return this.memoryToolResult(
+            return bounded(
               readMainWorld(this.store, args.fact_id, args.offset, args.length),
             );
-          return this.memoryToolResult(
+          return bounded(
             readMainRange(this.store, {
               source: "world",
               subject: args.subject ?? args.subject_id,
@@ -820,13 +827,13 @@ export function tools(
           const { input_projection_ref: _receipt, ...memory } = this.memory();
           const { input_projection_ref: _diagnostic, ...maintenance } =
             this.memoryStatus();
-          return this.memoryToolResult({
+          return bounded({
             ...memory,
             ...fieldContext(this.store, this.sessionID, memory.items),
             maintenance,
           });
         }
-        return this.memoryToolResult(
+        return bounded(
           readLogSource(
             this.store,
             args.event_id ?? "",
@@ -1093,60 +1100,85 @@ export function tools(
   ]);
 }
 
-export function memoryToolResult(this: MainToolsContext, value: unknown) {
-  return boundedToolResult.call(this, value);
-}
-
-function boundedToolResult(
+export function memoryToolResult(
   this: MainToolsContext,
   value: unknown,
-  executionID?: string,
-  externalEventID?: string,
+  origin?: ResultOrigin,
+  view?: ToolBudgetView,
 ) {
   const payload = structuredClone(value) as Record<string, any>;
-  // A saved slice may itself exceed the next turn's capacity. Retain the
-  // execution binding through every continuation, including those slices.
-  const taskQuery = executionID && !payload.captured_result;
-  const messages = this.agent?.state.messages ?? this.history();
-  const assistant = messages.findLast((m) => m.role === "assistant");
+  const executionID =
+    origin && "execution_id" in origin ? origin.execution_id : undefined;
+  const raw = this.agent?.state.messages ?? this.history();
+  const { messages, baseline } = view?.(raw) ?? { messages: raw };
+  const assistantIndex = messages.findLastIndex((m) => m.role === "assistant");
+  const assistant = messages[assistantIndex];
+  const answered = new Set(
+    messages
+      .slice(assistantIndex + 1)
+      .flatMap((m) => (m.role === "toolResult" ? [m.toolCallId] : [])),
+  );
   const call =
     assistant?.role === "assistant"
-      ? assistant.content.findLast(
-          (c) =>
-            c.type === "toolCall" &&
-            (taskQuery
-              ? c.name === "task_query"
-              : ["memory_read", "memory_search", "memory_list"].includes(
-                  c.name,
-                )),
+      ? assistant.content.find(
+          (c) => c.type === "toolCall" && !answered.has(c.id),
         )
       : undefined;
   // Budget the serialized continuation, including escaped JSON inside the tool
   // envelope. Do not estimate the raw payload with a fixed 512-byte deduction.
   const fits = () => {
-    const next = requestBudget(this.model, [
-      ...messages,
-      {
-        role: "toolResult",
-        toolCallId: call?.type === "toolCall" ? call.id : "memory",
-        toolName:
-          call?.type === "toolCall"
-            ? call.name
-            : taskQuery
-              ? "task_query"
-              : "memory_read",
-        content: result(payload).content,
-        isError: false,
-        timestamp: Date.now(),
-      },
-    ]);
+    const next = requestBudget(
+      this.model,
+      [
+        ...messages,
+        {
+          role: "toolResult",
+          toolCallId: call?.type === "toolCall" ? call.id : "memory",
+          toolName:
+            call?.type === "toolCall"
+              ? call.name
+              : executionID
+                ? "task_query"
+                : "memory_read",
+          content: result(payload).content,
+          isError: false,
+          timestamp: Date.now(),
+        },
+      ],
+      { baseline, tools: this.agent?.state.tools },
+    );
     return next.estimated_tokens + 128 <= next.usable_input_tokens;
   };
   if (fits()) return result(payload);
+  // The read path just revalidated this receipt, including its original
+  // execution and sources. Never wrap a saved JSON slice in another receipt.
+  if (origin && "event_id" in origin) {
+    const body = Array.from(payload.body as string);
+    for (let n = Math.floor(body.length / 2); n > 0; n = Math.floor(n / 2)) {
+      payload.body = body.slice(0, n).join("");
+      payload.next_offset = origin.offset + n;
+      payload.status = "sliced";
+      payload.truncated = true;
+      payload.complete = false;
+      payload.continuation = { ...origin, offset: payload.next_offset };
+      if (fits()) return result(payload);
+    }
+    return result({
+      status: "tool_result_capacity",
+      source: "tool_result",
+      complete: false,
+      truncated: true,
+      continuation: origin,
+      reason:
+        "No slice fits. Resume at this same offset when capacity is available.",
+    });
+  }
   // Preserve the complete value behind a session-bound, host-only receipt.
   // No rows disappear: nested pages and oversized facts remain resumable as JSON.
-  if (payload.source === "log" && payload.provenance === "EXTERNAL")
-    externalEventID = payload.event_id;
+  const externalEventID =
+    payload.source === "log" && payload.provenance === "EXTERNAL"
+      ? payload.event_id
+      : undefined;
   const event = this.store.event(
     "main.memory.continuation",
     {
@@ -1167,7 +1199,7 @@ function boundedToolResult(
     length: 2000,
   };
   // Shortening text/value would change what a VERIFIED predicate asserted.
-  if (taskQuery)
+  if (executionID)
     return result({
       status: "tool_result_capacity",
       execution_id: executionID,

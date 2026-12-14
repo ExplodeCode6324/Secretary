@@ -70,6 +70,47 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
         "cycle_proof_refs"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cycle_proof_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "environment_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest",
+        "cycle_proof_refs",
+        "environment_input_ids"
+      ],
+      "additionalProperties": false
     }
   ]
 }
@@ -137,6 +178,47 @@ Source: [contracts.schema.json](../../../src/contracts/contracts.schema.json#/$d
         "journal_sequence",
         "journal_digest",
         "cycle_proof_refs"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "session_id": {
+          "$ref": "#/$defs/ID"
+        },
+        "journal_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "journal_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "cycle_proof_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "environment_input_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ID"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "session_id",
+        "journal_sequence",
+        "journal_digest",
+        "cycle_proof_refs",
+        "environment_input_ids"
       ],
       "additionalProperties": false
     }

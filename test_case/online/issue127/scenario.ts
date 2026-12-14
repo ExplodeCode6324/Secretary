@@ -28,7 +28,7 @@ import { seal, hash } from "../issue145/common.ts";
 import {
   authored,
   expected,
-  questions,
+  questions as originalQuestions,
   verifyAnswer,
   inspectPage,
   verifyDelivery,
@@ -110,6 +110,8 @@ export async function scenario(
   client: CoreClient,
   requests: string[],
   healthy: () => void,
+  questions: readonly string[] = originalQuestions,
+  beforeTimeline?: (index: number) => Promise<void>,
 ) {
   const { store } = app;
   const save = (name: string, data: unknown) =>
@@ -124,6 +126,7 @@ export async function scenario(
     await app.settle();
     await app.host.settingsIdle();
     healthy();
+    if (beforeTimeline) await beforeTimeline(i);
     const timeline = await client.query<Timeline>("timeline?limit=100");
     save("timeline-" + i, { timeline, elapsed_ms: Date.now() - started });
     const messages = timeline.items.filter(

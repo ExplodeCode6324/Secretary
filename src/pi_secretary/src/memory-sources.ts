@@ -25,6 +25,7 @@ import {
   attachmentTag,
   withdrawnSource,
 } from "./attachment-form.ts";
+import { handledEnvironmentText } from "./input-origin.ts";
 import { isVerifiedTurnContextMessage } from "./turn-context.ts";
 import {
   currentFactPredicate,
@@ -329,7 +330,11 @@ export function logSourceDocument(store: Store, eventID: string): SourceRead {
       result.kind = "input";
       result.provenance = input.producer;
       result.original_event_ids = inputOriginalIDs(store, input, eventID);
-      if (input.producer !== "MASTER")
+      const original =
+        input.producer === "ENVIRONMENT"
+          ? handledEnvironmentText(store, current)
+          : undefined;
+      if (input.producer !== "MASTER" && original?.event.event_id !== eventID)
         return {
           ...result,
           status: "derived",
@@ -337,7 +342,7 @@ export function logSourceDocument(store: Store, eventID: string): SourceRead {
           reason: "input_projection",
         };
       result.original_event_ids = [eventID];
-      body = text(store, input.payload);
+      body = original?.text ?? text(store, input.payload);
       if (input.attachments?.length)
         result.attachments = input.attachments.map((a) => ({
           attachment_id: a.attachment_id,

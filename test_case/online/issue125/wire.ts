@@ -1,0 +1,497 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import type {
+  AuthorizationRequest,
+  Execution,
+  ObjectRef,
+  Operation,
+} from "../../../src/pi_secretary/src/contracts.ts";
+import type { App } from "../../../src/pi_secretary/src/app.ts";
+import {
+  roleModel,
+  type StreamFn,
+} from "../../../src/pi_secretary/src/model.ts";
+import { streamBudgets } from "../../../src/pi_secretary/src/budget.ts";
+import {
+  corpus,
+  digest,
+  Guard,
+  hash,
+  owned,
+  read,
+  seal,
+  stamp,
+} from "../issue145/common.ts";
+import { reserve } from "../issue145/wire.ts";
+import { guard } from "../issue127/control.ts";
+import { model, endpoint, type Scenario } from "./plan.ts";
+import type { fixture } from "./fixture.ts";
+
+export function verifyThinking(
+  role: string,
+  body: Record<string, any>,
+  alignmentOff: boolean,
+) {
+  if (alignmentOff && role === "alignment") {
+    assert.equal(body.thinking?.type, "disabled");
+    assert(!("reasoning_effort" in body), "DISABLED_EFFORT");
+    assert(!body.tools?.length);
+  } else {
+    assert.equal(body.thinking?.type, "enabled");
+    assert.equal(body.reasoning_effort, "low");
+  }
+}
+export function parse(wire: string, disabled = false) {
+  const data = wire
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("data:"))
+    .map((l) => l.slice(5).trim());
+  assert.equal(data.pop(), "[DONE]", "INCOMPLETE_SSE");
+  const frames = data.map((d) => JSON.parse(d));
+  assert(
+    frames.length &&
+      frames.every(
+        (f) =>
+          !f.error &&
+          typeof f.id === "string" &&
+          f.id &&
+          f.model === model.id &&
+          Array.isArray(f.choices),
+      ),
+    "SERVICE_IDENTITY",
+  );
+  const ids = [...new Set<string>(frames.map((f) => f.id))];
+  // Go can wrap a stable inner stream with an empty header and a usage trailer.
+  if (ids.length !== 1) {
+    const header = frames[0].choices[0]?.delta;
+    assert(
+      ids.length === 2 &&
+        header?.role === "assistant" &&
+        !header.content &&
+        !header.tool_calls &&
+        !header.reasoning_content &&
+        frames[0].choices.length === 1 &&
+        !frames.at(-1).choices.length &&
+        frames.at(-1).id === ids[0] &&
+        frames.slice(1, -1).every((f) => f.id === ids[1]),
+      "UNSTABLE_RESPONSE",
+    );
+  }
+  const choices = frames.flatMap((f) => f.choices);
+  const finish = choices.filter((c) => c.finish_reason != null);
+  assert(
+    choices.every(
+      (c) => c.index === 0 && (!c.delta?.role || c.delta.role === "assistant"),
+    ) &&
+      finish.length === 1 &&
+      finish[0] === choices.at(-1),
+    "SSE_CHOICES",
+  );
+  const usage = frames.at(-1).usage ?? null;
+  if (disabled) {
+    assert(
+      choices.every((c) => !c.delta?.reasoning_content),
+      "UNEXPECTED_REASONING_CONTENT",
+    );
+    for (const value of [
+      usage?.completion_tokens_details?.reasoning_tokens,
+      usage?.opencode?.tokens?.reasoning,
+    ])
+      if (value != null) assert.equal(value, 0, "UNEXPECTED_REASONING_USAGE");
+  }
+  if (usage?.opencode?.billing_source != null)
+    assert(
+      ["go", "balance"].includes(usage.opencode.billing_source),
+      "UNEXPECTED_BILLING_ROUTE",
+    );
+  return {
+    ids,
+    model: frames[0].model,
+    usage,
+    finish: finish[0].finish_reason,
+    text: choices.map((c) => c.delta?.content ?? "").join(""),
+  };
+}
+
+export function audit(root: string, token: string, frozenEndpoint = endpoint) {
+  const files = fs.readdirSync(owned(root));
+  const logical = new Set<string>(),
+    seen = new Set<string>();
+  const calls = files
+    .filter((f) => f.endsWith(".request"))
+    .map((f) => {
+      const file = root + "/" + f.slice(0, -8);
+      const q = read(file + ".request");
+      assert.equal(f, q.call.id + ".request");
+      assert.equal(q.freeze, token);
+      assert.equal(q.endpoint, frozenEndpoint);
+      assert.equal(q.bodyHash, hash(q.body));
+      assert.equal(JSON.parse(q.body).model, model.id);
+      assert(!logical.has(q.call.logical_key), "DUPLICATE_SLOT");
+      logical.add(q.call.logical_key);
+      assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
+      const r = read(file + ".result");
+      assert.equal(r.requestHash, digest(q));
+      assert.equal(r.http, 200);
+      assert.equal(hash(r.wire), r.sha);
+      assert.deepEqual(parse(r.wire), r.parsed);
+      for (const id of r.parsed.ids) {
+        assert(!seen.has(id), "REPLAYED_RESPONSE");
+        seen.add(id);
+      }
+      return { q, r };
+    });
+  assert.equal(files.length, 2 * calls.length, "UNCLOSED_LEDGER");
+  return calls.sort((a, b) => a.q.sequence - b.q.sequence);
+}
+
+export function localNotice(
+  role: string,
+  args: Record<string, unknown>,
+  targets: number,
+  dispatches: number,
+) {
+  assert.equal(role, "main");
+  assert.equal(targets, 0, "EXTERNAL_PUSH_TARGET");
+  assert.equal(dispatches, 0, "EXTERNAL_PUSH_DISPATCH");
+  assert.deepEqual(Object.keys(args), ["message"]);
+  assert(typeof args.message === "string" && args.message.trim());
+}
+
+const strictWrite = { path: "strict.txt", content: "STRICT_APPROVED_OK" };
+
+export function strictTool(
+  name: string,
+  args: Record<string, unknown>,
+  app?: App,
+  execution?: string,
+) {
+  if (name === "write") {
+    assert.deepEqual(args, strictWrite);
+    if (app) assert.equal(app.store.all("Operation").length, 0, "REPEAT_WRITE");
+    return;
+  }
+  if (name === "read") assert.deepEqual(args, { path: strictWrite.path });
+  else {
+    assert.equal(name, "submit_result");
+    assert.deepEqual(args.artifacts, [strictWrite.path]);
+  }
+  // The fixture grants one exact creation only. Leave any read to the normal
+  // Task sandbox, after the same execution has consumed that grant.
+  assert(app && execution, "MISSING_STRICT_EXECUTION");
+  const { store } = app;
+  const operations = store.all<Operation>("Operation");
+  const grants = store.all<AuthorizationRequest>("AuthorizationRequest");
+  assert.equal(operations.length, 1);
+  assert.equal(grants.length, 1);
+  const [op] = operations,
+    [grant] = grants;
+  const e = store.get<Execution>("Execution", execution);
+  assert.equal(e.task_mode, "strict");
+  assert.equal(op.scope.execution_id, e.id);
+  assert.equal(op.scope.task_id, e.task_id);
+  assert.equal(op.action.action, "file.write");
+  assert.equal(op.action.expected_resource_revision, "ABSENT");
+  assert.deepEqual(store.read(op.action.parameters_ref), strictWrite);
+  assert.equal(op.authorization_id, grant.id);
+  assert.equal(grant.operation_id, op.id);
+  assert.deepEqual(grant.scope, op.scope);
+  assert.deepEqual(grant.action, op.action);
+  assert.equal(grant.state, "CONSUMED");
+  assert.equal(grant.decided_by, "MASTER_UI");
+  assert(
+    op.state === "SUCCEEDED" && op.effect === "APPLIED" && op.receipt,
+    "STRICT_WRITE_UNRESOLVED",
+  );
+  const { evidence } = store.read<{ evidence: ObjectRef }>(op.receipt);
+  assert.equal(store.contentText(evidence), strictWrite.content);
+}
+
+// App.close aborts the model lifetime. On failure, first close admission
+// and let each already dispatched stream seal its response or original timeout.
+export class DispatchBarrier {
+  private closing = false;
+  private readonly active = new Set<Promise<unknown>>();
+  accepting() {
+    assert(!this.closing, "DISPATCH_CLOSED");
+  }
+  async track<T>(fn: () => T | Promise<T>): Promise<T> {
+    this.accepting();
+    const work = Promise.resolve(fn());
+    this.active.add(work);
+    try {
+      return await work;
+    } finally {
+      this.active.delete(work);
+    }
+  }
+  async close() {
+    this.closing = true;
+    await Promise.allSettled([...this.active]);
+  }
+}
+
+export function capture(args: {
+  app: () => App;
+  dir: string;
+  freeze: string;
+  scenario: Scenario;
+  step: () => number;
+  during: (role: string) => Promise<void>;
+  key?: string;
+  simulate?: typeof fixture;
+}) {
+  const root = owned(args.dir + "/calls"),
+    saved = audit(root, args.freeze);
+  assert(Boolean(args.key) !== Boolean(args.simulate));
+  const slots = new Set(saved.map((x) => x.q.call.logical_key));
+  // Product admission permits partial checks. The independent final oracle
+  // still requires full coverage and both VERIFIED results.
+  const check = guard({ allowPartial: true }),
+    progress = new Guard();
+  const barrier = new DispatchBarrier();
+  let stopped = false;
+  const healthy = () => assert(!stopped, "TRANSPORT_STOPPED");
+  const driver = (channel: "main" | "task") => {
+    const base = roleModel(model, args.key ?? "fixture", channel);
+    const stream: StreamFn = async (m, ctx, opts) => {
+      healthy();
+      let file = "",
+        request: any,
+        raw: Promise<Buffer> | undefined,
+        http: number | undefined,
+        first: number | undefined;
+      const budget = streamBudgets.get(ctx),
+        role = budget?.role;
+      try {
+        assert(
+          role &&
+            corpus.roles.includes(role) &&
+            (role === "task") === (channel === "task"),
+        );
+        assert.equal(budget.effective_context_window, 100000);
+        assert.equal(m.id, model.id);
+        const store = args.app().store;
+        const out = await base.stream(m, ctx, {
+          ...opts,
+          maxRetries: 0,
+          fetch: async (url, init) => {
+            healthy();
+            barrier.accepting();
+            opts?.signal?.throwIfAborted();
+            assert(
+              !file &&
+                String(url instanceof Request ? url.url : url) === endpoint &&
+                init?.method === "POST" &&
+                typeof init.body === "string",
+              "WIRE_REFUSED",
+            );
+            const body = init.body,
+              p = JSON.parse(body);
+            assert.equal(p.model, model.id);
+            assert.equal(p.stream, true);
+            assert.equal(p.stream_options?.include_usage, true);
+            verifyThinking(role, p, true);
+            const headers = new Headers(init.headers);
+            assert.equal(
+              headers.get("x-opencode-session"),
+              opts?.sessionId,
+              "GO_SESSION",
+            );
+            assert(
+              headers.get("authorization")?.startsWith("Bearer "),
+              "MISSING_BEARER",
+            );
+            const session = opts?.sessionId;
+            assert(session && session.length > 0);
+            if (role === "main" || role === "task") {
+              assert(
+                p.tools?.length &&
+                  p.tools.every(
+                    (t: any) =>
+                      t.type === "function" &&
+                      t.function?.name &&
+                      t.function?.parameters?.type === "object",
+                  ),
+                "BAD_TOOL_SHAPE",
+              );
+            }
+            for (const msg of p.messages) {
+              if (msg.role === "tool") assert(msg.tool_call_id, "UNBOUND_TOOL");
+              if (msg.tool_calls?.length)
+                assert(
+                  typeof msg.reasoning_content === "string",
+                  "MISSING_REASONING_CONTENT",
+                );
+            }
+            assert.equal(p.max_tokens, budget.effective_output_tokens);
+            assert(
+              p.max_tokens > 0 &&
+                p.max_tokens <=
+                  (["task", "extraction"].includes(role) ? 4096 : 8192),
+            );
+            assert.equal(budget.safety_margin_tokens, 5000);
+            const event = store.events("model.payload").findLast((e) => {
+              const t = store.read<any>(e.payload);
+              return (
+                t.role === role &&
+                store.get<any>("ModelCall", t.call_id).state === "IN_FLIGHT" &&
+                digest(store.read(t.payload_ref)) === digest(p)
+              );
+            });
+            assert(event, "PAYLOAD_NOT_BOUND");
+            const payload = store.read<any>(event.payload);
+            const call = store.get<any>("ModelCall", payload.call_id);
+            assert(
+              call.transport_attempt === 1 &&
+                call.logical_key &&
+                !slots.has(call.logical_key),
+              "RESERVED_KEY",
+            );
+            const bodyHash = hash(body);
+            progress.check(digest([args.step(), role, bodyHash]));
+            slots.add(call.logical_key);
+            request = {
+              at: stamp(),
+              mono: performance.now(),
+              pid: process.pid,
+              epoch: store.epoch,
+              sequence: store.sequence,
+              event: event.event_id,
+              freeze: args.freeze,
+              step: args.step(),
+              endpoint,
+              channel,
+              session,
+              role,
+              call,
+              budget,
+              body,
+              bodyHash,
+            };
+            file = reserve(root, request);
+            // The immutable slot precedes fetch. No SDK retry, redirect or alternate route.
+            const pending = args.simulate
+              ? Promise.resolve(
+                  args.simulate(args.app(), args.scenario, role, p),
+                )
+              : opts!.fetch!(url, {
+                  ...init,
+                  redirect: "error",
+                  signal: AbortSignal.any([
+                    opts!.signal!,
+                    ...(init.signal ? [init.signal] : []),
+                  ]),
+                });
+            const incoming = pending.then((response) => {
+              first = performance.now();
+              http = response.status;
+              raw = response
+                .clone()
+                .arrayBuffer()
+                .then((b) => Buffer.from(b));
+              void raw.catch(() => {});
+              return response;
+            });
+            await Promise.all([incoming, args.during(role)]);
+            return incoming;
+          },
+        });
+        const done = await out.result();
+        assert(file && raw, "NO_DISPATCH");
+        const bytes = await raw,
+          wire = bytes.toString();
+        assert(Buffer.from(wire).equals(bytes));
+        assert.equal(http, 200);
+        const parsed = parse(wire, role === "alignment");
+        assert.equal(done.provider, model.provider);
+        assert.equal(done.model, model.id);
+        assert(!["error", "aborted"].includes(done.stopReason));
+        seal(file + ".result", {
+          at: stamp(),
+          mono: performance.now(),
+          first,
+          http,
+          wire,
+          sha: hash(bytes),
+          parsed,
+          done,
+          requestHash: digest(request),
+        });
+        if (role === "task" && args.scenario === "strict")
+          assert(
+            done.content.filter(
+              (c) => c.type === "toolCall" && c.name === "write",
+            ).length <= 1,
+            "REPEAT_WRITE",
+          );
+        for (const item of done.content)
+          if (item.type === "toolCall") {
+            if (
+              item.name === "MasterInteract" &&
+              ["strict", "world"].includes(args.scenario)
+            )
+              localNotice(
+                role,
+                item.arguments,
+                store.all("PushTarget").length,
+                store.all("PushDispatch").length,
+              );
+            else if (
+              args.scenario === "research" ||
+              args.scenario === "research-full"
+            )
+              check(role, item.name, item.arguments);
+            else if (role === "task" && args.scenario === "strict")
+              strictTool(
+                item.name,
+                item.arguments,
+                args.app(),
+                request.call.scope.execution_id,
+              );
+            else
+              assert(
+                role === "main" &&
+                  [
+                    "memory_state",
+                    "memory_update",
+                    "memory_candidate_resolve",
+                    "memory_read",
+                    "memory_search",
+                    "memory_list",
+                    "memory_propose_change",
+                    "memory_undo_change",
+                    "task_query",
+                    "scope_query",
+                  ].includes(item.name),
+                "OUT_OF_SCOPE_TOOL:" + item.name,
+              );
+          }
+        healthy();
+        return out;
+      } catch (e) {
+        stopped = true;
+        seal(root + "/" + randomUUID() + ".error", {
+          at: stamp(),
+          file,
+          role,
+          http,
+          error: String(e).slice(0, 250),
+          wire: await raw?.then((b) => b.toString()).catch(() => null),
+        });
+        throw Error(
+          file ? "STOP_RECONCILE_BEFORE_DISPATCH" : "PRE_SEND_REFUSED",
+        );
+      }
+    };
+    const tracked: StreamFn = (...args) => barrier.track(() => stream(...args));
+    return { model, stream: tracked };
+  };
+  return {
+    main: driver("main"),
+    task: driver("task"),
+    healthy,
+    close: () => barrier.close(),
+  };
+}
