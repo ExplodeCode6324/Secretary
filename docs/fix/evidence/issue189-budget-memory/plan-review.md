@@ -36,3 +36,23 @@ The read-only reviewer neither coordinated nor coded. No shell, tests, CI, netwo
 | O7 | 采纳实测预留差异的建议。不能仅凭省略 tools 断言少留 4096。`budget.ts` 的 `effectiveTools` 回读 Pi `getCurrentTools`，系统消息的增删声明也生效。I 按实际工具集核值，不另改预留策略。 | Accepted measurement of reserve differences. Omitting tools alone cannot prove a missing 4096 reserve. Pi replays tool deltas from system messages. I compares actual resolved tool sets without changing reserve policy. |
 
 本轮仅修订计划并送回独立复核。无产品实施、功能验证、付费派发、CI 或终审结论。 / Plan revision for independent re-review only. No product implementation, functional verification, paid dispatch, CI or final acceptance verdict.
+
+## R2 · PASS
+
+2026-12-14 HKT · 独立本机 Claude Code / Independent local Claude Code · `codex/issue189-budget-memory` → `main` · 复审提交 / Reviewed commit `61b8bf23eb46eb0e33246cd7a4d0cc6e21d1e72e` · 前轮 / R1 `49f9a831ea4d97b9a95143a7b4b2204587ca23e8`
+
+**结论 / Verdict.** M1、M2 已解决，O1–O7 处置充分，计划阶段无遗留阻塞。R2 复算 Main 与 Task 离线样例的可用输入为 82,712、84,760，确认工具预留差异需按真实工具集衡量。维持同一 K 交接 #125 的顺序。本次只通过计划，预算一致性实测、K 放行、五角色载荷、读取器兼容、自然退出及重启回源仍待执行验证。
+
+Both mandatory findings were resolved and all seven optional items adequately addressed. No plan blockers remain. R2 recalculated usable input at 82,712 for Main and 84,760 for Task in the offline example and confirmed that reserve differences depend on the actual tools. The same K goes to #125. This verdict covers planning only. Budget parity, K admission, five-role payloads, reader compatibility, natural exit and post-restart retrieval still require evidence.
+
+**实际范围 / Actual scope.** R2 阅读完整英文计划和 R1 至 R2 的差异，含中文改动、索引和本记录。复查 `budget.ts`、`transport.ts`、`model.ts`、`maintenance-repair.ts`、`alignment-judgment.ts` 的相关片段、package 脚本、预算调用点及 Pi 的思考预算和档位映射。仅用只读检索，未通读中文全文、核实生成目录中的 low 值或访问 benchmark、外部文档、私有材料。未用 Git、运行测试或 CI，未参与调度和实施。
+
+R2 read the full English plan and the revision diff, including Chinese changes, the index and R1 record. Targeted checks covered the files above, package scripts, budget call sites and Pi thinking controls and level mappings. Read-only review excluded the full Chinese text, generated low mapping value, benchmark repository, external docs, private materials, Git, tests and CI. The reviewer had no coordination or implementation role.
+
+| 非阻塞意见 | 处置 | Disposition |
+| --- | --- | --- |
+| N1 | 采纳。若放行失败，分组修复和定向复测后，最终替换候选 K 同样须在隔离环境完整通过 `npm run verify`，再冻结并开始任何付费派发，含探针。 | Accepted. After grouped repairs and focused retests, the final replacement K must also pass the full isolated `npm run verify` before freezing or any paid dispatch, including probes. |
+| N2 | 采纳。I 在读取器回执中逐角色列明概览 `configured_budget` 与 `secretary/budget.ts` 所比对的空输入预算深比较结果。若拒读或误读，按计划交 X 最小适配并复验。 | Accepted. I records the per-role deep comparison between overview `configured_budget` and the empty-input budget checked by `secretary/budget.ts`. Rejection or misinterpretation triggers focused X adaptation and revalidation. |
+| N3 | 中文句号后多余空格不影响语义或执行。保留已审计划原样。 | Extra spaces after Chinese punctuation have no semantic or execution impact. Keep the reviewed plan unchanged. |
+
+记录者另用 Git 核对复审提交及父提交，并回读核验私有清单 6/6。R2 原结论 SHA-256 `944782e6fc14f263892b6c6b38a56f65b7887ecb46aadcb08f32c8d34925f111`，送审文本 SHA-256 `7437533d938750216b75b8125ea31498dfb223e1466fcf15cf4e9f30bec80f16`。 / The recorder separately verified the reviewed commit and parent through Git and checked all six private manifest entries. The digests above identify the review and its input respectively.
