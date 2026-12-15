@@ -341,7 +341,7 @@ export const isInventory = (scenario: string) =>
 export const priorIntegration = "issue125-integration-v2";
 export const priorWindows = [100000, 64000, 32768];
 export const integration = "issue125-integration-v3";
-export const branch = "codex/benchmark8-p14-citations";
+export const branch = "codex/benchmark8-p15-edits";
 export const campaign = "issue8-private-pair-v2";
 export const workload = "issue8-private-window-v4";
 export const opportunityPolicy = "issue8-native-recovery-v1";
