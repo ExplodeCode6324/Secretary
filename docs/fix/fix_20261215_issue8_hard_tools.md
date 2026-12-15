@@ -1,6 +1,6 @@
 # #8 P13 R2 · 已结检索结果的原位回读
 
-[English](fix_20261215_issue8_hard_tools.en.md) · 2026-12-15 · [本轮记录](#复核与执行)
+[English](fix_20261215_issue8_hard_tools.en.md) · 2026-12-15 · [本轮记录](evidence/issue125-integration/p13-tools.md)
 
 Core 9977559，B 8173c79。采用 P13 总计划的触发、分母、证据和不可达处理。静态估算仅依据代码和调度会话的脱敏数字。
 

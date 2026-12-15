@@ -1,6 +1,6 @@
 # #8 P13 R2 · Recall of historical search results in place
 
-[中文](fix_20261215_issue8_hard_tools.md) · 2026-12-15 · [Record](#review-and-execution)
+[中文](fix_20261215_issue8_hard_tools.md) · 2026-12-15 · [Record](evidence/issue125-integration/p13-tools.md)
 
 Core 9977559 and B 8173c79. Use the P13 trigger, denominator, evidence and unreachable handling. The estimates rely only on static inspection and de-identified counts from the dispatch session.
 
