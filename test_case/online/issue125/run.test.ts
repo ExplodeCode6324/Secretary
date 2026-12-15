@@ -323,7 +323,7 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
   }
 });
 
-for (const window of [128000, 200000])
+for (const window of [128000, 200000, 300000])
   test(`Pi adapter emits seven exact disabled-thinking tiers at ${window} with real request hooks, no provider`, async (t) => {
     const { matrix } = await import("./plan.ts");
     const { generation, observation } = await import("./generation.ts");

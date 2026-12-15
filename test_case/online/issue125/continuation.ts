@@ -6,7 +6,7 @@ import { isDeepStrictEqual as same } from "node:util";
 import { hash } from "../issue145/common.ts";
 import { hardEvidence, hardRemoved, type HardLimit } from "./hard-exits.ts";
 import { rawTransition } from "./cold.ts";
-import { plan, windowPolicy } from "./plan.ts";
+import { plan, fixedWindow, windowPolicy } from "./plan.ts";
 import type { journal } from "./report.ts";
 
 type Journal = ReturnType<typeof journal>;
@@ -14,13 +14,21 @@ type Row = Record<string, any>;
 const unique = <T>(a: T[]) => [...new Set(a)];
 const one = <T>(a: T[]) => (a.length === 1 ? a[0] : undefined);
 const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
-const script = plan("cold");
-const restartStep = script.findIndex(([op]) => op === "restart");
-const inputs = script.flatMap(([op, value], step) =>
-  ["main", "inventory", "ask"].includes(op)
-    ? [{ step, sha: hash(String(value)) }]
-    : [],
-);
+const restartStep = plan("cold").findIndex(([op]) => op === "restart");
+function inputHashes(live: boolean) {
+  return plan("cold", { live, window: fixedWindow }).flatMap(
+    ([op, value], step) =>
+      ["main", "inventory", "ask"].includes(op)
+        ? [{ step, sha: hash(String(value)) }]
+        : [],
+  );
+}
+const liveInputs = inputHashes(true),
+  simulatedInputs = inputHashes(false);
+function coldInputs(live: boolean) {
+  assert.equal(typeof live, "boolean", "W_COLD_MODE");
+  return live ? liveInputs : simulatedInputs;
+}
 
 // Only the state written in the committing transaction can introduce a
 // receipt. Later state revisions may carry the exact same object forward.
@@ -179,6 +187,7 @@ export function bindTurns(
   main: Row[],
   requests: string[],
   load: (key: string) => Row,
+  live: boolean,
 ) {
   const events = (type: string) =>
     j.events
@@ -187,7 +196,7 @@ export function bindTurns(
   const accepted = events("input.accepted"),
     handled = events("input.handled"),
     messages = events("main.message");
-  return inputs.map(({ step, sha }) => {
+  return coldInputs(live).map(({ step, sha }) => {
     const entry = load("input-" + step),
       reply = load("reply-" + step),
       id = entry.input;
@@ -309,7 +318,7 @@ function reconstruct(v: Row, observations: Row[], turns: Row[]) {
     ) &&
     same(
       turns.map(({ step, sha }) => ({ step, sha })),
-      inputs,
+      coldInputs(v.live),
     ) &&
     calls.every((c, i) => {
       const start = starts.findLast((s: Row) => s.sequence <= c.seq);
@@ -498,6 +507,7 @@ export function checkColdExit(v: Row) {
   const evidence = v.coldContinuation;
   assert(
     v.windowPolicy === windowPolicy &&
+      v.window === fixedWindow &&
       v.scenario === "cold" &&
       evidence?.witness,
     "W_COLD_EXIT",

@@ -631,7 +631,10 @@ export function report(dir: string, sha: string) {
       else assert.equal(freeze.approval, null);
       assert.equal(snapshot.configuration, digest(readMatrix(window)));
     } else admit(snapshot.scenario, snapshot.live, snapshot.quick);
-    assert.deepEqual(snapshot.script, plan(snapshot.scenario));
+    assert.deepEqual(
+      snapshot.script,
+      plan(snapshot.scenario, { live: snapshot.live, window }),
+    );
     assert.deepEqual(expected, oracle(snapshot.scenario));
     assert.deepEqual(snapshot.model, model);
     assert.deepEqual(snapshot.env, {
@@ -1290,9 +1293,17 @@ export function report(dir: string, sha: string) {
     ...(observations
       ? {
           coldContinuation: continuation(
-            { projection, checkpoints, starts, pressure, metrics, input },
+            {
+              projection,
+              checkpoints,
+              starts,
+              pressure,
+              metrics,
+              input,
+              live: snapshot.live,
+            },
             observations,
-            bindTurns(j, main, freeze.requests, load),
+            bindTurns(j, main, freeze.requests, load, snapshot.live),
           ),
         }
       : {}),

@@ -200,7 +200,7 @@ export function build(
   assert.equal(pi, "16787ad5b2dc748047f314ca1bfe7708f30f54f3");
   assert.equal(git("-C", "src/pi_resource", "rev-parse", "HEAD"), pi);
   assert.equal(git("-C", "src/pi_resource", "status", "--porcelain"), "");
-  const script = plan(scenario);
+  const script = plan(scenario, { live, window });
   const env = {
     ...configuration.env,
     SECRETARY_MODE: live ? "live" : "fixture",

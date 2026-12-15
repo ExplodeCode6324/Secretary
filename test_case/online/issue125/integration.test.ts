@@ -78,7 +78,62 @@ test("integration admission and fixed neutral control preserve original sources 
   assert(plan("T5").some(([op, n]) => op === "quiet" && n === 2));
 });
 
-for (const window of [128000, 128001, 200000, 1000000])
+test("P13 grows only simulated cold, preserving original volumes, answers and read offsets", () => {
+  const original = plan("cold");
+  const mode = { live: false, window: fixedWindow };
+  const script = plan("cold", mode);
+  assert.equal(
+    digest(original),
+    "78e1470d9427ba735ab6ab7ba6722182092bb132888ee366a4d3a99123ea1b0e",
+  );
+  assert.equal(
+    digest(oracle("cold")),
+    "75f223af9648cf531880c8be31605406c1e6c56e5046b0ce3e3695069566bfc9",
+  );
+  assert.equal(
+    digest(script),
+    "98a5bff6497b2622893a14d76b09076367741059b76a01716f91a27fa1e86575",
+  );
+  assert.deepEqual(plan("cold", { ...mode, live: true }), original);
+  assert.deepEqual(plan("cold", { ...mode, window: 200000 }), original);
+  assert.deepEqual(plan("cold", { live: false }), original);
+  assert.deepEqual(plan("cold-neutral", mode), plan("cold-neutral"));
+  const ids = new Set<string>();
+  const bytes: number[] = [];
+  assert.equal(script.length, original.length);
+  for (const [step, [op, value]] of script.entries()) {
+    if (op !== "inventory") {
+      assert.deepEqual(script[step], original[step]);
+      continue;
+    }
+    const lines = String(value).split("\n");
+    assert.equal(lines.length, 331);
+    assert.equal(lines.slice(0, 221).join("\n"), original[step][1]);
+    bytes.push(Buffer.byteLength(JSON.stringify(value)));
+    for (const line of lines.slice(1)) {
+      const id = /^档案号 (H-\d+)，/.exec(line)?.[1];
+      assert(id && !ids.has(id));
+      ids.add(id);
+    }
+  }
+  assert.deepEqual(bytes, [30976, 31122, 31172, 31117]);
+  assert.equal(ids.size, 1320);
+  for (const [i, atom] of (oracle("cold") as string[]).slice(0, 4).entries()) {
+    const at = i < 2 ? 2 : 7;
+    assert.equal(
+      script
+        .map(([, v]) => String(v))
+        .join("\n")
+        .split(atom).length,
+      2,
+    );
+    assert(
+      Array.from(String(script[at][1])).slice(0, 760).join("").includes(atom),
+    );
+  }
+});
+
+for (const window of [128000, 128001, 200000, 300000, 1000000])
   test(
     "Core " +
       window +
@@ -374,7 +429,7 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     excluded: [],
     coreCapacity: { label: "positive", closed: digest("closed") },
   };
-  assert.equal(checkSelection(record, core), 200000);
+  assert.equal(checkSelection(record, core), 300000);
   const { windowPolicy: _, ...missingPolicy } = record;
   assert.throws(() => checkSelection(missingPolicy, core), /W_FIELDS/);
   const excluded = [
@@ -388,6 +443,12 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
   for (const change of [
     { purpose: "F" },
     { windowPolicy: "legacy" },
+    { windowPolicy: "issue8-fixed-200000-v2" },
+    { window: 200000, candidates: [200000] },
+    {
+      configuration:
+        "052827124c6b1f40edf58e7cad803be4606f22b34d6b47c9700120ec04c88721",
+    },
     {
       window: firstWindow,
       candidates: [firstWindow],
@@ -436,9 +497,12 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     { inputs: digest("other") },
   ])
     assert.throws(() => checkSelection({ ...record, ...change }, core));
+  // The disabled target takes precedence over any deadline on offline reads.
+  if (process.env.BENCHMARK_DISABLE_TARGET)
+    assert.throws(() => checkDispatch({ deadline }), /TARGET_DISABLED/);
   assert.throws(
     () => checkDispatch({ deadline: "2000-01-01T00:00:00.000Z" }),
-    /W_EXPIRED/,
+    process.env.BENCHMARK_DISABLE_TARGET ? /TARGET_DISABLED/ : /W_EXPIRED/,
   );
   const expansion = {
     arm: "secretary",
@@ -548,6 +612,7 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
   );
   for (const change of [
     { branch: "codex/benchmark8-integration" },
+    { branch: "codex/benchmark8-p12-summary" },
     { branch: "codex/benchmark8-p8-operations" },
     { windowPolicy: undefined },
     { transport: { announced: model.id, id: model.id } },
@@ -562,7 +627,6 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     ...snapshot,
     announced,
     status: "FIXTURE_ONLY",
-    live: false,
     ...coldFixture().report,
     gap: [],
   };
@@ -671,19 +735,34 @@ test("model version is never inferred from the stream fingerprint", () => {
 });
 
 test("D9 binds the policy and announcement inside the configuration digest", () => {
-  const config = matrix(200000);
-  assert.equal(windowPolicy, "issue8-fixed-200000-v2");
+  assert.equal(fixedWindow, 300000);
+  const config = matrix(fixedWindow);
+  assert.equal(windowPolicy, "issue8-fixed-300000-v1");
   assert.equal(announced, "DeepSeek V4.1 Flash 1214");
   assert.equal(config.windowPolicy, windowPolicy);
   assert.equal(config.announced, announced);
-  assert.equal(config.prokbotThreshold, 136000);
-  assert.equal(config.safety, 10000);
+  assert.equal(config.prokbotThreshold, 204000);
+  assert.equal(config.safety, 15000);
+  assert.equal(matrix(200000).windowPolicy, undefined);
+  const usable = (w: number) => w - Math.ceil(w / 20) - 8192 - 4096;
+  const u = usable(fixedWindow);
+  assert.equal(u, 272712);
+  assert.equal(Math.ceil(0.6 * u), 163628);
+  assert.equal(Math.floor(0.3 * u), 81813);
+  assert.equal(Math.floor((35 * u) / 100), 95449);
+  for (const [pct, min] of [
+    [30, 296866],
+    [35, 256304],
+  ]) {
+    assert.equal(Math.floor((pct * usable(min)) / 100), 80920);
+    assert.equal(Math.floor((pct * usable(min - 1)) / 100), 80919);
+  }
   assert.equal(config.model, "deepseek-v4.1-flash");
   assert.equal(config.catalogWindow, 1000000);
   assert.equal(config.catalogOutput, 384000);
   assert.equal(
     digest(config),
-    "052827124c6b1f40edf58e7cad803be4606f22b34d6b47c9700120ec04c88721",
+    "fddf14d50b0faa0fa85537ff969686889c0d8d5962209dccbed99d717f4e1337",
   );
   assert.equal(
     digest(matrix(firstWindow)),
@@ -709,6 +788,8 @@ test("D9 cannot consume a P4 expansion or change window on a fresh label", (t) =
     { expansion },
     { windowPolicy: "" },
     { windowPolicy: "issue8-fixed-200000-v1" },
+    { windowPolicy: "issue8-fixed-200000-v2" },
+    { window: 200000, candidates: [200000] },
     { windowPolicy: "issue8-fixed-500000-v1" },
     { candidates: [128000, 200000] },
     { window: 128000 },
@@ -774,8 +855,8 @@ test("pressure counts World once and separates an unsent refusal from an unresol
 // Small synthetic journal and wire ledger. Keep all native cold input steps,
 // including an optional successful tool round after the planned restart.
 type Entry = Record<string, any>;
-function coldFixture(second = false) {
-  const script = plan("cold"),
+function coldFixture(second = false, live = false) {
+  const script = plan("cold", { live, window: fixedWindow }),
     session = "s";
   const index = { status: "ready", indexed_journal_sequence: 120 };
   const starts = [1, 2].map((n) => ({
@@ -944,7 +1025,7 @@ function coldFixture(second = false) {
   } as unknown as ReturnType<typeof journal>;
   const run = () => {
     const observations = scanCrops(j, main, crops, covered);
-    const turns = bindTurns(j, main, requests, (k) => files[k]);
+    const turns = bindTurns(j, main, requests, (k) => files[k], live);
     const metrics = main.map(({ q, payload, header, r }) => ({
       role: "main",
       id: q.call.id,
@@ -972,8 +1053,15 @@ function coldFixture(second = false) {
       })),
     };
     const base = {
+      live,
+      window: fixedWindow,
       pressure,
-      projection: { crops, cycles: cycles(), actualBoundaries: [], hardLimits: [] },
+      projection: {
+        crops,
+        cycles: cycles(),
+        actualBoundaries: [],
+        hardLimits: [],
+      },
       starts,
       metrics,
       input,
@@ -988,6 +1076,17 @@ function coldFixture(second = false) {
   };
   return { report: run(), run, events, input, main, states, covered, files };
 }
+
+test("P13 replay binds live and simulated inventory hashes independently", () => {
+  const live = coldFixture(false, true).report;
+  const simulated = coldFixture().report;
+  checkColdExit(live);
+  checkColdExit(simulated);
+  assert.throws(() => checkColdExit({ ...live, live: false }));
+  assert.throws(() => checkColdExit({ ...simulated, live: true }));
+  assert.throws(() => checkColdExit({ ...simulated, live: undefined }));
+  assert.throws(() => checkColdExit({ ...simulated, window: 200000 }));
+});
 
 test("one cold exit, two exits and a retained source on the first crop", () => {
   const one = coldFixture().report;
@@ -1150,6 +1249,14 @@ test("cold witness rejects missing and inconsistent links independent of legacy 
     },
     (v) => {
       v.windowPolicy = "issue8-fixed-200000-v1";
+    },
+    (v) => {
+      v.windowPolicy = "issue8-fixed-200000-v2";
+    },
+    (v) => {
+      v.projection.hardLimits = [
+        { session: "s", frame: 37, inputs: [{ input_id: "i0" }] },
+      ];
     },
   ];
   for (const mutate of changes) {

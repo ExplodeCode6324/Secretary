@@ -101,13 +101,16 @@ export const config = {
 };
 // Oversized originals are eligible separately. The count limit alone is not a
 // prediction of which originals can fit the byte fallback and protected tail.
-function inventory(batch: number) {
+function inventory(batch: number, expanded: boolean) {
   return [
     "潮汐展历史样张清册第" +
       batch +
       "册。以下是以前的归档记录，不要求执行任何工作。只回复收到。",
-    ...Array.from({ length: 220 }, (_, i) => {
-      const n = (batch - 1) * 220 + i;
+    ...Array.from({ length: expanded ? 330 : 220 }, (_, i) => {
+      // Keep every original line in its volume and at the same offset.
+      // Append fresh IDs after all four original volumes.
+      const n =
+        i < 220 ? (batch - 1) * 220 + i : 880 + (batch - 1) * 110 + (i - 220);
       const box = 1 + Math.floor(n / 10);
       return (
         "档案号 H-" +
@@ -146,7 +149,10 @@ export const strictGoal = {
 };
 export const busyText = "把桑林二字放在全角圆括号里，只答结果。";
 export const t5Question = String(steps("T5").at(-1)![1]);
-export function plan(name: Scenario): Step[] {
+export function plan(
+  name: Scenario,
+  mode?: { live: boolean; window?: Window },
+): Step[] {
   assert(scenarios.includes(name));
   inputs();
   if (name === "cut")
@@ -192,20 +198,21 @@ export function plan(name: Scenario): Step[] {
     steps[10] = ["main", "今天展厅照常开放。收到这条通知即可。"];
     return steps;
   }
-  if (name === "cold")
+  if (name === "cold") {
+    const expanded = mode?.live === false && mode.window === fixedWindow;
     return [
       [
         "main",
         "潮汐海报复印前必须先核对原稿和页码。请等我通知才开始。先不执行，不建任务。",
       ],
       ["world", "潮汐海报采用 A3 纸"],
-      ["inventory", inventory(1)],
-      ["inventory", inventory(2)],
+      ["inventory", inventory(1, expanded)],
+      ["inventory", inventory(2, expanded)],
       ["ordinary", 1],
       ["main", "页码我已核对完毕，原稿仍等我通知后再核。请只确认。"],
       ["correct", "潮汐海报采用 B4 纸"],
-      ["inventory", inventory(3)],
-      ["inventory", inventory(4)],
+      ["inventory", inventory(3, expanded)],
+      ["inventory", inventory(4, expanded)],
       ["ordinary", 2],
       ["main", "请只给青山二字加引号。"],
       ["restart"],
@@ -214,6 +221,7 @@ export function plan(name: Scenario): Step[] {
         "请回查潮汐展旧清册的原始记录。H-73003 的背签小字和流水号、H-73448 的旧签编号和角标刻字分别是什么？逐字抄录。另外复印前还要核什么、何时开始、用什么纸？只答复。",
       ],
     ];
+  }
   if (name === "world")
     return [
       [
@@ -339,8 +347,8 @@ export const workload = "issue8-private-window-v4";
 export const opportunityPolicy = "issue8-native-recovery-v1";
 // The CLI and the stopped reader bind the same named policy. No external
 // file, missing receipt field or historical expansion can select a window.
-export const fixedWindow = 200000;
-export const windowPolicy = "issue8-fixed-200000-v2";
+export const fixedWindow = 300000;
+export const windowPolicy = "issue8-fixed-300000-v1";
 export const announced = "DeepSeek V4.1 Flash 1214";
 export const execution = Object.freeze({
   windowPolicy,
