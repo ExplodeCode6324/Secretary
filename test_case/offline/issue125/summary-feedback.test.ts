@@ -547,3 +547,109 @@ test("v1 and v2 recover the old prompt, bytes and stored response under their ow
     { model },
   );
 });
+
+test("citation guidance separates source IDs from item IDs across successive segments", () =>
+  withApp(
+    "summary-new-items-",
+    countStream().stream,
+    async ({ app }) => {
+      const { store } = app;
+      const secondRule = "Log each inspection.";
+      const sources = [];
+      for (const value of [text, secondRule]) {
+        const body = value + " Archive.".repeat(950);
+        sources.push({ id: await input(app, body), text: body });
+      }
+      const ids = sources.map((s) => s.id);
+      const refs = ids.map((key) => store.eventById(key)!.payload);
+      const plan = createSummaryPlan({
+        model,
+        refs,
+        items: [],
+        ordinary: true,
+        commitments: [],
+        sources,
+        authorities: summaryAuthorities(store, [], ids),
+      });
+      assert.equal(plan.chunks.length, 2);
+      assert.match(
+        plan.system,
+        /If previous_items is empty for this segment, omit all item_id fields and return constraint_additions and constraint_retractions as \[\]/,
+      );
+      assert.match(plan.system, /only as source_ref, never item_id/);
+      assert.match(plan.system, /constraints=\[\] and omit constraint_sources/);
+      assert.match(plan.system, /constraint_sources .* without item_id/);
+      assert.match(plan.system, /Copy constraint exactly from constraints/);
+      const loopID = id();
+      const prior = {
+        items: [],
+        completed: 0,
+        ordinary_output_hash: plan.ordinary_output!.hash,
+      };
+      const packet = (c: SummaryCandidate) =>
+        JSON.parse(summarySegmentRequest(plan, c, [], loopID, 0, 0, true).text);
+      const parse = (candidate: SummaryCandidate, response: unknown) =>
+        parseSummarySegment({
+          store,
+          refs,
+          loopID,
+          plan,
+          candidate,
+          attempt: 1,
+          ordinary: true,
+          text: JSON.stringify(response),
+        });
+      assert.deepEqual(packet(prior).previous_items, []);
+      const citation = {
+        source_ref: ids[0],
+        source_quote: rule,
+        constraint: paraphrase,
+      };
+      assert.throws(
+        () => parse(prior, { items: [fresh] }),
+        /SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT/,
+      );
+      assert.throws(
+        () =>
+          parse(prior, {
+            items: [fresh],
+            constraint_additions: [{ ...citation, item_id: ids[0] }],
+          }),
+        /^Error: SUMMARY_INVALID_ITEM_ID SUMMARY_INVALID_CONSTRAINT_ADDITION$/,
+      );
+      const first = parse(prior, {
+        items: [
+          { ...fresh, constraints: [], open_questions: [] },
+          { ...fresh, summary: "Lift", constraint_sources: [citation] },
+        ],
+        constraint_additions: [],
+        constraint_retractions: [],
+      });
+      const [history, topic] = first.items;
+      assert.deepEqual(history.constraints, []);
+      assert.equal(history.summary, fact);
+      assert.deepEqual(topic.constraints, [paraphrase]);
+      assert.deepEqual(topic.open_questions, [conflict]);
+      assert.ok(!ids.includes(topic.item_id));
+      assert.deepEqual(packet(first).previous_items, first.items);
+      const edit = {
+        item_id: topic.item_id,
+        constraint: secondRule,
+        source_ref: ids[1],
+        source_quote: secondRule,
+      };
+      const second = parse(first, {
+        items: [{ ...topic, constraints: [paraphrase, secondRule] }],
+        constraint_additions: [edit],
+      });
+      assert.equal(second.completed, 2);
+      assert.equal(second.items[0].item_id, topic.item_id);
+      assert.deepEqual(second.items[0].constraints, [paraphrase, secondRule]);
+      assert.deepEqual(
+        second.constraint_additions?.map((r) => r.authority?.id),
+        ids,
+      );
+      revalidateSummaryOutput(store, plan, second, []);
+    },
+    { model },
+  ));

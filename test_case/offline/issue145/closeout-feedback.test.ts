@@ -109,7 +109,7 @@ test("ordinary retry explains a missing constraint only until the next response"
     assert.deepEqual(
       systems.map((system) => hash(system)),
       Array(3).fill(
-        "889de7b2cb0a5df9cd183687f655933f1f420884e2d330685ddae8441b761f48",
+        "afe39255b919156a7b74ff63905dbe791b7b942e5bf02544ea71dd342f3349f3",
       ),
     );
     const committed = job();

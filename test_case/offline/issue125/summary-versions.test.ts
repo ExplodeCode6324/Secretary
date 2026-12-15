@@ -16,6 +16,8 @@ import {
 import {
   assertSummaryCheckpoint,
   createSummaryPlan,
+  ORDINARY_SUMMARY_SYSTEM,
+  SUMMARY_SYSTEM,
   runSummary,
   summarySegmentRequest,
   withOrdinaryOutputContract,
@@ -82,7 +84,7 @@ test("length contracts reject crossed, missing and duplicate markers even with m
   assert.equal(plan.ordinary_output!.version, v4);
   assert.equal(
     plan.ordinary_output!.hash,
-    "3dafc1c8a297b2088b8a9670b855a7411e8787a16f8e1ebf4c9a4a347633e210",
+    "6a78f301344721a12aafa6848c009d163e7669187123b7b6bbe745ed9a65c8fa",
   );
   assert.match(plan.system, /1800 UTF-16/);
   assert.match(
@@ -544,4 +546,68 @@ test("length contracts isolate v3 replay from a v4 retry sharing the exact reque
     },
     { model },
   );
+});
+
+test("citation guidance preserves frozen v4 systems and their retry checkpoints", () => {
+  for (const [base, digest, oldHash, newHash] of [
+    [
+      SUMMARY_SYSTEM,
+      "889de7b2cb0a5df9cd183687f655933f1f420884e2d330685ddae8441b761f48",
+      "3dafc1c8a297b2088b8a9670b855a7411e8787a16f8e1ebf4c9a4a347633e210",
+      "6a78f301344721a12aafa6848c009d163e7669187123b7b6bbe745ed9a65c8fa",
+    ],
+    [
+      ORDINARY_SUMMARY_SYSTEM,
+      "dd5bff8d0255d4da3d39d017882714613d7c652c1bf5867009c2f2c434fca600",
+      "c04e158e6765ed6921af96d57e1efd704957d2e96cae1d38ed04782a07318651",
+      "d3cfdf14397c363f2c68741935dc35ce2bd059fd9b5dd286f2f2bb687da8c0a8",
+    ],
+  ]) {
+    const current = createSummaryPlan({ ...options, refs: [], system: base });
+    assert.equal(current.ordinary_output!.hash, newHash);
+    assert.equal(current.system.split(OUTPUT_INSTRUCTIONS_V4).length, 2);
+    // Reconstitute d078c18 from the unchanged Settings template, without
+    // calling today's ordinary constructor to obtain the historical prompt.
+    const system = base
+      .replace(
+        "At most 12 topics, summary <=1800 characters, each list",
+        "Each list",
+      )
+      .replace(
+        "candidate_byte_limit bounds the UTF-8 bytes of JSON.stringify(items), including field names, punctuation and escaped strings.",
+        "Rewrite to leave margin under both limits for this request. Avoid appending or repeating across fields. Keep facts, evidence and effective constraints.",
+      )
+      .replace(
+        /To explicitly replace[^\n]+(?=\nSupplemental_context)/,
+        OUTPUT_INSTRUCTIONS_V4,
+      );
+    assert.equal(hash(system), digest);
+    const frozen = {
+      ...current,
+      system,
+      system_hash: digest,
+      ordinary_output: { version: v4, hash: oldHash, item_semantic_at: {} },
+    };
+    const error = "Error: SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT";
+    const pending = checkpoint(frozen, 0x200, error);
+    const retry = (p: SummaryPlan, c: SummaryCandidate) =>
+      summarySegmentRequest(p, c, [], loop, 0, 1, true);
+    const original = retry(frozen, pending);
+    assert.match(
+      JSON.parse(original.text).previous_error,
+      /constraint_sources/,
+    );
+    assert.deepEqual(
+      retry(current, checkpoint(current, 0x200, error)),
+      original,
+    );
+    assert.throws(
+      () => retry(current, pending),
+      /SUMMARY_OUTPUT_CHECKPOINT_MISMATCH/,
+    );
+    assert.throws(
+      () => retry({ ...frozen, system: current.system }, pending),
+      mismatch,
+    );
+  }
 });
