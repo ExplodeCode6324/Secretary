@@ -415,6 +415,15 @@ test("P13 projection rejects unbound removals, stale checkpoints and forged ance
         );
         assert(candidate.hard_inputs.length);
         const entries = candidate.hard_inputs;
+        const audit = store.read<Record<string, unknown>>(emit().payload);
+        assert(validTrimAudit(audit));
+        for (const malformed of [
+          null,
+          { ...entries[0], body_hash: "wrong" },
+          { ...entries[0], message_event_id: "" },
+          { ...entries[0], text: "raw" },
+        ])
+          assert(!validTrimAudit({ ...audit, hard_inputs: [malformed] }));
         for (const patch of [
           { basis: "HISTORY" },
           { trimmed_tokens: 1 },
@@ -920,3 +929,137 @@ test("P13 projection proves unattributed history, whole parallel calls and a leg
     },
     { model },
   ));
+
+import { Wakeups } from "../../../src/pi_secretary/src/wakeups.ts";
+import { failuresFor } from "../../../src/pi_secretary/src/failure-handling.ts";
+import type { Input } from "../../../src/pi_secretary/src/contracts.ts";
+
+for (const kind of ["TIMER", "failure_action"] as const)
+  test(
+    "P13 projection stops at a handled " +
+      kind +
+      " user and preserves its reply",
+    () =>
+      withApp(
+        "p13-kept-turn-",
+        countStream({
+          main: (_call, n) =>
+            kind === "TIMER" && n === 2
+              ? [
+                  {
+                    type: "toolCall",
+                    id: "control-state",
+                    name: "memory_state",
+                    arguments: { view: "authority" },
+                  },
+                ]
+              : textReply("turn " + n),
+        }).stream,
+        async (f) => {
+          const { store, host, scheduler } = f.app;
+          const old = host.accept(large.repeat(14));
+          await host.drain();
+          let inputID: string;
+          if (kind === "TIMER") {
+            let now = Date.now();
+            const timers = new Wakeups(store, host.sessionID, () => now);
+            const created = timers.schedule(
+              id(),
+              {
+                at: new Date(now + 1).toISOString(),
+                note: "check pending work",
+              },
+              [...store.inputAcceptedEventIDs(old.id)],
+            );
+            now++;
+            timers.fireDue();
+            inputID = timers.get(created.timer_id).input_id!;
+          } else {
+            const plan = scheduler.propose(
+              "synthetic initialization failure",
+              id(),
+              host.sessionID,
+            );
+            store.commit([
+              revise(plan, {
+                state: "INIT_FAILED",
+                initialization_error: "fixture",
+              }),
+            ]);
+            inputID = host.accept("", id(), "MASTER", [], {
+              failure_key: failuresFor(store).initKey(plan.id)!,
+              action: "DISMISS",
+              expected_revision: "0",
+            }).id;
+          }
+          await host.drain();
+          assert.equal(store.get<Input>("Input", inputID).state, "HANDLED");
+          await activeFixture(f, async (f) => {
+            const { store, host } = f.app;
+            const current = host.previewContext();
+            const wanted = [current[0], ...current.slice(3)];
+            const protectedTurn = wanted[1];
+            assert("secretary_input" in protectedTurn);
+            assert.equal(
+              (protectedTurn.secretary_input as { input_id: string }).input_id,
+              inputID,
+            );
+            assert.equal(wanted[2].role, "assistant");
+            if (kind === "TIMER") assert.equal(wanted[3].role, "toolResult");
+            const contextWindow = windowFor(wanted);
+            const input = args(f.app, contextWindow);
+            for (const ready of [true, false]) {
+              const candidate = buildHardCap({
+                ...input,
+                replacementHeader: input.layout!.header,
+                searchReady: ready,
+                indexedSequence: ready ? store.sequence : null,
+              });
+              assert(
+                candidate.before.estimated_tokens >
+                  candidate.before.usable_input_tokens,
+              );
+              assert(candidate.after.estimated_tokens <= candidate.capTokens);
+              assert.deepEqual(
+                candidate.replacement.map((m) => m.role),
+                wanted.slice(0, wanted.length - 3).map((m) => m.role),
+              );
+              assert.deepEqual(candidate.projected, wanted);
+              assert.equal(candidate.forced_groups.length, ready ? 0 : 2);
+              assert.equal(candidate.reply_event_ids.length, ready ? 1 : 0);
+            }
+            const checked = staged(f.app, contextWindow, kind === "TIMER");
+            const retained = checked.commit();
+            assert.deepEqual(retained, wanted);
+            const replay = (
+              messages: AgentMessage[],
+              sessionID = host.sessionID,
+            ) => replayForced(store, sessionID, memory(f.app).id, messages, []);
+            const assistant = wanted.findLast((m) => m.role === "assistant")!;
+            assert.throws(
+              () => replay([wanted.at(-3)!, assistant]),
+              /FORCED_PROOF/,
+            );
+            // Current, unhandled inputs and non-turn controls cannot legitimize an orphan.
+            assert.throws(
+              () => replay([wanted.at(-1)!, assistant]),
+              /FORCED_PROOF/,
+            );
+            assert.throws(
+              () => replay([wanted.at(-2)!, assistant]),
+              /FORCED_PROOF/,
+            );
+            assert.throws(
+              () => replay([protectedTurn, assistant], id()),
+              /FORCED_PROOF/,
+            );
+            assert.throws(
+              () => replay([{ ...protectedTurn, timestamp: 0 }, assistant]),
+              /FORCED_PROOF/,
+            );
+            assert.deepEqual((await f.restart()).host.previewContext(), wanted);
+          });
+        },
+        { model },
+      ),
+  );

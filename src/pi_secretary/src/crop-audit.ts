@@ -36,6 +36,19 @@ export function mayTrim(basis: TrimBasis, before: RequestBudget) {
 const count = (n: unknown): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const id = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+function hardInputValid(value: unknown) {
+  if (!value || typeof value !== "object") return false;
+  const input = value as Record<string, unknown>;
+  return (
+    Object.keys(input).sort().join(",") ===
+      "accepted_event_id,body_hash,input_id,message_event_id" &&
+    id(input.input_id) &&
+    id(input.accepted_event_id) &&
+    id(input.message_event_id) &&
+    typeof input.body_hash === "string" &&
+    /^[a-f0-9]{64}$/.test(input.body_hash)
+  );
+}
 function amountsValid(value: unknown): value is RequestBudget {
   if (!value || typeof value !== "object") return false;
   const b = value as RequestBudget;
@@ -65,6 +78,7 @@ export function validTrimAudit(audit: unknown): boolean {
     !Array.isArray(a.reply_event_ids) ||
     !Array.isArray(a.continuation_event_ids) ||
     !Array.isArray(a.forced_groups) ||
+    !a.hard_inputs.every(hardInputValid) ||
     !a.reply_event_ids.every(id) ||
     !a.continuation_event_ids.every(id) ||
     a.before.usable_input_tokens !== a.after.usable_input_tokens ||

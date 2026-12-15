@@ -12,6 +12,19 @@ function invalid(): never {
   throw Error("CONTEXT_CROP_FORCED_PROOF");
 }
 
+type ControlKind = "STRUCTURE" | "HANDLED_TURN";
+
+function verifyPlain(input: Input, message: AgentMessage) {
+  if (
+    message.role !== "user" ||
+    typeof message.content !== "string" ||
+    input.attachments?.length ||
+    input.payload.sha256 !== hash(message.content) ||
+    !isDeepStrictEqual(message, plainInputMessage(input, message.content))
+  )
+    invalid();
+}
+
 // Keep control entries by host identity. A Master may legitimately quote a
 // Settings notice, so its wording alone is never a protection or an ID.
 export function controlMessages(
@@ -35,32 +48,43 @@ export function controlMessages(
     const notice = context.messages[1];
     if (notice?.role === "user") notices.add(notice.content.sha256);
   }
-  return new Set(
-    history.filter((m) => {
-      if (m.role === "assistant" || m.role === "toolResult") return false;
-      if (m.role !== "user") return true;
-      if ("secretary_memory_header" in m || "secretary_turn_context" in m)
-        return true;
-      if ("secretary_input" in m) {
-        const tag = m.secretary_input as { input_id?: string } | undefined;
-        const input = tag?.input_id && store.find<Input>("Input", tag.input_id);
-        return (
-          !!input &&
-          (input.state !== "HANDLED" ||
-            input.producer === "TIMER" ||
-            !!input.failure_action)
-        );
+  const controls = new Map<AgentMessage, ControlKind>();
+  for (const m of history) {
+    if (m.role === "assistant" || m.role === "toolResult") continue;
+    if (
+      m.role !== "user" ||
+      "secretary_memory_header" in m ||
+      "secretary_turn_context" in m
+    ) {
+      controls.set(m, "STRUCTURE");
+    } else if ("secretary_input" in m) {
+      const tag = m.secretary_input as
+        { input_id?: string; session_id?: string } | undefined;
+      const input = tag?.input_id && store.find<Input>("Input", tag.input_id);
+      if (
+        !input ||
+        input.session_id !== sessionID ||
+        tag?.session_id !== sessionID
+      )
+        invalid();
+      if (input.state !== "HANDLED") controls.set(m, "STRUCTURE");
+      else if (input.producer === "TIMER" || input.failure_action) {
+        verifyPlain(input, m);
+        controls.set(m, "HANDLED_TURN");
       }
-      return notices.has(hash(JSON.stringify(m)));
-    }),
-  );
+    } else if (notices.has(hash(JSON.stringify(m))))
+      controls.set(m, "STRUCTURE");
+  }
+  return controls;
 }
 
 export function legalStart(
   history: AgentMessage[],
-  controls: Set<AgentMessage>,
+  controls: ReadonlyMap<AgentMessage, ControlKind>,
 ) {
-  const first = history.find((m) => !controls.has(m));
+  // Pinned TIMER and failure inputs still own a conversation turn. A host
+  // notice, header or outstanding input cannot stand in for that turn.
+  const first = history.find((m) => controls.get(m) !== "STRUCTURE");
   return !first || first.role === "user";
 }
 
@@ -71,7 +95,7 @@ export function forcedUnits(
   sessionID: string,
   csID: string,
   prefix: AgentMessage[],
-  controls: Set<AgentMessage>,
+  controls: ReadonlyMap<AgentMessage, ControlKind>,
 ): ForcedGroup[] {
   checkHistoryTools(prefix);
   const wrappers = historicalMasterAnchors(store, sessionID, csID, prefix);
@@ -86,6 +110,13 @@ export function forcedUnits(
     let input_ids: string[] = [];
     if (m.role === "assistant") {
       count += m.content.filter((p) => p.type === "toolCall").length;
+      if (
+        start + count > prefix.length ||
+        prefix
+          .slice(start + 1, start + count)
+          .some((r) => r.role !== "toolResult")
+      )
+        invalid();
     } else if (m.role === "user") {
       const wrapper = wrappers.get(m);
       if (wrapper) input_ids = wrapper.map((a) => a.input_id);
@@ -102,14 +133,7 @@ export function forcedUnits(
           input.state !== "HANDLED"
         )
           invalid();
-        if (
-          !form &&
-          (typeof m.content !== "string" ||
-            input.attachments?.length ||
-            input.payload.sha256 !== hash(m.content) ||
-            !isDeepStrictEqual(m, plainInputMessage(input, m.content)))
-        )
-          invalid();
+        if (!form) verifyPlain(input, m);
         input_ids = [input.id];
       }
     } else invalid();
