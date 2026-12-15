@@ -16,12 +16,12 @@
   "source_sha256": {
     "README.zh-CN.md": "563239da9d38520a4c952f3335c2e76bc832ddee464d5f6535f5415697967d99",
     "docs/README.md": "10adf02a30b2ad03cf680700b6b319665f34ebf69fbc8e6c9694f8dbf9c5790d",
-    "docs/architecture.md": "30ab3466ca9b890293ebe7fe42795af67e9270c9b3b8cd1613918cf49a0c1113",
+    "docs/architecture.md": "bbee940cd595eed8ac7f12da6f4d08508c099e5bc2803406e5ad0757abe108cf",
     "docs/data-flow.md": "87f39ebe5783d911d57b3fb84a5f92a63a56b7aa530c9f166aa360399e16cca5",
-    "docs/invariants.md": "d30af9c3968309bd44159fdffce90d8f96ef6b17f02f057187900e26f481944e",
+    "docs/invariants.md": "5d56642fb76d47b0b70fd4bc0e7bc94c98ad5bb1d092c7374530266615af9e8e",
     "docs/memory-and-prompts.md": "0b92f06dcd248ff904a83c854b1ab3de2b586b355c1edd0ad40fef1208f5e168",
     "docs/world-memory.md": "74d30a35614a73b3b98c1940ed0045222900e8bcdbba952bb87e9e2dd86b716d",
-    "docs/operations.md": "b8735613736cefb87a1087df9657d30a9d85c3ac4812e1a320f75053fe120e60",
+    "docs/operations.md": "bb26dbcf7658d7420c240f504d99f8c26f39d07af61c60fc48b50eb4d729f984",
     "docs/data-model.md": "e65f349a07aa899ed4bcbadff8bd6bf9526b275f4a92ac01f1805a1dcf67631f",
     "docs/state-machines.md": "d9da529324e4fc00db6eb9bf0737713b0e04f467ddc0cec361c7d330b51690c1",
     "docs/database.md": "c45e3b5483e27b7020ff2e9fcd0e62134d261f466090e5c1b91524b9a1ba9be8",
@@ -172,7 +172,7 @@
     "test_case/offline/issue2/README.md": "ca30d99aa6262c09c0bc0952ce53b9b3adbb844565884c452fe63c91f8a4bdc6",
     "test_case/offline/issue5/README.md": "3baf27bf3d3e621631ea183b92f6830ea77de42e976ad5d1a4da76e9bcf86a0f"
   },
-  "catalog_sha256": "d5ded59dd0ba8fa7635172c72e8823048142bfcfd5fcebdd29e087ea5a8a4864",
+  "catalog_sha256": "d3eeed30e0ea88b8aea453e998dd0494b189aa3836bfa979aa4c6d061bb9aeb1",
   "outputs": [
     "README.fr.md",
     "README.ja.md",

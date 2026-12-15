@@ -20,11 +20,11 @@
 6. **审批绑定展示内容与版本。** `decide` 校验 `expected_revision` 与 `display_hash`；“批准并记住”原子提交授权与限定范围规则，派发前重新校验规则及目标资源。
    实现：[Authorization.decide / dispatch / remember](../src/pi_secretary/src/authorization.ts)。测试：[API](../test_case/offline/issue8/api.test.ts)（`approval exact display/CAS`）、[authorization](../test_case/offline/issue17/authorization.test.ts)（`REM-04 commit failure publishes neither approval nor remembered rule`、`REM-01/03/04: approve and remember is atomic, replayable, prefix constrained and disables at dispatch`）。
 
-7. **未知外部效果禁止自动重放。** `RESULT_UNKNOWN` 的 shell/program 必须先核验或由 owner 裁定（`APPLIED`/`NOT_APPLIED`/`PARTIAL`/`UNVERIFIED`）；文件写入支持 `verify-write` 核验。效果收束与受控进程确认停止共同决定执行结束。
-   实现：[Authorization.resolve](../src/pi_secretary/src/authorization.ts)、[settleUnknownExecution](../src/pi_secretary/src/execution-recovery.ts)。测试：[resolution](../test_case/offline/issue18/resolution.test.ts)（`resolution cannot release an unconfirmed process`）、[shell](../test_case/offline/runtime/shell.test.ts)（`timeout preserves uncertainty and never replays partial shell effects`）。
+7. **未决操作禁止自动重放。** 本次执行的操作仍处于 `DISPATCHED` 或 `RESULT_UNKNOWN` 时，父执行不得终结或自动重派。未知效果可由 owner 按证据裁定（`APPLIED`、`NOT_APPLIED`、`PARTIAL`、`UNVERIFIED`），文件写入支持 `verify-write`。shell 或登记程序的进程还须确认停止。即使已知 `FAILED/NOT_APPLIED`，进程 `UNCONFIRMED` 仍维持阻断、目录占用和停机通知，已知效果不计入未知操作 ID。
+   实现见 [executionEffects](../src/pi_secretary/src/scopes.ts)、[Authorization.resolve](../src/pi_secretary/src/authorization.ts) 和 [settleUnknownExecution](../src/pi_secretary/src/execution-recovery.ts)。测试见 [shell-parent](../test_case/offline/issue125/shell-parent.test.ts)、[resolution](../test_case/offline/issue18/resolution.test.ts) 和 [shell](../test_case/offline/runtime/shell.test.ts)。
 
-8. **进程身份落盘后才允许启动。** shell/program wrapper 就绪并持久记录进程身份后再接收启动帧；启动前取消记为未生效，缺少结果帧记为 `RESULT_UNKNOWN`。
-   实现：[launchProcess](../src/pi_secretary/src/process-control.ts)、[process-runner](../src/pi_secretary/src/process-runner.py)。测试：[process-protocol](../test_case/offline/issue18/process-protocol.test.ts)（`cancellation after ready but before start has no effect`、`wrapper exit without a result frame is unknown`）。
+8. **进程身份落盘后才允许启动。** shell 和登记程序只允许写一次启动帧。shell 启动失败时，须证明确未创建子进程、就绪前退出且唯一写端封闭并从未尝试交付，或收到本次包装器完整无冲突的 `not_started` 回执，才记未生效。可能交付且结果缺失时保留未知。进程停机独立核验，旧 `STARTING` 记录无法证明未交付。失主、修订冲突或提交失败时保留最后耐久状态，重启按丢失派发处理。
+   实现见 [launchProcess](../src/pi_secretary/src/process-control.ts)、[process-runner](../src/pi_secretary/src/process-runner.py) 和 [applyShell](../src/pi_secretary/src/effects.ts)。测试见 [shell-launch](../test_case/offline/issue125/shell-launch.test.ts) 和 [process-protocol](../test_case/offline/issue18/process-protocol.test.ts)。
 
 9. **Execution 工作根创建后固定。** Scope 修改仅影响后续执行；已绑定根和占槽旧根持续参与冲突检测，同一 `DIRECTORY` Scope 的占槽执行串行推进。
    实现：[Scopes / occupies](../src/pi_secretary/src/scopes.ts)、[execution-runner](../src/pi_secretary/src/execution-runner.ts)。测试：[scopes](../test_case/offline/issue16/scopes.test.ts)（`Execution freezes root`）、[dispatch](../test_case/offline/issue16/dispatch.test.ts)（`run acquires synchronously`）。

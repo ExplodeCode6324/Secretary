@@ -178,7 +178,7 @@ Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接�
 | `MAINTENANCE_OWNER_REQUIRED` | 核对本机 owner 身份与 `GET /api/v1/core` 返回的数据域 |
 | `MODEL_CALL_CONFLICT` / `MAINTENANCE_REQUEST_CONFLICT` | 重读活动工作状态、调用版本、请求摘要与原处置回执。同意图重试沿用原 `request_id` 与请求体 |
 | `RECOVERY_BLOCKED` | 检查 checkpoint、ModelCall 与工具回执。处理结果未明的调用后，再从 `POST /api/v1/session/resume` 恢复 |
-| `RESULT_UNKNOWN` | 对文件写入执行 `verify-write`，其余外部效果按实证调用 `resolve`，待进程确认停止后收束 |
+| `RESULT_UNKNOWN` | 先逐项核对操作与进程。仅对未知操作按证据执行文件 `verify-write` 或效果 `resolve`。若只有 `UNCONFIRMED`，保留阻断和停机通知。裁定效果无法确认停机，只有 token 的记录没有人工放行入口。 |
 | Settings `BLOCKED` | 使用与未完成应用匹配的运行配置重试或恢复草稿 |
 | `RESYNC_REQUIRED` | 重新获取 `sync/cursor` 并全量刷新资源，在途命令按原 `request_id` 对账 |
 | `SECRET_UNAVAILABLE` / 推送 `FAILED` | 检查 `push-secrets/` 文件权限与格式或环境变量，查看 dispatch 尝试记录 |

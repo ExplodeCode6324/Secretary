@@ -2,7 +2,7 @@
 
 2026-12-15 HKT · [中文计划](fix_20261215_issue125_integration.md) · [Record](#record) · [P7](fix_20261214_issue125_integration.en.md) · [#125](https://github.com/ExplodeCode6324/Secretary/issues/125) · [benchmark #8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8)
 
-**R2 plan review PASS_PENDING_CI. C8a and C8b implemented locally.** The Core branch `codex/benchmark8-p8-operations` starts at [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) on `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3`. The companion branch `codex/issue8-p8-isolation` starts at `main@5ca723860017802483b57527144f6172caa5b7ca`. See its `docs/fix/fix_20261215_issue8_formal{,.en}.md`. Both target main. The respective trees match W07 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1` and benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083`. Preserve those execution identities.
+**R2 plan review PASS_PENDING_CI. C8a through C8c implemented locally.** The Core branch `codex/benchmark8-p8-operations` starts at [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) on `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3`. The companion branch `codex/issue8-p8-isolation` starts at `main@5ca723860017802483b57527144f6172caa5b7ca`. See its `docs/fix/fix_20261215_issue8_formal{,.en}.md`. Both target main. The respective trees match W07 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1` and benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083`. Preserve those execution identities.
 
 ## Evidence and scope
 
@@ -52,7 +52,7 @@ After C8a acceptance, use a separate session for `execution-runner.ts`, `executi
 
 ## Record
 
-[C8a implementation and verification](evidence/issue125-integration/p8-c8a.md) · [C8b implementation and verification](evidence/issue125-integration/p8-c8b.md) · C8c, integration and independent implementation review remain separate.
+[C8a implementation and verification](evidence/issue125-integration/p8-c8a.md) · [C8b implementation and verification](evidence/issue125-integration/p8-c8b.md) · [C8c verification and handoff](evidence/issue125-integration/p8-c8c.md) · I8 and independent implementation review remain separate.
 
 **R1 · CHANGES_REQUIRED.** Local Claude Code reviewed the bilingual plans, supplied diffs and excerpts at Core `9e9ff8f2e88bdbc674e66b019da3995b32e56410` and benchmark `634b3e40445692004682de3df72b2ca6381fe492`. Private review SHA-256 `c0d6967570d5c5001711ff0696ff52d2dbd249b92c3f07353893235390c76c1c`. Review did not include the full wrapper, state catalog, Store commit conflict semantics or complete eligibility and recovery sources. No tests ran.
 
@@ -66,6 +66,6 @@ All three R1 blockers were resolved in the plan. No new blockers were identified
 
 **Accepted non-blocking implementation advice.** Without ready identity, keep pid/pgid in the private receipt only. Never populate `Operation.process` with incomplete identity. Pin explicit child-creation failure evidence in tests, such as a synchronous spawn failure proving no child was created, or an absent child.pid together with a confirmed spawn failure such as ENOENT. Neither an error nor a missing PID alone suffices. Observe wrapper termination at exit. Pipes awaiting close must not turn an observed exit into a start timeout. Neither event alone proves group shutdown.
 
-**Pending implementation evidence.** Check that late or duplicate readiness adds no RUNNING revisions or duplicate results. Exercise ESRCH, EPERM, a surviving group, missing trusted PID, same-revision contention and crashes around commit. Verify C8b parent blocking, B8a condition mutations, B8b EFFECTS refusal without approval, separate Linux and macOS results and I8 read-only historical replay. Independent implementation review and CI remain outstanding.
+**Checks pending at R2.** See the linked package records for subsequent evidence. Check that late or duplicate readiness adds no RUNNING revisions or duplicate results. Exercise ESRCH, EPERM, a surviving group, missing trusted PID, same-revision contention and crashes around commit. Verify C8b parent blocking, B8a condition mutations, B8b EFFECTS refusal without approval, separate Linux and macOS results and I8 read-only historical replay. Independent implementation review and CI remain outstanding.
 
 Implementation follows Master's authorization. Append bilingual review dispositions and build evidence in `evidence/issue125-integration/` with reciprocal links. Retain first failures, private originals and per-attempt digests. Share sanitized receipts only. After scheduler acceptance, submit both exact candidate commits for independent implementation review. Track Verify on Core Linux and macOS, PR CI, Master's final decision and merge authorization, post-merge CI and issue closure separately. False settlement, duplicate effects, evidence corruption or identity drift revoke candidate eligibility. Stop isolated facilities and retain the domain. Roll back only this round's code and pins as a pair to the preceding verified versions. Keep unresolved and manual outcomes intact with no data edits or redispatch.

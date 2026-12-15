@@ -182,7 +182,7 @@ The action preserves the original call and receipts and journals the owner's dec
 | `MAINTENANCE_OWNER_REQUIRED` | Check the local owner identity and data domain from `GET /api/v1/core` |
 | `MODEL_CALL_CONFLICT` / `MAINTENANCE_REQUEST_CONFLICT` | Refresh the work status, call revision, request digest, and existing resolution receipt. Reuse the original `request_id` and body when retrying the same command |
 | `RECOVERY_BLOCKED` | Check the checkpoint, ModelCall, and tool receipts. Resolve any unknown call outcome before resuming with `POST /api/v1/session/resume` |
-| `RESULT_UNKNOWN` | Run `verify-write` for file writes or `resolve` based on evidence for other effects; settle once the process stops |
+| `RESULT_UNKNOWN` | Check each operation and process. Use evidence to `verify-write` a file or `resolve` an effect only for unknown operations. If only `UNCONFIRMED` remains, retain the block and stop notice. Effect resolution cannot establish shutdown. A token alone has no manual release path. |
 | Settings `BLOCKED` | Retry with the runtime config matching the pending application or restore the draft |
 | `RESYNC_REQUIRED` | Fetch a fresh `sync/cursor`, reload resources, and reconcile in-flight commands by original `request_id` |
 | `SECRET_UNAVAILABLE` / Push `FAILED` | Check `push-secrets/` permissions and JSON format (or env vars) and inspect dispatch attempts |
