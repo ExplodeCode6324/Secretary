@@ -1,3 +1,4 @@
+import { readHardTool } from "./hard-tool-result.ts";
 import { acceptanceChecksTool } from "./acceptance-checks.ts";
 import { fieldContext } from "./memory-field-corrections.ts";
 import {
@@ -200,10 +201,21 @@ export function tools(
                 "main.tool.result",
                 key,
               );
-              if (previous)
+              if (previous) {
+                // A cached page is not an enduring source grant.
+                if (t.name === "memory_read") {
+                  const page = args as { source: string; event_id?: string };
+                  if (page.source === "tool_result") {
+                    const saved =
+                      page.event_id && this.store.eventById(page.event_id);
+                    if (!saved) throw Error("MEMORY_CONTINUATION_NOT_FOUND");
+                    readHardTool(this.store, this.sessionID, saved);
+                  }
+                }
                 return this.store.read<{ result: ReturnType<typeof result> }>(
                   previous.payload,
                 ).result;
+              }
               const value = await activitiesFor(this.store).tool(
                 "tool:" + hash(key),
                 {
@@ -712,55 +724,60 @@ export function tools(
             event.scope.session_id !== this.sessionID
           )
             throw Error("MEMORY_CONTINUATION_NOT_FOUND");
+          const hard = readHardTool(this.store, this.sessionID, event);
           const saved = this.store.read<{
             ref: import("./contracts.ts").ObjectRef;
             sources?: SourceRef[];
             external_event_id?: string;
             execution_id?: string;
           }>(event.payload);
-          if (saved.execution_id) {
-            const execution = this.store.get<Execution>(
-              "Execution",
-              saved.execution_id,
-            );
-            if (execution.retention_state === "RETIRED")
-              throw Error("MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: retired");
-            assertMatterScope(this.store, this.sessionID, scopeOf(execution));
-          }
-          const currentSources = [];
-          for (const ref of saved.sources ?? []) {
-            const current = readSource(this.store, ref, 0, 1);
-            if (ref.source === "log" && ref.id === saved.external_event_id) {
+          const currentSources = hard?.sources ?? [];
+          if (!hard) {
+            if (saved.execution_id) {
+              const execution = this.store.get<Execution>(
+                "Execution",
+                saved.execution_id,
+              );
+              if (execution.retention_state === "RETIRED")
+                throw Error("MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: retired");
+              assertMatterScope(this.store, this.sessionID, scopeOf(execution));
+            }
+            for (const ref of saved.sources ?? []) {
+              const current = readSource(this.store, ref, 0, 1);
+              if (ref.source === "log" && ref.id === saved.external_event_id) {
+                if (
+                  current.provenance !== "EXTERNAL" ||
+                  !current.scope ||
+                  current.body === undefined
+                )
+                  throw Error(
+                    "MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: " + current.status,
+                  );
+                assertMatterScope(this.store, this.sessionID, current.scope);
+              }
+              currentSources.push({
+                ref: current.ref,
+                status: current.status,
+                current: current.current,
+              });
               if (
-                current.provenance !== "EXTERNAL" ||
-                !current.scope ||
-                current.body === undefined
+                [
+                  "withdrawn",
+                  "retired",
+                  "missing_cas",
+                  "corrupt_cas",
+                  "missing_event",
+                  "missing_fact",
+                ].includes(current.status)
               )
                 throw Error(
                   "MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: " + current.status,
                 );
-              assertMatterScope(this.store, this.sessionID, current.scope);
             }
-            currentSources.push({
-              ref: current.ref,
-              status: current.status,
-              current: current.current,
-            });
-            if (
-              [
-                "withdrawn",
-                "retired",
-                "missing_cas",
-                "corrupt_cas",
-                "missing_event",
-                "missing_fact",
-              ].includes(current.status)
-            )
-              throw Error(
-                "MEMORY_CONTINUATION_SOURCE_UNAVAILABLE: " + current.status,
-              );
           }
-          const body = Array.from(this.store.bytes(saved.ref).toString());
+          const body = Array.from(
+            hard?.body ?? this.store.bytes(saved.ref).toString(),
+          );
           const offset = args.offset ?? 0,
             length = args.length ?? 2000;
           return bounded(
