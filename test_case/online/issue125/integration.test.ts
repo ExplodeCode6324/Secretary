@@ -1028,6 +1028,7 @@ function coldFixture(
     chain,
     // Synthetic receipt index only. No storage mutations or crop jobs.
     history: [],
+    frames: [],
     changes: (type: string) => (type === "Consciousness" ? states : []),
     latest: () => input,
     get: (r: Entry) => r,
