@@ -877,7 +877,6 @@ export class Authorization {
     );
     if (
       parent.owner_epoch !== this.store.epoch ||
-      parent.id !== input.scope.execution_id ||
       parent.task_id !== input.scope.task_id
     )
       throw Error("STALE_SHELL_OPERATION");

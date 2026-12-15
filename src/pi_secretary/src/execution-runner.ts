@@ -95,12 +95,16 @@ export function setState(
     if (terminal(e)) return;
     state = e.state;
   }
-  const updated = revise(e, {
+  const changes = {
     ...patch,
     ...(unknownIDs ? { unknown_operation_ids: unknownIDs } : {}),
     state,
     owner_epoch: this.store.epoch,
-  });
+  };
+  const updated =
+    effects && isDeepStrictEqual(e, { ...e, ...changes })
+      ? e
+      : revise(e, changes);
   const notification = effects?.blocked
     ? taskFeedback(
         this.store,
@@ -117,10 +121,11 @@ export function setState(
           }),
       )
     : undefined;
-  this.store.commit([
-    updated,
-    ...(notification?.fresh ? [notification.record] : []),
-  ]);
+  if (updated !== e || notification?.fresh)
+    this.store.commit([
+      ...(updated === e ? [] : [updated]),
+      ...(notification?.fresh ? [notification.record] : []),
+    ]);
   for (const op of effects?.processes ?? [])
     if (!op.process || op.process.state === "UNCONFIRMED")
       this.processNotice(op);
@@ -139,14 +144,19 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
     this.store.get<TaskPlan>("TaskPlan", current.task_id).state !== "ACTIVE"
   )
     return;
-  if (current.state === "WAIT_AUTH") {
-    const effects = executionEffects(this.store, eid);
-    if (effects.blocked) {
-      this.setState(eid, "RESULT_UNKNOWN");
-      return;
-    }
-    if (effects.operations.some((o) => o.state === "WAIT_AUTH")) return;
+  const effects = executionEffects(this.store, eid);
+  if (effects.blocked) {
+    // READY has no direct transition to RESULT_UNKNOWN. Acquire only the
+    // scheduler slot. No Dispatch, attempt, model request or effect is issued.
+    if (current.state === "READY") this.setState(eid, "DISPATCHING");
+    this.setState(eid, "RESULT_UNKNOWN");
+    return;
   }
+  if (
+    current.state === "WAIT_AUTH" &&
+    effects.operations.some((o) => o.state === "WAIT_AUTH")
+  )
+    return;
   // Final Scope recheck before dispatch. The decision and its recorded basis
   // come from the same prerequisite gate ready() uses, so a denial between
   // readiness and dispatch still prevents effects and a stable denial does not

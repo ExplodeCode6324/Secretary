@@ -295,6 +295,23 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
         );
         const replay = (current: Operation) => {
           const receipt = taskReceipt(this.store, current);
+          // A proved guidance stop is a control response. Only its recorded
+          // supersession can justify returning the same non-error projection.
+          if (
+            current.state === "FAILED" &&
+            current.effect === "NOT_APPLIED" &&
+            receipt?.guidance_deferred === true &&
+            receipt.not_started === true &&
+            receipt.error === "GUIDANCE_DEFERRED" &&
+            guidanceFor(this.store).isRetired(current)
+          ) {
+            const { error: _, ...deferred } = receipt;
+            return jsonTool(
+              { ...deferred, operation_id: current.id },
+              this.store.get<Execution>("Execution", e.id).state ===
+                "RESULT_UNKNOWN",
+            );
+          }
           if (current.state !== "SUCCEEDED" || current.effect !== "APPLIED") {
             // Pi marks thrown tools isError. Keep the same error and operation
             // on a repeat, including a pre-approval tool-cache hit.
@@ -338,10 +355,7 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           throw error;
         }
         const current = this.store.get<Operation>("Operation", op.id);
-        if (
-          current.state === "RESULT_UNKNOWN" ||
-          (current.state === "FAILED" && !("guidance_deferred" in result))
-        )
+        if (current.state === "RESULT_UNKNOWN" || current.state === "FAILED")
           return replay(current);
         return jsonTool(
           { ...result, operation_id: op.id },

@@ -277,6 +277,7 @@ testPostgres(
     assert.equal(first(again).result_id, e.result_id);
     assert.equal(calls, 20);
     assert.equal(feedback(again, "UNKNOWN").length, 0);
+    await again.close();
   },
 );
 
@@ -762,3 +763,172 @@ for (const cause of ["guidance", "execution-read"]) {
     },
   );
 }
+
+test("Review: deferred shell replay after reopening preserves the original guidance result", async (t) => {
+  let calls = 0;
+  let guidanceID = "";
+  const { app, reopen } = await scenario(t, (model) => {
+    calls++;
+    if (calls === 1 || calls === 3)
+      return replyStream([bash("deferred")], model);
+    if (calls === 2)
+      return replyStream(
+        [
+          {
+            type: "toolCall",
+            id: "adopt",
+            name: "guidance_receipt",
+            arguments: {
+              items: [
+                {
+                  guidance_id: guidanceID,
+                  outcome: "ADOPTED",
+                  explanation: "Do not launch",
+                  effective_requirements: "Read receipts only",
+                  conflicts_with: [],
+                  resolution_refs: [],
+                },
+              ],
+            },
+          },
+          {
+            type: "toolCall",
+            id: "ask",
+            name: "request_decision",
+            arguments: { question: "Read receipt?", kind: "INFO_REQUIRED" },
+          },
+        ],
+        model,
+      );
+    return replyStream([{ type: "text", text: "Read complete" }], model);
+  });
+  const { store } = app;
+  const commit = store.commit.bind(store);
+  store.commit = (records, ...rest) => {
+    commit(records, ...rest);
+    if (
+      !guidanceID &&
+      records.some(
+        (r) => r.record_type === "Operation" && r.process?.state === "STARTING",
+      )
+    ) {
+      queueMicrotask(() => {
+        const e = first(app);
+        const api = new ApplicationService(app);
+        api.command(api.principal, "executions/" + e.id + "/guidance", {
+          request_id: id(),
+          task_id: e.task_id,
+          text: "Read receipts only. Do not launch the command.",
+        });
+        guidanceID = guidanceFor(store).list(e.id)[0].id;
+      });
+    }
+  };
+  app.scheduler.propose(
+    "Inspect an interrupted command",
+    id(),
+    app.host.sessionID,
+  );
+  await tick(app);
+  const e = first(app);
+  assert.equal(e.state, "WAIT_DECISION");
+  const [op] = ops(app);
+  assert.equal(op.effect, "NOT_APPLIED");
+  assert(guidanceFor(store).isRetired(op));
+  const again = await reopen();
+  again.scheduler.answer(e.waiting_request_ids[0], "Read receipt only");
+  await tick(again);
+  const replies = toolMessages(again).filter((m) => m.toolName === "bash");
+  assert.equal(replies.length, 2);
+  assert.equal(JSON.parse(replies[0].content[0].text).guidance_deferred, true);
+  assert(replies.every((m) => m.isError === false));
+  assert.deepEqual(replies[1].content, replies[0].content);
+  assert.deepEqual(ops(again), [op]);
+  assert.equal(again.store.events("operation.dispatched").length, 1);
+  assert(!fs.existsSync(path.join(again.scheduler.rootFor(e), "marker")));
+  noPrivateEvidence(again);
+});
+
+test("Review: repeated checks preserve legacy wait revision, answered READY blocks before a missing directory check", async (t) => {
+  let calls = 0;
+  const { app } = await scenario(t, (model) =>
+    replyStream(
+      [
+        ++calls === 1
+          ? bash("early")
+          : {
+              type: "toolCall",
+              id: "ask",
+              name: "request_decision",
+              arguments: { question: "Proceed?", kind: "INFO_REQUIRED" },
+            },
+      ],
+      model,
+    ),
+  );
+  earlyExit(t);
+  const root = directory(t);
+  const scope = app.scheduler.scopes.save({
+    name: "Legacy",
+    kind: "DIRECTORY",
+    root_path: root,
+  });
+  app.scheduler.propose("Legacy hold", id(), app.host.sessionID, {
+    scopeID: scope.id,
+  });
+  await tick(app);
+  const e = first(app);
+  assert.equal(e.state, "WAIT_DECISION");
+  const [op] = ops(app);
+  app.store.commit([
+    revise(op, { process: { ...op.process!, state: "UNCONFIRMED" } }),
+  ]);
+  await app.scheduler["recoverProcesses"]();
+  const hold = first(app);
+  await app.scheduler["recoverProcesses"]();
+  assert.equal(first(app).revision, hold.revision);
+  assert.equal(feedback(app, "UNKNOWN").length, 1);
+  assert.equal(notifications(app).length, 1);
+  fs.rmdirSync(root);
+  app.scheduler.answer(e.waiting_request_ids[0], "Proceed");
+  assert.equal(first(app).state, "READY");
+  const dispatchCount = app.store.all("Dispatch").length;
+  await app.scheduler.run(e.id);
+  assert.equal(app.store.all("Dispatch").length, dispatchCount);
+  assert.equal(first(app).state, "RESULT_UNKNOWN");
+  assert.deepEqual(first(app).unknown_operation_ids, []);
+  assert.equal(app.store.events("operation.dispatched").length, 1);
+  assert.equal(calls, 2);
+});
+
+test("Review: detached scheduler reports journal loss safely while idle retains the failure", async (t) => {
+  const { app } = await approved(t);
+  const { store } = app;
+  const log = t.mock.method(console, "error", () => {});
+  const commit = store.commit.bind(store);
+  const failure = "private journal failure";
+  store.commit = (records, events, ...rest) => {
+    if (events?.some((event) => event.event_type === "operation.result"))
+      t.mock.method(
+        store["owner"],
+        "append",
+        () => {
+          throw Error(failure);
+        },
+        { times: 1 },
+      );
+    return commit(records, events, ...rest);
+  };
+  app.scheduler.tick();
+  await assert.rejects(app.scheduler.idle(), { message: failure });
+  await delay(20);
+  assert.equal(store.writable, false);
+  assert.equal(ops(app)[0].state, "DISPATCHED");
+  assert.equal(store.events("operation.result").length, 0);
+  assert.equal(first(app).result_id, null);
+  assert.equal(log.mock.callCount(), 1);
+  assert.deepEqual(log.mock.calls[0].arguments, [
+    "scheduler.worker_failed",
+    { error_digest: hash(failure) },
+  ]);
+});
