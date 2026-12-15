@@ -733,7 +733,10 @@ export function readHardTool(
           saved.ref.path === "objects/" + saved.ref.sha256 &&
           !frame.mutations.length &&
           frame.log_records.length === 1 &&
-          ((fields === "execution_id,ref" && !!saved.execution_id) ||
+          ((!!saved.execution_id &&
+            (fields === "execution_id,ref" ||
+              (fields === "execution_id,external_event_id,ref" &&
+                !!saved.external_event_id))) ||
             (Array.isArray(saved.sources) &&
               (fields === "ref,sources" ||
                 (fields === "external_event_id,ref,sources" &&

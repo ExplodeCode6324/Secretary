@@ -115,6 +115,22 @@ type ResultOrigin =
   | { execution_id: string }
   | { source: "tool_result"; event_id: string; offset: number; length: number };
 
+// Both cache reuse and missing-result recovery can expose a previously
+// authorized page. Neither may reissue the tool to regain authorization.
+export function revalidateToolRead(
+  store: HostContext["store"],
+  sessionID: string,
+  name: string,
+  args: unknown,
+): void {
+  if (name !== "memory_read") return;
+  const page = args as { source?: string; event_id?: string } | undefined;
+  if (page?.source !== "tool_result") return;
+  const saved = page.event_id && store.eventById(page.event_id);
+  if (!saved) throw Error("MEMORY_CONTINUATION_NOT_FOUND");
+  readHardTool(store, sessionID, saved);
+}
+
 export function tools(
   this: MainToolsContext,
   loopID: string,
@@ -202,16 +218,7 @@ export function tools(
                 key,
               );
               if (previous) {
-                // A cached page is not an enduring source grant.
-                if (t.name === "memory_read") {
-                  const page = args as { source: string; event_id?: string };
-                  if (page.source === "tool_result") {
-                    const saved =
-                      page.event_id && this.store.eventById(page.event_id);
-                    if (!saved) throw Error("MEMORY_CONTINUATION_NOT_FOUND");
-                    readHardTool(this.store, this.sessionID, saved);
-                  }
-                }
+                revalidateToolRead(this.store, this.sessionID, t.name, args);
                 return this.store.read<{ result: ReturnType<typeof result> }>(
                   previous.payload,
                 ).result;
