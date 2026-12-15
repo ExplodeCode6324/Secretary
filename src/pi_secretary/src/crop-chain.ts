@@ -1,7 +1,9 @@
+import { activationNotice } from "./settings-notice.ts";
 import { isDeepStrictEqual as equal } from "node:util";
 import { hash, type Store, type Stored } from "./store.ts";
 import type {
   Session,
+  CompactionJob,
   Consciousness,
   Context,
   MainPromptSnapshot,
@@ -260,9 +262,14 @@ function resetSettings(
     context.settings_application_id === id &&
       context.consciousness_revision === cs.revision &&
       raw[0]?.role === "system" &&
+      after.get<MainPromptSnapshot>("MainPromptSnapshot", context.loop_id)
+        .system_message.sha256 === hash(JSON.stringify(raw[0])) &&
       raw[1]?.role === "user" &&
-      typeof raw[1].content === "string" &&
-      raw[1].content.startsWith("Settings activation record ") &&
+      sameBytes(raw[1], {
+        role: "user",
+        timestamp: raw[1].timestamp,
+        content: activationNotice(id, source.changes),
+      }) &&
       isVerifiedMemoryHeader(after, raw.at(-1)) &&
       sameBytes(raw.slice(2, -1), applyInputProjection(after, cs, retained)),
   );
@@ -273,6 +280,7 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
   let bySession = cache.get(store);
   if (!bySession) cache.set(store, (bySession = new Map()));
   const anchor = bySession.get(sessionID);
+  requireCrop(!anchor?.state.cs || anchor.state.cs.id === csID);
   let state: Chain = anchor?.state ?? { attached: false, tracked: false };
   if (anchor)
     requireCrop(
@@ -291,7 +299,12 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
         m.object_id === state.cs?.context_compaction?.job_id,
     );
     requireCrop(!job);
-    if (!session && !cs) continue;
+    const outcome = frame.log_records.find(
+      (e) =>
+        e.event_type === "context.hard_limit" &&
+        e.scope.session_id === sessionID,
+    );
+    if (!session && !cs && !outcome) continue;
     const next: Chain = {
       ...state,
       session: session ?? state.session,
@@ -311,6 +324,22 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
       cs && cs.settings_application_id !== state.cs?.settings_application_id;
     const moved =
       session && session.last_context_id !== state.session?.last_context_id;
+    if (outcome && !newMap) {
+      requireCrop(!moved && !changedOwner && !cs);
+      const boundary = atPublication(store, i);
+      const records = frame.mutations
+        .filter((m) => m.object_type === "CompactionJob")
+        .map((m) => store.read<CompactionJob>(m.snapshot));
+      validatePublication(
+        store,
+        boundary,
+        ownerAt(boundary, state),
+        records,
+        frame.log_records,
+        frame.sequence,
+        rules,
+      );
+    }
     if (newMap && cs.context_compaction) {
       requireCrop(!moved && !changedOwner);
       const boundary = atPublication(store, i);

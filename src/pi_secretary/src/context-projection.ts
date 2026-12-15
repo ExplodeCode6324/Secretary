@@ -520,21 +520,20 @@ export function verifyCropPublication(
 export function projectContext(args: ProjectContextArgs): AgentMessage[] {
   const { store, sessionID, consciousness, messages, layout } = args;
   const index = headerIndex(store, sessionID, consciousness, layout);
-  const at = layout?.protectedFromIndex ?? messages.length;
+  const owner = verifiedOwner(store, consciousness, rules);
+  const checkpoint = owner?.checkpoint;
+  const boundary =
+    checkpoint && owner.session.active_loop_id === checkpoint.loop_id
+      ? checkpoint.protected_from_index
+      : checkpoint?.messages.length;
+  const at = layout?.protectedFromIndex ?? boundary ?? messages.length;
   if (at !== clampIndex(at, messages.length))
     throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
   const prefix = messages.slice(0, at);
   if (layout) checkHistoryTools(prefix);
-  const owner = verifiedOwner(store, consciousness, rules);
-  if (owner) {
-    const { session, checkpoint } = owner;
-    const active =
-      session.active_loop_id && session.active_loop_id === checkpoint.loop_id;
-    const expected = active
-      ? checkpoint.protected_from_index
-      : checkpoint.messages.length;
+  if (checkpoint) {
     requireCrop(
-      expected === at &&
+      boundary === at &&
         checkpoint.messages
           .slice(0, at)
           .every(

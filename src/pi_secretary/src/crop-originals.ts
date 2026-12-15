@@ -87,20 +87,64 @@ export function historicalOriginals(
     const key = tagged(m) ?? (m.role === "assistant" ? replyKey(m) : undefined);
     if (key) index(residents, key, m);
   }
-  for (const frame of store.projectionFrames)
-    for (const event of frame.log_records) {
-      if (event.scope.session_id !== sessionID) continue;
-      if (event.event_type === "input.handled") {
-        for (const id of store.read<{ inputs: string[] }>(event.payload).inputs)
-          index(handled, id, { event, frame });
-      } else if (event.event_type === "main.message") {
-        const m = store.read<AgentMessage>(event.payload);
-        const id = tagged(m);
-        if (id) index(inputs, id, { event, frame });
-        if (m.role === "assistant" && m.stopReason === "stop")
-          index(replies, replyKey(m), { event, frame });
+  const owners = new Map<string, Frame>();
+  let owner: Frame | undefined;
+  // Missing message bytes could hide a duplicate. They disable selection
+  // instead of making the remaining matching event appear unique.
+  try {
+    for (const frame of store.projectionFrames) {
+      if (
+        frame.mutations.some(
+          (m) => m.object_type === "Session" && m.object_id === sessionID,
+        )
+      )
+        owner = frame;
+      for (const event of frame.log_records) {
+        if (event.scope.session_id !== sessionID) continue;
+        if (event.event_type === "input.handled") {
+          for (const id of store.read<{ inputs: string[] }>(event.payload)
+            .inputs)
+            index(handled, id, { event, frame });
+        } else if (event.event_type === "main.message") {
+          const m = store.read<AgentMessage>(event.payload);
+          const id = tagged(m);
+          if (id) {
+            index(inputs, id, { event, frame });
+            if (owner) owners.set(event.event_id, owner);
+          }
+          if (m.role === "assistant" && m.stopReason === "stop")
+            index(replies, replyKey(m), { event, frame });
+        }
       }
     }
+  } catch {
+    return (_message: AgentMessage): Original | undefined => undefined;
+  }
+
+  function inputPosition(input: Input, message: OperationLogRecord) {
+    const frame = owners.get(message.event_id);
+    const ref = frame?.mutations.find(
+      (m) => m.object_type === "Session" && m.object_id === sessionID,
+    );
+    if (!ref) return false;
+    const owner = store.read<Session>(ref.snapshot);
+    if (!owner.last_context_id || owner.active_loop_id !== input.loop_id)
+      return false;
+    const c = store.get<Context>("Context", owner.last_context_id);
+    const index = owner.claimed_input_ids.indexOf(input.id);
+    return (
+      index >= 0 &&
+      c.revision === 1 &&
+      c.purpose === "MAIN" &&
+      c.capture_kind === "CHECKPOINT" &&
+      c.session_id === sessionID &&
+      c.loop_id === input.loop_id &&
+      c.protected_from_index !== undefined &&
+      JSON.stringify(c.input_ids) === JSON.stringify(owner.claimed_input_ids) &&
+      c.messages[c.protected_from_index + 1 + index]?.content.sha256 ===
+        message.payload.sha256
+    );
+  }
 
   function finish(input: Input, message: OperationLogRecord) {
     const done = only(handled.get(input.id));
@@ -169,6 +213,7 @@ export function historicalOriginals(
       !main(entry.event, sessionID) ||
       entry.event.sequence <= event.sequence ||
       entry.event.payload.sha256 !== hash(JSON.stringify(message)) ||
+      !inputPosition(input, entry.event) ||
       !finish(input, entry.event)
     )
       return;

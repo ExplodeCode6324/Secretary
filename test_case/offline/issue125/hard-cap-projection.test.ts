@@ -1,0 +1,397 @@
+import test from "node:test";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import type { App } from "../../../src/pi_secretary/src/app.ts";
+import type {
+  CompactionJob,
+  Context,
+  Consciousness,
+} from "../../../src/pi_secretary/src/contracts.ts";
+import {
+  fixtureModel,
+  type AgentMessage,
+} from "../../../src/pi_secretary/src/model.ts";
+import { base, revise, hash, id } from "../../../src/pi_secretary/src/store.ts";
+import { putEvidence } from "../../../src/pi_secretary/src/evidence.ts";
+import { requestBudget } from "../../../src/pi_secretary/src/budget.ts";
+import { historicalOriginals } from "../../../src/pi_secretary/src/crop-originals.ts";
+import { readLogSource } from "../../../src/pi_secretary/src/memory-sources.ts";
+import {
+  buildHardCap,
+  projectContext,
+  verifyCropPublication,
+  workingMemoryMessage,
+} from "../../../src/pi_secretary/src/context-projection.ts";
+import {
+  countStream,
+  memory,
+  textReply,
+  withApp,
+} from "../issue147/helpers/regression-harness.ts";
+
+const model = { ...fixtureModel, contextWindow: 400000 };
+const large = "retained-input-".repeat(1100);
+const stream = () =>
+  countStream({
+    main: (_c, n) => textReply("answer-" + n + "-" + "A".repeat(5500)),
+  }).stream;
+async function fill(app: App) {
+  const { host } = app;
+  for (let i = 0; i < 3; i++) {
+    host.accept(large);
+    await host.drain();
+    assert.equal(host.session.state, "IDLE", host.session.recovery_error ?? "");
+  }
+}
+
+function args(app: App, contextWindow: number) {
+  const { host, store } = app;
+  const checkpoint = store.get<Context>(
+    "Context",
+    host.session.last_context_id!,
+  );
+  const messages = store.read<AgentMessage[]>(checkpoint.raw_context);
+  const consciousness = memory(app);
+  return {
+    store,
+    sessionID: host.sessionID,
+    consciousness,
+    messages,
+    protectedFromIndex: messages.length,
+    replacementHeader: workingMemoryMessage(revise(consciousness, {}), store),
+    model: { ...model, contextWindow },
+    searchReady: true,
+    indexedSequence: store.sequence,
+  };
+}
+
+// Exercise the real Store, model.context, Input and main.message frames, then
+// drive only the selector and its exact publication boundary with local data.
+function staged(app: App, contextWindow: number) {
+  const { store, host } = app;
+  const session_id = host.sessionID;
+  const scope = { session_id, task_id: null, execution_id: null };
+  const before = args(app, contextWindow);
+  const binding = {
+    version: 1,
+    mode: "HARD_CAP",
+    session_id,
+    source_context_id: host.session.last_context_id,
+    loop_id: null,
+    protected_from_index: before.messages.length,
+  };
+  const intent = store.event(
+    "context.hard_limit_intent",
+    {
+      ...binding,
+      considered_journal_sequence: store.sequence,
+      journal_digest: store.digest,
+      before: requestBudget(before.model, host.previewContext()),
+    },
+    scope,
+  );
+  store.commit([], [intent]);
+  const input = args(app, contextWindow);
+  const cs = input.consciousness;
+  const predicted = revise(cs, {});
+  const candidate = buildHardCap({
+    ...input,
+    replacementHeader: workingMemoryMessage(predicted, store),
+  });
+  const job: CompactionJob = {
+    schema_version: 1,
+    record_type: "CompactionJob",
+    ...base(),
+    state: "COMMITTED",
+    session_id,
+    base_revision: cs.revision,
+    source_refs: [putEvidence(store, candidate.source)],
+    source_event_ids: [],
+    covered_event_ids: [],
+    candidate_ref: putEvidence(store, candidate.replacement),
+    validation_errors: [],
+    mode: "CONTEXT_COMPACTION",
+    policy_id: candidate.before.policy_id,
+    source_end_sequence: cs.covered_event_sequence ?? 0,
+    target_reached: candidate.targetReached,
+  };
+  const updated = {
+    ...predicted,
+    context_compaction: {
+      job_id: job.id,
+      source_ref: job.source_refs[0],
+      messages_ref: job.candidate_ref!,
+      source_end_sequence: job.source_end_sequence!,
+    },
+  };
+  const reached = candidate.after.estimated_tokens <= candidate.capTokens;
+  const outcome = {
+    ...binding,
+    intent_event_id: intent.event_id,
+    considered_journal_sequence: store.sequence,
+    journal_digest: store.digest,
+    indexed_sequence: store.sequence,
+    before: candidate.before,
+    after: candidate.after,
+    cap_tokens: candidate.capTokens,
+    target_reached: candidate.targetReached,
+    hard_limit_reached: reached,
+    result: reached ? "REACHED" : "UNATTAINED",
+    reasons: candidate.reasons,
+    hard_inputs: candidate.hard_inputs,
+    reply_event_ids: candidate.reply_event_ids,
+    continuation_event_ids: candidate.continuation_event_ids,
+    job_id: job.id,
+  };
+  const emit = (patch = {}) =>
+    store.event("context.hard_limit", { ...outcome, ...patch }, scope);
+  return {
+    job,
+    updated,
+    candidate,
+    emit,
+    input,
+    commit: () => {
+      assert(candidate.changed);
+      const events = [...candidate.continuations, emit()];
+      verifyCropPublication(store, [job, updated], events, candidate.plans);
+      store.commit([job, updated], events);
+      const view = host.previewContext();
+      assert.deepEqual(view, candidate.projected);
+      assert.deepEqual(requestBudget(input.model, view), candidate.after);
+      assert.equal(memory(app).last_job_id, cs.last_job_id);
+      assert.deepEqual(
+        memory(app).input_projection_ref,
+        cs.input_projection_ref,
+      );
+      return view;
+    },
+  };
+}
+
+test("P13 projection uses unique original events, not identical text or tags", () =>
+  withApp(
+    "p13-id-",
+    stream(),
+    async ({ app }) => {
+      await fill(app);
+      const { host, store } = app;
+      const view = host.previewContext();
+      const proof = historicalOriginals(store, host.sessionID, view);
+      const messages = view.filter((m) => "secretary_input" in m);
+      const replies = view.filter((m) => m.role === "assistant");
+      const ids = messages.map((m) => proof(m));
+      assert.equal(messages.length, 3);
+      assert.equal(replies.length, 3);
+      assert.equal(
+        new Set(ids.map((v) => v && "input" in v && v.input.input_id)).size,
+        3,
+      );
+      assert(replies.every((m) => proof(m)));
+      for (const match of ids) {
+        assert(match && "input" in match);
+        assert.equal(
+          readLogSource(store, match.input.accepted_event_id, 30, 77).body,
+          large.slice(30, 107),
+        );
+      }
+      const duplicates = historicalOriginals(store, host.sessionID, [
+        ...view,
+        messages[0],
+        replies[0],
+      ]);
+      assert.equal(duplicates(messages[0]), undefined);
+      assert.equal(duplicates(replies[0]), undefined);
+      assert.equal(proof({ ...messages[1], timestamp: 0 }), undefined);
+      assert.equal(proof({ ...replies[0], timestamp: 0 }), undefined);
+      assert.equal(
+        historicalOriginals(store, id(), view)(messages[0]),
+        undefined,
+      );
+      const input = args(app, 78000);
+      assert.equal(
+        buildHardCap({ ...input, indexedSequence: store.sequence - 1 }).changed,
+        false,
+      );
+      assert.equal(
+        buildHardCap({ ...input, searchReady: false, indexedSequence: null })
+          .changed,
+        false,
+      );
+      assert(buildHardCap(input).changed);
+      const accepted = store.inputAcceptedEventIDs(
+        (messages[0] as unknown as { secretary_input: { input_id: string } })
+          .secretary_input.input_id,
+      )[0];
+      const ref = store.eventById(accepted)!.payload;
+      const file = path.join(store.dir, ref.path);
+      const original = readFileSync(file);
+      try {
+        unlinkSync(file);
+        assert.equal(proof(messages[0]), undefined);
+        writeFileSync(file, "broken", { mode: 0o600 });
+        assert.equal(proof(messages[0]), undefined);
+      } finally {
+        writeFileSync(file, original, { mode: 0o600 });
+      }
+      assert(proof(messages[0]));
+    },
+    { model },
+  ));
+
+test("P13 projection composes two cuts, restarts and a new materialized loop", () =>
+  withApp(
+    "p13-append-",
+    stream(),
+    async (f) => {
+      await fill(f.app);
+      const first = staged(f.app, 200000);
+      const one = first.commit();
+      const appended = {
+        role: "user" as const,
+        timestamp: 1,
+        content: "later protected message",
+      };
+      assert.deepEqual(
+        projectContext({
+          ...first.input,
+          consciousness: memory(f.app),
+          messages: [...first.input.messages, appended],
+        }),
+        [...one, appended],
+      );
+      assert(
+        first.candidate.hard_inputs.length > 0 &&
+          first.candidate.hard_inputs.length < 3,
+      );
+      assert.deepEqual((await f.restart()).host.previewContext(), one);
+      const second = staged(f.app, 78000);
+      const two = second.commit();
+      assert(two.length < one.length);
+      assert.deepEqual((await f.restart()).host.previewContext(), two);
+      const { host } = f.app;
+      const visible = () =>
+        host.previewContext().filter((m) => "secretary_input" in m);
+      const prior = visible();
+      host.accept("fresh input");
+      await host.drain();
+      assert.equal(
+        host.session.state,
+        "IDLE",
+        host.session.recovery_error ?? "",
+      );
+      assert.deepEqual(visible().slice(0, -1), prior);
+      const next = host.previewContext();
+      assert.deepEqual((await f.restart()).host.previewContext(), next);
+    },
+    { model },
+  ));
+
+test("P13 projection rejects unbound removals, stale checkpoints and forged ancestry", () =>
+  withApp(
+    "p13-corrupt-",
+    stream(),
+    async ({ app }) => {
+      await fill(app);
+      const { store, host } = app;
+      const { job, updated, candidate, emit, input, commit } = staged(
+        app,
+        78000,
+      );
+      assert(candidate.hard_inputs.length);
+      const entries = candidate.hard_inputs;
+      for (const patch of [
+        { hard_inputs: [] },
+        { hard_inputs: [...entries, entries[0]] },
+        {
+          hard_inputs: [
+            { ...entries[0], body_hash: hash("wrong") },
+            ...entries.slice(1),
+          ],
+        },
+        { session_id: id() },
+        { source_context_id: id() },
+        { intent_event_id: id() },
+        { indexed_sequence: store.sequence - 1 },
+        { protected_from_index: input.messages.length - 1 },
+        { continuation_event_ids: [id()] },
+      ]) {
+        assert.throws(() =>
+          verifyCropPublication(store, [job, updated], [emit(patch)]),
+        );
+      }
+      const forged = (messages: AgentMessage[]) => {
+        const ref = putEvidence(store, messages);
+        return [
+          { ...job, candidate_ref: ref },
+          {
+            ...updated,
+            context_compaction: {
+              ...updated.context_compaction!,
+              messages_ref: ref,
+            },
+          },
+        ] as [CompactionJob, Consciousness];
+      };
+      assert.throws(() =>
+        verifyCropPublication(
+          store,
+          forged([...candidate.replacement, input.messages[1]]),
+          [emit()],
+        ),
+      );
+      assert.throws(() =>
+        verifyCropPublication(store, forged(candidate.replacement.slice(1)), [
+          emit(),
+        ]),
+      );
+      assert.throws(() => projectContext({ ...input, consciousness: updated }));
+      const earlier = store
+        .all<Context>("Context")
+        .find((c) => c.purpose === "MAIN" && c.capture_kind === "CHECKPOINT")!;
+      commit();
+      assert.throws(() =>
+        projectContext({
+          ...input,
+          consciousness: memory(app),
+          messages: input.messages.slice(1),
+        }),
+      );
+      store.commit([revise(host.session, { last_context_id: earlier.id })]);
+      assert.throws(() => host.previewContext(), /CROP|CHECKPOINT/);
+    },
+    { model },
+  ));
+
+import { crop } from "../../../src/pi_secretary/src/context-assembly.ts";
+
+test("P13 projection composes an ordinary completed-reply cut with a later hard exit", () =>
+  withApp(
+    "p13-mixed-",
+    stream(),
+    async (f) => {
+      await fill(f.app);
+      const { host } = f.app;
+      await host.compact();
+      assert(memory(f.app).memory_source_ref);
+      const input = args(f.app, 83000);
+      const context = (
+        host as unknown as { context: ThisParameterType<typeof crop> }
+      ).context;
+      // Offline search is disabled. P12 ordinary compaction may still remove
+      // completely processed replies, but cannot retire a single Master input.
+      const adapter = Object.create(context, { model: { value: input.model } });
+      crop.call(adapter, input.messages, input.protectedFromIndex);
+      const first = host.previewContext();
+      assert(memory(f.app).context_compaction);
+      assert.equal(first.filter((m) => "secretary_input" in m).length, 3);
+      assert.equal(first.filter((m) => m.role === "assistant").length, 0);
+      assert.deepEqual((await f.restart()).host.previewContext(), first);
+      const hard = staged(f.app, 80000);
+      assert(hard.candidate.hard_inputs.length);
+      const second = hard.commit();
+      assert.deepEqual((await f.restart()).host.previewContext(), second);
+    },
+    { model },
+  ));
