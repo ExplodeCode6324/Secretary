@@ -1,0 +1,360 @@
+import { isDeepStrictEqual as equal } from "node:util";
+import type {
+  Session,
+  Context,
+  Consciousness,
+  CompactionJob,
+  OperationLogRecord,
+} from "./contracts.ts";
+import { attachmentTag } from "./attachment-form.ts";
+import type { AgentMessage } from "./model.ts";
+import type { Store, Stored } from "./store.ts";
+import { checkHistoryTools } from "./history-tools.ts";
+import { historicalOriginals, type HardInput } from "./crop-originals.ts";
+import {
+  validateHardTools,
+  verifyStagedTools,
+  type HardToolPlan,
+} from "./hard-tool-result.ts";
+import { capTokens } from "./context-hard-cap.ts";
+import type { RequestBudget } from "./budget.ts";
+
+export function requireCrop(value: unknown): asserts value {
+  if (!value) throw Error("CONTEXT_CROP_PROOF_MISMATCH");
+}
+export function sameBytes(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export type CropOwner = {
+  session: Session;
+  checkpoint: Context;
+  cs: Consciousness;
+  attached: boolean;
+};
+type Audit = {
+  job_id: string | null;
+  target_reached: boolean;
+  before: RequestBudget;
+  after: RequestBudget;
+};
+type HardAudit = Audit & {
+  version: number;
+  mode: string;
+  session_id: string;
+  intent_event_id: string;
+  source_context_id: string;
+  loop_id: string | null;
+  considered_journal_sequence: number;
+  journal_digest: string;
+  indexed_sequence: number | null;
+  cap_tokens: number;
+  protected_from_index: number;
+  hard_limit_reached: boolean;
+  result: string;
+  hard_inputs: HardInput[];
+  reply_event_ids: string[];
+  continuation_event_ids: string[];
+};
+function validateHard(
+  store: Store,
+  boundary: Store,
+  owner: CropOwner,
+  event: OperationLogRecord,
+  hard: HardAudit,
+  prefix: AgentMessage[],
+  replacement: AgentMessage[],
+  issued: number | HardToolPlan[],
+) {
+  const { session, checkpoint } = owner;
+  const intent = boundary.eventById(hard.intent_event_id);
+  const authorized = (e: OperationLogRecord) =>
+    e.actor === "HOST" &&
+    e.stream === "MAIN" &&
+    e.scope.session_id === session.id &&
+    e.scope.task_id === null &&
+    e.scope.execution_id === null;
+  const reached = hard.after.estimated_tokens <= capTokens(hard.after);
+  requireCrop(
+    intent &&
+      authorized(intent) &&
+      authorized(event) &&
+      intent.event_type === "context.hard_limit_intent" &&
+      hard.version === 1 &&
+      hard.mode === "HARD_CAP" &&
+      hard.session_id === session.id &&
+      hard.source_context_id === checkpoint.id &&
+      hard.loop_id === session.active_loop_id &&
+      hard.protected_from_index ===
+        (session.active_loop_id && checkpoint.loop_id === session.active_loop_id
+          ? checkpoint.protected_from_index
+          : checkpoint.messages.length) &&
+      hard.considered_journal_sequence === boundary.sequence &&
+      hard.journal_digest === boundary.digest &&
+      hard.cap_tokens === capTokens(hard.after) &&
+      hard.hard_limit_reached === reached &&
+      hard.result === (reached ? "REACHED" : "UNATTAINED"),
+  );
+  const decision = store.read<{
+    version: number;
+    mode: string;
+    considered_journal_sequence: number;
+    journal_digest: string;
+    session_id: string;
+    source_context_id: string;
+    loop_id: string | null;
+    protected_from_index: number;
+  }>(intent.payload);
+  const at = decision.considered_journal_sequence;
+  requireCrop(
+    decision.version === 1 &&
+      decision.mode === "HARD_CAP" &&
+      decision.session_id === session.id &&
+      at < boundary.sequence &&
+      store.journalDigestAt(at) === decision.journal_digest &&
+      boundary.projectionFrames[at].log_records.some(
+        (e) => e.event_id === intent.event_id,
+      ),
+  );
+  const original = store
+    .recordsAt<Session>("Session", at)
+    .find((s) => s.id === session.id);
+  const source = boundary.get<Context>("Context", decision.source_context_id);
+  requireCrop(
+    original &&
+      original.last_context_id === source.id &&
+      original.active_loop_id === decision.loop_id &&
+      source.session_id === session.id &&
+      source.capture_kind === "CHECKPOINT" &&
+      source.purpose === "MAIN" &&
+      source.revision === 1 &&
+      decision.protected_from_index ===
+        (original.active_loop_id && original.active_loop_id === source.loop_id
+          ? source.protected_from_index
+          : source.messages.length),
+  );
+  for (const e of boundary.logs) {
+    if (e.sequence <= intent.sequence || e.scope.session_id !== session.id)
+      continue;
+    requireCrop(e.event_type !== "context.hard_limit_intent");
+    if (e.event_type === "context.hard_limit") {
+      const outcome = store.read<HardAudit>(e.payload);
+      requireCrop(
+        outcome.intent_event_id === intent.event_id &&
+          outcome.result === "UNATTAINED",
+      );
+    }
+  }
+  // Pending decisions cannot be reused for a new claim. Only an authorized
+  // withdrawal or Settings activation may replace the original boundary.
+  if (
+    original.active_loop_id !== session.active_loop_id ||
+    (!session.active_loop_id && original.last_context_id !== checkpoint.id)
+  ) {
+    requireCrop(
+      !session.active_loop_id &&
+        boundary.projectionFrames
+          .slice(at + 1)
+          .some(
+            (f) =>
+              f.mutations.some(
+                (m) =>
+                  m.object_type === "Session" &&
+                  m.object_id === session.id &&
+                  store.read<Session>(m.snapshot).last_context_id ===
+                    checkpoint.id,
+              ) &&
+              (f.log_records.some(
+                (e) =>
+                  e.event_type === "input.withdrawn" &&
+                  e.scope.session_id === session.id,
+              ) ||
+                f.mutations.some(
+                  (m) =>
+                    m.object_type === "SettingsApplication" &&
+                    store.read<import("./contracts.ts").SettingsApplication>(
+                      m.snapshot,
+                    ).state === "APPLIED",
+                )),
+          ),
+    );
+  }
+  const inputs = hard.hard_inputs,
+    replies = hard.reply_event_ids,
+    tools = hard.continuation_event_ids;
+  requireCrop(
+    Array.isArray(inputs) && Array.isArray(replies) && Array.isArray(tools),
+  );
+  if (!hard.job_id) {
+    requireCrop(
+      !inputs.length &&
+        !replies.length &&
+        !tools.length &&
+        equal(hard.before, hard.after),
+    );
+    return;
+  }
+  requireCrop(
+    hard.before.estimated_tokens > capTokens(hard.before) &&
+      Number.isSafeInteger(hard.indexed_sequence) &&
+      hard.indexed_sequence !== null &&
+      hard.indexed_sequence >= boundary.sequence &&
+      inputs.length + replies.length + tools.length > 0,
+  );
+  const identify = historicalOriginals(boundary, session.id, prefix);
+  let i = 0,
+    r = 0;
+  const retained = prefix.filter((m) => {
+    const proof = identify(m);
+    if (proof && "input" in proof && equal(proof.input, inputs[i])) {
+      i++;
+      return false;
+    }
+    if (proof && "reply" in proof && proof.reply === replies[r]) {
+      r++;
+      return false;
+    }
+    return true;
+  });
+  requireCrop(i === inputs.length && r === replies.length);
+  validateHardTools(store, session.id, retained, replacement, tools, issued);
+}
+
+export type CropRules = {
+  history: (
+    store: Store,
+    owner: CropOwner,
+    source: AgentMessage[],
+    normalized: boolean,
+  ) => AgentMessage[];
+  ordinary: (
+    store: Store,
+    owner: CropOwner,
+    cs: Consciousness,
+    source: AgentMessage[],
+    replacement: AgentMessage[],
+  ) => void;
+};
+
+export function validatePublication(
+  store: Store,
+  boundary: Store,
+  owner: CropOwner,
+  records: Stored[],
+  events: OperationLogRecord[],
+  issued: number | HardToolPlan[],
+  rules: CropRules,
+) {
+  const { session, cs: prior, checkpoint } = owner;
+  const changes = records.filter(
+    (r): r is Consciousness => r.record_type === "Consciousness",
+  );
+  const jobs = records.filter(
+    (r): r is CompactionJob => r.record_type === "CompactionJob",
+  );
+  const audit = events.filter(
+    (e) =>
+      e.event_type === "context.compacted" ||
+      e.event_type === "context.hard_limit",
+  );
+  requireCrop(audit.length === 1 && audit[0].actor === "HOST");
+  const event = audit[0];
+  const hard = event.event_type === "context.hard_limit";
+  const payload = store.read<Audit>(event.payload);
+  if (typeof issued !== "number")
+    verifyStagedTools(store, session.id, issued, events);
+  if (payload.job_id === null) {
+    requireCrop(
+      hard &&
+        !jobs.length &&
+        !changes.length &&
+        !events.some((e) => e.event_type === "main.memory.continuation"),
+    );
+    return validateHard(
+      store,
+      boundary,
+      owner,
+      event,
+      payload as HardAudit,
+      [],
+      [],
+      issued,
+    );
+  }
+  const cs = changes[0],
+    job = jobs[0],
+    map = cs?.context_compaction;
+  requireCrop(
+    changes.length === 1 &&
+      jobs.length === 1 &&
+      map &&
+      prior.id === session.consciousness_id &&
+      cs.revision === prior.revision + 1 &&
+      job.revision === 1 &&
+      job.session_id === session.id &&
+      job.base_revision === prior.revision &&
+      job.mode === "CONTEXT_COMPACTION" &&
+      job.state === "COMMITTED" &&
+      map.job_id === job.id &&
+      payload.job_id === job.id &&
+      job.policy_id === payload.before.policy_id &&
+      payload.target_reached === job.target_reached &&
+      payload.after.estimated_tokens < payload.before.estimated_tokens &&
+      job.source_end_sequence === (prior.covered_event_sequence ?? 0) &&
+      map.source_end_sequence === job.source_end_sequence &&
+      !job.source_event_ids.length &&
+      !job.covered_event_ids.length &&
+      !job.validation_errors.length &&
+      equal(job.source_refs, [map.source_ref]) &&
+      equal(job.candidate_ref, map.messages_ref) &&
+      !boundary.firstSequence("CompactionJob", job.id) &&
+      (typeof issued !== "number" ||
+        store.firstSequence("CompactionJob", job.id) === issued),
+  );
+  requireCrop(
+    equal(cs, {
+      ...prior,
+      revision: cs.revision,
+      updated_at: cs.updated_at,
+      context_compaction: map,
+      ...(!hard && cs.input_projection_ref
+        ? { input_projection_ref: cs.input_projection_ref }
+        : {}),
+    }),
+  );
+  const source = store.read<AgentMessage[]>(map.source_ref);
+  const replacement = store.read<AgentMessage[]>(map.messages_ref);
+  const raw = store.read<AgentMessage[]>(checkpoint.raw_context);
+  const at =
+    session.active_loop_id && checkpoint.loop_id === session.active_loop_id
+      ? checkpoint.protected_from_index
+      : raw.length;
+  requireCrop(
+    at !== undefined &&
+      source.length > 0 &&
+      source.length === at &&
+      sameBytes(source, raw.slice(0, at)) &&
+      !sameBytes(source, replacement) &&
+      (map.attachment_form_version === 1) === source.some(attachmentTag),
+  );
+  checkHistoryTools(source);
+  checkHistoryTools(replacement);
+  if (hard) {
+    const prefix = rules.history(boundary, owner, source, true);
+    validateHard(
+      store,
+      boundary,
+      owner,
+      event,
+      payload as HardAudit,
+      prefix,
+      replacement,
+      issued,
+    );
+  } else {
+    requireCrop(
+      !events.some((e) => e.event_type === "main.memory.continuation"),
+    );
+    rules.ordinary(boundary, owner, cs, source, replacement);
+  }
+}

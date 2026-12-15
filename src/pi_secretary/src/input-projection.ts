@@ -88,7 +88,7 @@ function inputs(store: Store, sessionID: string) {
     );
 }
 // Untagged legacy messages require a unique occurrence identity. Text alone is never authority.
-function identify(
+export function identify(
   store: Store,
   sessionID: string,
   message: AgentMessage,
@@ -532,6 +532,7 @@ export function selectInputProjection(args: {
   model: Model<Api>;
   protectedFromIndex: number;
   searchReady: boolean;
+  budgetOptions?: import("./budget.ts").BudgetOptions;
   pending?: { id: string; source: SettingsSource };
 }): { messages: AgentMessage[]; receiptRef?: ObjectRef } {
   const { store, consciousness: cs, model, protectedFromIndex, pending } = args;
@@ -620,7 +621,7 @@ export function selectInputProjection(args: {
     pending?.source,
     identities,
   );
-  const baseBudget = requestBudget(model, mandatory);
+  const baseBudget = requestBudget(model, mandatory, args.budgetOptions);
   const allowance = Math.min(
     baseBudget.usable_input_tokens * config.ratio,
     Math.max(
@@ -650,7 +651,8 @@ export function selectInputProjection(args: {
       identities,
     );
     const cost =
-      requestBudget(model, next).estimated_tokens - baseBudget.estimated_tokens;
+      requestBudget(model, next, args.budgetOptions).estimated_tokens -
+      baseBudget.estimated_tokens;
     if (cost <= allowance) selected.add(input.id);
   }
   messages = rewrite(
@@ -699,4 +701,40 @@ export function residentInputIDs(
         .filter((id): id is string => !!id),
     ),
   ];
+}
+
+// A new ordinary receipt cannot be borrowed from a later publication or
+// introduce an unrelated branch. The receipt itself owns the saved window.
+export function verifyReceiptTransition(
+  store: Store,
+  prior: Consciousness,
+  current: Consciousness,
+) {
+  const value = receipt(store, current);
+  if (!value) {
+    if (prior.input_projection_ref)
+      throw Error("INPUT_PROJECTION_ANCESTRY_MISMATCH");
+    return;
+  }
+  if (
+    current.input_projection_ref!.sha256 !== prior.input_projection_ref?.sha256
+  ) {
+    if (
+      value.considered_journal_sequence !== store.sequence ||
+      (value.version === 2 &&
+        (value.previous_receipt_ref?.sha256 ?? null) !==
+          (prior.input_projection_ref?.sha256 ?? null)) ||
+      new Set(value.window_input_ids).size !== value.window_input_ids.length
+    )
+      throw Error("INPUT_PROJECTION_ANCESTRY_MISMATCH");
+    const snapshot = store.read<CoverageSnapshot>(value.coverage_ref);
+    if (
+      snapshot.version >= 2 &&
+      (snapshot.journal_sequence !== store.sequence ||
+        JSON.stringify(snapshot.cycle_proof_refs) !==
+          JSON.stringify(completedProofs(store, prior.session_id)))
+    )
+      throw Error("INPUT_PROJECTION_SOURCE_MISMATCH");
+  }
+  exitedInputs(store, value);
 }

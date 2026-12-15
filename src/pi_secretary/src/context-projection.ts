@@ -5,14 +5,11 @@ import {
   isActiveTurnContext,
   stripCompletedTurnContexts,
 } from "./turn-context.ts";
-import {
-  attachmentForm,
-  attachmentTag,
-  authenticatedIdentityHash,
-} from "./attachment-form.ts";
+import { attachmentForm, attachmentTag } from "./attachment-form.ts";
 import {
   applyInputProjection,
   selectInputProjection,
+  verifyReceiptTransition,
 } from "./input-projection.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -21,7 +18,12 @@ import type { Consciousness, Context, Input } from "./contracts.ts";
 import { budgetConfig, requestBudget } from "./budget.ts";
 import { migrateCommitments } from "./memory.ts";
 import { historicalMasterMessages } from "./historical-inputs.ts";
-import { hash, type Store } from "./store.ts";
+import { hash, type Store, type Stored } from "./store.ts";
+import { originalHardTool, type HardToolPlan } from "./hard-tool-result.ts";
+import { selectHardCap, type HardCapArgs } from "./context-hard-cap.ts";
+import { verifiedOwner, verifyPending } from "./crop-chain.ts";
+import { requireCrop, sameBytes, type CropRules } from "./crop-publication.ts";
+import { checkHistoryTools } from "./history-tools.ts";
 
 import {
   WORKING_MEMORY_PREFIX,
@@ -61,6 +63,8 @@ export type BuildCompactionArgs = ProjectContextArgs & {
   protectedFromIndex: number;
   model: Model<Api>;
   searchReady?: boolean;
+  budgetOptions?: import("./budget.ts").BudgetOptions;
+  replacementHeader?: HeaderMessage;
 };
 
 export type ProjectionCandidate = {
@@ -260,69 +264,20 @@ function headerIndex(
   return index;
 }
 
-/**
- * Apply the persisted crop mapping only on an exact prefix match. A mismatch
- * never falls back to guessing a shorter or fuzzy crop. Old mappings cannot
- * bypass the preservation rule for authenticated historical Master inputs.
- */
+// A mapping is applied only while the raw prefix is still present. A new
+// loop's attachment transformations are verified at its checkpoint transition.
 function applyCrop(
   store: Store,
   messages: AgentMessage[],
   mapping: CropMapping,
-  index: HeaderIndex,
-  inputProjection = false,
-): AgentMessage[] {
-  const prefix = store.read<AgentMessage[]>(mapping.source_ref);
-  if (!prefix.length || prefix.length > messages.length) return messages;
-  // Legacy exact-form mappings never authorize attachment-era transformations.
-  if (mapping.attachment_form_version !== 1 && prefix.some(attachmentTag))
-    return messages;
-  if (
-    mapping.attachment_form_version === 1
-      ? JSON.stringify(
-          messages
-            .slice(0, prefix.length)
-            .map((m) => authenticatedIdentityHash(store, m)),
-        ) !==
-        JSON.stringify(prefix.map((m) => authenticatedIdentityHash(store, m)))
-      : hash(JSON.stringify(messages.slice(0, prefix.length))) !==
-        hash(JSON.stringify(prefix))
-  )
-    return messages;
-  let replacement = store.read<AgentMessage[]>(mapping.messages_ref);
-  if (mapping.attachment_form_version === 1) {
-    const occurrences = new Map<string, AgentMessage[]>();
-    for (const message of messages.slice(0, prefix.length)) {
-      if (!attachmentForm(store, message)) continue;
-      const key = authenticatedIdentityHash(store, message);
-      occurrences.set(key, [...(occurrences.get(key) ?? []), message]);
-    }
-    replacement = replacement.map((message) => {
-      if (!attachmentForm(store, message)) return message;
-      const current = occurrences
-        .get(authenticatedIdentityHash(store, message))
-        ?.shift();
-      if (!current) throw Error("ATTACHMENT_CROP_SOURCE_MISMATCH");
-      // Retain the authenticated current form. An older full-image mapping must
-      // not resurrect pixels after the fresh-loop residency boundary chose a stub.
-      return current;
-    });
-  }
-  const historical = historicalMasterMessages(
-    store,
-    index.sessionID,
-    index.consciousnessID,
-    prefix,
+) {
+  const source = store.read<AgentMessage[]>(mapping.source_ref);
+  requireCrop(
+    source.length && sameBytes(source, messages.slice(0, source.length)),
   );
-  if (historical.size && !inputProjection) {
-    const retained = new Set(
-      replacement.map((message) => authenticatedIdentityHash(store, message)),
-    );
-    for (const message of historical)
-      if (!retained.has(authenticatedIdentityHash(store, message)))
-        return messages;
-  }
-  return [...replacement, ...messages.slice(prefix.length)];
+  const replacement = store.read<AgentMessage[]>(mapping.messages_ref);
+  for (const m of replacement) if (attachmentTag(m)) attachmentForm(store, m);
+  return replacement.concat(messages.slice(source.length));
 }
 
 // Legacy unmarked headers are removable only by exact message CAS and
@@ -421,31 +376,7 @@ function completedSequence(store: Store, sessionID: string): number {
   return sequence;
 }
 
-// A checkpoint boundary cannot interrupt a protocol group. Validate again
-// after applying an exact mapping, as one half could be absent from the CAS.
-export function checkHistoryTools(history: AgentMessage[]) {
-  const pending = new Map<string, string>();
-  for (const m of history) {
-    if (m.role === "toolResult") {
-      if (
-        !pending.has(m.toolCallId) ||
-        pending.get(m.toolCallId) !== m.toolName
-      )
-        throw Error("PROMPT_CHECKPOINT_MISMATCH: orphan tool result");
-      pending.delete(m.toolCallId);
-      continue;
-    }
-    if (pending.size) throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
-    if (m.role === "assistant")
-      for (const p of m.content) {
-        if (p.type !== "toolCall") continue;
-        if (pending.has(p.id))
-          throw Error("PROMPT_CHECKPOINT_MISMATCH: duplicate tool call");
-        pending.set(p.id, p.name);
-      }
-  }
-  if (pending.size) throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
-}
+export { checkHistoryTools } from "./history-tools.ts";
 
 /**
  * Move the croppable limit backwards so no tool call inside the croppable
@@ -498,185 +429,267 @@ function cutBoundaries(source: AgentMessage[]): number[] {
   return boundaries;
 }
 
-/** A cut may not drop a call while keeping its result. */
-function cutSplitsToolPair(
-  resultIndex: Map<string, number>,
-  source: AgentMessage[],
-  cut: number,
-): boolean {
-  for (let i = 0; i < cut; i++) {
-    const message = source[i];
-    if (message.role !== "assistant") continue;
-    for (const part of message.content) {
-      if (part.type !== "toolCall") continue;
-      const result = resultIndex.get(part.id);
-      if (result !== undefined && result >= cut) return true;
+// Build and verify from the same set of legal cut points. Published choices
+// remain valid if the estimator or operator's preferred window changes.
+function ordinaryCuts(
+  store: Store,
+  index: HeaderIndex,
+  history: AgentMessage[],
+) {
+  const protectedMessages = historicalMasterMessages(
+    store,
+    index.sessionID,
+    index.consciousnessID,
+    history,
+  );
+  const original = history.map((m) =>
+    originalHardTool(store, index.sessionID, m),
+  );
+  const pinned = unprocessedMessages(store, index.sessionID, original);
+  original.forEach((m, i) => {
+    if (pinned.has(m)) protectedMessages.add(history[i]);
+  });
+  const keep = (m: AgentMessage) =>
+    isMandatory(store, index, m, protectedMessages);
+  const anchors = history.filter(keep);
+  function* candidates() {
+    for (const cut of cutBoundaries(history)) {
+      // A boundary follows a complete reply or ends a validated history.
+      yield history.slice(0, cut).filter(keep).concat(history.slice(cut));
     }
   }
-  return false;
+  return { anchors, candidates };
 }
 
-function sameMessages(a: AgentMessage[], b: AgentMessage[]): boolean {
-  // Same-form candidate no-op detection only; cross-form authority is applyCrop.
-  return (
-    a.length === b.length && hash(JSON.stringify(a)) === hash(JSON.stringify(b))
-  );
+const rules: CropRules = {
+  history(store, owner, source, normalized) {
+    const { cs, attached } = owner;
+    const view = attached
+      ? applyCrop(store, source, cs.context_compaction!)
+      : source;
+    if (!normalized) return view;
+    // Only the header's position matters. Historical proof must never
+    // re-render current mutable corrections or depend on today's World.
+    const index = headerIndex(store, cs.session_id, cs, {
+      header: workingMemoryMessage(cs),
+      protectedFromIndex: source.length,
+    });
+    const prefix = normalizeHeaders(store, index, view).slice(0, -1);
+    return applyInputProjection(store, cs, prefix);
+  },
+  ordinary(store, owner, cs, source, replacement) {
+    const prior = owner.cs;
+    requireCrop(
+      prior.memory_source_ref &&
+        (prior.covered_event_sequence ?? 0) >=
+          completedSequence(store, prior.session_id),
+    );
+    store.bytes(prior.memory_source_ref);
+    verifyReceiptTransition(store, prior, cs);
+    const projected = rules.history(store, owner, source, true);
+    const index = headerIndex(store, cs.session_id, cs, {
+      header: workingMemoryMessage(cs),
+      protectedFromIndex: source.length,
+    });
+    // P12 retained some host-only carriers in ordinary replacements. Both
+    // forms require the very same receipts, sources and full protocol groups.
+    const raw = rules.history(store, owner, source, false);
+    for (const history of sameBytes(raw, projected)
+      ? [projected]
+      : [projected, raw]) {
+      checkHistoryTools(history);
+      for (const cut of ordinaryCuts(store, index, history).candidates())
+        if (sameBytes(applyInputProjection(store, cs, cut), replacement))
+          return;
+    }
+    throw Error("CONTEXT_CROP_UNPROVEN_CUT");
+  },
+};
+
+export function verifyCropPublication(
+  store: Store,
+  changes: Stored[],
+  events: import("./contracts.ts").OperationLogRecord[],
+  plans: HardToolPlan[] = [],
+) {
+  verifyPending(store, changes, events, plans, rules);
 }
 
-/**
- * Next-request projection: apply an exact-prefix crop mapping, then keep a
- * single host-attested memory header. Pure; never mutates CAS objects or
- * commits, and classifies headers without reading stored Context bodies.
- */
-export function projectContext({
-  store,
-  sessionID,
-  consciousness,
-  messages,
-  layout,
-}: ProjectContextArgs): AgentMessage[] {
+/** Authenticate publication and the current owner, then apply exactly one
+ * mapping, the host layout and ordinary receipts before appending the tail. */
+export function projectContext(args: ProjectContextArgs): AgentMessage[] {
+  const { store, sessionID, consciousness, messages, layout } = args;
   const index = headerIndex(store, sessionID, consciousness, layout);
-  const mapping = consciousness.context_compaction;
-  // Constrain every lossy operation to the eligible prefix. The active turn
-  // never needs a best-effort index mapping, including after a crop or exit.
   const at = layout?.protectedFromIndex ?? messages.length;
   if (at !== clampIndex(at, messages.length))
     throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
   const prefix = messages.slice(0, at);
-  if (layout && mapping) checkHistoryTools(prefix);
-  const view = mapping
-    ? applyCrop(
-        store,
-        prefix,
-        mapping,
-        index,
-        !!consciousness.input_projection_ref,
-      )
+  if (layout) checkHistoryTools(prefix);
+  const owner = verifiedOwner(store, consciousness, rules);
+  if (owner) {
+    const { session, checkpoint } = owner;
+    const active =
+      session.active_loop_id && session.active_loop_id === checkpoint.loop_id;
+    const expected = active
+      ? checkpoint.protected_from_index
+      : checkpoint.messages.length;
+    requireCrop(
+      expected === at &&
+        checkpoint.messages
+          .slice(0, at)
+          .every(
+            (m, i) => m.content.sha256 === hash(JSON.stringify(prefix[i])),
+          ),
+    );
+  }
+  const view = owner?.attached
+    ? applyCrop(store, prefix, consciousness.context_compaction!)
     : prefix;
   if (layout) checkHistoryTools(view);
-  const normalized = normalizeHeaders(store, index, view);
   return [
-    ...applyInputProjection(store, consciousness, normalized),
+    ...applyInputProjection(
+      store,
+      consciousness,
+      normalizeHeaders(store, index, view),
+    ),
     ...messages.slice(at),
   ];
 }
 
-/**
- * Build a context compaction candidate for a complete checkpoint. Returns the
- * prefix `source` and its cropped `replacement` for the root to persist, the
- * resulting `projected` view, and whether the cut reached the occupancy
- * target. Returns null when the request is below the normal threshold, when
- * committed memory does not cover the completed history, or when nothing can
- * be removed. Never deletes an anchor to reach the target: all anchors are
- * kept and `targetReached` stays false when they alone exceed it.
- */
-export function buildCompaction({
-  store,
-  sessionID,
-  consciousness,
-  messages,
-  protectedFromIndex,
-  model,
-  searchReady = false,
-  layout,
-}: BuildCompactionArgs): ProjectionCandidate | null {
-  if (!messages.length) return null;
+/** Compare a proposed selection before persistence. This helper has no
+ * publication authority. Live requests always pass through projectContext. */
+export function projectCropCandidate(
+  args: ProjectContextArgs,
+  candidate: ProjectionCandidate,
+): AgentMessage[] {
+  const { store, sessionID, consciousness, messages, layout } = args;
+  const at = layout?.protectedFromIndex ?? candidate.source.length;
+  requireCrop(
+    candidate.source.length === at &&
+      sameBytes(candidate.source, messages.slice(0, at)),
+  );
+  checkHistoryTools(candidate.source);
+  checkHistoryTools(candidate.replacement);
   const index = headerIndex(store, sessionID, consciousness, layout);
-  const config = budgetConfig();
-  if (layout && layout.protectedFromIndex !== protectedFromIndex)
-    throw Error("PROMPT_CHECKPOINT_MISMATCH");
-  const limit = toolSafeLimit(messages, protectedFromIndex);
-  const current = projectContext({
+  const cs = candidate.inputProjectionRef
+    ? { ...consciousness, input_projection_ref: candidate.inputProjectionRef }
+    : consciousness;
+  return [
+    ...applyInputProjection(
+      store,
+      cs,
+      normalizeHeaders(store, index, candidate.replacement),
+    ),
+    ...messages.slice(at),
+  ];
+}
+
+function start(args: BuildCompactionArgs) {
+  const {
     store,
     sessionID,
     consciousness,
     messages,
+    layout,
+    protectedFromIndex,
+  } = args;
+  if (layout && layout.protectedFromIndex !== protectedFromIndex)
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  const index = headerIndex(store, sessionID, consciousness, layout);
+  const limit = layout
+    ? protectedFromIndex
+    : toolSafeLimit(messages, protectedFromIndex);
+  const source = messages.slice(0, limit),
+    tail = messages.slice(limit);
+  const current = projectContext({
+    ...args,
     layout: layout ?? { header: index.header, protectedFromIndex: limit },
   });
-  // An already small request is never compacted without need.
-  if (requestBudget(model, current).occupancy < config.normal) return null;
-  // Only history already covered by committed working memory may be cropped.
+  const history = current.slice(0, current.length - tail.length - 1);
+  return { index, source, tail, current, history };
+}
+
+export function buildHardCap(args: HardCapArgs) {
+  const { index, source, tail, current, history } = start(args);
+  requireCrop(source.length === args.protectedFromIndex);
+  return selectHardCap(args, history, current, (prefix) => [
+    ...prefix,
+    args.replacementHeader ?? index.header,
+    ...tail,
+  ]);
+}
+
+/** Ordinary eligibility, complete proof and 30% target stay independent of
+ * the post-maintenance hard cap. Both compose over the prior applied view. */
+export function buildCompaction(
+  args: BuildCompactionArgs,
+): ProjectionCandidate | null {
+  const {
+    store,
+    sessionID,
+    consciousness,
+    messages,
+    model,
+    searchReady = false,
+    budgetOptions,
+  } = args;
+  if (!messages.length) return null;
+  const { index, source, tail, current, history } = start(args);
+  const config = budgetConfig();
+  const budget = (view: AgentMessage[]) =>
+    requestBudget(model, view, budgetOptions);
   if (
+    !source.length ||
+    budget(current).occupancy < config.normal ||
     (consciousness.covered_event_sequence ?? 0) <
       completedSequence(store, sessionID) ||
     !consciousness.memory_source_ref
   )
     return null;
-  const source = messages.slice(0, limit);
-  if (!source.length) return null;
-  const historical = historicalMasterMessages(
-    store,
-    sessionID,
-    consciousness.id,
-    source,
-  );
-  const unprocessed = unprocessedMessages(store, sessionID, source);
-  for (const message of unprocessed) historical.add(message);
-  // If even the most aggressive cut (anchors only) cannot reach the target,
-  // report that immediately instead of scanning every intermediate cut.
-  const anchors = source.filter((message) =>
-    isMandatory(store, index, message, historical),
-  );
-  const tail = messages.slice(source.length);
-  const projectCandidate = (prefix: AgentMessage[]) => [
-    ...normalizeHeaders(store, index, prefix),
+  const { anchors, candidates } = ordinaryCuts(store, index, history);
+  const project = (prefix: AgentMessage[]) => [
+    ...prefix,
+    args.replacementHeader ?? index.header,
     ...tail,
   ];
-  const selectionView = projectCandidate(anchors);
-  const selection = selectInputProjection({
+  const { receiptRef } = selectInputProjection({
     store,
     consciousness,
-    messages: selectionView,
+    messages: project(anchors),
     model,
-    protectedFromIndex: selectionView.length - tail.length,
+    budgetOptions,
+    protectedFromIndex: anchors.length + 1,
     searchReady,
   });
-  const selectedCS = selection.receiptRef
-    ? { ...consciousness, input_projection_ref: selection.receiptRef }
+  const selected = receiptRef
+    ? { ...consciousness, input_projection_ref: receiptRef }
     : consciousness;
-  const keepProjection = (view: AgentMessage[]) =>
-    applyInputProjection(store, selectedCS, view);
-  const mandatoryOnly = keepProjection(anchors);
-  if (sameMessages(mandatoryOnly, source)) return null;
-  const minimal = projectCandidate(mandatoryOnly);
-  if (requestBudget(model, minimal).occupancy > config.target)
+  const apply = (prefix: AgentMessage[]) =>
+    applyInputProjection(store, selected, prefix);
+  const mandatory = apply(anchors);
+  if (sameBytes(mandatory, history)) return null;
+  const result = (
+    replacement: AgentMessage[],
+    targetReached: boolean,
+  ): ProjectionCandidate => {
+    checkHistoryTools(replacement);
     return {
       source,
-      replacement: mandatoryOnly,
-      projected: minimal,
-      targetReached: false,
-      inputProjectionRef: selection.receiptRef,
+      replacement,
+      projected: project(replacement),
+      targetReached,
+      inputProjectionRef: receiptRef,
     };
-  const resultIndex = new Map<string, number>();
-  for (let i = 0; i < messages.length; i++) {
-    const message = messages[i];
-    if (message.role === "toolResult" && !resultIndex.has(message.toolCallId))
-      resultIndex.set(message.toolCallId, i);
-  }
-  // Least aggressive cut first: keep as much of the recent suffix as possible.
-  let replacement = mandatoryOnly;
-  let targetReached = false;
-  for (const cut of cutBoundaries(source)) {
-    if (cutSplitsToolPair(resultIndex, source, cut)) continue;
-    const candidate = keepProjection([
-      ...source
-        .slice(0, cut)
-        .filter((message) => isMandatory(store, index, message, historical)),
-      ...source.slice(cut),
-    ]);
-    if (sameMessages(candidate, source)) continue;
-    const projection = projectCandidate(candidate);
-    if (requestBudget(model, projection).occupancy <= config.target) {
-      replacement = candidate;
-      targetReached = true;
-      break;
-    }
-  }
-  return {
-    source,
-    replacement,
-    projected: projectCandidate(replacement),
-    targetReached,
-    inputProjectionRef: selection.receiptRef,
   };
+  if (budget(project(mandatory)).occupancy > config.target)
+    return result(mandatory, false);
+  for (const cut of candidates()) {
+    const replacement = apply(cut);
+    if (
+      !sameBytes(replacement, history) &&
+      budget(project(replacement)).occupancy <= config.target
+    )
+      return result(replacement, true);
+  }
+  return result(mandatory, false);
 }

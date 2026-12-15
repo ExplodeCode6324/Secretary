@@ -25,4 +25,3 @@ export function checkHistoryTools(history: AgentMessage[]) {
   }
   if (pending.size) throw Error("PROMPT_CHECKPOINT_MISMATCH: tool boundary");
 }
-
