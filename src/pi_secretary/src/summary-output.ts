@@ -138,7 +138,7 @@ const fieldHints = {
   paraphrases:
     "Bind paraphrases in the new item's constraint_sources with an exact constraint and authorized source_quote.",
   binding:
-    "Check constraint_sources. Match constraint exactly to the same item's constraints and quote the authorized source verbatim.",
+    "Only new items may carry constraint_sources. Match constraint exactly to the same item's constraints and quote the authorized source verbatim.",
   uncited:
     "A new constraint lacked a matching citation and failed literal authorization.",
   cited:
@@ -149,7 +149,7 @@ const fieldHints = {
   shortEmpty: "No prior targets.",
   shortEvidence: "Check quotes/values.",
   shortBinding:
-    "Bind exact constraints to authorized source_quote in constraint_sources.",
+    "Use constraint_sources on new items only. Bind exact constraints to authorized source_quote.",
 };
 
 // Native errors can also originate in misplaced edits. Check group => token
@@ -207,6 +207,9 @@ function fieldFeedback(
   const f = fieldBits,
     h = fieldHints;
   const operations = !!(mask & f.operations);
+  const misplaced =
+    operations && error.includes("SUMMARY_CONSTRAINT_PLACEMENT");
+  const citationAdvice = !!(mask & (citationBit | f.binding));
   const missing = modelFields.filter((_, bit) => mask & (1 << bit));
   const render = (short: boolean) => {
     const hints: string[] = [];
@@ -226,7 +229,7 @@ function fieldFeedback(
         if (!empty) hints.push(short ? h.shortTarget : h.target);
         else {
           hints.push(short ? h.shortEmpty : h.empty);
-          if (!short && !(mask & (citationBit | f.binding)))
+          if (!short && !citationAdvice && !misplaced)
             hints.push(h.paraphrases);
         }
       }
@@ -234,20 +237,20 @@ function fieldFeedback(
         hints.push(short ? h.shortEvidence : guidance.evidence);
     }
     if (mask & f.cited) hints.push(h.cited);
-    else if (mask & (f.binding | citationBit)) {
+    else if (citationAdvice || (short && misplaced)) {
       if (mask & f.binding && !operations) hints.push(h.uncited);
       const citation =
-        operations && mask & f.binding ? h.binding : compact.citation;
+        misplaced || (operations && mask & f.binding)
+          ? h.binding
+          : compact.citation;
       hints.push(short ? h.shortBinding : citation);
     }
     if (operations) {
       const text = short ? compact : guidance;
-      if (error.includes("SUMMARY_CONSTRAINT_PLACEMENT"))
-        hints.push(
-          mask & (citationBit | f.binding) || (empty && mask & f.target)
-            ? compact.placement
-            : text.placement,
-        );
+      // Mention the new-item restriction exactly once, even when a separate
+      // row also needs binding advice or the short form is required.
+      if (misplaced)
+        hints.push(citationAdvice ? compact.placement : text.placement);
       if (error.includes("SUMMARY_TERMINAL_CONSTRAINT"))
         hints.push(text.terminal);
       if (error.includes("SUMMARY_CONFLICTING_CONSTRAINT"))
@@ -258,7 +261,7 @@ function fieldFeedback(
     return [...hints, short ? compact.end : guidance.end].join(" ");
   };
   const full = render(false);
-  return full.length <= 512 ? full : render(true);
+  return Buffer.byteLength(full) <= 512 ? full : render(true);
 }
 
 // Keep the original digest order for every previously frozen version.
