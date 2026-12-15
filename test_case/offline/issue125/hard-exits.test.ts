@@ -12,7 +12,13 @@ import { journal, projections } from "../../online/issue125/report.ts";
 import { hardEvidence } from "../../online/issue125/hard-exits.ts";
 import { scanCrops } from "../../online/issue125/continuation.ts";
 import { index, model, result } from "./hard-cap-support.ts";
-import { ordinary } from "./hard-cap-ordinary.ts";
+import {
+  ordinary,
+  publish,
+  stream,
+  model as ordinaryModel,
+} from "./hard-cap-ordinary.ts";
+import { apply } from "../issue28/helpers.ts";
 
 type Row = Record<string, any>;
 function sample(
@@ -199,4 +205,60 @@ test("P13 exit evidence retains a partial failure and rejects missing or inconsi
     assert.throws(() => projections(j, [], true, window), /MISSING_CROP_AUDIT/);
   assert.throws(() => scanCrops(j, [], [], []), /MISSING_CROP_AUDIT/);
   assert.throws(() => hardEvidence(j), /MISSING_CROP_AUDIT/);
+});
+
+test("P13 Settings reset cannot also publish a hard outcome", async (t) => {
+  const dir = await fixtureDir("e13-reset-");
+  const app = await openApp(dir + "/core", stream, { ...ordinaryModel });
+  t.after(async () => {
+    try {
+      await app.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  await publish(app, false);
+  await apply(app);
+  const j = journal(dir);
+  assert.deepEqual(hardEvidence(j), []);
+  const frame = j.frames.find((f) =>
+    f.log_records.some((e) => e.event_type === "settings.applied"),
+  )!;
+  const cs = j
+    .changes("Consciousness")
+    .find((c) => c.frame === frame.sequence)!;
+  assert(!cs.context_compaction);
+  // Change only the detached replay. A forged no-job event on the clearing
+  // frame must fail even when its numeric fields look consistent.
+  const session_id = app.host.sessionID;
+  const budget = {
+    role: "main",
+    estimated_tokens: 40,
+    usable_input_tokens: 100,
+    occupancy: 0.4,
+  };
+  const event = app.store.event(
+    "context.hard_limit",
+    {
+      version: 1,
+      mode: "HARD_CAP",
+      session_id,
+      considered_journal_sequence: frame.sequence - 1,
+      before: budget,
+      after: budget,
+      cap_tokens: 35,
+      target_reached: false,
+      hard_limit_reached: false,
+      result: "UNATTAINED",
+      job_id: null,
+      hard_inputs: [],
+      reply_event_ids: [],
+      continuation_event_ids: [],
+    },
+    { session_id, task_id: null, execution_id: null },
+  );
+  frame.log_records.push(event);
+  j.events.push({ ...event, frame: frame.sequence });
+  assert.throws(() => hardEvidence(j), /CONTEXT_CROP_PROOF_MISMATCH/);
+  assert.deepEqual(hardEvidence(journal(dir)), []);
 });

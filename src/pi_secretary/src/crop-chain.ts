@@ -373,7 +373,7 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
       next.attached = true;
       next.tracked = true;
     } else if (state.tracked && changedOwner) {
-      requireCrop(moved);
+      requireCrop(moved && !outcome);
       resetSettings(store, frame, state, next, rules);
     } else {
       requireCrop(
