@@ -6,7 +6,6 @@ import type { Store, Stored } from "./store.ts";
 // owner can change the set of admissible cuts at an earlier frame.
 export function atPublication(store: Store, sequence: number): Store {
   const digest = store.journalDigestAt(sequence);
-  if (sequence === store.sequence) return store;
   const frames = store.projectionFrames.slice(0, sequence);
   const refs = new Map<string, Map<string, ObjectRef>>();
   const events = new Map<string, OperationLogRecord>();
@@ -91,6 +90,16 @@ export function atPublication(store: Store, sequence: number): Store {
       if (at > sequence) throw Error("CROP_FUTURE_DIGEST");
       return store.journalDigestAt(at);
     },
+    recordsAt<T extends Stored>(type: T["record_type"], at: number) {
+      if (at > sequence) throw Error("CROP_FUTURE_RECORDS");
+      return store.recordsAt<T>(type, at);
+    },
+    transactionForEvent(id: string) {
+      if (!events.has(id)) throw Error("EVENT_NOT_COMMITTED");
+      return store.transactionForEvent(id);
+    },
+    eventsSince: (type: string, after: number) =>
+      logs.filter((e) => e.event_type === type && e.sequence > after),
     events: (type: string) => logs.filter((e) => e.event_type === type),
     eventById: (id: string) => events.get(id),
     inputAcceptedEventIDs: (id: string) =>
@@ -102,5 +111,13 @@ export function atPublication(store: Store, sequence: number): Store {
         : undefined;
     },
   };
-  return view as Store;
+  // Proof readers can depend on additional Store methods over time. A
+  // missing binding is always a programming fault, never missing evidence.
+  return new Proxy(view as Store, {
+    get(target, key, receiver) {
+      if (!Object.hasOwn(target, key))
+        throw Error("CROP_UNBOUND_METHOD:" + String(key));
+      return Reflect.get(target, key, receiver);
+    },
+  });
 }

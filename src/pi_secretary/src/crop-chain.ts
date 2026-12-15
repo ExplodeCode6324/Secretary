@@ -10,6 +10,7 @@ import type {
   Input,
   SettingsApplication,
   OperationLogRecord,
+  ObjectRef,
 } from "./contracts.ts";
 import type { AgentMessage } from "./model.ts";
 import type { SettingsSource } from "./settings-memory.ts";
@@ -42,6 +43,7 @@ type Anchor = {
   sequence: number;
   digest: string;
   mapping: string;
+  ownerRef?: ObjectRef;
   state: Chain;
 };
 const cache = new WeakMap<Store, Map<string, Anchor>>();
@@ -282,17 +284,25 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
   const anchor = bySession.get(sessionID);
   requireCrop(!anchor?.state.cs || anchor.state.cs.id === csID);
   let state: Chain = anchor?.state ?? { attached: false, tracked: false };
-  if (anchor)
+  let ownerRef = anchor?.ownerRef;
+  if (anchor) {
+    const original = ownerRef && store.read<Consciousness>(ownerRef);
     requireCrop(
       anchor.digest === store.journalDigestAt(anchor.sequence) &&
         anchor.mapping ===
-          hash(JSON.stringify(state.cs?.context_compaction ?? null)),
+          hash(JSON.stringify(original?.context_compaction ?? null)) &&
+        equal(state.cs, original),
     );
+  }
   for (let i = anchor?.sequence ?? 0; i < store.sequence; i++) {
     const frame = store.projectionFrames[i];
     requireCrop(frame.sequence === i + 1);
     const session = change<Session>(store, frame, "Session", sessionID);
-    const cs = change<Consciousness>(store, frame, "Consciousness", csID);
+    const mutation = frame.mutations.find(
+      (m) => m.object_type === "Consciousness" && m.object_id === csID,
+    );
+    const cs = mutation && store.read<Consciousness>(mutation.snapshot);
+    if (mutation) ownerRef = mutation.snapshot;
     const job = frame.mutations.some(
       (m) =>
         m.object_type === "CompactionJob" &&
@@ -379,7 +389,9 @@ function walk(store: Store, sessionID: string, csID: string, rules: CropRules) {
     }
     state = next;
   }
+  bySession.delete(sessionID);
   bySession.set(sessionID, {
+    ownerRef,
     sequence: store.sequence,
     digest: store.digest,
     mapping: hash(JSON.stringify(state.cs?.context_compaction ?? null)),
@@ -403,8 +415,8 @@ export function verifiedOwner(
   requireCrop(
     equal(owner.cs.input_projection_ref, cs.input_projection_ref) &&
       owner.cs.id === cs.id &&
-      equal(owner.session, store.get<Session>("Session", cs.session_id)) &&
-      equal(owner.cs, store.get<Consciousness>("Consciousness", cs.id)),
+      sameBytes(owner.session, store.get<Session>("Session", cs.session_id)) &&
+      sameBytes(owner.cs, store.get<Consciousness>("Consciousness", cs.id)),
   );
   return owner;
 }
@@ -421,13 +433,16 @@ export function verifyPending(
     cs?.session_id ??
     events.find((e) => e.event_type === "context.hard_limit")?.scope.session_id;
   requireCrop(id);
-  const session = store.get<Session>("Session", id);
+  const boundary = atPublication(store, store.sequence);
+  const session = boundary.get<Session>("Session", id);
   const state = walk(store, id, session.consciousness_id, rules);
+  // The persisted JSON snapshot omits undefined optional properties. Check
+  // exactly those bytes now, using the same reader as cold reconstruction.
   validatePublication(
     store,
-    store,
-    ownerAt(store, state),
-    records,
+    boundary,
+    ownerAt(boundary, state),
+    JSON.parse(JSON.stringify(records)) as Stored[],
     events,
     plans,
     rules,

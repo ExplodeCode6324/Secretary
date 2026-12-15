@@ -395,3 +395,230 @@ test("P13 projection composes an ordinary completed-reply cut with a later hard 
     },
     { model },
   ));
+
+import { atPublication } from "../../../src/pi_secretary/src/crop-boundary.ts";
+import { sourceIdentity } from "../../../src/pi_secretary/src/memory-sources.ts";
+import { SEARCH_POLICY } from "../../../src/pi_secretary/src/memory-search.ts";
+import { originalHardTool } from "../../../src/pi_secretary/src/hard-tool-result.ts";
+
+test("P13 projection checks current and historical frame readers and propagates programming faults", () =>
+  withApp(
+    "p13-frame-",
+    stream(),
+    async ({ app }) => {
+      const { store, host } = app;
+      host.accept("retained source");
+      await host.drain();
+      const messages = host.previewContext();
+      const input = messages.find((m) => "secretary_input" in m)!;
+      const at = store.sequence;
+      const before = atPublication(store, at);
+      assert.notEqual(before, store);
+      const later = host.accept("outside the boundary");
+      const event = store.inputAcceptedEventIDs(later.id)[0];
+      const late = atPublication(store, at);
+      for (const view of [before, late]) {
+        assert.equal(view.eventById(event), undefined);
+        assert.equal(view.find("Input", later.id), undefined);
+        assert.throws(
+          () => view.transactionForEvent(event),
+          /EVENT_NOT_COMMITTED/,
+        );
+        assert.throws(
+          () => view.recordsAt("Input", at + 1),
+          /CROP_FUTURE_RECORDS/,
+        );
+        assert.throws(() => view.commit([]), /CROP_UNBOUND_METHOD:commit/);
+        assert(historicalOriginals(view, host.sessionID, messages)(input));
+        // Simulate an unimplemented dependency inside logSourceDocument's
+        // protected lookup. It must not be reclassified as a missing source.
+        const originalGet = view.get;
+        const nested = Object.create(view, {
+          get: {
+            value: (type: string, id: string) =>
+              type === "Input"
+                ? view.get("Input", id)
+                : originalGet("Context", id),
+          },
+        });
+        assert(Reflect.deleteProperty(view, "get"));
+        assert.throws(
+          () => historicalOriginals(nested, host.sessionID, messages)(input),
+          /CROP_UNBOUND_METHOD:get/,
+        );
+        assert.throws(
+          () => historicalOriginals(view, host.sessionID, messages)(input),
+          /CROP_UNBOUND_METHOD:get/,
+        );
+      }
+      const faulty = atPublication(store, at);
+      const bug = new TypeError("reader programming fault");
+      faulty.find = () => {
+        throw bug;
+      };
+      assert.throws(
+        () => historicalOriginals(faulty, host.sessionID, messages)(input),
+        (e) => e === bug,
+      );
+      faulty.read = () => {
+        throw bug;
+      };
+      assert.throws(
+        () => historicalOriginals(faulty, host.sessionID, messages),
+        (e) => e === bug,
+      );
+    },
+    { model },
+  ));
+
+test("P13 projection authenticates an environment input, tool pointer and undefined optional fields across restart", () =>
+  withApp(
+    "p13-environment-",
+    countStream({
+      main: (_call, n) =>
+        n === 1
+          ? [
+              {
+                type: "toolCall",
+                id: "empty",
+                name: "memory_search",
+                arguments: { query: "empty" },
+              },
+            ]
+          : textReply("final reply"),
+    }).stream,
+    async (f) => {
+      const { host, store, world } = f.app;
+      assert(!world!.memorySearch.pool);
+      world!.memorySearch.search = async ({ query }) => ({
+        status: "no_hit",
+        mode: "exact",
+        policy: SEARCH_POLICY,
+        hits: [],
+        next_cursor: null,
+        complete: true,
+        partial: false,
+        indexed_journal_sequence: store.sequence,
+        range: {
+          ...sourceIdentity(store),
+          filter_digest: hash(
+            JSON.stringify([
+              query,
+              "exact",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+            ]),
+          ),
+          journal_sequence: store.sequence,
+          journal_digest: store.digest,
+          upper_event_sequence: store.eventSequence,
+          source_upper_journal_sequence: store.sequence,
+          current_journal_sequence: store.sequence,
+        },
+        coverage: {
+          scanned: 0,
+          returned: 0,
+          skipped: [],
+          unavailable: [],
+          index_lag: false,
+          unread: false,
+        },
+        ambiguities: [],
+      });
+      const environment = host.accept(large, id(), "ENVIRONMENT");
+      await host.drain();
+      assert.equal(
+        host.session.state,
+        "IDLE",
+        host.session.recovery_error ?? "",
+      );
+      store.commit([
+        revise(host.session, { model_retry_generation: undefined }),
+      ]);
+      const publication = staged(f.app, 32000);
+      assert.deepEqual(
+        publication.candidate.hard_inputs.map((x) => x.input_id),
+        [environment.id],
+      );
+      assert.equal(publication.candidate.reply_event_ids.length, 1);
+      assert.equal(publication.candidate.plans.length, 1);
+      const { candidate, job, updated, emit } = publication;
+      const events = [...candidate.continuations, emit()];
+      const records = [job, { ...updated, legacy_items_ref: undefined }];
+      assert.throws(
+        () =>
+          verifyCropPublication(
+            store,
+            records,
+            [...events, store.event("context.compacted", {})],
+            candidate.plans,
+          ),
+        /CONTEXT_CROP_PROOF_MISMATCH/,
+      );
+      verifyCropPublication(store, records, events, candidate.plans);
+      store.commit(records, events);
+      const view = host.previewContext();
+      assert.deepEqual(view, candidate.projected);
+      const tool = view.find((m) => m.role === "toolResult")!;
+      const source = candidate.source.find((m) => m.role === "toolResult")!;
+      assert.notDeepEqual(tool, source);
+      assert.deepEqual(originalHardTool(store, host.sessionID, tool), source);
+      assert.deepEqual((await f.restart()).host.previewContext(), view);
+    },
+    { model },
+  ));
+
+import { permitsPressureRebind } from "../../../src/pi_secretary/src/crop-publication.ts";
+import { apply } from "../issue28/helpers.ts";
+
+test("P13 projection refuses foreign Settings and cross-loop pressure rebinding", () =>
+  withApp(
+    "p13-rebind-",
+    stream(),
+    async ({ app }) => {
+      const { host, store } = app;
+      host.accept("retained");
+      await host.drain();
+      const original = host.session,
+        at = store.sequence;
+      const application = await apply(app);
+      const session = host.session;
+      const owner = {
+        session,
+        cs: memory(app),
+        checkpoint: store.get<Context>("Context", session.last_context_id!),
+        attached: false,
+      };
+      const view = atPublication(store, store.sequence);
+      assert(permitsPressureRebind(view, owner, original, at));
+      assert(
+        !permitsPressureRebind(
+          view,
+          { ...owner, session: { ...session, active_loop_id: id() } },
+          original,
+          at,
+        ),
+      );
+      for (const patch of [{ session_id: id() }, { context_id: id() }]) {
+        const changed = structuredClone(view.projectionFrames);
+        const frame = changed.find((f) =>
+          f.log_records.some((e) => e.event_type === "settings.applied"),
+        )!;
+        const binding = frame.mutations.find(
+          (m) =>
+            m.object_type === "SettingsApplication" &&
+            m.object_id === application.id,
+        )!;
+        binding.snapshot = store.put({ ...application, ...patch });
+        const altered = Object.create(view, {
+          projectionFrames: { value: changed },
+        });
+        assert(!permitsPressureRebind(altered, owner, original, at));
+      }
+    },
+    { model },
+  ));

@@ -299,7 +299,11 @@ function readExternalPage(store: Store, event: OperationLogRecord): SourceRead {
 
 /** Full original for host-side projection/selection only. Public tools use sliced
  * readLogSource; this accepts an event identity, never a caller-supplied CAS ref. */
-export function logSourceDocument(store: Store, eventID: string): SourceRead {
+export function logSourceDocument(
+  store: Store,
+  eventID: string,
+  options?: { throwOnReadError: true },
+): SourceRead {
   const event = store.eventById(eventID);
   const result: SourceRead = {
     source: "log",
@@ -442,6 +446,9 @@ export function logSourceDocument(store: Store, eventID: string): SourceRead {
       body = text(store, value.message);
     } else return { ...result, status: "unsupported_source" };
   } catch (error) {
+    // Crop verification classifies missing evidence itself. A programming
+    // error in the bounded reader must abort publication, not look like a miss.
+    if (options?.throwOnReadError) throw error;
     // Suppress all payload-derived metadata on withdrawal and unavailable reads.
     return {
       source: result.source,

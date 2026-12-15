@@ -23,6 +23,32 @@ type Frame = Store["projectionFrames"][number];
 type Occurrence = { frame: Frame; event: OperationLogRecord };
 type Original = { input: HardInput } | { reply: string };
 
+// A missing/corrupt immutable object or conflicting receipt prevents a
+// candidate. Unbound methods, TypeErrors and unexpected failures are fatal.
+function requireEvidenceError(error: unknown) {
+  if (
+    error instanceof Error &&
+    (("code" in error &&
+      ["ENOENT", "ERR_ENCODING_INVALID_ENCODED_DATA"].includes(
+        String(error.code),
+      )) ||
+      [
+        "NOT_FOUND",
+        "CROP_SOURCE_MISSING",
+        "REQUEST_CONFLICT",
+        "CORRUPT_OBJECT",
+        "INVALID_MESSAGE_LIST",
+        "INVALID_OBJECT_PATH",
+        "OBJECT_SYMLINK",
+        "ATTACHMENT_SOURCE_WITHDRAWN",
+        "INVALID_IMAGE_EVIDENCE",
+        "IMAGE_EVIDENCE_HASH_MISMATCH",
+      ].includes(error.message))
+  )
+    return;
+  throw error;
+}
+
 function main(e: OperationLogRecord, session: string) {
   return (
     e.stream === "MAIN" &&
@@ -38,7 +64,9 @@ function originalBody(
   kind: "input" | "reply",
   producer: string,
 ) {
-  const source = logSourceDocument(store, event.event_id);
+  const source = logSourceDocument(store, event.event_id, {
+    throwOnReadError: true,
+  });
   return (
     source.status === "ready" &&
     !source.derived &&
@@ -117,7 +145,8 @@ export function historicalOriginals(
         }
       }
     }
-  } catch {
+  } catch (error) {
+    requireEvidenceError(error);
     return (_message: AgentMessage): Original | undefined => undefined;
   }
 
@@ -309,7 +338,8 @@ export function historicalOriginals(
       return message.role === "user"
         ? inputProof(message)
         : replyProof(message);
-    } catch {
+    } catch (error) {
+      requireEvidenceError(error);
       // Unreadable or conflicting evidence never supplies an exit. On replay
       // the corresponding claimed removal will therefore fail exact matching.
       return undefined;

@@ -5,6 +5,8 @@ import type {
   Consciousness,
   CompactionJob,
   OperationLogRecord,
+  Input,
+  SettingsApplication,
 } from "./contracts.ts";
 import { attachmentTag } from "./attachment-form.ts";
 import type { AgentMessage } from "./model.ts";
@@ -56,6 +58,86 @@ type HardAudit = Audit & {
   reply_event_ids: string[];
   continuation_event_ids: string[];
 };
+// A pending pressure decision belongs to its original boundary. Rebind
+// only through the matching Session transition and its actual issuing owner.
+export function permitsPressureRebind(
+  boundary: Store,
+  owner: CropOwner,
+  original: Session,
+  at: number,
+) {
+  const { session, checkpoint, cs } = owner;
+  if (
+    session.active_loop_id ||
+    original.id !== session.id ||
+    cs.session_id !== session.id ||
+    original.consciousness_id !== cs.id ||
+    session.consciousness_id !== cs.id ||
+    session.last_context_id !== checkpoint.id ||
+    checkpoint.session_id !== session.id
+  )
+    return false;
+  return boundary.projectionFrames.slice(at + 1).some((frame) => {
+    const change = frame.mutations.find(
+      (m) => m.object_type === "Session" && m.object_id === session.id,
+    );
+    if (!change) return false;
+    const next = boundary.read<Session>(change.snapshot);
+    if (
+      next.id !== session.id ||
+      next.active_loop_id ||
+      next.last_context_id !== checkpoint.id ||
+      next.consciousness_id !== cs.id
+    )
+      return false;
+    return frame.log_records.some((event) => {
+      if (event.event_type === "settings.applied" && event.actor === "HOST") {
+        const application = frame.mutations.find(
+          (m) =>
+            m.object_type === "SettingsApplication" &&
+            m.object_id === checkpoint.settings_application_id &&
+            m.object_id === cs.settings_application_id,
+        );
+        if (!application) return false;
+        const app = boundary.read<SettingsApplication>(application.snapshot);
+        const payload = boundary.read<{
+          application_id: string;
+          context_id: string;
+        }>(event.payload);
+        return (
+          app.id === application.object_id &&
+          app.state === "APPLIED" &&
+          app.session_id === session.id &&
+          app.context_id === checkpoint.id &&
+          payload.application_id === app.id &&
+          payload.context_id === checkpoint.id
+        );
+      }
+      if (
+        event.event_type !== "input.withdrawn" ||
+        event.actor !== "MASTER_UI" ||
+        event.scope.session_id !== session.id ||
+        !original.active_loop_id ||
+        checkpoint.loop_id !== original.active_loop_id
+      )
+        return false;
+      const input = boundary.read<Input>(event.payload);
+      return (
+        input.session_id === session.id &&
+        input.loop_id === original.active_loop_id &&
+        input.state === "WITHDRAWN" &&
+        original.claimed_input_ids.includes(input.id) &&
+        frame.mutations.some(
+          (m) =>
+            m.object_type === "Input" &&
+            m.object_id === input.id &&
+            equal(m.snapshot, event.payload),
+        )
+      );
+    });
+  });
+}
+
 function validateHard(
   store: Store,
   boundary: Store,
@@ -95,7 +177,7 @@ function validateHard(
       hard.hard_limit_reached === reached &&
       hard.result === (reached ? "REACHED" : "UNATTAINED"),
   );
-  const decision = store.read<{
+  const decision = boundary.read<{
     version: number;
     mode: string;
     considered_journal_sequence: number;
@@ -111,12 +193,12 @@ function validateHard(
       decision.mode === "HARD_CAP" &&
       decision.session_id === session.id &&
       at < boundary.sequence &&
-      store.journalDigestAt(at) === decision.journal_digest &&
+      boundary.journalDigestAt(at) === decision.journal_digest &&
       boundary.projectionFrames[at].log_records.some(
         (e) => e.event_id === intent.event_id,
       ),
   );
-  const original = store
+  const original = boundary
     .recordsAt<Session>("Session", at)
     .find((s) => s.id === session.id);
   const source = boundary.get<Context>("Context", decision.source_context_id);
@@ -138,7 +220,7 @@ function validateHard(
       continue;
     requireCrop(e.event_type !== "context.hard_limit_intent");
     if (e.event_type === "context.hard_limit") {
-      const outcome = store.read<HardAudit>(e.payload);
+      const outcome = boundary.read<HardAudit>(e.payload);
       requireCrop(
         outcome.intent_event_id === intent.event_id &&
           outcome.result === "UNATTAINED",
@@ -151,33 +233,7 @@ function validateHard(
     original.active_loop_id !== session.active_loop_id ||
     (!session.active_loop_id && original.last_context_id !== checkpoint.id)
   ) {
-    requireCrop(
-      !session.active_loop_id &&
-        boundary.projectionFrames
-          .slice(at + 1)
-          .some(
-            (f) =>
-              f.mutations.some(
-                (m) =>
-                  m.object_type === "Session" &&
-                  m.object_id === session.id &&
-                  store.read<Session>(m.snapshot).last_context_id ===
-                    checkpoint.id,
-              ) &&
-              (f.log_records.some(
-                (e) =>
-                  e.event_type === "input.withdrawn" &&
-                  e.scope.session_id === session.id,
-              ) ||
-                f.mutations.some(
-                  (m) =>
-                    m.object_type === "SettingsApplication" &&
-                    store.read<import("./contracts.ts").SettingsApplication>(
-                      m.snapshot,
-                    ).state === "APPLIED",
-                )),
-          ),
-    );
+    requireCrop(permitsPressureRebind(boundary, owner, original, at));
   }
   const inputs = hard.hard_inputs,
     replies = hard.reply_event_ids,
@@ -252,6 +308,7 @@ export function validatePublication(
   const jobs = records.filter(
     (r): r is CompactionJob => r.record_type === "CompactionJob",
   );
+  // Ordinary and hard removals need separate jobs, evidence and frames.
   const audit = events.filter(
     (e) =>
       e.event_type === "context.compacted" ||
@@ -260,7 +317,7 @@ export function validatePublication(
   requireCrop(audit.length === 1 && audit[0].actor === "HOST");
   const event = audit[0];
   const hard = event.event_type === "context.hard_limit";
-  const payload = store.read<Audit>(event.payload);
+  const payload = boundary.read<Audit>(event.payload);
   if (typeof issued !== "number")
     verifyStagedTools(store, session.id, issued, events);
   if (payload.job_id === null) {
@@ -322,9 +379,9 @@ export function validatePublication(
         : {}),
     }),
   );
-  const source = store.read<AgentMessage[]>(map.source_ref);
-  const replacement = store.read<AgentMessage[]>(map.messages_ref);
-  const raw = store.read<AgentMessage[]>(checkpoint.raw_context);
+  const source = boundary.read<AgentMessage[]>(map.source_ref);
+  const replacement = boundary.read<AgentMessage[]>(map.messages_ref);
+  const raw = boundary.read<AgentMessage[]>(checkpoint.raw_context);
   const at =
     session.active_loop_id && checkpoint.loop_id === session.active_loop_id
       ? checkpoint.protected_from_index
