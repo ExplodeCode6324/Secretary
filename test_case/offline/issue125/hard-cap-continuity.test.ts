@@ -1,3 +1,5 @@
+import { hash } from "../../../src/pi_secretary/src/store.ts";
+import { readLog } from "../../../src/pi_secretary/src/memory-search.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -29,9 +31,10 @@ import { turn } from "../issue28/helpers.ts";
 import { checkpoint, ordinary } from "./hard-cap-ordinary.ts";
 import { index, mainRequests, model, result } from "./hard-cap-support.ts";
 
-test("P13 hard exit then ordinary cut on one checkpoint after real summary repair", async () => {
+test("P13 overflow trim followed by an ordinary cut after real summary repair", async () => {
   const script = countStream({
-    main: () => textReply("old reply " + "r".repeat(20000)),
+    main: (_c, n) =>
+      textReply(n === 1 ? "old reply " + "r".repeat(99000) : "done"),
     summary: () => textReply("invalid"),
   });
   await withApp(
@@ -43,8 +46,6 @@ test("P13 hard exit then ordinary cut on one checkpoint after real summary repai
       const old = "old input " + "i".repeat(63000);
       const first = host.accept(old);
       await host.drain();
-      const raw = checkpoint(f.app);
-      const context = host.session.last_context_id;
       const before = host.previewContext();
       const budget = requestBudget(host.model, before);
       const fingerprint = transcriptFingerprint(host.model, before, budget);
@@ -58,7 +59,9 @@ test("P13 hard exit then ordinary cut on one checkpoint after real summary repai
         requestBudget(host.model, before, { baseline }).count_source,
         "usage_derived_estimate",
       );
-      await host.compact();
+      await turn(f.app, "current " + "u".repeat(20000));
+      const raw = checkpoint(f.app);
+      const context = host.session.last_context_id;
       const data = result(f.app);
       assert.equal(data.result, "REACHED");
       assert.equal(data.target_reached, false);
@@ -66,14 +69,17 @@ test("P13 hard exit then ordinary cut on one checkpoint after real summary repai
         data.hard_inputs.map((i) => i.input_id),
         [first.id],
       );
-      assert.equal(data.reply_event_ids.length, 0);
+      assert.equal(data.reply_event_ids.length, 1);
       const hard = host.previewContext();
       const spent = requestBudget(host.model, hard, { baseline });
       assert.equal(
         spent.fallback_reason,
         "REQUEST_PREFIX_OR_CONFIGURATION_CHANGED",
       );
-      assert.equal(spent.estimated_tokens, data.after.estimated_tokens);
+      assert.equal(
+        spent.estimated_tokens,
+        requestBudget(host.model, hard).estimated_tokens,
+      );
       assert.equal(host.memoryStatus().state, "FAILED");
       assert.equal(store.events("context.compacted").length, 0);
       assert.deepEqual((await f.restart()).host.previewContext(), hard);
@@ -102,7 +108,7 @@ test("P13 hard exit then ordinary cut on one checkpoint after real summary repai
         ).includes(old),
       );
       assert.equal(f.app.store.events("context.hard_limit").length, 1);
-      assert.equal(script.counts.main, 2);
+      assert.equal(script.counts.main, 3);
     },
     { model: model() },
   );
@@ -114,7 +120,7 @@ test("P13 active tool continuation retains both result IDs and the frozen curren
     main: (_c, n) =>
       n === 2
         ? [
-            { type: "text", text: "working " + "P".repeat(11000) },
+            { type: "text", text: "working " + "P".repeat(47000) },
             ...["read-a", "read-b"].map((id) => ({
               type: "toolCall" as const,
               id,
@@ -131,9 +137,19 @@ test("P13 active tool continuation retains both result IDs and the frozen curren
       const { host, store } = f.app;
       index(f.app, "ready");
       await turn(f.app, "old text " + "i".repeat(50000));
-      await turn(f.app, "current " + "u".repeat(14000));
+      await turn(f.app, "current " + "u".repeat(67000));
+      // This is the same loop but a different request after actual tool
+      // results. Only this second preparation needs to trim history.
+      const decisions = store.events("context.hard_limit");
+      assert.equal(decisions.length, 2);
+      const first = store.read<ReturnType<typeof result>>(decisions[0].payload);
+      assert.equal(first.job_id, null);
+      assert(first.after.occupancy >= 0.8 && first.after.occupancy <= 1);
+      assert.deepEqual(first.after, mainRequests(f.app)[1].request_budget);
       const data = result(f.app);
-      assert.equal(data.result, "REACHED");
+      assert.equal(first.loop_id, data.loop_id);
+      assert.equal(data.result, "UNATTAINED");
+      assert(data.after.occupancy < 1);
       assert.equal(data.hard_inputs.length, 1);
       assert.deepEqual(data.continuation_event_ids, []);
       const checkpoint = store.get<Context>("Context", data.source_context_id);
@@ -165,7 +181,7 @@ test("P13 active tool continuation retains both result IDs and the frozen curren
       assert.deepEqual((await f.restart()).host.previewContext(), view);
       await f.app.host.drain();
       assert.equal(script.counts.main, 3);
-      assert.equal(f.app.store.events("context.hard_limit").length, 1);
+      assert.equal(f.app.store.events("context.hard_limit").length, 2);
     },
     { model: model() },
   );
@@ -214,10 +230,11 @@ test("P13 an unresolved proposal survives a hard cut until authorized dispositio
       const proposal = proposalsForCycle(store, cycle)[0];
       const before = memory(f.app);
       index(f.app, "ready");
-      await turn(f.app, "new input " + "u".repeat(19000));
+      await turn(f.app, "new input " + "u".repeat(100000));
       const data = result(f.app);
       assert(data.hard_inputs.some((i) => i.input_id === second.id));
-      assert.equal(data.result, "REACHED");
+      assert.equal(data.result, "UNATTAINED");
+      assert(data.after.occupancy < 1);
       assert.equal(memory(f.app).last_job_id, before.last_job_id);
       assert.deepEqual(memory(f.app).items, before.items);
       const app = await f.restart();
@@ -269,7 +286,7 @@ for (const boundary of ["intent", "publication", "saved"] as const)
       const snapshot = fs.mkdtempSync(path.join(os.tmpdir(), "p13-slot-"));
       t.after(() => fs.rmSync(snapshot, { recursive: true, force: true }));
       const script = countStream({
-        main: () => textReply("ok"),
+        main: (_c, n) => textReply(n === 1 ? "r".repeat(100000) : "ok"),
         summary: () => textReply("invalid"),
       });
       let inputID = "",
@@ -281,7 +298,12 @@ for (const boundary of ["intent", "publication", "saved"] as const)
           const { host, store } = f.app;
           index(f.app, "ready");
           await turn(f.app, "old payload " + "x".repeat(61000));
-          inputID = host.accept("active payload " + "u".repeat(20000)).id;
+          // The surviving request is still in the forced band. An unchanged
+          // preparation must not maintain twice, even after a fresh checkpoint.
+          inputID = host.accept(
+            "active payload " +
+              "u".repeat(boundary === "intent" ? 20000 : 120000),
+          ).id;
           const commit = store.commit.bind(store);
           store.commit = (records, events = [], receipt) => {
             commit(records, events, receipt);
@@ -322,6 +344,16 @@ for (const boundary of ["intent", "publication", "saved"] as const)
         main: () => textReply("ok"),
         summary: () => textReply("invalid"),
       });
+      if (boundary === "publication") {
+        await assert.rejects(
+          openApp(snapshot, replay.stream, {
+            ...model(),
+            contextWindow: 210000,
+          }),
+          /SETTINGS_UPGRADE_REQUIRES_IDLE_MAIN/,
+        );
+        assert.equal(replay.calls.length, 0);
+      }
       const app = await openApp(snapshot, replay.stream, model());
       try {
         index(app, "ready");
@@ -347,7 +379,14 @@ for (const boundary of ["intent", "publication", "saved"] as const)
         assert.equal(store.get<Input>("Input", inputID).state, "HANDLED");
         assert.equal(store.events("context.hard_limit_intent").length, 1);
         assert.equal(store.events("context.hard_limit").length, 1);
-        assert.equal(result(app).result, "REACHED");
+        const audit = result(app);
+        assert.equal(
+          audit.result,
+          boundary === "intent" ? "REACHED" : "UNATTAINED",
+        );
+        if (boundary !== "intent")
+          assert(audit.after.occupancy >= 0.8 && audit.after.occupancy <= 1);
+        assert.deepEqual(mainRequests(app)[1].request_budget, audit.after);
         assert.equal(mainRequests(app).length, 2);
         assert.equal(replay.counts.main, saved ? 0 : 1);
         if (saved)
@@ -358,3 +397,96 @@ for (const boundary of ["intent", "publication", "saved"] as const)
       }
     },
   );
+
+test("P13 mixed trim drops a complete old tool group without extending Log access or replaying it", async () => {
+  const script = countStream({
+    summary: () => textReply("invalid"),
+    main: (_c, n) =>
+      n === 1
+        ? [
+            { type: "text", text: "intermediate " + "x".repeat(31000) },
+            ...["old-a", "old-b"].map((id) => ({
+              type: "toolCall" as const,
+              id,
+              name: "memory_state",
+              arguments: { view: "authority" },
+            })),
+          ]
+        : textReply("done"),
+  });
+  await withApp(
+    "p13-mixed-",
+    script.stream,
+    async (f) => {
+      const { host, store } = f.app;
+      index(f.app, "ready");
+      const old = host.accept("history " + "x".repeat(20000));
+      await host.drain();
+      assert.equal(
+        host.session.state,
+        "IDLE",
+        host.session.recovery_error ?? "",
+      );
+      assert.equal(store.events("context.hard_limit").length, 0);
+      const raw = checkpoint(f.app);
+      const at = raw.findIndex(
+        (m) =>
+          m.role === "assistant" &&
+          m.content.some((c) => c.type === "toolCall"),
+      );
+      assert(at > 0);
+      const group = raw.slice(at, at + 3);
+      assert.deepEqual(
+        group.map((m) => m.role),
+        ["assistant", "toolResult", "toolResult"],
+      );
+      const receipts = store.events("main.tool.result");
+      assert.equal(receipts.length, 2);
+      const events = store
+        .events("main.message")
+        .filter(
+          (e) => store.read<AgentMessage>(e.payload).role === "toolResult",
+        );
+      assert.equal(events.length, 2);
+      function checkTools(app: typeof f.app) {
+        assert.deepEqual(app.store.events("main.tool.result"), receipts);
+        assert.equal(app.store.events("main.memory.continuation").length, 0);
+        for (const [i, e] of events.entries()) {
+          assert.deepEqual(app.store.read(e.payload), group[i + 1]);
+          const page = readLog(app.store, e.event_id);
+          assert("status" in page && page.status === "derived");
+          assert.equal(page.body, undefined);
+        }
+      }
+      checkTools(f.app);
+      const current = "current " + "k".repeat(110000);
+      await turn(f.app, current);
+      const data = result(f.app);
+      assert.equal(data.result, "UNATTAINED");
+      assert(data.after.occupancy < 1);
+      assert.deepEqual(
+        data.hard_inputs.map((i) => i.input_id),
+        [old.id],
+      );
+      assert.equal(data.reply_event_ids.length, 1);
+      assert.deepEqual(data.continuation_event_ids, []);
+      assert.equal(data.forced_groups.length, 1);
+      assert.equal(data.forced_groups[0].count, 3);
+      assert.equal(data.forced_groups[0].sha256, hash(JSON.stringify(group)));
+      const calls = script.calls.filter((c) => c.role === "main");
+      assert.equal(calls.length, 3);
+      assert.deepEqual(mainRequests(f.app)[2].request_budget, data.after);
+      assert(JSON.stringify(calls[2].messages).includes(current));
+      assert(!JSON.stringify(calls[2].messages).includes("old-a"));
+      assert(!JSON.stringify(calls[2].messages).includes("old-b"));
+      checkTools(f.app);
+      const view = host.previewContext();
+      const next = await f.restart();
+      await next.host.drain();
+      assert.deepEqual(next.host.previewContext(), view);
+      checkTools(next);
+      assert.equal(script.counts.main, 3);
+    },
+    { model: model() },
+  );
+});

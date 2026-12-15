@@ -30,8 +30,17 @@ type Outcome = {
   reply_event_ids: string[];
   continuation_event_ids: string[];
   job_id: string | null;
-  sent?: false;
-  settings_capacity_blocked: boolean;
+  basis: "MAIN_REQUEST" | "HISTORY";
+  over_30_tokens: number;
+  over_35_tokens: number;
+  trimmed_tokens: number;
+  forced_groups: {
+    start: number;
+    count: number;
+    sha256: string;
+    input_ids: string[];
+    unattributed: boolean;
+  }[];
 };
 
 export const model = () => ({
@@ -63,6 +72,32 @@ export function result(app: App) {
     value.intent_event_id,
     store.events("context.hard_limit_intent").at(-1)!.event_id,
   );
+  const intents = store.events("context.hard_limit_intent");
+  assert.deepEqual(
+    store
+      .events("context.hard_limit")
+      .map((e) => store.read<Outcome>(e.payload).intent_event_id),
+    intents.map((e) => e.event_id),
+  );
+  assert.equal(store.read<Outcome>(intents.at(-1)!.payload).basis, value.basis);
+  assert(value.basis === "MAIN_REQUEST" || value.basis === "HISTORY");
+  assert(!("sent" in value || "settings_capacity_blocked" in value));
+  const { estimated_tokens: n, usable_input_tokens: limit } = value.before;
+  assert.equal(value.after.usable_input_tokens, limit);
+  assert.equal(
+    value.over_30_tokens,
+    Math.max(0, n - Math.floor((limit * 30) / 100)),
+  );
+  assert.equal(
+    value.over_35_tokens,
+    Math.max(0, n - Math.floor((limit * 35) / 100)),
+  );
+  assert.equal(value.trimmed_tokens, n - value.after.estimated_tokens);
+  assert(Array.isArray(value.forced_groups));
+  const safe =
+    value.hard_inputs.length +
+    value.reply_event_ids.length +
+    value.continuation_event_ids.length;
   assert.equal(value.version, 1);
   assert.equal(value.mode, "HARD_CAP");
   assert.equal(value.journal_digest, store.journalDigestAt(at));
@@ -82,7 +117,16 @@ export function result(app: App) {
           r.object_id === host.session.consciousness_id,
       ),
     );
-    assert(value.indexed_sequence !== null && value.indexed_sequence >= at);
+    assert.equal(value.basis, "MAIN_REQUEST");
+    assert(value.loop_id && n > limit && value.trimmed_tokens > 0);
+    assert(safe + value.forced_groups.length > 0);
+    if (safe)
+      assert(value.indexed_sequence !== null && value.indexed_sequence >= at);
+  } else {
+    assert.equal(value.job_id, null);
+    assert.deepEqual(value.before, value.after);
+    assert.equal(value.trimmed_tokens, 0);
+    assert.equal(safe + value.forced_groups.length, 0);
   }
   assert.equal(
     value.cap_tokens,
@@ -95,7 +139,7 @@ export function result(app: App) {
     value.target_reached,
     value.after.occupancy <= budgetConfig().target,
   );
-  assert.equal(!!pendingHardLimit(store, host.sessionID), !reached);
+  assert.equal(pendingHardLimit(store, host.sessionID), undefined);
   return value;
 }
 export function mainRequests({ store }: App) {

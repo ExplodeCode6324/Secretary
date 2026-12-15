@@ -127,9 +127,9 @@ test("P13 Main invalidates the observed prefix at a hard cut and restart keeps n
     );
     if (main !== 2) return replyStream(textReply("ok"), m);
     const usage = {
-      prompt_tokens: 110000,
+      prompt_tokens: 190000,
       completion_tokens: 10,
-      total_tokens: 110010,
+      total_tokens: 190010,
     };
     streamHooks
       .get(c)!
@@ -178,7 +178,7 @@ test("P13 Main invalidates the observed prefix at a hard cut and restart keeps n
       const data = result(f.app);
       assert.equal(data.before.count_source, "usage_derived_estimate");
       assert.equal(data.before.baseline_call_id, requests[1].call_id);
-      assert(data.before.occupancy >= 0.6);
+      assert(data.before.occupancy > 1);
       assert.equal(data.hard_inputs.length, 1);
       assert.equal(data.result, "REACHED");
       assert.equal(data.after.count_source, "conservative_fallback");
