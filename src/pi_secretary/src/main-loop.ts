@@ -1,3 +1,4 @@
+import { revalidateToolRead } from "./main-tools.ts";
 import { checkTurn } from "./check-turn.ts";
 import { readMemory, isVerifiedMemoryHeader } from "./context-memory.ts";
 import {
@@ -538,6 +539,7 @@ export function recoverTools(
         throw Error(
           "RECOVERY_BLOCKED: pending tool result requires reconciliation",
         );
+      revalidateToolRead(this.store, this.sessionID, call.name, call.arguments);
       const value = this.store.read<{ result: ReturnType<typeof result> }>(
         log.payload,
       ).result;
