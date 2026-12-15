@@ -35,8 +35,13 @@ import {
   assertProgramAdapterCapabilities,
   effectiveTaskMode,
 } from "./task-mode.ts";
-import { EXECUTOR_SYSTEM, executionPrompt } from "./task-prompt.ts";
+import {
+  EXECUTOR_SYSTEM,
+  executionPrompt,
+  taskOperation,
+} from "./task-prompt.ts";
 import { durableStream } from "./transport.ts";
+import { executionEffects } from "./scopes.ts";
 
 type ExecutionRunnerContext = Pick<
   SchedulerContext,
@@ -49,7 +54,7 @@ type ExecutionRunnerContext = Pick<
   | "feedback"
   | "finish"
   | "model"
-  | "processStopped"
+  | "processNotice"
   | "program"
   | "promptMaterials"
   | "proposalFor"
@@ -72,39 +77,58 @@ export function setState(
   unknown?: { summary: string; detail: Feedback["detail_ref"] },
 ) {
   const e = this.store.get<Execution>("Execution", eid);
-  const unknownIDs =
-    state === "RESULT_UNKNOWN"
-      ? this.store
-          .indexed<Operation>("Operation", "scope.execution_id", [eid])
-          .filter((op) => op.state === "RESULT_UNKNOWN")
-          .map((op) => op.id)
-      : undefined;
-  const updated = revise(e, {
+  const effects =
+    state === "RESULT_UNKNOWN" ? executionEffects(this.store, eid) : undefined;
+  const unknownIDs = effects?.pending.map((op) => op.id);
+  // A legacy waiting record may have no transition to RESULT_UNKNOWN.
+  // Hold it in place until ordinary readiness/resumption acquires the worker.
+  if (
+    effects &&
+    ![
+      "RUNNING",
+      "DISPATCHING",
+      "WAIT_AUTH",
+      "CANCEL_REQUESTED",
+      "RESULT_UNKNOWN",
+    ].includes(e.state)
+  ) {
+    if (terminal(e)) return;
+    state = e.state;
+  }
+  const changes = {
     ...patch,
     ...(unknownIDs ? { unknown_operation_ids: unknownIDs } : {}),
     state,
     owner_epoch: this.store.epoch,
-  });
-  const notification =
-    state === "RESULT_UNKNOWN" &&
-    (unknownIDs!.length > 0 || !this.processStopped(eid))
-      ? taskFeedback(
-          this.store,
-          updated,
-          "UNKNOWN",
-          unknown?.summary ??
-            "Execution effects are unknown; verify before continuing, never replay automatically",
-          unknown?.detail ??
-            this.store.put({
-              execution_id: eid,
-              operation_ids: updated.unknown_operation_ids,
-            }),
-        )
-      : undefined;
-  this.store.commit([
-    updated,
-    ...(notification?.fresh ? [notification.record] : []),
-  ]);
+  };
+  const updated =
+    effects && isDeepStrictEqual(e, { ...e, ...changes })
+      ? e
+      : revise(e, changes);
+  const notification = effects?.blocked
+    ? taskFeedback(
+        this.store,
+        updated,
+        "UNKNOWN",
+        unknown?.summary ??
+          (effects.pending.length
+            ? "Execution effects are unknown; verify before continuing, never replay automatically"
+            : "Process stop unconfirmed; inspect the process group before continuing"),
+        unknown?.detail ??
+          this.store.put({
+            execution_id: eid,
+            operation_ids: updated.unknown_operation_ids,
+          }),
+      )
+    : undefined;
+  if (updated !== e || notification?.fresh)
+    this.store.commit([
+      ...(updated === e ? [] : [updated]),
+      ...(notification?.fresh ? [notification.record] : []),
+    ]);
+  for (const op of effects?.processes ?? [])
+    if (!op.process || op.process.state === "UNCONFIRMED")
+      this.processNotice(op);
 }
 
 export async function run(this: ExecutionRunnerContext, eid: string) {
@@ -120,11 +144,17 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
     this.store.get<TaskPlan>("TaskPlan", current.task_id).state !== "ACTIVE"
   )
     return;
+  const effects = executionEffects(this.store, eid);
+  if (effects.blocked) {
+    // READY has no direct transition to RESULT_UNKNOWN. Acquire only the
+    // scheduler slot. No Dispatch, attempt, model request or effect is issued.
+    if (current.state === "READY") this.setState(eid, "DISPATCHING");
+    this.setState(eid, "RESULT_UNKNOWN");
+    return;
+  }
   if (
     current.state === "WAIT_AUTH" &&
-    this.store
-      .indexed<Operation>("Operation", "scope.execution_id", [eid])
-      .some((o) => o.scope.execution_id === eid && o.state === "WAIT_AUTH")
+    effects.operations.some((o) => o.state === "WAIT_AUTH")
   )
     return;
   // Final Scope recheck before dispatch. The decision and its recorded basis
@@ -159,16 +189,14 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
   )
     .catch((error) => {
       const e = this.store.get<Execution>("Execution", eid);
-      const inflight = this.store
-        .indexed<Operation>("Operation", "scope.execution_id", [eid])
-        .filter(
-          (o) =>
-            o.scope.execution_id === eid &&
-            ["DISPATCHED", "RESULT_UNKNOWN"].includes(o.state),
-        );
-      if (inflight.length) {
-        for (const op of inflight)
-          if (op.state === "DISPATCHED")
+      if (!this.store.writable) throw error;
+      if (terminal(e)) return;
+      const effects = executionEffects(this.store, eid);
+      if (effects.blocked) {
+        // A shell's live writer alone can settle it. A failed checkpoint
+        // stays DISPATCHED until the existing startup recovery takes over.
+        for (const op of effects.pending)
+          if (op.state === "DISPATCHED" && op.action.action !== "shell.run")
             this.auth.finish(op.id, { error: String(error) }, "UNKNOWN");
         this.setState(
           eid,
@@ -176,19 +204,23 @@ export async function run(this: ExecutionRunnerContext, eid: string) {
           {},
           {
             summary: "Effect could not be confirmed",
-            detail: this.store.put({ error: String(error) }),
+            detail: this.store.put({
+              operation_ids: effects.pending.map((o) => o.id),
+              error: effects.pending.some(
+                (o) => o.action.action === "shell.run",
+              )
+                ? "SHELL_RESULT_UNCONFIRMED"
+                : String(error),
+            }),
           },
         );
-      } else if (
-        !terminal(e) &&
-        !["WAIT_DECISION", "RESULT_UNKNOWN"].includes(e.state)
-      )
+      } else if (!["WAIT_DECISION", "RESULT_UNKNOWN"].includes(e.state))
         this.finish(eid, "FAILED", { error: String(error) });
     })
     .finally(() => {
       guidanceFor(this.store).unregister(eid);
       this.running.delete(eid);
-      this.settleUnknownExecution(eid);
+      if (this.store.writable) this.settleUnknownExecution(eid);
     });
   await entry.promise;
 }
@@ -208,10 +240,12 @@ export async function execute(
     safety_rule_id: effective.safety_rule_id,
   };
   if (e.state !== "DISPATCHING" || p.state !== "ACTIVE") return;
+  const { operations: ops, blocked } = executionEffects(this.store, eid);
+  if (blocked) {
+    this.setState(eid, "RESULT_UNKNOWN");
+    return;
+  }
   if (resumeAuth) {
-    const ops = this.store
-      .indexed<Operation>("Operation", "scope.execution_id", [eid])
-      .filter((o) => o.scope.execution_id === eid);
     if (ops.some((o) => o.state === "WAIT_AUTH")) return;
     if (
       ops.some(
@@ -230,20 +264,31 @@ export async function execute(
       });
       return;
     }
-    if (ops.some((o) => o.state === "RESULT_UNKNOWN")) {
-      this.setState(eid, "RESULT_UNKNOWN");
-      return;
-    }
+    // Recheck after each asynchronous approval application, before even a
+    // guidance-deferred result can let the next grant proceed.
+    const pauseResume = () => {
+      const updated = this.store.get<Execution>("Execution", eid);
+      if (["RESULT_UNKNOWN", "WAIT_AUTH"].includes(updated.state)) return true;
+      if (executionEffects(this.store, eid).blocked) {
+        this.setState(eid, "RESULT_UNKNOWN");
+        return true;
+      }
+      if (updated.cancel_requested) {
+        this.finish(eid, "CANCELLED", {
+          reason: "Cancelled during approval resume",
+        });
+        return true;
+      }
+      return false;
+    };
     for (const o of ops.filter(
       (o) => o.state === "AUTHORIZED" && o.action.action === "file.write",
     )) {
       guidanceFor(this.store).retire(eid);
       if (this.store.get<Operation>("Operation", o.id).state !== "AUTHORIZED")
         continue;
-      const applied = await this.applyWrite(o);
-      if (applied && "guidance_deferred" in applied) continue;
-      if (this.store.get<Execution>("Execution", eid).state === "WAIT_AUTH")
-        return;
+      await this.applyWrite(o);
+      if (pauseResume()) return;
     }
     for (const o of ops.filter(
       (o) => o.state === "AUTHORIZED" && o.action.action === "shell.run",
@@ -251,14 +296,8 @@ export async function execute(
       guidanceFor(this.store).retire(eid);
       if (this.store.get<Operation>("Operation", o.id).state !== "AUTHORIZED")
         continue;
-      const applied = await this.applyShell(o, entry);
-      if (applied && "guidance_deferred" in applied) continue;
-      if (
-        ["RESULT_UNKNOWN", "WAIT_AUTH"].includes(
-          this.store.get<Execution>("Execution", eid).state,
-        )
-      )
-        return;
+      await this.applyShell(o, entry);
+      if (pauseResume()) return;
     }
     for (const op of ops.filter(
       (o) => o.state === "AUTHORIZED" && isRfcAction(o.action.action),
@@ -466,6 +505,10 @@ export async function execute(
   agent.finishTurn = () => {
     const current = this.store.get<Execution>("Execution", eid);
     if (current.state !== "RUNNING") return { action: "end" };
+    if (executionEffects(this.store, eid).blocked) {
+      this.setState(eid, "RESULT_UNKNOWN");
+      return { action: "end" };
+    }
     guidanceFor(this.store).nextTurn(eid);
   };
   guidanceFor(this.store).register(eid, agent, attempt, !!recoveryRequest);
@@ -519,12 +562,7 @@ export async function execute(
       operations: this.store
         .indexed<Operation>("Operation", "scope.execution_id", [eid])
         .filter((o) => o.scope.execution_id === eid)
-        .map((o) => ({
-          id: o.id,
-          state: o.state,
-          action: o.action,
-          receipt: o.receipt ? this.store.read(o.receipt) : null,
-        })),
+        .map((o) => taskOperation(this.store, o)),
       decisions: this.store
         .indexed<DecisionRequest>("DecisionRequest", "execution_id", [eid])
         .filter((d) => d.execution_id === eid && d.state === "ANSWERED"),
@@ -573,7 +611,7 @@ export function finish(
   const e = this.store.get<Execution>("Execution", eid);
   if (terminal(e)) return;
   const cancellation = cancelRequested ? { cancel_requested: true } : {};
-  if (!this.processStopped(eid)) {
+  if (executionEffects(this.store, eid).blocked) {
     this.setState(eid, "RESULT_UNKNOWN", cancellation);
     return;
   }

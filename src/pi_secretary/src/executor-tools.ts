@@ -28,6 +28,8 @@ import { tool, type AgentTool } from "./model.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
 import { base, hash, revise } from "./store.ts";
 import { readRegularFileNoLinks } from "./task-sandbox.ts";
+import { executionEffects } from "./scopes.ts";
+import { taskReceipt } from "./task-prompt.ts";
 const jsonTool = (value: unknown, terminate = false) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
   details: undefined,
@@ -291,11 +293,39 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           ),
           stableID(e.id + ":bash:" + call),
         );
-        if (op.receipt)
-          return jsonTool({
-            ...this.store.read<object>(op.receipt),
-            operation_id: op.id,
-          });
+        const replay = (current: Operation) => {
+          const receipt = taskReceipt(this.store, current);
+          // A proved guidance stop is a control response. Only its recorded
+          // supersession can justify returning the same non-error projection.
+          if (
+            current.state === "FAILED" &&
+            current.effect === "NOT_APPLIED" &&
+            receipt?.guidance_deferred === true &&
+            receipt.not_started === true &&
+            receipt.error === "GUIDANCE_DEFERRED" &&
+            guidanceFor(this.store).isRetired(current)
+          ) {
+            const { error: _, ...deferred } = receipt;
+            return jsonTool(
+              { ...deferred, operation_id: current.id },
+              this.store.get<Execution>("Execution", e.id).state ===
+                "RESULT_UNKNOWN",
+            );
+          }
+          if (current.state !== "SUCCEEDED" || current.effect !== "APPLIED") {
+            // Pi marks thrown tools isError. Keep the same error and operation
+            // on a repeat, including a pre-approval tool-cache hit.
+            throw Error(
+              JSON.stringify({
+                operation_id: current.id,
+                state: current.state,
+                error: receipt?.error ?? "SHELL_NOT_APPLIED",
+              }),
+            );
+          }
+          return jsonTool({ ...receipt, operation_id: current.id });
+        };
+        if (op.receipt) return replay(op);
         if (op.state !== "AUTHORIZED") {
           if (op.state !== "WAIT_AUTH") throw Error("SHELL_NOT_DISPATCHABLE");
           this.setState(e.id, "WAIT_AUTH", {
@@ -303,7 +333,30 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
           });
           return jsonTool({ operation_id: op.id, state: op.state }, true);
         }
-        const result = await this.applyShell(op, this.running.get(e.id)!);
+        let result;
+        try {
+          result = await this.applyShell(op, this.running.get(e.id)!);
+        } catch (error) {
+          const current = this.store.get<Operation>("Operation", op.id);
+          if (current.state === "DISPATCHED") {
+            // Pi can catch the tool error and execute the rest of this batch.
+            // Block it here without signing a replacement shell receipt.
+            if (this.store.writable) this.setState(e.id, "RESULT_UNKNOWN");
+            throw Error(
+              JSON.stringify({
+                operation_id: current.id,
+                state: current.state,
+                error: "SHELL_RESULT_UNCONFIRMED",
+              }),
+            );
+          }
+          if (current.receipt && current.state !== "SUCCEEDED")
+            return replay(current);
+          throw error;
+        }
+        const current = this.store.get<Operation>("Operation", op.id);
+        if (current.state === "RESULT_UNKNOWN" || current.state === "FAILED")
+          return replay(current);
         return jsonTool(
           { ...result, operation_id: op.id },
           ["RESULT_UNKNOWN", "WAIT_AUTH"].includes(
@@ -420,12 +473,18 @@ export function tools(this: ExecutorToolsContext, e: Execution): AgentTool[] {
         const current = this.store.get<Execution>("Execution", e.id);
         if (current.state !== "RUNNING" || current.cancel_requested)
           return jsonTool({ state: current.state, blocked: true }, true);
+        if (executionEffects(this.store, e.id).blocked) {
+          this.setState(e.id, "RESULT_UNKNOWN");
+          return jsonTool({ state: "RESULT_UNKNOWN", blocked: true }, true);
+        }
         const key = `${e.id}:${call}:${t.name}:${hash(JSON.stringify(args))}`;
         const prior = this.store.eventByPayloadKey("executor.tool.result", key);
         // RFC calls revalidate the operation and its source chain on every
         // reuse, including a replay of a pre-approval WAIT_AUTH tool result.
         const rfc = t.name === "rfc_search" || t.name === "rfc_read";
-        if (prior && !rfc)
+        // A shell cache entry may only describe WAIT_AUTH or an older
+        // projection. Revalidate intent and read the settled operation instead.
+        if (prior && !rfc && t.name !== "bash")
           return this.store.read<{
             result: Awaited<ReturnType<typeof t.execute>>;
           }>(prior.payload).result;

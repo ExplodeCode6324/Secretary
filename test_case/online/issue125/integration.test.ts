@@ -38,7 +38,7 @@ import {
 } from "./plan.ts";
 
 test("integration admission and fixed neutral control preserve original sources and independent answers", () => {
-  assert.equal(branch, "codex/benchmark8-p7-feedback");
+  assert.equal(branch, "codex/benchmark8-p8-operations");
   for (const name of scenarios) {
     if (["cut", "checkpoint"].includes(name))
       assert.throws(() => admitIntegration(name, true, false));

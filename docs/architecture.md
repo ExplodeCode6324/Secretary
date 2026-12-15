@@ -65,7 +65,7 @@ Pi Agent 与模型适配固定为上游指定版本，见 [UPSTREAM.json](../src
 
 HTTP 服务每 300 ms 触发一次 `app.pump()`，依次推进 Scope 导入结果修复、推送、日志索引追平、World、Settings、Scheduler 调度与归档、反馈投递、定时唤醒和主会话处理。停止时依次中止模型调用，关闭推送、Settings、Host、Scheduler、World 数据库连接与 Store writer。
 
-shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 与 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 启动 Python wrapper（[process-runner.py](../src/pi_secretary/src/process-runner.py)）：在 macOS Seatbelt 或 Linux Landlock LSM 沙箱与独立 `HOME`/`TMPDIR` 下先上报进程身份并持久化，再接收启动帧执行，结果与停止状态分别落盘。文件 `read`/`write` 与产物登记按绑定目录执行路径、`O_NOFOLLOW` 与硬链接校验；登记程序校验入口 revision、SHA-256 与适配器能力声明，通过 stdin/stdout 交换 `ProgramInvocation`（含支持续跑时的 `resume_session_id`）与 `ProgramResult`（可选持久化 `Execution.external_session`）。执行查询统一暴露 `task_mode`、`waiting_kind`（`NONE`/`DECISION`/`AUTHORIZATION`/`UNKNOWN_EFFECT`）与 `external_session`。
+shell 与登记程序通过 [process-control](../src/pi_secretary/src/process-control.ts) 和 [task-sandbox](../src/pi_secretary/src/task-sandbox.ts) 启动 [Python 包装器](../src/pi_secretary/src/process-runner.py)。Core 持久化包装器身份后才允许发送启动帧。命令使用 macOS Seatbelt 或 Linux Landlock LSM 沙箱及独立 `HOME` 和 `TMPDIR`。shell 独立判定效果和停机，派发者核对身份与修订后在同一事务中提交两项结论、回执和结果事件，详见[系统不变量](invariants.md)。文件 `read`、`write` 与产物登记按绑定目录执行路径、`O_NOFOLLOW` 与硬链接校验。登记程序校验入口 revision、SHA-256 与适配器能力声明，通过 stdin/stdout 交换 `ProgramInvocation`（含支持续跑时的 `resume_session_id`）与 `ProgramResult`（可选持久化 `Execution.external_session`）。执行查询统一暴露 `task_mode`、`waiting_kind`（`NONE`、`DECISION`、`AUTHORIZATION`、`UNKNOWN_EFFECT`）与 `external_session`。
 
 IETF RFC 请求由 Scheduler 管理的宿主 HTTPS 客户端派发，复用 Operation、持久 Task 模式与 Scope 占用。HTTP 恢复沿用已派发表记与未知效果裁定。Task 只收到受控检索结果和正文片段，Main 通过任务结果引用回读已保存的原文。详见[IETF RFC 研究数据流](data-flow.md#ietf-rfc-研究)。
 

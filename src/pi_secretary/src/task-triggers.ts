@@ -204,6 +204,13 @@ export function reportMissed(
   );
 }
 
+// tick runs detached. Observe the failure here without consuming the worker
+// promise which direct callers and Scheduler.idle() still need to await.
+function reportWorkerFailure(error: unknown) {
+  console.error("scheduler.worker_failed", {
+    error_digest: hash(error instanceof Error ? error.message : String(error)),
+  });
+}
 export function tick(this: TaskTriggersContext, at = Date.now()) {
   if (this.settingsBlocked()) return;
   if (this.closed) return;
@@ -227,6 +234,7 @@ export function tick(this: TaskTriggersContext, at = Date.now()) {
       this.processWork = this.recoverProcesses().finally(() => {
         this.processWork = undefined;
       });
+      void this.processWork.catch(reportWorkerFailure);
     }
   }
   const plans = new Map(
@@ -462,7 +470,8 @@ export function tick(this: TaskTriggersContext, at = Date.now()) {
       this.ready(e.id);
       e = this.store.get<Execution>("Execution", e.id);
     }
-    if (e.state === "READY" || e.state === "WAIT_AUTH") void this.run(e.id);
+    if (e.state === "READY" || e.state === "WAIT_AUTH")
+      void this.run(e.id).catch(reportWorkerFailure);
   }
 }
 

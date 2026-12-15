@@ -1,3 +1,4 @@
+import { taskOperation } from "./task-prompt.ts";
 import { bindChecks, validateChecks } from "./acceptance-checks.ts";
 import { canonical } from "./api/protocol.ts";
 import { allocateTaskTitle } from "./task-identity.ts";
@@ -626,12 +627,7 @@ export function continueTask(
       operations: this.store
         .all<Operation>("Operation")
         .filter((o) => o.scope.execution_id === parent.id)
-        .map((o) => ({
-          id: o.id,
-          state: o.state,
-          action: o.action,
-          receipt: o.receipt ? this.store.read(o.receipt) : null,
-        })),
+        .map((o) => taskOperation(this.store, o)),
     }),
   );
   for (const ref of [...sources, ...refs]) this.store.bytes(ref);

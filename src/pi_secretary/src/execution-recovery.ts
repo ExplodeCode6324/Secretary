@@ -13,7 +13,12 @@ import type {
 import { scopeOf, stableID, terminal } from "./execution-utils.ts";
 import { persistStop, stopProcess } from "./process-control.ts";
 import type { SchedulerContext } from "./scheduler-context.ts";
-import { processStopped as scopeProcessesStopped } from "./scopes.ts";
+import {
+  processStopped as scopeProcessesStopped,
+  processPending,
+  executionEffects,
+} from "./scopes.ts";
+import { taskReceipt } from "./task-prompt.ts";
 import { base, id, now, revise } from "./store.ts";
 
 type ExecutionRecoveryContext = Pick<
@@ -44,23 +49,23 @@ export function settleUnknownExecution(
   eid: string,
 ) {
   const e = this.store.get<Execution>("Execution", eid);
-  if (e.state !== "RESULT_UNKNOWN" || this.running.has(eid)) return;
-  const operations = this.store
-    .indexed<Operation>("Operation", "scope.execution_id", [eid])
-    .filter((o) => o.scope.execution_id === eid);
-  const unknown = operations
-    .filter((o) => o.state === "RESULT_UNKNOWN")
-    .map((o) => o.id);
+  if (terminal(e) || this.running.has(eid)) return;
+  const { operations, pending, blocked } = executionEffects(this.store, eid);
+  if (e.state !== "RESULT_UNKNOWN") {
+    if (blocked) this.setState(eid, "RESULT_UNKNOWN");
+    return;
+  }
+  const unknown = pending.map((o) => o.id);
   if (JSON.stringify(unknown) !== JSON.stringify(e.unknown_operation_ids))
     this.store.commit([revise(e, { unknown_operation_ids: unknown })]);
-  if (unknown.length || !this.processStopped(eid)) return;
+  if (blocked) return;
   const resolutions = operations
     .filter((o) => o.receipt)
     .map((o) => ({
       operation_id: o.id,
       state: o.state,
       effect: o.effect,
-      receipt: this.store.read(o.receipt!),
+      receipt: taskReceipt(this.store, o),
     }));
   if (e.cancel_requested) {
     this.finish(eid, "CANCELLED", {
@@ -199,22 +204,29 @@ export async function recoverProcesses(
     const operations = executions.get(op.scope.execution_id) ?? [];
     operations.push(op);
     executions.set(op.scope.execution_id, operations);
-    if (op.process && op.process.state !== "STOPPED")
-      persistStop(this.store, op.id, await stopProcess(op.process));
+    // Never race a live launch revision or manufacture a post-failure stop.
+    // auth.recover owns orphaned DISPATCHED records on the next startup.
+    if (
+      op.state !== "DISPATCHED" &&
+      op.process &&
+      op.process.state !== "STOPPED"
+    ) {
+      const status = await stopProcess(op.process);
+      if (
+        !this.running.has(op.scope.execution_id) &&
+        this.store.get<Operation>("Operation", op.id).revision === op.revision
+      )
+        persistStop(this.store, op.id, status);
+    }
   }
   // Probe each process first, then reconcile each execution only once.
   for (const [eid, operations] of executions) {
-    if (!this.processStopped(eid)) {
-      for (const previous of operations) {
-        const op = this.store.get<Operation>("Operation", previous.id);
-        if (
-          op.process
-            ? op.process.state !== "STOPPED"
-            : ["RESULT_UNKNOWN", "DISPATCHED"].includes(op.state)
-        )
-          this.processNotice(op);
-      }
-    } else this.settleUnknownExecution(eid);
+    if (this.running.has(eid)) continue;
+    for (const previous of operations) {
+      const op = this.store.get<Operation>("Operation", previous.id);
+      if (processPending(op)) this.processNotice(op);
+    }
+    this.settleUnknownExecution(eid);
   }
 }
 
@@ -266,25 +278,35 @@ export async function recover(this: ExecutionRecoveryContext) {
       );
   }
   for (const e of this.store.all<Execution>("Execution")) {
+    if (this.running.has(e.id)) continue;
+    if (!terminal(e)) {
+      const { blocked, pending } = executionEffects(this.store, e.id);
+      if (blocked) {
+        this.setState(
+          e.id,
+          "RESULT_UNKNOWN",
+          {},
+          {
+            summary: "Execution interrupted; verify before resuming",
+            detail: this.store.put({
+              execution_id: e.id,
+              reason: "restart",
+              operation_ids: pending.map((o) => o.id),
+            }),
+          },
+        );
+        continue;
+      }
+    }
     if (
       ["RUNNING", "DISPATCHING", "CANCEL_REQUESTED", "RESULT_UNKNOWN"].includes(
         e.state,
       )
     ) {
-      const unknown = this.store
-        .indexed<Operation>("Operation", "scope.execution_id", [e.id])
-        .filter(
-          (o) => o.scope.execution_id === e.id && o.state === "RESULT_UNKNOWN",
-        )
-        .map((o) => o.id);
       // The host may have stopped between prepare and WAIT_AUTH, or
       // during an approval resume before the dispatch commit. Preserve
       // the original attempt until its operation has been processed.
-      if (
-        !unknown.length &&
-        !e.cancel_requested &&
-        ["RUNNING", "DISPATCHING"].includes(e.state)
-      ) {
+      if (!e.cancel_requested && ["RUNNING", "DISPATCHING"].includes(e.state)) {
         const pending = this.store
           .indexed<Operation>("Operation", "scope.execution_id", [e.id])
           .filter(
@@ -305,11 +327,7 @@ export async function recover(this: ExecutionRecoveryContext) {
         .indexed<ModelCall>("ModelCall", "scope.execution_id", [e.id])
         .filter((c) => c.scope.execution_id === e.id)
         .at(-1);
-      if (
-        (e.state === "CANCEL_REQUESTED" || e.cancel_requested) &&
-        !unknown.length &&
-        this.processStopped(e.id)
-      ) {
+      if (e.state === "CANCEL_REQUESTED" || e.cancel_requested) {
         if (e.state === "DISPATCHING" || e.state === "RUNNING")
           this.setState(e.id, "CANCEL_REQUESTED", { cancel_requested: true });
         this.finish(e.id, "CANCELLED", {
@@ -318,8 +336,6 @@ export async function recover(this: ExecutionRecoveryContext) {
       } else if (
         e.state !== "RESULT_UNKNOWN" &&
         !e.cancel_requested &&
-        !unknown.length &&
-        this.processStopped(e.id) &&
         this.proposalFor(e).executor.kind === "AGENT" &&
         call?.logical_key
       ) {
@@ -328,33 +344,8 @@ export async function recover(this: ExecutionRecoveryContext) {
           unknown_operation_ids: [],
         });
       } else {
-        this.setState(
-          e.id,
-          "RESULT_UNKNOWN",
-          { unknown_operation_ids: unknown },
-          {
-            summary: "Execution interrupted; verify before resuming",
-            detail: this.store.put({
-              execution_id: e.id,
-              reason: "restart",
-              operation_ids: unknown,
-            }),
-          },
-        );
+        this.setState(e.id, "RESULT_UNKNOWN");
         this.settleUnknownExecution(e.id);
-        if (
-          this.store.get<Execution>("Execution", e.id).state ===
-            "RESULT_UNKNOWN" &&
-          !this.store
-            .indexed<Feedback>("Feedback", "execution_id", [e.id])
-            .some((f) => f.execution_id === e.id && f.kind === "UNKNOWN")
-        )
-          this.feedback(
-            e.id,
-            "UNKNOWN",
-            "Execution interrupted; verify before resuming",
-            this.store.put({ execution_id: e.id, reason: "restart" }),
-          );
       }
     }
     if (
