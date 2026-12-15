@@ -15,19 +15,13 @@ const unique = <T>(a: T[]) => [...new Set(a)];
 const one = <T>(a: T[]) => (a.length === 1 ? a[0] : undefined);
 const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const restartStep = plan("cold").findIndex(([op]) => op === "restart");
-function inputHashes(live: boolean) {
-  return plan("cold", { live, window: fixedWindow }).flatMap(
-    ([op, value], step) =>
-      ["main", "inventory", "ask"].includes(op)
-        ? [{ step, sha: hash(String(value)) }]
-        : [],
-  );
-}
-const liveInputs = inputHashes(true),
-  simulatedInputs = inputHashes(false);
-function coldInputs(live: boolean) {
+function coldInputs(live: boolean, window: number | undefined) {
   assert.equal(typeof live, "boolean", "W_COLD_MODE");
-  return live ? liveInputs : simulatedInputs;
+  return plan("cold", { live, window }).flatMap(([op, value], step) =>
+    ["main", "inventory", "ask"].includes(op)
+      ? [{ step, sha: hash(String(value)) }]
+      : [],
+  );
 }
 
 // Only the state written in the committing transaction can introduce a
@@ -196,6 +190,7 @@ export function bindTurns(
   requests: string[],
   load: (key: string) => Row,
   live: boolean,
+  window: number | undefined,
 ) {
   const events = (type: string) =>
     j.events
@@ -204,7 +199,7 @@ export function bindTurns(
   const accepted = events("input.accepted"),
     handled = events("input.handled"),
     messages = events("main.message");
-  return coldInputs(live).map(({ step, sha }) => {
+  return coldInputs(live, window).map(({ step, sha }) => {
     const entry = load("input-" + step),
       reply = load("reply-" + step),
       id = entry.input;
@@ -326,7 +321,7 @@ function reconstruct(v: Row, observations: Row[], turns: Row[]) {
     ) &&
     same(
       turns.map(({ step, sha }) => ({ step, sha })),
-      coldInputs(v.live),
+      coldInputs(v.live, v.window),
     ) &&
     calls.every((c, i) => {
       const start = starts.findLast((s: Row) => s.sequence <= c.seq);

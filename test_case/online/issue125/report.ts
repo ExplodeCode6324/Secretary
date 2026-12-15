@@ -1322,9 +1322,10 @@ export function report(dir: string, sha: string) {
               metrics,
               input,
               live: snapshot.live,
+              window,
             },
             observations,
-            bindTurns(j, main, freeze.requests, load, snapshot.live),
+            bindTurns(j, main, freeze.requests, load, snapshot.live, window),
           ),
         }
       : {}),

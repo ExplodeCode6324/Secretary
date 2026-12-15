@@ -858,8 +858,12 @@ test("pressure counts World once and separates an unsent refusal from an unresol
 // Small synthetic journal and wire ledger. Keep all native cold input steps,
 // including an optional successful tool round after the planned restart.
 type Entry = Record<string, any>;
-function coldFixture(second = false, live = false) {
-  const script = plan("cold", { live, window: fixedWindow }),
+function coldFixture(
+  second = false,
+  live = false,
+  window: number = fixedWindow,
+) {
+  const script = plan("cold", { live, window }),
     session = "s";
   const index = { status: "ready", indexed_journal_sequence: 120 };
   const starts = [1, 2].map((n) => ({
@@ -1030,7 +1034,7 @@ function coldFixture(second = false, live = false) {
   } as unknown as ReturnType<typeof journal>;
   const run = () => {
     const observations = scanCrops(j, main, crops, covered);
-    const turns = bindTurns(j, main, requests, (k) => files[k], live);
+    const turns = bindTurns(j, main, requests, (k) => files[k], live, window);
     const metrics = main.map(({ q, payload, header, r }) => ({
       role: "main",
       id: q.call.id,
@@ -1059,7 +1063,7 @@ function coldFixture(second = false, live = false) {
     };
     const base = {
       live,
-      window: fixedWindow,
+      window,
       pressure,
       projection: {
         crops,
@@ -1091,6 +1095,17 @@ test("P13 replay binds live and simulated inventory hashes independently", () =>
   assert.throws(() => checkColdExit({ ...simulated, live: true }));
   assert.throws(() => checkColdExit({ ...simulated, live: undefined }));
   assert.throws(() => checkColdExit({ ...simulated, window: 200000 }));
+  for (const window of [100000, 200000]) {
+    const old = coldFixture(false, false, window).report;
+    assert(old.coldContinuation.witness);
+    assert.deepEqual(old.coldContinuation.turns, live.coldContinuation.turns);
+    assert.notDeepEqual(
+      old.coldContinuation.turns,
+      simulated.coldContinuation.turns,
+    );
+    assert.throws(() => checkColdExit(old));
+    assert.throws(() => checkColdExit({ ...old, window: fixedWindow }));
+  }
 });
 
 test("one cold exit, two exits and a retained source on the first crop", () => {
