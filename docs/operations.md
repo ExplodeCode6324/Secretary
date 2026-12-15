@@ -166,11 +166,14 @@ Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接�
 
 ## 故障排查
 
+必留内容本身可能超过 35%，尤其在小窗口中。超出全部可用输入时保留原容量错误和未发回执。重启、`resume` 和 Settings 切换均不能解除未决硬上限。宿主先重验原保护边界，空闲时再追加排队输入，实发前仍须通过完整容量校验。
+
 | 状态 / 错误码 | 处置方式 |
 | --- | --- |
 | `OWNER_BUSY` | 连接或停止该数据目录已运行的 Core 进程 |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | 核对 `SECRETARY_DATA`、`SECRETARY_MODE` 与 `core-endpoint.json` 属主及 `0600` 权限 |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | 检查 `GET /api/v1/memory`、模型预算配置与 PostgreSQL 检索水位，修复索引后重试维护 |
+| `CAPACITY_BLOCKED: CONTEXT_HARD_LIMIT:<outcome_event_id>` | 请求能放入可用输入，但未满足[压力整理后的硬上限](memory-and-prompts.md#原文退出与历史找回)，本地拒发。按事件核对必留内容和检索水位。修复索引、按权限处置未决事项或纠正容量配置后重评 |
 | `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | 清除退役变量，检查五角色请求量、限制和重试档。通过 `GET /api/v1/diagnostics/overview` 核对各角色首档 |
 | `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对[模型与适配器的推理映射](memory-and-prompts.md#容量与配置)，移除独立思考 token 上限设置 |
 | `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，按原运行版本核对冻结配置、调用槽位与 Main 布局 |
@@ -214,4 +217,4 @@ Core 通过 `POST /api/v1/executions/{execution_id}/guidance` 与 Main 工具 `t
 
 先读取[维护诊断](api/v1/diagnostics-contract.md#完整维护与实际退出观察)核对具体周期、首错、缺失阶段和下一动作。暂时提取失败按既有退避处理。确定性容量或分段错误使用 owner `replan`，已成功提取的本地合并失败使用 `retry_merge`。来源证据损坏或缺失时，恢复与原 SHA-256 相符的 CAS 对象。已完成周期只恢复原始证据；仍待处置且缺少历史关联的周期可在满足命令前置条件时使用 `repair_source` 核验关联。合法撤回沿用来源认证入口，仅免除该来源的处理义务；完成或取消既有义务仍占用权威总量。
 
-写入 `MaintenanceCycle` 或 v2 退出回执后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。新版 `AlignmentSchedule` 等记录也要求使用同一完整回退流程，未配置周期时启动仍可能写入调度元数据。完整周期与对齐分别在隔离数据域验证，真实模型场景各自记录。 #147 完整 benchmark 的历史状态为 `NOT_RUN_BY_MASTER_SCOPE`。
+写入 `MaintenanceCycle`、v2 退出回执或硬裁记录后，回退须停止对应设施并恢复升级前[成套备份](#备份与升级)。新版 `AlignmentSchedule` 等记录也要求使用同一完整回退流程，未配置周期时启动仍可能写入调度元数据。完整周期与对齐分别在隔离数据域验证，真实模型场景各自记录。 #147 完整 benchmark 的历史状态为 `NOT_RUN_BY_MASTER_SCOPE`。

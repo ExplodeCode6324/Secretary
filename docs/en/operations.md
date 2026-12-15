@@ -170,11 +170,14 @@ The action preserves the original call and receipts and journals the owner's dec
 
 ## Troubleshooting
 
+Protected content alone can exceed 35%, especially with small windows. If the request exceeds the full usable budget, the original capacity error and evidence of local refusal remain. Restart, `resume` and Settings changes cannot clear a pending cap. The host rechecks the original protected boundary before adding queued inputs when idle. The final request must still pass the full capacity check.
+
 | State / error code | Resolution |
 | --- | --- |
 | `OWNER_BUSY` | Attach to or stop the Core process already running on that data directory |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | Verify `SECRETARY_DATA`, `SECRETARY_MODE`, and `core-endpoint.json` owner and `0600` mode |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | Check `GET /api/v1/memory`, budget config, and PostgreSQL search watermark; restore indexing and retry maintenance |
+| `CAPACITY_BLOCKED: CONTEXT_HARD_LIMIT:<outcome_event_id>` | The request fits the usable input budget but misses the [post-compaction cap](memory-and-prompts.md#removing-original-inputs-from-context-and-retrieving-history). The host withheld it locally. Check protected content and the index watermark in the event. Reassess after repairing search, resolving pending items with authorization or correcting capacity settings. |
 | `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | Remove retired variables and check all five roles, limits, and retry tiers. Inspect initial tiers through `GET /api/v1/diagnostics/overview` |
 | `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | Check the [model and adapter reasoning mappings](memory-and-prompts.md#capacity-and-configuration). Remove separate hard reasoning-token limit settings |
 | `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | Preserve the original call and receipts. Check the frozen configuration, call slot, and Main layout against the original runtime version |
@@ -218,4 +221,4 @@ See the [diagnostic contract](api/v1/diagnostics-contract.md) for capacity, stab
 
 Read [maintenance diagnostics](api/v1/diagnostics-contract.md#complete-maintenance-and-observed-exits) for the exact cycle, first error, missing stage and next action. Transient extraction failures follow existing backoff. Use owner `replan` for deterministic capacity or segment failures and `retry_merge` if a successful extraction's local merge fails. For missing or damaged source evidence, restore CAS objects that match the original SHA-256. For a completed cycle, restore the original evidence only. A pending cycle with missing historical linkage can use `repair_source` when the command prerequisites are met. A lawful withdrawal uses the source-authenticated entry point and waives processing for that source only. Completed and cancelled obligations still count toward aggregate authority limits.
 
-After writing `MaintenanceCycle` records or v2 exit receipts, downgrade by stopping the affected facilities and restoring the [complete pre-upgrade backup](#backup-and-upgrades). New `AlignmentSchedule` and related records require the same full rollback. Startup can record schedule metadata even with the period unset. Verify ordinary cycles and alignment in isolated data domains and record their live model cases separately. The historical full-benchmark status for #147 is `NOT_RUN_BY_MASTER_SCOPE`.
+After writing `MaintenanceCycle`, v2 exit receipts or hard-limit records, downgrade by stopping the affected facilities and restoring the [complete pre-upgrade backup](#backup-and-upgrades). New `AlignmentSchedule` and related records require the same full rollback. Startup can record schedule metadata even with the period unset. Verify ordinary cycles and alignment in isolated data domains and record their live model cases separately. The historical full-benchmark status for #147 is `NOT_RUN_BY_MASTER_SCOPE`.
