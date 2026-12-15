@@ -44,7 +44,7 @@ import {
 } from "./plan.ts";
 
 test("integration admission and fixed neutral control preserve original sources and independent answers", () => {
-  assert.equal(branch, "codex/benchmark8-p12-summary");
+  assert.equal(branch, "codex/benchmark8-p13-hard-cap");
   for (const name of scenarios) {
     if (["cut", "checkpoint"].includes(name))
       assert.throws(() => admitIntegration(name, true, false));
@@ -973,7 +973,7 @@ function coldFixture(second = false) {
     };
     const base = {
       pressure,
-      projection: { crops, cycles: cycles(), actualBoundaries: [] },
+      projection: { crops, cycles: cycles(), actualBoundaries: [], hardLimits: [] },
       starts,
       metrics,
       input,
