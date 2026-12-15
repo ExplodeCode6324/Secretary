@@ -2,9 +2,15 @@ import {
   ADDITION_FEEDBACK,
   OUTPUT_INSTRUCTIONS,
   OUTPUT_INSTRUCTIONS_V4,
+  OUTPUT_INSTRUCTIONS_V5,
+  OUTPUT_SHAPES_V5,
   OutputError,
   aggregateBit,
   feedbackMask,
+  fieldBits,
+  fieldVersion,
+  fieldWidth,
+  hasLengthFeedback,
   hasFeedbackMask,
   lengthVersion,
   matchesLengthError,
@@ -13,6 +19,7 @@ import {
   outputContract,
   outputFeedback,
   summaryBit,
+  validFieldFeedback,
 } from "./summary-output.ts";
 import {
   authorizeConstraint,
@@ -97,6 +104,12 @@ export type SummaryCandidate = {
   missing_addition_mirror?: true;
   resolutions?: { id: string; event_id: string }[];
 };
+const outputMarkers = [
+  OUTPUT_INSTRUCTIONS,
+  OUTPUT_INSTRUCTIONS_V4,
+  OUTPUT_INSTRUCTIONS_V5,
+];
+
 // Freeze before packing chunks. Neither Settings nor a recovered old plan
 // passes through this constructor.
 export function withOrdinaryOutputContract(
@@ -105,37 +118,14 @@ export function withOrdinaryOutputContract(
 ): SummaryPlan {
   if (
     plan.ordinary_output !== undefined ||
-    plan.system.includes(OUTPUT_INSTRUCTIONS) ||
-    plan.system.includes(OUTPUT_INSTRUCTIONS_V4)
+    outputMarkers.some((marker) => plan.system.includes(marker))
   )
     throw Error("SUMMARY_OUTPUT_ALREADY_FROZEN");
-  // Replace the old instructions instead of appending a second description.
-  // Keep small supported windows within their original input reserve.
-  const system = plan.system.includes(LEGACY_OPERATIONS)
-    ? plan.system
-        .replace(
-          "At most 12 topics, summary <=1800 characters, each list",
-          "Each list",
-        )
-        // A single frozen system covers new items now and edits on later segments.
-        .replace(
-          "candidate_byte_limit bounds the UTF-8 bytes of JSON.stringify(items), including field names, punctuation and escaped strings.",
-          "Leave margin under both limits. Deduplicate. Keep facts, evidence and rules.",
-        )
-        .replace(
-          "For an existing topic return its exact item_id from previous_items; never change identity, reuse another topic ID or revive terminal state. For a genuinely new topic omit item_id. Host validates identity and adds source_refs/last_activity_at; never emit those fields. Summary checks and paraphrases do not create activity.",
-          "Copy item_id exactly from previous_items. Never repurpose IDs or revive terminal items. Omit host-assigned item_id on new topics. Omit source_refs and last_activity_at. Checks and paraphrases add no activity.",
-        )
-        .replace(
-          "Only source_authority entries can authorize constraint edits: emit source_ref equal to the entry id and an exact source_quote expressing the constraint or its explicit correction/retraction. For current raw MASTER_ORIGINAL sources, an exact authentic quote may support a faithful paraphrase, natural-language correction or retraction; the constraint itself need not occur verbatim. A current raw correction may carry the replacement in constraints without a separate addition entry.",
-          "Root constraint_additions and constraint_retractions require [{item_id,constraint,source_quote,source_ref}], never strings. Target a returned prior item. Only source_authority entries authorize constraint edits. Use their IDs only as source_ref, never item_id. Quote the rule or explicit change verbatim. Current raw MASTER_ORIGINAL quotes allow faithful paraphrase, correction or retraction. Raw corrections allow replacements in constraints without separate additions.",
-        )
-        .replace(
-          "For new topics with paraphrased constraints include constraint_sources [{constraint,source_quote,source_ref}] inside the item, quoting the current authenticated raw source. Unquoted or unauthorized new-topic constraints block publication; they are never silently discarded. New-topic constraints cannot inherit an existing topic's supplemental scope.",
-          "If previous_items is empty for this segment, omit all item_id fields and return constraint_additions and constraint_retractions as []. New items without standing rules use constraints=[] and omit constraint_sources. Prefer full authorized literals. Cite paraphrases in the new item's constraint_sources [{constraint,source_quote,source_ref}] without item_id. Copy constraint exactly from constraints. Quote current authorized raw text verbatim. Keep real rules. Unauthorized ones block publication. New items inherit no supplemental scope.",
-        )
-        .replace(LEGACY_OPERATIONS, OUTPUT_INSTRUCTIONS_V4)
-    : plan.system + "\n" + OUTPUT_INSTRUCTIONS_V4;
+  // Preserve the World and scope suffixes as well as independent custom
+  // instructions. Settings and saved ordinary systems keep their own bytes.
+  const system = plan.system.startsWith(SUMMARY_SYSTEM)
+    ? OUTPUT_INSTRUCTIONS_V5 + plan.system.slice(SUMMARY_SYSTEM.length)
+    : plan.system + "\n" + OUTPUT_INSTRUCTIONS_V5;
   // Task feedback can date a summary-created item without assigning any
   // obligation scope. Do not grant it scoped presentation or carry rules.
   const times: Record<string, string> = {};
@@ -146,21 +136,27 @@ export function withOrdinaryOutputContract(
     system,
     system_hash: hash(system),
     addition_feedback_hash: hash(ADDITION_FEEDBACK),
-    ordinary_output: outputContract(system, lengthVersion, times),
+    ordinary_output: outputContract(system, fieldVersion, times),
   };
 }
 
 function assertOutputContract(plan: SummaryPlan) {
-  const legacy = plan.system.includes(OUTPUT_INSTRUCTIONS);
-  const latest = plan.system.includes(OUTPUT_INSTRUCTIONS_V4);
+  const markers = outputMarkers.filter((marker) =>
+    plan.system.includes(marker),
+  );
   const contract = plan.ordinary_output;
-  if (!legacy && !latest && contract === undefined) return;
-  const marker = latest ? OUTPUT_INSTRUCTIONS_V4 : OUTPUT_INSTRUCTIONS;
+  if (!markers.length && contract === undefined) return;
+  const expected =
+    contract?.version === fieldVersion
+      ? OUTPUT_INSTRUCTIONS_V5
+      : contract?.version === lengthVersion
+        ? OUTPUT_INSTRUCTIONS_V4
+        : OUTPUT_INSTRUCTIONS;
   if (
     !contract ||
-    legacy === latest ||
-    plan.system.indexOf(marker) !== plan.system.lastIndexOf(marker) ||
-    latest !== (contract.version === lengthVersion) ||
+    markers.length !== 1 ||
+    markers[0] !== expected ||
+    plan.system.indexOf(expected) !== plan.system.lastIndexOf(expected) ||
     contract.hash !==
       outputContract(plan.system, contract.version, contract.item_semantic_at)
         .hash ||
@@ -180,7 +176,12 @@ function feedbackCode(
 ) {
   const segment = candidate.completed;
   return (
-    mask.toString(16).padStart(3, "0") +
+    mask
+      .toString(16)
+      .padStart(
+        plan.ordinary_output!.version === fieldVersion ? fieldWidth : 3,
+        "0",
+      ) +
     hash(
       JSON.stringify([
         plan.ordinary_output!.hash,
@@ -223,14 +224,22 @@ export function assertSummaryCheckpoint(
     !Number.isSafeInteger(candidate.completed) ||
     !plan.chunks[candidate.completed] ||
     typeof code !== "string" ||
-    !(version === lengthVersion
-      ? /^(?:[0-7][0-9a-f]{2}|800)[0-9a-f]{64}$/.test(code)
-      : /^[0-3][0-9a-f]{66}$/.test(code))
+    !(version === fieldVersion
+      ? /^[0-7][0-9a-f]{68}$/.test(code)
+      : version === lengthVersion
+        ? /^(?:[0-7][0-9a-f]{2}|800)[0-9a-f]{64}$/.test(code)
+        : /^[0-3][0-9a-f]{66}$/.test(code))
   )
     throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
-  const mask = parseInt(code.slice(0, 3), 16);
+  const mask = parseInt(code.slice(0, -64), 16);
   const limit = mask & (summaryBit | aggregateBit);
   if (
+    (version === fieldVersion &&
+      !validFieldFeedback(
+        mask,
+        candidate.previous_error,
+        candidate.missing_addition_mirror,
+      )) ||
     (limit &&
       (candidate.missing_addition_mirror ||
         !matchesLengthError(limit, candidate.previous_error))) ||
@@ -450,8 +459,9 @@ function body(
   error: string | null,
   attempt: number,
   total = plan.chunks.length,
+  layout = items.length ? OUTPUT_SHAPES_V5.mixed : OUTPUT_SHAPES_V5.newOnly,
 ) {
-  return JSON.stringify({
+  const source = {
     previous_items: previousItems(plan, items),
     commitments,
     source_chunk: chunk,
@@ -460,17 +470,35 @@ function body(
     batch: Math.floor(index / 64),
     chunk: index + 1,
     total,
-    ...(plan.extra &&
-    typeof plan.extra === "object" &&
-    !Array.isArray(plan.extra)
-      ? plan.extra
-      : { settings_changes: plan.extra }),
+  };
+  const extra =
+    plan.extra && typeof plan.extra === "object" && !Array.isArray(plan.extra)
+      ? { ...plan.extra }
+      : { settings_changes: plan.extra };
+  const limits = {
     previous_error: error,
     candidate_byte_limit: Math.floor(
       plan.max_candidate_bytes * (attempt > 1 ? 0.8 : 1),
     ),
     candidate_item_limit: 12,
     enriched_items_byte_limit: plan.prior_bytes,
+  };
+  const fields = plan.ordinary_output?.version === fieldVersion;
+  if (fields) {
+    // Host-owned fields cannot be shadowed or reordered by extra metadata.
+    for (const key of Object.keys(extra))
+      if (
+        key === "output_contract" ||
+        Object.hasOwn(source, key) ||
+        Object.hasOwn(limits, key)
+      )
+        Reflect.deleteProperty(extra, key);
+  }
+  return JSON.stringify({
+    ...source,
+    ...extra,
+    ...limits,
+    ...(fields ? { output_contract: layout } : {}),
   });
 }
 function metadataText(refs: ObjectRef[]) {
@@ -599,25 +627,38 @@ export function createSummaryPlan({
   // Error text is truncated to 512 UTF-16 units; control characters cover its
   // worst double escaping. The meter still sees the entire fixed transcript.
   const worstError = "\u0001".repeat(512);
-  const empty = body(
-    plan,
-    [],
-    commitments,
-    "",
-    9007199254740991,
-    worstError,
-    1,
-    9007199254740991,
-  );
-  const measured = requestBudget(model, transcript(system, empty), {
-    role: "summary",
-    tier: "retry",
-    tools: [],
-  });
   const reserve = plan.prior_input_bytes + 1024;
-  const room = Math.floor(
-    measured.usable_input_tokens - measured.estimated_tokens - reserve,
-  );
+  // A later segment may introduce previous items. Meter both shapes on
+  // every probe. Serialized byte length need not predict tokenizer order.
+  const layouts =
+    plan.ordinary_output?.version === fieldVersion
+      ? Object.values(OUTPUT_SHAPES_V5)
+      : [undefined];
+  const remaining = (probe: SummaryPlan, chunk: string, index: number) =>
+    Math.min(
+      ...layouts.map((layout) => {
+        const text = body(
+          probe,
+          [],
+          commitments,
+          chunk,
+          index,
+          worstError,
+          1,
+          Number.MAX_SAFE_INTEGER,
+          layout,
+        );
+        const measured = requestBudget(model, transcript(system, text), {
+          role: "summary",
+          tier: "retry",
+          tools: [],
+        });
+        return (
+          measured.usable_input_tokens - measured.estimated_tokens - reserve
+        );
+      }),
+    );
+  const room = Math.floor(remaining(plan, "", Number.MAX_SAFE_INTEGER));
   if (room < 256) throw Error("SUMMARY_FIXED_INPUT_CAPACITY_BLOCKED");
   // JSON escapes may expand a character sixfold. Check every packed candidate
   // with the same complete-request meter rather than trusting character width.
@@ -633,24 +674,7 @@ export function createSummaryPlan({
     };
     probe.chunks[index] = chunk;
     probe.supplemental_context[index] = supplement;
-    const b = requestBudget(
-      model,
-      transcript(
-        system,
-        body(
-          probe,
-          [],
-          commitments,
-          chunk,
-          index,
-          worstError,
-          1,
-          9007199254740991,
-        ),
-      ),
-      { role: "summary", tier: "retry", tools: [] },
-    );
-    return b.estimated_tokens + reserve <= b.usable_input_tokens;
+    return remaining(probe, chunk, index) >= 0;
   };
   let group: string[] = [];
   const flush = () => {
@@ -763,6 +787,7 @@ export function summarySegmentRequest(
         current.missing_addition_mirror,
         mask,
         plan.ordinary_output.version,
+        current.items.length === 0,
       )
     : ordinary && plan.addition_feedback_hash && current.missing_addition_mirror
       ? ADDITION_FEEDBACK
@@ -781,7 +806,7 @@ export function summarySegmentRequest(
   };
 }
 
-const lengthCheck = Symbol("summaryLengthCheck");
+const validationCheck = Symbol("summaryValidationCheck");
 
 export async function runSummary({
   store,
@@ -873,11 +898,12 @@ export async function runSummary({
       checkpoint(current); // A crash cannot reset the per-fragment call limit.
       progress?.(index, attempt, error);
       let failedText: string | undefined;
-      // Only this parse can mark its own two length rejections. No error from
+      // Only this parse can mark its own validation rejections. No error from
       // an agent, the store or a different invocation can supply that identity.
       const version = plan.ordinary_output?.version;
-      const rejected =
-        version === lengthVersion ? new WeakMap<Error, number>() : undefined;
+      const rejected = hasLengthFeedback(version)
+        ? new WeakMap<Error, number>()
+        : undefined;
       try {
         const saved = durableStream(
           store,
@@ -929,21 +955,26 @@ export async function runSummary({
           attempt,
           ordinary,
           text: failedText,
-          [lengthCheck]: rejected,
+          [validationCheck]: rejected,
         });
         failedText = undefined;
         checkpoint(current);
         done = true;
       } catch (reason) {
         const native = String(reason);
-        const bit = reason instanceof Error && rejected?.get(reason);
-        const limit = bit && matchesLengthError(bit, native) ? bit : 0;
+        const marked =
+          reason instanceof Error ? (rejected?.get(reason) ?? 0) : 0;
+        const fields = marked & ~0xfff;
+        const limit = matchesLengthError(marked, native) ? marked : 0;
         error = native.slice(0, 512);
         current = {
           ...current,
           previous_error: error,
           missing_addition_mirror:
-            reason instanceof OutputError ? reason.missingMirror : undefined,
+            reason instanceof OutputError &&
+            (version !== fieldVersion || fields & fieldBits.operations)
+              ? reason.missingMirror
+              : undefined,
         };
         if (hasFeedbackMask(version)) {
           const extra =
@@ -957,7 +988,12 @@ export async function runSummary({
                   attempt,
                   failedText,
                 );
-          current.feedback = feedbackCode(plan, current, loopID, extra | limit);
+          current.feedback = feedbackCode(
+            plan,
+            current,
+            loopID,
+            extra | limit | fields,
+          );
         }
         checkpoint(current);
       }
@@ -1037,7 +1073,7 @@ export function parseSummarySegment({
   attempt,
   text,
   ordinary = false,
-  [lengthCheck]: rejectedLimits,
+  [validationCheck]: localErrors,
 }: {
   store: Store;
   plan: SummaryPlan;
@@ -1047,7 +1083,7 @@ export function parseSummarySegment({
   attempt: number;
   text: string;
   ordinary?: boolean;
-  [lengthCheck]?: WeakMap<Error, number>;
+  [validationCheck]?: WeakMap<Error, number>;
 }): SummaryCandidate {
   const index = current.completed;
   assertOutputContract(plan);
@@ -1062,7 +1098,7 @@ export function parseSummarySegment({
     const error = Error(
       `SUMMARY_AGGREGATE_LIMIT: items_bytes=${rawBytes}, candidate_byte_limit=${rawLimit}; shorten items while preserving effective constraints`,
     );
-    rejectedLimits?.set(error, aggregateBit);
+    localErrors?.set(error, aggregateBit);
     throw error;
   }
   const background =
@@ -1164,6 +1200,7 @@ export function parseSummarySegment({
           )
             ? background.source.id
             : undefined,
+        plan.ordinary_output.version === fieldVersion ? localErrors : undefined,
       )
     : legacyOperations();
   // The established current-raw contract allows a sourced correction to
@@ -1252,11 +1289,11 @@ export function parseSummarySegment({
     boundedItems(items);
   } catch (reason) {
     if (
-      rejectedLimits &&
+      localErrors &&
       reason instanceof Error &&
       matchesLengthError(summaryBit, String(reason))
     )
-      rejectedLimits.set(reason, summaryBit);
+      localErrors.set(reason, summaryBit);
     throw reason;
   }
   items.forEach((item, position) => {
@@ -1338,12 +1375,19 @@ export function parseSummarySegment({
               break;
             }
           }
-          if (!accepted)
-            throw Error(
+          if (!accepted) {
+            const failure = Error(
               plan.ordinary_output
                 ? "SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT"
                 : `SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT: item=${itemID}; provide constraint_sources with an authenticated current source quote`,
             );
+            if (plan.ordinary_output?.version === fieldVersion)
+              localErrors?.set(
+                failure,
+                quoted ? fieldBits.cited : fieldBits.binding,
+              );
+            throw failure;
+          }
         }
       }
     }
