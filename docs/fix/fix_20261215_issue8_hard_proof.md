@@ -1,5 +1,7 @@
 # #8 P13 · 历史原文退出与证明
 
+> 2026-12-16 范围更新。以下为 R3 复核时点的计划。Master 已暂停 200000 固定窗口的冻结与交接。两臂共用窗口的调整另案处理，原有证明和准入要求继续有效。
+
 R3 独立复核计划增量。本工作包未创建候选头，下列提交均为准确基线。Secretary 分支 `codex/benchmark8-p13-hard-cap` 以 `9977559226c5fee14f333d43dfecaa9ca1491d9b` 为准。Benchmark 分支 `codex/issue8-p13-hard-cap` 以 `8173c79cad496d475b0e34b0b787b58ef786e4da` 为准。两者均以 `main` 为目标。下文 S 指 Secretary，B 指 secretary-benchmark 的 `test_case/online/benchmark/measurement`。本包只涉及证明和版本绑定。
 
 ## 1. S 保留原件并区分两种退出

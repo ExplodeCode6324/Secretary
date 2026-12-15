@@ -1,5 +1,7 @@
 # #8 P13 · Original input exits and evidence
 
+> Scope update, 2026-12-16. The R3 plan below records the review baseline. Master has paused the 200000 window freeze and handoff. A separate change will address the shared window for both arms. The existing proof and admission requirements still apply.
+
 R3 plan for independent review. No candidate head has been created by this planning task. The two hashes below are exact parents only. Secretary `codex/benchmark8-p13-hard-cap` → `main` builds on `9977559226c5fee14f333d43dfecaa9ca1491d9b`. Benchmark `codex/issue8-p13-hard-cap` → `main` builds on `8173c79cad496d475b0e34b0b787b58ef786e4da`. All paths below refer to these tracked sources. S denotes Secretary. B denotes `test_case/online/benchmark/measurement` in secretary-benchmark. This plan covers only proof and version binding.
 
 ## 1. S must retain original sources and distinguish two operations
