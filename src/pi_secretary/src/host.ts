@@ -1,3 +1,4 @@
+import { pendingHardLimit } from "./hard-limit.ts";
 import {
   alignmentPeriod,
   configureAlignment,
@@ -229,8 +230,8 @@ export class Host {
       allowAlignment,
     );
   }
-  compact(reset = true, recheckOnly = false) {
-    return memoryMaintenance.compact.call(this.context, reset, recheckOnly);
+  compact(reset = true) {
+    return memoryMaintenance.compact.call(this.context, reset);
   }
   private project(messages: AgentMessage[]): AgentMessage[] {
     return contextAssembly.project.call(this.context, messages);
@@ -277,10 +278,19 @@ export class Host {
   async settingsIdle(forApplication = false) {
     // A full refresh already waited for the previous Main/extraction. Its own
     // Settings application must not wait for itself or a drain queued behind it.
-    if (forApplication && this.maintenanceOwner === "refresh") return;
-    await this.active;
-    await this.maintenance;
-    await this.extraction;
+    if (!forApplication || this.maintenanceOwner !== "refresh") {
+      await this.active;
+      await this.maintenance;
+      await this.extraction;
+    }
+    // Close any interrupted preview on its original checkpoint before
+    // Settings freezes its source. Active Main still owns its own recovery.
+    if (
+      forApplication &&
+      !this.session.active_loop_id &&
+      pendingHardLimit(this.store, this.sessionID)
+    )
+      await memoryMaintenance.finishHistoryPressure(this.context);
   }
   prepareSettingsInputs(
     applicationID: string,

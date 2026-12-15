@@ -1,6 +1,13 @@
 import type { Context, OperationLogRecord, Session } from "./contracts.ts";
-import { budgetConfig, type RequestBudget } from "./budget.ts";
-import { capTokens } from "./context-hard-cap.ts";
+import {
+  budgetConfig,
+  transcriptFingerprint,
+  type RequestBudget,
+  type BudgetOptions,
+} from "./budget.ts";
+import { capTokens, validTrimAudit, type TrimBasis } from "./crop-audit.ts";
+import { fingerprintHash } from "./request-fingerprint.ts";
+import type { AgentMessage } from "./model.ts";
 import type { Store } from "./store.ts";
 
 export const mainScope = (session_id: string) => ({
@@ -8,9 +15,6 @@ export const mainScope = (session_id: string) => ({
   task_id: null,
   execution_id: null,
 });
-
-export const hardToken = (eventID: string) =>
-  "CAPACITY_BLOCKED: CONTEXT_HARD_LIMIT:" + eventID;
 
 export function pressureBoundary(store: Store, session: Session) {
   const source =
@@ -41,13 +45,16 @@ export function pressureBoundary(store: Store, session: Session) {
   };
 }
 
-type Intent = ReturnType<typeof pressureBoundary> & { before: RequestBudget };
+type Intent = ReturnType<typeof pressureBoundary> & {
+  before: RequestBudget;
+  basis: TrimBasis;
+};
 type Outcome = Intent & {
   intent_event_id: string;
   hard_limit_reached: boolean;
   cap_tokens: number;
   result: "REACHED" | "UNATTAINED";
-  indexed_sequence: number | null;
+  prepared_sha256?: string;
   after: RequestBudget;
 };
 
@@ -66,6 +73,7 @@ function readDecision<T extends Intent>(
     data.version !== 1 ||
     data.mode !== "HARD_CAP" ||
     data.before.role !== "main" ||
+    (data.basis !== "MAIN_REQUEST" && data.basis !== "HISTORY") ||
     !store.projectionFrames[sequence]?.log_records.some(
       (e) => e.event_id === event.event_id,
     ) ||
@@ -75,26 +83,67 @@ function readDecision<T extends Intent>(
   return data;
 }
 
-// The durable obligation is the session's open decision. A status string,
-// a fresh checkpoint, or a full-capacity fit is never evidence of completion.
-export function pendingHardLimit(store: Store, sessionID: string) {
+// An unmatched intent survives a crash. Either outcome closes it, even
+// when protected messages leave the request above the trimming target.
+function latestPressure(store: Store, sessionID: string) {
   const own = (e: OperationLogRecord) => e.scope.session_id === sessionID;
   const intent = store.events("context.hard_limit_intent").findLast(own);
   if (!intent) return;
-  readDecision<Intent>(store, intent);
+  const { basis } = readDecision<Intent>(store, intent);
   const event = store.events("context.hard_limit").findLast(own);
-  if (!event || event.sequence < intent.sequence) return { intent };
+  if (!event || event.sequence < intent.sequence) return { intent, basis };
   const outcome = readDecision<Outcome>(store, event);
   const reached = outcome.after.estimated_tokens <= capTokens(outcome.after);
   if (
     outcome.intent_event_id !== intent.event_id ||
-    outcome.after.role !== "main" ||
+    !validTrimAudit(outcome) ||
     outcome.cap_tokens !== capTokens(outcome.after) ||
     outcome.hard_limit_reached !== reached ||
     outcome.result !== (reached ? "REACHED" : "UNATTAINED")
   )
     throw Error("CONTEXT_HARD_LIMIT_BINDING");
-  if (!reached) return { intent, outcome, event };
+  return { intent, basis, outcome };
+}
+
+export function pendingHardLimit(store: Store, sessionID: string) {
+  const latest = latestPressure(store, sessionID);
+  if (latest && !latest.outcome)
+    return { intent: latest.intent, basis: latest.basis };
+}
+
+// Checkpoints get fresh IDs on each prepare. Compare the actual projected
+// transcript, tool declarations, policy and estimate used by this loop.
+export function preparationDigest(
+  model: Parameters<typeof transcriptFingerprint>[0],
+  messages: AgentMessage[],
+  budget: RequestBudget,
+  options: BudgetOptions,
+) {
+  return fingerprintHash({
+    request: transcriptFingerprint(model, messages, budget, options.tools),
+    estimate: budget.estimated_tokens,
+    count: budget.count_source,
+    baseline: budget.baseline_call_id,
+  });
+}
+
+export function alreadyPrepared(store: Store, source: Context, digest: string) {
+  if (!source.session_id) throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  const outcome = latestPressure(store, source.session_id)?.outcome;
+  if (
+    !outcome ||
+    outcome.basis !== "MAIN_REQUEST" ||
+    !source.loop_id ||
+    outcome.loop_id !== source.loop_id ||
+    outcome.protected_from_index !== source.protected_from_index ||
+    outcome.prepared_sha256 !== digest
+  )
+    return false;
+  const prior = store.get<Context>("Context", outcome.source_context_id);
+  return (
+    prior.raw_context.sha256 === source.raw_context.sha256 &&
+    prior.memory_message_ref?.sha256 === source.memory_message_ref?.sha256
+  );
 }
 
 export function beginPressure(
@@ -109,7 +158,7 @@ export function beginPressure(
   const boundary = pressureBoundary(store, session);
   const event = store.event(
     "context.hard_limit_intent",
-    { ...boundary, before },
+    { ...boundary, before, basis: inLoop ? "MAIN_REQUEST" : "HISTORY" },
     mainScope(session.id),
   );
   const events = inLoop

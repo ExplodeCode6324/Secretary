@@ -3,15 +3,15 @@ import { attachmentTag } from "./attachment-form.ts";
 import { putEvidence } from "./evidence.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import { sameBytes } from "./crop-publication.ts";
+import { trimAmounts } from "./crop-audit.ts";
 import {
-  assertRequestBudget,
   requestBudget,
   type BudgetOptions,
   type RequestBudget,
 } from "./budget.ts";
 import {
   pendingHardLimit,
-  hardToken,
+  preparationDigest,
   mainScope,
   pressureBoundary,
 } from "./hard-limit.ts";
@@ -241,7 +241,7 @@ export function crop(
 }
 
 // No asynchronous gap is permitted between selecting recoverable originals,
-// validating their watermark and publishing the mapping and local refusal.
+// validating their watermark and publishing the mapping and amounts.
 function hardCrop(
   host: CropContext,
   original: AgentMessage[],
@@ -259,8 +259,10 @@ function hardCrop(
     boundary.protected_from_index,
     options,
   );
+  const basis = preparing ? "MAIN_REQUEST" : "HISTORY";
   const candidate = buildHardCap({
     ...args,
+    basis,
     searchReady: args.indexedSequence !== null,
   });
   const {
@@ -268,6 +270,7 @@ function hardCrop(
     after,
     reasons,
     hard_inputs,
+    forced_groups,
     reply_event_ids,
     continuation_event_ids,
     continuations,
@@ -277,20 +280,23 @@ function hardCrop(
     ? publication(host, next, candidate, before)
     : { changes: [] as Stored[], jobID: null };
   const reached = after.estimated_tokens <= candidate.capTokens;
-  const overflow = after.estimated_tokens > after.usable_input_tokens;
-  const scope = mainScope(sessionID);
-  const settings = store
-    .events("settings.applied")
-    .findLast(
-      (e) =>
-        e.sequence > pending.intent.sequence &&
-        store.read<{ context_id: string }>(e.payload).context_id ===
-          boundary.source_context_id,
-    );
   const event = store.event(
     "context.hard_limit",
     {
       ...boundary,
+      basis,
+      ...trimAmounts(before, after),
+      forced_groups,
+      ...(preparing
+        ? {
+            prepared_sha256: preparationDigest(
+              host.model,
+              candidate.projected,
+              after,
+              options,
+            ),
+          }
+        : {}),
       intent_event_id: pending.intent.event_id,
       indexed_sequence: args.indexedSequence,
       before,
@@ -304,59 +310,27 @@ function hardCrop(
       reply_event_ids,
       continuation_event_ids,
       job_id: jobID,
-      ...(!reached ? { sent: false } : {}),
-      settings_capacity_blocked:
-        !!settings &&
-        !!store.read<{ capacity_blocked?: boolean }>(settings.payload)
-          .capacity_blocked,
     },
-    scope,
+    mainScope(sessionID),
   );
   const events = [...continuations, event];
-  // A live overflow still goes through durableStream's genuine, unsent
-  // capacity refusal. A maintenance preview never creates a model event.
-  const refuse = !reached && !(preparing && overflow);
-  const priorBlock = pending.outcome && session.state === "CAPACITY_BLOCKED";
-  const pinned =
-    priorBlock &&
-    store
-      .eventsSince("context.hard_limit", pending.intent.sequence)
-      .some(
-        (e) =>
-          e.scope.session_id === sessionID &&
-          session.recovery_error === hardToken(e.event_id) &&
-          store.read<{ intent_event_id: string }>(e.payload).intent_event_id ===
-            pending.intent.event_id,
-      );
-  if (refuse && !pinned && !(priorBlock && overflow)) {
-    let error = hardToken(event.event_id);
-    if (overflow) {
-      try {
-        assertRequestBudget(host.model, candidate.projected, options);
-      } catch (cause) {
-        error = String(cause);
-      }
-    }
-    changes.push(
-      revise(session, {
-        state: "CAPACITY_BLOCKED",
-        recovery_error: error,
-        model_blocked_call: null,
-      }),
-    );
-    events.push(store.event("host.blocked", { error }, scope));
-  }
+  // Only recall-safe removals and pointers require a synchronized index.
+  // The final native budget check belongs to the original dispatch path.
+  const needsIndex =
+    hard_inputs.length ||
+    reply_event_ids.length ||
+    continuation_event_ids.length;
   verifyCropPublication(store, changes, events, plans);
   const search = host.world?.memorySearch;
   if (
     store.sequence !== boundary.considered_journal_sequence ||
-    (candidate.changed &&
+    (needsIndex &&
       !(search?.state === "ready" && search.indexedSequence >= store.sequence))
   )
     throw Error("CROP_WATERMARK_MISMATCH");
   store.commit(changes, events);
   const projected = measured(host, original, candidate, after, options);
-  return { projected, after, refuse };
+  return { projected, after };
 }
 
 export async function finishPressure(

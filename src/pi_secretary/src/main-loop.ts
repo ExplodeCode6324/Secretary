@@ -1,5 +1,10 @@
 import { sameBytes } from "./crop-publication.ts";
-import { beginPressure, pendingHardLimit } from "./hard-limit.ts";
+import {
+  alreadyPrepared,
+  beginPressure,
+  pendingHardLimit,
+  preparationDigest,
+} from "./hard-limit.ts";
 import { finishPressure } from "./context-assembly.ts";
 import {
   historyPressure,
@@ -65,9 +70,6 @@ type MainLoopContext = Pick<
   | "active"
   | "agent"
   | "closing"
-  | "capacityAttemptKey"
-  | "pressureKey"
-  | "compact"
   | "crop"
   | "deliverFeedback"
   | "drain"
@@ -308,11 +310,6 @@ export function resume(this: MainLoopContext, expectedRevision?: number) {
   if (this.active)
     return Promise.resolve({ applied: false, code: "MAIN_ACTIVE" });
   if (
-    pendingHardLimit(this.store, this.sessionID) &&
-    this.session.state !== "RECOVERY_BLOCKED"
-  )
-    return Promise.resolve({ applied: false, code: "SESSION_CHANGED" });
-  if (
     expectedRevision !== undefined &&
     (this.session.state !== "RECOVERY_BLOCKED" ||
       this.session.revision !== expectedRevision)
@@ -332,18 +329,8 @@ export function resume(this: MainLoopContext, expectedRevision?: number) {
 export function drain(this: MainLoopContext): Promise<void> {
   if (this.settingsBlocked()) return this.active ?? Promise.resolve();
   if (this.active) return this.active;
-  if (this.session.state === "RECOVERY_BLOCKED") return Promise.resolve();
-  if (this.session.state === "CAPACITY_BLOCKED") {
-    if (
-      this.maintenance ||
-      !pendingHardLimit(this.store, this.sessionID) ||
-      this.capacityAttemptKey === this.pressureKey()
-    )
-      return this.maintenance ?? Promise.resolve();
-    return this.compact(false, true).then(() => {
-      if (this.session.state === "IDLE") return this.drain();
-    });
-  }
+  if (["RECOVERY_BLOCKED", "CAPACITY_BLOCKED"].includes(this.session.state))
+    return Promise.resolve();
   this.active = (async () => {
     await this.maintenance;
     if (["RECOVERY_BLOCKED", "CAPACITY_BLOCKED"].includes(this.session.state))
@@ -590,19 +577,16 @@ export async function run(this: MainLoopContext) {
     if (this.maintenance) return;
     this.deliverFeedback();
     projectTaskMemory(this.store, this.sessionID);
-    if (!this.session.active_loop_id) {
+    const interrupted = pendingHardLimit(this.store, this.sessionID);
+    if (!this.session.active_loop_id || interrupted?.basis === "HISTORY") {
       // Recover an idle decision against the retained checkpoint, before
       // claiming a later input. Cadence alone does not start a hard decision.
-      const due = this.memoryDue();
-      if (due || pendingHardLimit(this.store, this.sessionID)) {
+      const due = !this.session.active_loop_id && this.memoryDue();
+      if (due || interrupted) {
         try {
           historyPressure(this);
           if (due) await this.maintain();
-          const outcome = await finishHistoryPressure(this);
-          if (outcome?.refuse) {
-            this.capacityAttemptKey = this.pressureKey();
-            return;
-          }
+          await finishHistoryPressure(this);
         } catch (error) {
           const text = String(error);
           this.store.commit(
@@ -961,12 +945,8 @@ export async function run(this: MainLoopContext) {
       // Repair missing input events on replay before completing or sending a request.
       this.recordInputMessages(batch, loopID);
       this.agent = agent;
-      // Pi converts preparation failures into synthetic assistant messages.
-      // Only this local decision may suppress that diagnostic and its generic
-      // formatter. Provider strings can never select this branch.
-      let locallyRefused = false;
       agent.subscribe((event) => {
-        if (event.type === "message_end" && !locallyRefused) {
+        if (event.type === "message_end") {
           const messageEvent = this.store.event(
             "main.message",
             event.message.role === "assistant"
@@ -1019,7 +999,12 @@ export async function run(this: MainLoopContext) {
             (beforeBudget.occupancy >= budgetConfig().normal &&
               // A recovered tool result retains the original normal-band guard.
               (!replaying || beforeBudget.occupancy >= budgetConfig().forced) &&
-              protectedFromIndex > 0))
+              protectedFromIndex > 0 &&
+              !alreadyPrepared(
+                this.store,
+                source,
+                preparationDigest(this.model, projected, beforeBudget, options),
+              )))
         ) {
           beginPressure(this.store, this.session, beforeBudget, true);
           if (!pending) await this.maintain(true);
@@ -1037,11 +1022,6 @@ export async function run(this: MainLoopContext) {
             options,
             true,
           );
-          if (outcome.refuse) {
-            locallyRefused = true;
-            this.capacityAttemptKey = this.pressureKey();
-            throw Error("LOCAL_CONTEXT_REFUSAL");
-          }
           frozen = advanceMemory(this.store, frozen, this.memory());
           const latest = this.store.get<Context>(
             "Context",
@@ -1075,12 +1055,7 @@ export async function run(this: MainLoopContext) {
         batch.some((i) => i.attachments?.length) &&
         !messages.slice(protectedFromIndex).some((m) => m.role === "assistant")
       ) {
-        try {
-          await prepare();
-        } catch (error) {
-          if (locallyRefused) return;
-          throw error;
-        }
+        await prepare();
       }
       const last = messages.at(-1);
       if (
@@ -1092,7 +1067,6 @@ export async function run(this: MainLoopContext) {
         continue;
       }
       await agent.continue();
-      if (locallyRefused) return;
       if (agent.state.errorMessage) throw Error(agent.state.errorMessage);
       this.finish(batch);
     } catch (error) {
@@ -1121,11 +1095,6 @@ export async function run(this: MainLoopContext) {
         ],
         [this.store.event("host.blocked", { error: text })],
       );
-      if (
-        this.session.state === "CAPACITY_BLOCKED" &&
-        pendingHardLimit(this.store, this.sessionID)
-      )
-        this.capacityAttemptKey = this.pressureKey();
       if (failed) this.notifyFailure("model:" + failed.logical_key, text);
       return;
     } finally {
@@ -1197,7 +1166,7 @@ export function recordInputMessages(
 
 export function finish(this: MainLoopContext, batch: Input[]) {
   if (pendingHardLimit(this.store, this.sessionID))
-    throw Error("CONTEXT_HARD_LIMIT_NOT_REVALIDATED");
+    throw Error("CONTEXT_PRESSURE_INCOMPLETE");
   const changes: Stored[] = batch.map((i) =>
     revise(this.store.get<Input>("Input", i.id), { state: "HANDLED" }),
   );

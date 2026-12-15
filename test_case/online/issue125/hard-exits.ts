@@ -10,11 +10,20 @@ import type {
 import { Store } from "../../../src/pi_secretary/src/store.ts";
 import { atPublication } from "../../../src/pi_secretary/src/crop-boundary.ts";
 import { projectContext } from "../../../src/pi_secretary/src/context-projection.ts";
+import {
+  validTrimAudit,
+  type ForcedGroup,
+} from "../../../src/pi_secretary/src/crop-audit.ts";
 import type { HardInput } from "../../../src/pi_secretary/src/crop-originals.ts";
 import type { journal } from "./report.ts";
 
 type Journal = ReturnType<typeof journal>;
-export type HardLimit = { frame: number; session: string; inputs: HardInput[] };
+export type HardLimit = {
+  frame: number;
+  session: string;
+  inputs: HardInput[];
+  forced_groups: ForcedGroup[];
+};
 
 function readView(j: Journal) {
   const first = new Map<string, number>(),
@@ -78,6 +87,21 @@ export function requireCropAudits(j: Journal) {
       e.event_type === "context.compacted" ||
       e.event_type === "context.hard_limit",
   );
+  // Even zero-trim decisions have a frame. Do not let a missing indexed
+  // event turn an incomplete hard-limit history into evidence of exit.
+  assert.deepEqual(
+    audits,
+    j.frames.flatMap((f) =>
+      f.log_records
+        .filter(
+          (e) =>
+            e.event_type === "context.compacted" ||
+            e.event_type === "context.hard_limit",
+        )
+        .map((e) => ({ ...e, frame: f.sequence })),
+    ),
+    "MISSING_CROP_AUDIT",
+  );
   for (const job of j
     .changes("CompactionJob")
     .filter((c) => c.mode === "CONTEXT_COMPACTION")) {
@@ -86,16 +110,8 @@ export function requireCropAudits(j: Journal) {
         e.event_type === "context.compacted" ||
         e.event_type === "context.hard_limit",
     );
-    const indexed = audits.filter((e) => e.frame === job.frame);
     assert(
-      audit.length === 1 &&
-        indexed.length === 1 &&
-        j.get(audit[0].payload).job_id === job.id,
-      "MISSING_CROP_AUDIT",
-    );
-    assert.deepEqual(
-      indexed[0],
-      { ...audit[0], frame: job.frame },
+      audit.length === 1 && j.get(audit[0].payload).job_id === job.id,
       "MISSING_CROP_AUDIT",
     );
   }
@@ -137,7 +153,9 @@ export function hardEvidence(j: Journal) {
     );
     assert.deepEqual(supplied.payload, e.payload);
     const h = j.get(e.payload);
+    assert(validTrimAudit(h), "INVALID_TRIM_AUDIT");
     const inputs: HardInput[] = h.hard_inputs;
+    const forced_groups: ForcedGroup[] = h.forced_groups;
     for (const b of [h.before, h.after]) {
       assert.equal(b.role, "main");
       assert.equal(b.occupancy, b.estimated_tokens / b.usable_input_tokens);
@@ -159,6 +177,11 @@ export function hardEvidence(j: Journal) {
       intent: h.intent_event_id,
       considered: h.considered_journal_sequence,
       indexed: h.indexed_sequence,
+      basis: h.basis,
+      over_30_tokens: h.over_30_tokens,
+      over_35_tokens: h.over_35_tokens,
+      trimmed_tokens: h.trimmed_tokens,
+      forced_groups,
       before: h.before,
       after: h.after,
       cap_tokens: h.cap_tokens,
@@ -185,6 +208,14 @@ export function hardRemoved(
     (h) =>
       h.session === session &&
       h.frame <= through &&
-      h.inputs.some((i) => i.input_id === id),
+      (!Array.isArray(h.inputs) ||
+        h.inputs.some((i) => i.input_id === id) ||
+        !Array.isArray(h.forced_groups) ||
+        h.forced_groups.some(
+          (g) =>
+            g?.unattributed !== false ||
+            !Array.isArray(g.input_ids) ||
+            g.input_ids.includes(id),
+        )),
   );
 }

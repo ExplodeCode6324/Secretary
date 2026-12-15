@@ -19,7 +19,6 @@ import type {
   Context,
   Input,
   MemoryExtractionJob,
-  MaintenanceCycle,
 } from "./contracts.ts";
 import type { HostContext } from "./host-context.ts";
 import {
@@ -134,30 +133,12 @@ export function memoryDue(this: MemoryMaintenanceContext) {
 }
 
 export function pressureKey(this: MemoryMaintenanceContext) {
-  const { store, session, sessionID } = this;
-  const pending = pendingHardLimit(store, sessionID);
-  const previous = pending?.outcome;
-  const search = this.world?.memorySearch;
-  // Audit writes alone change neither the recoverable sources nor this key.
-  const restored =
-    previous &&
-    (previous.indexed_sequence === null ||
-      previous.indexed_sequence < previous.considered_journal_sequence) &&
-    search?.state === "ready" &&
-    search.indexedSequence >= store.sequence;
   return JSON.stringify([
-    sessionID,
-    session.last_context_id,
+    this.sessionID,
+    this.session.last_context_id,
     this.memory().revision,
-    pending?.intent.event_id,
     budgetConfig(),
     modelPolicy(this.model),
-    restored,
-    pending &&
-      store
-        .all<MaintenanceCycle>("MaintenanceCycle")
-        .filter((c) => c.session_id === sessionID && c.state === "COMPLETE")
-        .map((c) => c.completion_journal_sequence),
   ]);
 }
 
@@ -257,17 +238,8 @@ export function maintainIfNeeded(
           (!!j.next_attempt_at &&
             Date.parse(j.next_attempt_at) <= retryNow(this.store))),
     );
-  const pending = pendingHardLimit(this.store, this.sessionID);
-  const due = this.memoryDue() || extractionDue;
-  const recheck =
-    this.capacityAttemptKey !== key &&
-    (pending || this.pressureCache.pressured);
-  if (due || pressure || recheck) {
-    // A recovered index or a changed policy permits a local check. It does
-    // not create a new summary or extraction opportunity.
-    void this.compact(false, !due && (!pressure || !!pending)).catch((error) =>
-      console.error(String(error)),
-    );
+  if (this.memoryDue() || pressure || extractionDue) {
+    void this.compact(false).catch((error) => console.error(String(error)));
     return;
   }
   if (!allowAlignment) return;
@@ -295,7 +267,6 @@ export function maintainIfNeeded(
 export function compact(
   this: MemoryMaintenanceContext,
   reset = true,
-  recheckOnly = false,
 ): Promise<void> {
   if (this.closing) return Promise.reject(Error("CORE_STOPPING"));
   if (this.settingsBlocked() && this.maintenanceOwner !== "refresh")
@@ -312,7 +283,7 @@ export function compact(
     this.queuedCompact = this.maintenance.then(
       () => {
         this.queuedCompact = undefined;
-        return this.compact(reset, recheckOnly);
+        return this.compact(reset);
       },
       (error) => {
         this.queuedCompact = undefined;
@@ -347,10 +318,6 @@ export function compact(
       throw Error("MAIN_RECOVERY_REQUIRED");
     historyPressure(this);
     await extraction;
-    if (recheckOnly) {
-      await finishHistoryPressure(this);
-      return;
-    }
     if (
       this.memory().pending_raw_refs.length > 1 &&
       this.fullMemoryRefresh &&
@@ -418,10 +385,7 @@ export function compact(
       if (this.session.state === "RECOVERY_BLOCKED") return;
       // Explicit maintenance may remove a capacity block, but never a recovery block.
       // Revalidate complete queued input material, not only the historical projection.
-      if (
-        this.session.state === "CAPACITY_BLOCKED" &&
-        !pendingHardLimit(this.store, this.sessionID)
-      ) {
+      if (this.session.state === "CAPACITY_BLOCKED") {
         let next = this.history();
         let batch: Input[] | undefined;
         const last = next.at(-1);
@@ -461,16 +425,8 @@ export function compact(
           assertRequestBudget(this.model, next, {
             tools: this.tools(this.session.active_loop_id ?? id(), batch),
           });
-        } catch (cause) {
-          // An idle decision can close while the distinct queued batch is
-          // still too large. Never leave a stale hard refusal for that batch.
-          if (batch?.length && String(cause).includes("CAPACITY_BLOCKED")) {
-            const error = String(cause);
-            this.store.commit(
-              [revise(this.session, { recovery_error: error })],
-              [this.store.event("host.blocked", { error })],
-            );
-          }
+        } catch {
+          // Retain the genuine capacity refusal and its original evidence.
           return;
         }
         this.store.commit([
