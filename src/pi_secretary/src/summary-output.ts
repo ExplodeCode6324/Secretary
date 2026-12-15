@@ -13,6 +13,10 @@ export const ADDITION_FEEDBACK =
 export const OUTPUT_INSTRUCTIONS =
   'Ordinary output {"items":[…],"constraint_additions":[…],"constraint_retractions":[…]}. Operations only at root. Each needs exact item_id, constraint and verbatim source_quote, preferably with visible source_ref. Mirror additions verbatim in constraints on the same returned item. Retract the exact old value and omit it there. Keep unchanged values verbatim. Return at most 16 constraints. Host retains omissions, even legacy lists over 16. An unauthorized OPEN paraphrase remains a proposal. Only new items may use constraint_sources. Revise only evidenced, same-scope OPEN items. COMPLETED and CANCELLED constraints are read-only. Never use a lasting correction to rewrite a past obligation, evade it by renaming or a new ID, or erase a conflict. Shorten topics without removing effective constraints.';
 
+// The complete marker distinguishes newly packed ordinary plans from v1–v3.
+export const OUTPUT_INSTRUCTIONS_V4 =
+  'Ordinary output {"items":[…],"constraint_additions":[…],"constraint_retractions":[…]}. Operations only at root. Each needs exact item_id, constraint and verbatim source_quote, ideally visible source_ref. Mirror additions verbatim in same-item constraints. Retract exact old values and omit them. Keep unchanged values verbatim. Return <=16 constraints. Host retains omissions even over 16. Unauthorized OPEN paraphrases stay proposals. Only new items use constraint_sources. Edit only evidenced same-scope OPEN items. COMPLETED/CANCELLED constraints read-only. Never rewrite a past duty, evade it by renaming or a new ID, or erase conflicts. Each summary <=1800 UTF-16 units. Whole JSON.stringify(parsed.items) <= candidate_byte_limit UTF-8 bytes including keys, punctuation, citations and escapes.';
+
 const guidance = {
   mirrorEnd: " Preserve facts and conflicts.",
   placement:
@@ -55,23 +59,50 @@ const compact = {
   end: "Return full JSON. Keep facts and conflicts.",
 };
 
-export const feedbackVersion = "ordinary-summary-output-v3";
-// A missing time table denotes an existing v1 plan. Never add the new
-// constants to the digest of a previously frozen v1 or v2 plan.
+export const lengthVersion = "ordinary-summary-output-v4";
+export const hasFeedbackMask = (version?: string) =>
+  version === "ordinary-summary-output-v3" || version === lengthVersion;
+export const summaryBit = 0x400;
+export const aggregateBit = 0x800;
+const lengthHints = {
+  summary: "A summary exceeded its limit.",
+  aggregate: "The items array exceeded its byte limit.",
+  both: "Rewrite much shorter. Deduplicate and leave margin. Each summary <=1800 UTF-16 units. Entire items array <= candidate_byte_limit UTF-8 bytes. Keep constraints.",
+};
+
+// A match verifies a locally identified failure or a bound checkpoint.
+// Text alone never assigns a bit.
+export function matchesLengthError(bit: number, error: string) {
+  if (bit === summaryBit) return error === "Error: MEMORY_SUMMARY_LIMIT";
+  return (
+    bit === aggregateBit &&
+    /^Error: SUMMARY_AGGREGATE_LIMIT: items_bytes=[0-9]+, candidate_byte_limit=[0-9]+; shorten items while preserving effective constraints$/.exec(
+      error,
+    )?.[0] === error
+  );
+}
+
+// Keep the original digest order for every previously frozen version.
 export function outputContract(
   system: string,
+  version: string,
   times?: Record<string, string>,
-  legacyV2 = false,
 ) {
-  const version =
-    times === undefined
-      ? "ordinary-summary-output-v1"
-      : legacyV2
-        ? "ordinary-summary-output-v2"
-        : feedbackVersion;
+  if (
+    (version !== "ordinary-summary-output-v1" &&
+      version !== "ordinary-summary-output-v2" &&
+      !hasFeedbackMask(version)) ||
+    (version === "ordinary-summary-output-v1"
+      ? times !== undefined
+      : !record(times) ||
+        Object.values(times).some((at) => typeof at !== "string"))
+  )
+    throw Error("SUMMARY_OUTPUT_CONTRACT_MISMATCH");
   const fields: unknown[] = [version, system, ADDITION_FEEDBACK, guidance];
   if (times !== undefined) fields.push(times);
-  if (version === feedbackVersion) fields.push(modelFields, compact);
+  if (hasFeedbackMask(version)) fields.push(modelFields, compact);
+  if (version === lengthVersion)
+    fields.push(summaryBit, aggregateBit, lengthHints);
   return {
     version,
     hash: hash(JSON.stringify(fields)),
@@ -81,12 +112,22 @@ export function outputContract(
 
 // Never interpolate model output, exception text or identifiers into a new
 // request. Persist codes in the existing checkpoint, not free-form guidance.
-export function outputFeedback(error: string | null, mirror?: true, mask = 0) {
+export function outputFeedback(
+  error: string | null,
+  mirror?: true,
+  mask = 0,
+  version?: string,
+) {
   if (!error) return null;
   if (!mask && mirror && error === "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION")
     return ADDITION_FEEDBACK + guidance.mirrorEnd;
   const text = mask ? compact : guidance;
   const hints: string[] = [];
+  if (version === lengthVersion && mask & (summaryBit | aggregateBit))
+    hints.push(
+      mask & summaryBit ? lengthHints.summary : lengthHints.aggregate,
+      lengthHints.both,
+    );
   const missing = modelFields.filter((_, bit) => mask & (1 << bit));
   if (missing.length) hints.push(compact.missing + missing.join(",") + ".");
   if (mask & citationBit) hints.push(compact.citation);

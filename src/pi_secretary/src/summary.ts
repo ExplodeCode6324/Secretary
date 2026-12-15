@@ -1,13 +1,18 @@
 import {
   ADDITION_FEEDBACK,
   OUTPUT_INSTRUCTIONS,
+  OUTPUT_INSTRUCTIONS_V4,
   OutputError,
-  ordinaryOperations,
+  aggregateBit,
   feedbackMask,
-  feedbackVersion,
+  hasFeedbackMask,
+  lengthVersion,
+  matchesLengthError,
   modelFields,
+  ordinaryOperations,
   outputContract,
   outputFeedback,
+  summaryBit,
 } from "./summary-output.ts";
 import {
   authorizeConstraint,
@@ -100,14 +105,24 @@ export function withOrdinaryOutputContract(
 ): SummaryPlan {
   if (
     plan.ordinary_output !== undefined ||
-    plan.system.includes(OUTPUT_INSTRUCTIONS)
+    plan.system.includes(OUTPUT_INSTRUCTIONS) ||
+    plan.system.includes(OUTPUT_INSTRUCTIONS_V4)
   )
     throw Error("SUMMARY_OUTPUT_ALREADY_FROZEN");
   // Replace the old instructions instead of appending a second description.
   // Keep small supported windows within their original input reserve.
   const system = plan.system.includes(LEGACY_OPERATIONS)
-    ? plan.system.replace(LEGACY_OPERATIONS, OUTPUT_INSTRUCTIONS)
-    : plan.system + "\n" + OUTPUT_INSTRUCTIONS;
+    ? plan.system
+        .replace(
+          "At most 12 topics, summary <=1800 characters, each list",
+          "Each list",
+        )
+        .replace(
+          "candidate_byte_limit bounds the UTF-8 bytes of JSON.stringify(items), including field names, punctuation and escaped strings.",
+          "Rewrite to leave margin under both limits for this request. Avoid appending or repeating across fields. Keep facts, evidence and effective constraints.",
+        )
+        .replace(LEGACY_OPERATIONS, OUTPUT_INSTRUCTIONS_V4)
+    : plan.system + "\n" + OUTPUT_INSTRUCTIONS_V4;
   // Task feedback can date a summary-created item without assigning any
   // obligation scope. Do not grant it scoped presentation or carry rules.
   const times: Record<string, string> = {};
@@ -118,29 +133,24 @@ export function withOrdinaryOutputContract(
     system,
     system_hash: hash(system),
     addition_feedback_hash: hash(ADDITION_FEEDBACK),
-    ordinary_output: outputContract(system, times),
+    ordinary_output: outputContract(system, lengthVersion, times),
   };
 }
 
 function assertOutputContract(plan: SummaryPlan) {
-  const marked = plan.system.includes(OUTPUT_INSTRUCTIONS);
-  if (!marked && plan.ordinary_output === undefined) return;
-  const expected = outputContract(
-    plan.system,
-    plan.ordinary_output?.item_semantic_at,
-    plan.ordinary_output?.version === "ordinary-summary-output-v2",
-  );
+  const legacy = plan.system.includes(OUTPUT_INSTRUCTIONS);
+  const latest = plan.system.includes(OUTPUT_INSTRUCTIONS_V4);
+  const contract = plan.ordinary_output;
+  if (!legacy && !latest && contract === undefined) return;
+  const marker = latest ? OUTPUT_INSTRUCTIONS_V4 : OUTPUT_INSTRUCTIONS;
   if (
-    !marked ||
-    (expected.version === feedbackVersion &&
-      (!expected.item_semantic_at ||
-        typeof expected.item_semantic_at !== "object" ||
-        Array.isArray(expected.item_semantic_at) ||
-        Object.values(expected.item_semantic_at).some(
-          (at) => typeof at !== "string",
-        ))) ||
-    plan.ordinary_output?.version !== expected.version ||
-    plan.ordinary_output.hash !== expected.hash ||
+    !contract ||
+    legacy === latest ||
+    plan.system.indexOf(marker) !== plan.system.lastIndexOf(marker) ||
+    latest !== (contract.version === lengthVersion) ||
+    contract.hash !==
+      outputContract(plan.system, contract.version, contract.item_semantic_at)
+        .hash ||
     plan.system_hash !== hash(plan.system) ||
     plan.addition_feedback_hash !== hash(ADDITION_FEEDBACK)
   )
@@ -178,9 +188,11 @@ export function assertSummaryCheckpoint(
   candidate: SummaryCandidate,
   loopID?: string,
 ) {
+  if (plan) assertOutputContract(plan);
   if (candidate.ordinary_output_hash !== plan?.ordinary_output?.hash)
     throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
-  const current = plan?.ordinary_output?.version === feedbackVersion;
+  const version = plan?.ordinary_output?.version;
+  const current = plan && hasFeedbackMask(version);
   const code = candidate.feedback;
   if (!current || candidate.previous_error == null) {
     if (
@@ -198,11 +210,19 @@ export function assertSummaryCheckpoint(
     !Number.isSafeInteger(candidate.completed) ||
     !plan.chunks[candidate.completed] ||
     typeof code !== "string" ||
-    !/^[0-3][0-9a-f]{66}$/.test(code)
+    !(version === lengthVersion
+      ? /^(?:[0-7][0-9a-f]{2}|800)[0-9a-f]{64}$/.test(code)
+      : /^[0-3][0-9a-f]{66}$/.test(code))
   )
     throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
   const mask = parseInt(code.slice(0, 3), 16);
-  if (code !== feedbackCode(plan, candidate, loopID, mask))
+  const limit = mask & (summaryBit | aggregateBit);
+  if (
+    (limit &&
+      (candidate.missing_addition_mirror ||
+        !matchesLengthError(limit, candidate.previous_error))) ||
+    code !== feedbackCode(plan, candidate, loopID, mask)
+  )
     throw Error("SUMMARY_OUTPUT_CHECKPOINT_MISMATCH");
   return mask;
 }
@@ -721,12 +741,16 @@ export function summarySegmentRequest(
   round: number,
   ordinary: boolean,
 ) {
-  assertOutputContract(plan);
   const mask = assertSummaryCheckpoint(plan, current, loopID);
   const index = current.completed;
   const error = current.previous_error ?? null;
   const feedback = plan.ordinary_output
-    ? outputFeedback(error, current.missing_addition_mirror, mask)
+    ? outputFeedback(
+        error,
+        current.missing_addition_mirror,
+        mask,
+        plan.ordinary_output.version,
+      )
     : ordinary && plan.addition_feedback_hash && current.missing_addition_mirror
       ? ADDITION_FEEDBACK
       : error;
@@ -743,6 +767,8 @@ export function summarySegmentRequest(
     ),
   };
 }
+
+const lengthCheck = Symbol("summaryLengthCheck");
 
 export async function runSummary({
   store,
@@ -834,6 +860,11 @@ export async function runSummary({
       checkpoint(current); // A crash cannot reset the per-fragment call limit.
       progress?.(index, attempt, error);
       let failedText: string | undefined;
+      // Only this parse can mark its own two length rejections. No error from
+      // an agent, the store or a different invocation can supply that identity.
+      const version = plan.ordinary_output?.version;
+      const rejected =
+        version === lengthVersion ? new WeakMap<Error, number>() : undefined;
       try {
         const saved = durableStream(
           store,
@@ -885,21 +916,25 @@ export async function runSummary({
           attempt,
           ordinary,
           text: failedText,
+          [lengthCheck]: rejected,
         });
         failedText = undefined;
         checkpoint(current);
         done = true;
       } catch (reason) {
-        error = String(reason).slice(0, 512);
+        const native = String(reason);
+        const bit = reason instanceof Error && rejected?.get(reason);
+        const limit = bit && matchesLengthError(bit, native) ? bit : 0;
+        error = native.slice(0, 512);
         current = {
           ...current,
           previous_error: error,
           missing_addition_mirror:
             reason instanceof OutputError ? reason.missingMirror : undefined,
         };
-        if (plan.ordinary_output?.version === feedbackVersion) {
+        if (hasFeedbackMask(version)) {
           const extra =
-            failedText === undefined
+            failedText === undefined || limit === aggregateBit
               ? 0
               : segmentFeedbackMask(
                   store,
@@ -909,7 +944,7 @@ export async function runSummary({
                   attempt,
                   failedText,
                 );
-          current.feedback = feedbackCode(plan, current, loopID, extra);
+          current.feedback = feedbackCode(plan, current, loopID, extra | limit);
         }
         checkpoint(current);
       }
@@ -944,7 +979,7 @@ export function segmentFeedbackMask(
   attempt: number,
   text: string,
 ) {
-  if (plan.ordinary_output?.version !== feedbackVersion) return 0;
+  if (!hasFeedbackMask(plan.ordinary_output?.version)) return 0;
   try {
     const index = candidate.completed;
     const rawIDs = rawSourceIDs(plan, index);
@@ -989,6 +1024,7 @@ export function parseSummarySegment({
   attempt,
   text,
   ordinary = false,
+  [lengthCheck]: rejectedLimits,
 }: {
   store: Store;
   plan: SummaryPlan;
@@ -998,6 +1034,7 @@ export function parseSummarySegment({
   attempt: number;
   text: string;
   ordinary?: boolean;
+  [lengthCheck]?: WeakMap<Error, number>;
 }): SummaryCandidate {
   const index = current.completed;
   assertOutputContract(plan);
@@ -1008,10 +1045,13 @@ export function parseSummarySegment({
   const rawLimit = Math.floor(
     plan.max_candidate_bytes * (attempt > 1 ? 0.8 : 1),
   );
-  if (rawBytes > rawLimit)
-    throw Error(
+  if (rawBytes > rawLimit) {
+    const error = Error(
       `SUMMARY_AGGREGATE_LIMIT: items_bytes=${rawBytes}, candidate_byte_limit=${rawLimit}; shorten items while preserving effective constraints`,
     );
+    rejectedLimits?.set(error, aggregateBit);
+    throw error;
+  }
   const background =
     plan.ordinary_output || ordinary ? readOnlyWorld(plan, index) : undefined;
   // Preserve the frozen parser for Settings, saved responses and legacy v5 plans.
@@ -1195,7 +1235,17 @@ export function parseSummarySegment({
   // restores retained authority. A valid small proposal plus legacy
   // constraints may exceed that bound; mergeMemoryCandidate still owns
   // authorization, admission capacity and pending proposal disposition.
-  boundedItems(items);
+  try {
+    boundedItems(items);
+  } catch (reason) {
+    if (
+      rejectedLimits &&
+      reason instanceof Error &&
+      matchesLengthError(summaryBit, String(reason))
+    )
+      rejectedLimits.set(reason, summaryBit);
+    throw reason;
+  }
   items.forEach((item, position) => {
     const itemID = item.item_id;
     const existing = current.items.find((i) => i.item_id === itemID);
