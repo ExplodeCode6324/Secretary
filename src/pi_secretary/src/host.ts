@@ -229,14 +229,16 @@ export class Host {
       allowAlignment,
     );
   }
-  compact(reset = true) {
-    return memoryMaintenance.compact.call(this.context, reset);
+  compact(reset = true, recheckOnly = false) {
+    return memoryMaintenance.compact.call(this.context, reset, recheckOnly);
   }
   private project(messages: AgentMessage[]): AgentMessage[] {
     return contextAssembly.project.call(this.context, messages);
   }
-  private crop(original: AgentMessage[], eligible: number): AgentMessage[] {
-    return contextAssembly.crop.call(this.context, original, eligible);
+  private crop(
+    ...args: Parameters<typeof contextAssembly.crop>
+  ): AgentMessage[] {
+    return contextAssembly.crop.call(this.context, ...args);
   }
   private maintain(inLoop = false, target?: number) {
     return memorySummary.maintain.call(this.context, inLoop, target);

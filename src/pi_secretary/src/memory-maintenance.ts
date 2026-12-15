@@ -1,16 +1,25 @@
+import { failuresFor } from "./failure-handling.ts";
+import { beginPressure, pendingHardLimit } from "./hard-limit.ts";
+import { finishPressure } from "./context-assembly.ts";
 import { alignmentReady, runAlignment } from "./memory-alignment.ts";
 import { restoreMaintenanceCycles } from "./maintenance-recovery.ts";
 import { finalizeCycles } from "./maintenance-cycle.ts";
 import { resolveCommitmentUI } from "./memory-state.ts";
 import { inputMessage } from "./input-projection.ts";
 import { projectAttachmentResidency } from "./attachment-form.ts";
-import { assertRequestBudget, budgetConfig, requestBudget } from "./budget.ts";
+import {
+  assertRequestBudget,
+  budgetConfig,
+  requestBudget,
+  modelPolicy,
+} from "./budget.ts";
 import type {
   CompactionJob,
   Consciousness,
   Context,
   Input,
   MemoryExtractionJob,
+  MaintenanceCycle,
 } from "./contracts.ts";
 import type { HostContext } from "./host-context.ts";
 import {
@@ -125,7 +134,83 @@ export function memoryDue(this: MemoryMaintenanceContext) {
 }
 
 export function pressureKey(this: MemoryMaintenanceContext) {
-  return `${this.session.last_context_id}:${this.memory().revision}:${JSON.stringify(budgetConfig())}`;
+  const { store, session, sessionID } = this;
+  const pending = pendingHardLimit(store, sessionID);
+  const previous = pending?.outcome;
+  const search = this.world?.memorySearch;
+  // Audit writes alone change neither the recoverable sources nor this key.
+  const restored =
+    previous &&
+    (previous.indexed_sequence === null ||
+      previous.indexed_sequence < previous.considered_journal_sequence) &&
+    search?.state === "ready" &&
+    search.indexedSequence >= store.sequence;
+  return JSON.stringify([
+    sessionID,
+    session.last_context_id,
+    this.memory().revision,
+    pending?.intent.event_id,
+    budgetConfig(),
+    modelPolicy(this.model),
+    restored,
+    pending &&
+      store
+        .all<MaintenanceCycle>("MaintenanceCycle")
+        .filter((c) => c.session_id === sessionID && c.state === "COMPLETE")
+        .map((c) => c.completion_journal_sequence),
+  ]);
+}
+
+type HistoryHost = Pick<
+  HostContext,
+  | "store"
+  | "session"
+  | "sessionID"
+  | "model"
+  | "world"
+  | "history"
+  | "project"
+  | "crop"
+  | "memory"
+  | "tools"
+>;
+
+// Measure the retained boundary, never the not-yet-claimed queue. During an
+// active turn use the frozen tool set and do not invent a prefix baseline.
+export function historyPressure(host: HistoryHost) {
+  const { session, store } = host;
+  if (
+    !session.last_context_id ||
+    !["IDLE", "CAPACITY_BLOCKED"].includes(session.state)
+  )
+    return;
+  const options = session.active_loop_id
+    ? { tools: host.tools(session.active_loop_id) }
+    : {};
+  const messages = store.read<AgentMessage[]>(
+    store.get<Context>("Context", session.last_context_id).raw_context,
+  );
+  const last = messages.at(-1);
+  // Mirror Main replay: an error diagnostic remains in the journal but is
+  // never part of the recovered provider request.
+  const recovering =
+    session.active_loop_id &&
+    last?.role === "assistant" &&
+    (last.stopReason === "error" || last.stopReason === "aborted");
+  const retained = recovering ? messages.slice(0, -1) : messages;
+  const before = requestBudget(
+    host.model,
+    recovering ? host.project(retained) : host.history(),
+    options,
+  );
+  const intent = beginPressure(store, session, before);
+  if (intent) return { options, messages: retained };
+}
+
+export async function finishHistoryPressure(host: HistoryHost) {
+  const boundary = historyPressure(host);
+  if (boundary)
+    return finishPressure(host, boundary.messages, boundary.options);
 }
 
 export function maintainIfNeeded(
@@ -138,6 +223,7 @@ export function maintainIfNeeded(
     this.maintenance ||
     this.extraction ||
     this.queuedCompact ||
+    (this.session.active_loop_id && this.session.state === "IDLE") ||
     this.settingsBlocked() ||
     !["IDLE", "CAPACITY_BLOCKED"].includes(this.session.state)
   )
@@ -171,8 +257,17 @@ export function maintainIfNeeded(
           (!!j.next_attempt_at &&
             Date.parse(j.next_attempt_at) <= retryNow(this.store))),
     );
-  if (this.memoryDue() || pressure || extractionDue) {
-    void this.compact(false).catch((error) => console.error(String(error)));
+  const pending = pendingHardLimit(this.store, this.sessionID);
+  const due = this.memoryDue() || extractionDue;
+  const recheck =
+    this.capacityAttemptKey !== key &&
+    (pending || this.pressureCache.pressured);
+  if (due || pressure || recheck) {
+    // A recovered index or a changed policy permits a local check. It does
+    // not create a new summary or extraction opportunity.
+    void this.compact(false, !due && (!pressure || !!pending)).catch((error) =>
+      console.error(String(error)),
+    );
     return;
   }
   if (!allowAlignment) return;
@@ -200,6 +295,7 @@ export function maintainIfNeeded(
 export function compact(
   this: MemoryMaintenanceContext,
   reset = true,
+  recheckOnly = false,
 ): Promise<void> {
   if (this.closing) return Promise.reject(Error("CORE_STOPPING"));
   if (this.settingsBlocked() && this.maintenanceOwner !== "refresh")
@@ -216,7 +312,7 @@ export function compact(
     this.queuedCompact = this.maintenance.then(
       () => {
         this.queuedCompact = undefined;
-        return this.compact(reset);
+        return this.compact(reset, recheckOnly);
       },
       (error) => {
         this.queuedCompact = undefined;
@@ -244,8 +340,17 @@ export function compact(
     extraction = this.extraction;
   this.maintenanceOwner = reset ? "manual" : "ordinary";
   this.maintenance = (async () => {
-    await active;
+    if (active) await active;
+    if (this.session.state === "RECOVERY_BLOCKED")
+      throw Error("SESSION_RECOVERY_BLOCKED");
+    if (this.session.active_loop_id && this.session.state === "IDLE")
+      throw Error("MAIN_RECOVERY_REQUIRED");
+    historyPressure(this);
     await extraction;
+    if (recheckOnly) {
+      await finishHistoryPressure(this);
+      return;
+    }
     if (
       this.memory().pending_raw_refs.length > 1 &&
       this.fullMemoryRefresh &&
@@ -258,6 +363,8 @@ export function compact(
     ) {
       this.maintenanceOwner = "refresh";
       await this.fullMemoryRefresh();
+      if (pendingHardLimit(this.store, this.sessionID))
+        await finishHistoryPressure(this);
       return;
     }
     const target = this.completedSequence();
@@ -304,29 +411,26 @@ export function compact(
         );
     }
     await this.extractPending();
-    await this.world?.memorySearch?.catchUp();
-    if (this.session.last_context_id) {
-      const c = this.store.get<Context>(
-        "Context",
-        this.session.last_context_id,
-      );
-      const messages = this.store.read<AgentMessage[]>(c.raw_context);
-      const eligible = this.session.active_loop_id
-        ? (c.protected_from_index ?? 0)
-        : messages.length;
-      if (
-        requestBudget(this.model, this.project(messages)).occupancy >=
-        budgetConfig().normal
-      )
-        this.crop(messages, eligible);
-    }
-  })().finally(() => {
-    try {
-      if (this.maintenanceOwner === "refresh") return;
+    if (!(await finishHistoryPressure(this)))
+      await this.world?.memorySearch?.catchUp();
+  })()
+    .then(() => {
+      if (this.session.state === "RECOVERY_BLOCKED") return;
       // Explicit maintenance may remove a capacity block, but never a recovery block.
       // Revalidate complete queued input material, not only the historical projection.
-      if (this.session.state === "CAPACITY_BLOCKED") {
+      if (
+        this.session.state === "CAPACITY_BLOCKED" &&
+        !pendingHardLimit(this.store, this.sessionID)
+      ) {
         let next = this.history();
+        let batch: Input[] | undefined;
+        const last = next.at(-1);
+        if (
+          this.session.active_loop_id &&
+          last?.role === "assistant" &&
+          ["error", "aborted"].includes(last.stopReason)
+        )
+          next = next.slice(0, -1);
         if (!this.session.active_loop_id) {
           const previous = this.session.last_context_id
             ? this.store.get<Context>("Context", this.session.last_context_id)
@@ -338,8 +442,14 @@ export function compact(
             .filter(
               (i) => i.session_id === this.sessionID && i.state === "ACCEPTED",
             );
-          const boundary = accepted.findIndex((i) => i.attachments?.length);
-          const batch =
+          const boundary = accepted.findIndex(
+            (i) =>
+              i.producer === "ENVIRONMENT" ||
+              i.attachments?.length ||
+              i.failure_action ||
+              failuresFor(this.store).isolatedFeedback(i),
+          );
+          batch =
             boundary === 0
               ? accepted.slice(0, 1)
               : boundary > 0
@@ -349,21 +459,30 @@ export function compact(
         }
         try {
           assertRequestBudget(this.model, next, {
-            tools: this.tools(this.session.active_loop_id ?? id()),
+            tools: this.tools(this.session.active_loop_id ?? id(), batch),
           });
-          this.store.commit([
-            revise(this.session, { state: "IDLE", recovery_error: null }),
-          ]);
-        } catch {
-          /* Keep the explicit block and original evidence. */
+        } catch (cause) {
+          // An idle decision can close while the distinct queued batch is
+          // still too large. Never leave a stale hard refusal for that batch.
+          if (batch?.length && String(cause).includes("CAPACITY_BLOCKED")) {
+            const error = String(cause);
+            this.store.commit(
+              [revise(this.session, { recovery_error: error })],
+              [this.store.event("host.blocked", { error })],
+            );
+          }
+          return;
         }
+        this.store.commit([
+          revise(this.session, { state: "IDLE", recovery_error: null }),
+        ]);
       }
-      this.capacityAttemptKey = this.pressureKey();
-    } finally {
+    })
+    .finally(() => {
       this.maintenanceOwner = undefined;
       this.maintenance = undefined;
-    }
-  });
+      this.capacityAttemptKey = this.pressureKey();
+    });
   return this.maintenance;
 }
 
@@ -397,8 +516,9 @@ export function memoryStatus(this: MemoryMaintenanceContext) {
   const jobs = this.store
     .all<CompactionJob>("CompactionJob")
     .filter((j) => j.session_id === this.sessionID);
-  const latest = jobs.at(-1);
-  const successful = jobs.filter((j) => j.state === "COMMITTED").at(-1);
+  const working = jobs.filter((j) => j.mode !== "CONTEXT_COMPACTION");
+  const latest = working.at(-1);
+  const successful = working.filter((j) => j.state === "COMMITTED").at(-1);
   const activation = cs.settings_application_id
     ? this.store.find("SettingsApplication", cs.settings_application_id)
     : undefined;

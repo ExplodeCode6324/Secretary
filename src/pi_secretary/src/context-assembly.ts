@@ -2,9 +2,24 @@ import { assembleMainSystem } from "./main-system.ts";
 import { attachmentTag } from "./attachment-form.ts";
 import { putEvidence } from "./evidence.ts";
 import { contentText } from "@earendil-works/pi-ai";
-import { requestBudget } from "./budget.ts";
+import { sameBytes } from "./crop-publication.ts";
+import {
+  assertRequestBudget,
+  requestBudget,
+  type BudgetOptions,
+  type RequestBudget,
+} from "./budget.ts";
+import {
+  pendingHardLimit,
+  hardToken,
+  mainScope,
+  pressureBoundary,
+} from "./hard-limit.ts";
 import {
   buildCompaction,
+  buildHardCap,
+  verifyCropPublication,
+  type ProjectionCandidate,
   advanceMemory,
   projectContext,
   workingMemoryMessage,
@@ -21,7 +36,7 @@ import type { HostContext } from "./host-context.ts";
 import { selectInputProjection } from "./input-projection.ts";
 import { BASE_SYSTEM } from "./instructions.ts";
 import { Agent, type AgentMessage } from "./model.ts";
-import { base, hash, id, revise } from "./store.ts";
+import { base, hash, id, revise, type Stored } from "./store.ts";
 
 type ContextAssemblyContext = Pick<
   HostContext,
@@ -51,8 +66,13 @@ export function history(this: ContextAssemblyContext): AgentMessage[] {
 // Idle projections estimate the next turn at the end of completed history.
 // Active projections use the same frozen bytes as Main, including when a
 // capacity block is relieved by maintenance outside the agent loop.
+type CropContext = Pick<
+  HostContext,
+  "store" | "session" | "sessionID" | "world" | "model" | "project" | "memory"
+>;
+
 function layoutFor(
-  host: ContextAssemblyContext,
+  host: CropContext,
   messages: AgentMessage[],
   cs: Consciousness,
 ) {
@@ -99,41 +119,51 @@ export function project(
   });
 }
 
-export function crop(
-  this: ContextAssemblyContext,
-  original: AgentMessage[],
+function selection(
+  host: CropContext,
+  messages: AgentMessage[],
   eligible: number,
-): AgentMessage[] {
-  const cs = this.memory();
-  const candidate = buildCompaction({
-    store: this.store,
-    sessionID: this.sessionID,
-    consciousness: { ...cs, revision: cs.revision + 1 },
-    messages: original,
-    layout: layoutFor(this, original, cs),
-    protectedFromIndex: eligible,
-    model: this.model,
-    searchReady:
-      this.world?.memorySearch?.state === "ready" &&
-      this.world.memorySearch.indexedSequence >= this.store.sequence,
-  });
-  if (!candidate) return this.project(original);
-  const sourceRef = putEvidence(this.store, candidate.source),
-    messagesRef = putEvidence(this.store, candidate.replacement);
-  if (
-    cs.context_compaction?.source_ref.sha256 === sourceRef.sha256 &&
-    cs.context_compaction.messages_ref.sha256 === messagesRef.sha256
-  )
-    return this.project(original);
-  const before = requestBudget(this.model, this.project(original)),
-    after = requestBudget(this.model, candidate.projected);
-  if (after.estimated_tokens >= before.estimated_tokens)
-    return this.project(original);
+  budgetOptions: BudgetOptions,
+) {
+  const cs = host.memory();
+  // Freeze the revision AND the timestamp used for the predicted idle header.
+  const next = revise(cs, {});
+  const search = host.world?.memorySearch;
+  const indexedSequence =
+    search?.state === "ready" ? search.indexedSequence : null;
+  return {
+    next,
+    args: {
+      store: host.store,
+      sessionID: host.sessionID,
+      consciousness: cs,
+      messages,
+      layout: layoutFor(host, messages, cs),
+      replacementHeader: layoutFor(host, messages, next).header,
+      protectedFromIndex: eligible,
+      model: host.model,
+      budgetOptions,
+      indexedSequence,
+      searchReady:
+        indexedSequence !== null && indexedSequence >= host.store.sequence,
+    },
+  };
+}
+
+function publication(
+  host: CropContext,
+  next: Consciousness,
+  candidate: ProjectionCandidate,
+  before: RequestBudget,
+) {
+  const cs = host.memory();
+  const sourceRef = putEvidence(host.store, candidate.source);
+  const messagesRef = putEvidence(host.store, candidate.replacement);
   const job: CompactionJob = {
     schema_version: 1,
     record_type: "CompactionJob",
     ...base(),
-    session_id: this.sessionID,
+    session_id: host.sessionID,
     state: "COMMITTED",
     base_revision: cs.revision,
     source_refs: [sourceRef],
@@ -146,37 +176,228 @@ export function crop(
     source_end_sequence: cs.covered_event_sequence ?? 0,
     target_reached: candidate.targetReached,
   };
-  this.store.commit(
-    [
-      job,
-      revise(cs, {
-        ...(candidate.inputProjectionRef
-          ? { input_projection_ref: candidate.inputProjectionRef }
-          : {}),
-        context_compaction: {
-          ...(candidate.source.some(attachmentTag)
-            ? { attachment_form_version: 1 as const }
-            : {}),
-          job_id: job.id,
-          source_ref: sourceRef,
-          messages_ref: messagesRef,
-          source_end_sequence: cs.covered_event_sequence ?? 0,
-        },
-      }),
-    ],
-    [
-      this.store.event("context.compacted", {
-        job_id: job.id,
-        before,
-        after,
-        target_reached: candidate.targetReached,
-        reason: candidate.targetReached
-          ? "TARGET_REACHED"
-          : "PRESERVED_INPUT_OR_ACTIVE_PROTOCOL_EXCEEDS_TARGET",
-      }),
-    ],
+  const changed: Consciousness = {
+    ...next,
+    ...(candidate.inputProjectionRef
+      ? { input_projection_ref: candidate.inputProjectionRef }
+      : {}),
+    context_compaction: {
+      ...(candidate.source.some(attachmentTag)
+        ? { attachment_form_version: 1 as const }
+        : {}),
+      job_id: job.id,
+      source_ref: sourceRef,
+      messages_ref: messagesRef,
+      source_end_sequence: cs.covered_event_sequence ?? 0,
+    },
+  };
+  return { jobID: job.id, changes: [job, changed] as Stored[] };
+}
+
+function measured(
+  host: CropContext,
+  original: AgentMessage[],
+  candidate: ProjectionCandidate,
+  after: RequestBudget,
+  options: BudgetOptions,
+) {
+  const view = host.project(original);
+  if (
+    !sameBytes(view, candidate.projected) ||
+    !sameBytes(requestBudget(host.model, view, options), after)
+  )
+    throw Error("CONTEXT_CROP_PROJECTION_MISMATCH");
+  return view;
+}
+
+export function crop(
+  this: ContextAssemblyContext,
+  original: AgentMessage[],
+  eligible: number,
+  options: BudgetOptions = {},
+): AgentMessage[] {
+  const { next, args } = selection(this, original, eligible, options);
+  const candidate = buildCompaction(args);
+  const current = this.project(original);
+  if (!candidate) return current;
+  const before = requestBudget(this.model, current, options),
+    after = requestBudget(this.model, candidate.projected, options);
+  if (after.estimated_tokens >= before.estimated_tokens) return current;
+  const { changes, jobID } = publication(this, next, candidate, before);
+  const events = [
+    this.store.event("context.compacted", {
+      job_id: jobID,
+      before,
+      after,
+      target_reached: candidate.targetReached,
+      reason: candidate.targetReached
+        ? "TARGET_REACHED"
+        : "PRESERVED_INPUT_OR_ACTIVE_PROTOCOL_EXCEEDS_TARGET",
+    }),
+  ];
+  verifyCropPublication(this.store, changes, events);
+  this.store.commit(changes, events);
+  return measured(this, original, candidate, after, options);
+}
+
+// No asynchronous gap is permitted between selecting recoverable originals,
+// validating their watermark and publishing the mapping and local refusal.
+function hardCrop(
+  host: CropContext,
+  original: AgentMessage[],
+  options: BudgetOptions,
+  preparing: boolean,
+) {
+  const { store, session, sessionID } = host;
+  const pending = pendingHardLimit(store, sessionID);
+  if (!pending || session.state === "RECOVERY_BLOCKED")
+    throw Error("CONTEXT_HARD_LIMIT_BINDING");
+  const boundary = pressureBoundary(store, session);
+  const { next, args } = selection(
+    host,
+    original,
+    boundary.protected_from_index,
+    options,
   );
-  return this.project(original);
+  const candidate = buildHardCap({
+    ...args,
+    searchReady: args.indexedSequence !== null,
+  });
+  const {
+    before,
+    after,
+    reasons,
+    hard_inputs,
+    reply_event_ids,
+    continuation_event_ids,
+    continuations,
+    plans,
+  } = candidate;
+  const { changes, jobID } = candidate.changed
+    ? publication(host, next, candidate, before)
+    : { changes: [] as Stored[], jobID: null };
+  const reached = after.estimated_tokens <= candidate.capTokens;
+  const overflow = after.estimated_tokens > after.usable_input_tokens;
+  const scope = mainScope(sessionID);
+  const settings = store
+    .events("settings.applied")
+    .findLast(
+      (e) =>
+        e.sequence > pending.intent.sequence &&
+        store.read<{ context_id: string }>(e.payload).context_id ===
+          boundary.source_context_id,
+    );
+  const event = store.event(
+    "context.hard_limit",
+    {
+      ...boundary,
+      intent_event_id: pending.intent.event_id,
+      indexed_sequence: args.indexedSequence,
+      before,
+      after,
+      cap_tokens: candidate.capTokens,
+      target_reached: candidate.targetReached,
+      hard_limit_reached: reached,
+      result: reached ? "REACHED" : "UNATTAINED",
+      reasons,
+      hard_inputs,
+      reply_event_ids,
+      continuation_event_ids,
+      job_id: jobID,
+      ...(!reached ? { sent: false } : {}),
+      settings_capacity_blocked:
+        !!settings &&
+        !!store.read<{ capacity_blocked?: boolean }>(settings.payload)
+          .capacity_blocked,
+    },
+    scope,
+  );
+  const events = [...continuations, event];
+  // A live overflow still goes through durableStream's genuine, unsent
+  // capacity refusal. A maintenance preview never creates a model event.
+  const refuse = !reached && !(preparing && overflow);
+  const priorBlock = pending.outcome && session.state === "CAPACITY_BLOCKED";
+  const pinned =
+    priorBlock &&
+    store
+      .eventsSince("context.hard_limit", pending.intent.sequence)
+      .some(
+        (e) =>
+          e.scope.session_id === sessionID &&
+          session.recovery_error === hardToken(e.event_id) &&
+          store.read<{ intent_event_id: string }>(e.payload).intent_event_id ===
+            pending.intent.event_id,
+      );
+  if (refuse && !pinned && !(priorBlock && overflow)) {
+    let error = hardToken(event.event_id);
+    if (overflow) {
+      try {
+        assertRequestBudget(host.model, candidate.projected, options);
+      } catch (cause) {
+        error = String(cause);
+      }
+    }
+    changes.push(
+      revise(session, {
+        state: "CAPACITY_BLOCKED",
+        recovery_error: error,
+        model_blocked_call: null,
+      }),
+    );
+    events.push(store.event("host.blocked", { error }, scope));
+  }
+  verifyCropPublication(store, changes, events, plans);
+  const search = host.world?.memorySearch;
+  if (
+    store.sequence !== boundary.considered_journal_sequence ||
+    (candidate.changed &&
+      !(search?.state === "ready" && search.indexedSequence >= store.sequence))
+  )
+    throw Error("CROP_WATERMARK_MISMATCH");
+  store.commit(changes, events);
+  const projected = measured(host, original, candidate, after, options);
+  return { projected, after, refuse };
+}
+
+export async function finishPressure(
+  host: CropContext & Pick<HostContext, "crop">,
+  original: AgentMessage[],
+  options: BudgetOptions,
+  preparing = false,
+) {
+  // A failed semantic summary still allows recall-safe projection. Missing
+  // source evidence remains a recovery failure, even during cooldown.
+  const job = host.store.latestWorkingMemoryJob(host.sessionID);
+  if (
+    job &&
+    (job.state === "SUMMARIZING" || job.state === "FAILED") &&
+    job.source_start_sequence === (host.memory().covered_event_sequence ?? 0)
+  ) {
+    for (const ref of job.source_refs) host.store.bytes(ref);
+    for (const id of job.source_event_ids) {
+      const event = host.store.eventById(id);
+      if (
+        !event ||
+        event.scope.session_id !== host.sessionID ||
+        event.event_type !== "main.message"
+      )
+        throw Error("SUMMARY_SOURCE_INTEGRITY_BLOCKED");
+      host.store.bytes(event.payload);
+    }
+  }
+  await host.world?.memorySearch?.catchUp();
+  const boundary = pressureBoundary(host.store, host.session);
+  host.crop(original, boundary.protected_from_index, options);
+  // An ordinary commit advances the journal. Its old search watermark
+  // cannot authorize the subsequent hard selection.
+  if (host.store.sequence !== boundary.considered_journal_sequence)
+    await host.world?.memorySearch?.catchUp();
+  if (
+    host.session.last_context_id !== boundary.source_context_id ||
+    host.session.active_loop_id !== boundary.loop_id
+  )
+    throw Error("CONTEXT_HARD_LIMIT_BINDING");
+  return hardCrop(host, original, options, preparing);
 }
 
 export function prepareSettingsInputs(

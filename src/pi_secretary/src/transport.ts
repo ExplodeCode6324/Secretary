@@ -219,6 +219,54 @@ function locateRequest(
   return { slot, logicalKey, last, frozen, saved };
 }
 
+// Check the durable slot before a recovered Main request can trigger any
+// context change. The send path still performs all its own identity checks.
+export function existingMainRequest(
+  store: Store,
+  model: Parameters<StreamFn>[0],
+  session: Session,
+  source: Context,
+  context: StreamContext,
+) {
+  if (
+    !session.active_loop_id ||
+    session.active_loop_id !== source.loop_id ||
+    session.last_context_id !== source.id
+  )
+    throw Error("PROMPT_CHECKPOINT_MISMATCH");
+  const { last } = locateRequest(
+    store,
+    model,
+    context,
+    { session_id: session.id, task_id: null, execution_id: null },
+    source.loop_id,
+    "MAIN",
+    "main",
+    session.model_retry_generation ?? 0,
+    undefined,
+    undefined,
+    source.id,
+  );
+  if (last) return true;
+  // A new checkpoint ID or generation cannot hide a saved reply to this
+  // same turn position. Its assistant message must advance the raw turn.
+  for (const ctx of store.indexed<Context>("Context", "loop_id", [
+    source.loop_id,
+  ])) {
+    if (
+      ctx.purpose !== "MAIN" ||
+      ctx.capture_kind !== "MODEL_REQUEST" ||
+      !ctx.source_context_id
+    )
+      continue;
+    const call = store.find<ModelCall>("ModelCall", ctx.call_id);
+    if (call?.state !== "RESPONSE_SAVED") continue;
+    const earlier = store.get<Context>("Context", ctx.source_context_id);
+    if (earlier.messages.length >= source.messages.length) mismatch(call.id);
+  }
+  return false;
+}
+
 // No stream, including one containing tool calls, reaches Agent before durable success.
 export function durableStream(
   store: Store,

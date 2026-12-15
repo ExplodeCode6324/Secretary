@@ -1,3 +1,10 @@
+import { sameBytes } from "./crop-publication.ts";
+import { beginPressure, pendingHardLimit } from "./hard-limit.ts";
+import { finishPressure } from "./context-assembly.ts";
+import {
+  historyPressure,
+  finishHistoryPressure,
+} from "./memory-maintenance.ts";
 import { revalidateToolRead } from "./main-tools.ts";
 import { checkTurn } from "./check-turn.ts";
 import { readMemory, isVerifiedMemoryHeader } from "./context-memory.ts";
@@ -28,7 +35,7 @@ import {
   projectAttachmentResidency,
 } from "./attachment-form.ts";
 import { assertRequestBudget } from "./budget.ts";
-import { contentText } from "@earendil-works/pi-ai";
+import { contentText, normalizeContext } from "@earendil-works/pi-ai";
 import { budgetConfig, requestBudget } from "./budget.ts";
 import { buildContext } from "./context.ts";
 import type {
@@ -47,7 +54,7 @@ import { BASE_SYSTEM, getInstructions } from "./instructions.ts";
 import { result } from "./main-tool-result.ts";
 import { Agent, type AgentMessage } from "./model.ts";
 import { base, hash, id, now, revise, type Stored } from "./store.ts";
-import { durableStream } from "./transport.ts";
+import { durableStream, existingMainRequest } from "./transport.ts";
 import type { RequestBaseline } from "./request-fingerprint.ts";
 import { wakeupArguments } from "./wakeups.ts";
 import { recoveredWorldProposal } from "./world-memory.ts";
@@ -58,6 +65,9 @@ type MainLoopContext = Pick<
   | "active"
   | "agent"
   | "closing"
+  | "capacityAttemptKey"
+  | "pressureKey"
+  | "compact"
   | "crop"
   | "deliverFeedback"
   | "drain"
@@ -298,6 +308,11 @@ export function resume(this: MainLoopContext, expectedRevision?: number) {
   if (this.active)
     return Promise.resolve({ applied: false, code: "MAIN_ACTIVE" });
   if (
+    pendingHardLimit(this.store, this.sessionID) &&
+    this.session.state !== "RECOVERY_BLOCKED"
+  )
+    return Promise.resolve({ applied: false, code: "SESSION_CHANGED" });
+  if (
     expectedRevision !== undefined &&
     (this.session.state !== "RECOVERY_BLOCKED" ||
       this.session.revision !== expectedRevision)
@@ -314,13 +329,25 @@ export function resume(this: MainLoopContext, expectedRevision?: number) {
   return this.drain().then(() => ({ applied: true, code: "RESUMED" }));
 }
 
-export function drain(this: MainLoopContext) {
+export function drain(this: MainLoopContext): Promise<void> {
   if (this.settingsBlocked()) return this.active ?? Promise.resolve();
-  if (["RECOVERY_BLOCKED", "CAPACITY_BLOCKED"].includes(this.session.state))
-    return Promise.resolve();
   if (this.active) return this.active;
+  if (this.session.state === "RECOVERY_BLOCKED") return Promise.resolve();
+  if (this.session.state === "CAPACITY_BLOCKED") {
+    if (
+      this.maintenance ||
+      !pendingHardLimit(this.store, this.sessionID) ||
+      this.capacityAttemptKey === this.pressureKey()
+    )
+      return this.maintenance ?? Promise.resolve();
+    return this.compact(false, true).then(() => {
+      if (this.session.state === "IDLE") return this.drain();
+    });
+  }
   this.active = (async () => {
     await this.maintenance;
+    if (["RECOVERY_BLOCKED", "CAPACITY_BLOCKED"].includes(this.session.state))
+      return;
     await this.run();
     if (!this.closing && !this.settingsBlocked()) await this.extractPending();
   })().finally(() => {
@@ -563,7 +590,34 @@ export async function run(this: MainLoopContext) {
     if (this.maintenance) return;
     this.deliverFeedback();
     projectTaskMemory(this.store, this.sessionID);
-    if (this.memoryDue()) await this.maintain();
+    if (!this.session.active_loop_id) {
+      // Recover an idle decision against the retained checkpoint, before
+      // claiming a later input. Cadence alone does not start a hard decision.
+      const due = this.memoryDue();
+      if (due || pendingHardLimit(this.store, this.sessionID)) {
+        try {
+          historyPressure(this);
+          if (due) await this.maintain();
+          const outcome = await finishHistoryPressure(this);
+          if (outcome?.refuse) {
+            this.capacityAttemptKey = this.pressureKey();
+            return;
+          }
+        } catch (error) {
+          const text = String(error);
+          this.store.commit(
+            [
+              revise(this.session, {
+                state: "RECOVERY_BLOCKED",
+                recovery_error: text,
+              }),
+            ],
+            [this.store.event("host.blocked", { error: text })],
+          );
+          return;
+        }
+      }
+    }
     const s = this.session;
     const pending = this.store
       .indexed<Input>("Input", "state", ["HANDLED", "WITHDRAWN"], true)
@@ -907,8 +961,12 @@ export async function run(this: MainLoopContext) {
       // Repair missing input events on replay before completing or sending a request.
       this.recordInputMessages(batch, loopID);
       this.agent = agent;
+      // Pi converts preparation failures into synthetic assistant messages.
+      // Only this local decision may suppress that diagnostic and its generic
+      // formatter. Provider strings can never select this branch.
+      let locallyRefused = false;
       agent.subscribe((event) => {
-        if (event.type === "message_end") {
+        if (event.type === "message_end" && !locallyRefused) {
           const messageEvent = this.store.event(
             "main.message",
             event.message.role === "assistant"
@@ -942,52 +1000,72 @@ export async function run(this: MainLoopContext) {
         );
         const source = checkpoint();
         let projected = projectForRequest(agent.state.messages);
-        const beforeBudget = requestBudget(this.model, projected, {
-          baseline: toolBaseline,
-          tools: agent.state.tools,
-        });
-        if (
-          beforeBudget.occupancy >= budgetConfig().normal &&
-          // A recovered tool result must not opportunistically rewrite the
-          // frozen request at the normal band. Forced pressure still gates fit.
-          (!replaying || beforeBudget.occupancy >= budgetConfig().forced) &&
-          protectedFromIndex > 0
-        ) {
-          this.store.commit(
-            [],
-            [
-              this.store.event("context.maintenance_decision", {
-                source_context_id: source.id,
-                band:
-                  beforeBudget.occupancy >= budgetConfig().forced
-                    ? "FORCED"
-                    : "NORMAL",
-                budget: beforeBudget,
-              }),
-            ],
+        const options = { baseline: toolBaseline, tools: agent.state.tools };
+        const replay =
+          replaying &&
+          existingMainRequest(
+            this.store,
+            this.model,
+            this.session,
+            source,
+            normalizeContext({ messages: await agent.convertToLlm(projected) }),
           );
-          await this.maintain(true);
-          await this.world?.memorySearch?.catchUp();
-          this.crop(agent.state.messages, protectedFromIndex);
-          const afterMaintenance = this.memory();
-          // Current tool receipts already deliver semantic deltas. A pressure
-          // check/crop alone must not replace this loop's frozen memory header.
-          // Adopt a genuinely new summary, otherwise carry only exit mappings.
-          frozen = advanceMemory(this.store, frozen, afterMaintenance);
+        const pending = pendingHardLimit(this.store, this.sessionID);
+        if (replay && pending) throw Error("CONTEXT_HARD_LIMIT_SLOT_CONFLICT");
+        const beforeBudget = requestBudget(this.model, projected, options);
+        if (
+          !replay &&
+          (pending ||
+            (beforeBudget.occupancy >= budgetConfig().normal &&
+              // A recovered tool result retains the original normal-band guard.
+              (!replaying || beforeBudget.occupancy >= budgetConfig().forced) &&
+              protectedFromIndex > 0))
+        ) {
+          beginPressure(this.store, this.session, beforeBudget, true);
+          if (!pending) await this.maintain(true);
+          // Adopt a real memory publication once. A subsequent context-only
+          // job must carry only its mapping through that frozen header.
+          frozen = advanceMemory(this.store, frozen, this.memory());
           if (
-            source.memory_snapshot_ref?.sha256 !==
-              hash(JSON.stringify(frozen.consciousness)) ||
             source.memory_message_ref?.sha256 !==
+            hash(JSON.stringify(frozen.header))
+          )
+            checkpoint();
+          const outcome = await finishPressure(
+            this,
+            agent.state.messages,
+            options,
+            true,
+          );
+          if (outcome.refuse) {
+            locallyRefused = true;
+            this.capacityAttemptKey = this.pressureKey();
+            throw Error("LOCAL_CONTEXT_REFUSAL");
+          }
+          frozen = advanceMemory(this.store, frozen, this.memory());
+          const latest = this.store.get<Context>(
+            "Context",
+            this.session.last_context_id!,
+          );
+          if (
+            latest.memory_snapshot_ref?.sha256 !==
+              hash(JSON.stringify(frozen.consciousness)) ||
+            latest.memory_message_ref?.sha256 !==
               hash(JSON.stringify(frozen.header))
           )
             checkpoint();
           projected = projectForRequest(agent.state.messages);
+          if (
+            !sameBytes(projected, outcome.projected) ||
+            !sameBytes(
+              requestBudget(this.model, projected, options),
+              outcome.after,
+            )
+          )
+            throw Error("CONTEXT_CROP_PROJECTION_MISMATCH");
         }
-        if (batch.some((i) => i.attachments?.length))
-          assertRequestBudget(this.model, projected, {
-            baseline: toolBaseline,
-            tools: agent.state.tools,
-          });
+        if (!replay && batch.some((i) => i.attachments?.length))
+          assertRequestBudget(this.model, projected, options);
         return {
           context: { messages: [...projected], tools: agent.state.tools },
         };
@@ -996,8 +1074,14 @@ export async function run(this: MainLoopContext) {
       if (
         batch.some((i) => i.attachments?.length) &&
         !messages.slice(protectedFromIndex).some((m) => m.role === "assistant")
-      )
-        await prepare();
+      ) {
+        try {
+          await prepare();
+        } catch (error) {
+          if (locallyRefused) return;
+          throw error;
+        }
+      }
       const last = messages.at(-1);
       if (
         replaying &&
@@ -1008,6 +1092,7 @@ export async function run(this: MainLoopContext) {
         continue;
       }
       await agent.continue();
+      if (locallyRefused) return;
       if (agent.state.errorMessage) throw Error(agent.state.errorMessage);
       this.finish(batch);
     } catch (error) {
@@ -1036,6 +1121,11 @@ export async function run(this: MainLoopContext) {
         ],
         [this.store.event("host.blocked", { error: text })],
       );
+      if (
+        this.session.state === "CAPACITY_BLOCKED" &&
+        pendingHardLimit(this.store, this.sessionID)
+      )
+        this.capacityAttemptKey = this.pressureKey();
       if (failed) this.notifyFailure("model:" + failed.logical_key, text);
       return;
     } finally {
@@ -1106,6 +1196,8 @@ export function recordInputMessages(
 }
 
 export function finish(this: MainLoopContext, batch: Input[]) {
+  if (pendingHardLimit(this.store, this.sessionID))
+    throw Error("CONTEXT_HARD_LIMIT_NOT_REVALIDATED");
   const changes: Stored[] = batch.map((i) =>
     revise(this.store.get<Input>("Input", i.id), { state: "HANDLED" }),
   );

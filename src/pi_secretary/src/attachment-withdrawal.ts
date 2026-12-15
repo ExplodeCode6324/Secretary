@@ -1,3 +1,4 @@
+import { pendingHardLimit } from "./hard-limit.ts";
 import type { Host } from "./host.ts";
 import type { Input, Context, ModelCall, Operation } from "./contracts.ts";
 import type { AgentMessage } from "./model.ts";
@@ -169,13 +170,14 @@ export function withdrawAttachmentInput(
       { inputIDs: [], captureKind: "CHECKPOINT" },
     );
     if (built.context.pending_tool_call_ids.length) return unsafe();
+    const pending = pendingHardLimit(store, session.id);
     records.push(
       built.context,
       revise(session, {
-        state: "IDLE",
+        state: pending ? session.state : "IDLE",
         active_loop_id: null,
         claimed_input_ids: [],
-        recovery_error: null,
+        recovery_error: pending ? session.recovery_error : null,
         model_blocked_call: null,
         last_context_id: built.context.id,
       }),

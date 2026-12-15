@@ -1,3 +1,4 @@
+import { pendingHardLimit } from "./hard-limit.ts";
 import { withCyclePublication } from "./maintenance-cycle.ts";
 import { publicationStale } from "./maintenance-supplements.ts";
 import { requestBudget } from "./budget.ts";
@@ -629,6 +630,7 @@ export class Settings {
           retainedContext.raw_context,
         ),
       );
+      const pending = pendingHardLimit(this.store, this.host.sessionID);
       const capacityBlocked =
         retainedBudget.estimated_tokens > retainedBudget.usable_input_tokens;
       // prepareContext may await retrieval. Revalidate at the final synchronous
@@ -679,10 +681,16 @@ export class Settings {
         }),
         revise(this.host.session, {
           last_context_id: a.context_id,
-          state: capacityBlocked ? "CAPACITY_BLOCKED" : "IDLE",
-          recovery_error: capacityBlocked
-            ? "MAINTENANCE_SOURCE_PENDING_CAPACITY: use owner maintenance controls or Settings"
-            : null,
+          state: pending
+            ? this.host.session.state
+            : capacityBlocked
+              ? "CAPACITY_BLOCKED"
+              : "IDLE",
+          recovery_error: pending
+            ? this.host.session.recovery_error
+            : capacityBlocked
+              ? "MAINTENANCE_SOURCE_PENDING_CAPACITY: use owner maintenance controls or Settings"
+              : null,
           runtime_settings_hash: this.runtimeHash,
         }),
         revise(a, {
@@ -706,6 +714,7 @@ export class Settings {
         this.store.event("settings.applied", {
           application_id: key,
           context_id: a.context_id,
+          ...(pending ? { capacity_blocked: capacityBlocked } : {}),
           source_end_sequence: source.end_sequence,
         }),
       ]);
