@@ -222,13 +222,35 @@ def members():
             if int(g) == os.getpgrp() and int(p) != os.getpid() and not state.startswith('Z')]
 
 
+def _ready_identity():
+    # Hints for wrapper_exit_code only. The caller still needs independent launch evidence.
+    pid = os.getpid()
+    try:
+        own = identity(pid)
+    except subprocess.CalledProcessError:
+        raise SystemExit(81) from None
+    except OSError:
+        raise SystemExit(82) from None
+    except (ValueError, RuntimeError, AttributeError):
+        raise SystemExit(83) from None
+    try:
+        host = host_identity()
+    except subprocess.CalledProcessError:
+        raise SystemExit(84) from None
+    except OSError:
+        raise SystemExit(85) from None
+    except (ValueError, RuntimeError, AttributeError):
+        raise SystemExit(86) from None
+    return own, host
+
+
 def run(token):
     # The wrapper remains the group leader through cleanup. TERM never removes it early.
     stopping = [False]
     signal.signal(signal.SIGTERM, lambda *_: stopping.__setitem__(0, True))
     signal.signal(signal.SIGINT, lambda *_: stopping.__setitem__(0, True))
-    own = identity(os.getpid())
-    report({'ready': {**host_identity(), 'pid': os.getpid(), 'pgid': os.getpgrp(),
+    own, host = _ready_identity()
+    report({'ready': {**host, 'pid': os.getpid(), 'pgid': os.getpgrp(),
                       'start': own['start'], 'token': token}})
     data = b''
     while b'\n' not in data and not stopping[0]:
