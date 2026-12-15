@@ -259,8 +259,8 @@ function validateHard(
       : undefined;
   let i = 0,
     r = 0;
-  const retained = prefix.filter((m) => {
-    const proof = identify?.(m);
+  const afterSafe = [...prefix.keys()].filter((pos) => {
+    const proof = identify?.(prefix[pos]);
     if (proof && "input" in proof && equal(proof.input, inputs[i])) {
       i++;
       return false;
@@ -276,8 +276,9 @@ function validateHard(
     boundary,
     session.id,
     owner.cs.id,
-    retained,
+    prefix,
     hard.forced_groups,
+    afterSafe,
   );
   validateHardTools(store, session.id, survivors, replacement, tools, issued);
 }

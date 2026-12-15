@@ -78,14 +78,31 @@ export function controlMessages(
   return controls;
 }
 
-export function legalStart(
+// Keep the occurrence numbers in the normalized original, even across safe
+// exits and pointer substitutions. Every gap starts a new segment. A pinned
+// turn opens its own segment, but cannot adopt a reply across a later gap.
+export function historySegments(
   history: AgentMessage[],
   controls: ReadonlyMap<AgentMessage, ControlKind>,
+  afterSafe: number[],
+  groups: ForcedGroup[],
 ) {
-  // Pinned TIMER and failure inputs still own a conversation turn. A host
-  // notice, header or outstanding input cannot stand in for that turn.
-  const first = history.find((m) => controls.get(m) !== "STRUCTURE");
-  return !first || first.role === "user";
+  const last = groups.at(-1);
+  const end = last ? last.start + last.count : 0;
+  const positions = afterSafe.filter(
+    (pos, i) => i >= end || controls.has(history[pos]),
+  );
+  let next = 0,
+    needsUser = true;
+  for (const pos of positions) {
+    if (pos !== next) needsUser = true;
+    next = pos + 1;
+    const m = history[pos];
+    if (controls.get(m) === "STRUCTURE") continue;
+    if (needsUser && m.role !== "user") return { positions, orphan: pos };
+    needsUser = false;
+  }
+  return { positions, orphan: undefined };
 }
 
 // Coordinates exclude this publication's safe text exits and still include
@@ -153,18 +170,24 @@ export function replayForced(
   store: Store,
   sessionID: string,
   csID: string,
-  prefix: AgentMessage[],
+  history: AgentMessage[],
   groups: ForcedGroup[],
+  afterSafe = [...history.keys()],
 ) {
-  const controls = controlMessages(store, sessionID, prefix);
+  const controls = controlMessages(store, sessionID, history);
   if (groups.length) {
+    const prefix = afterSafe.map((pos) => history[pos]);
     const units = forcedUnits(store, sessionID, csID, prefix, controls);
     if (!isDeepStrictEqual(groups, units.slice(0, groups.length))) invalid();
   }
-  const last = groups.at(-1);
-  const end = last ? last.start + last.count : 0;
-  const retained = prefix.filter((m, index) => index >= end || controls.has(m));
+  const { positions, orphan } = historySegments(
+    history,
+    controls,
+    afterSafe,
+    groups,
+  );
+  if (orphan !== undefined) invalid();
+  const retained = positions.map((pos) => history[pos]);
   checkHistoryTools(retained);
-  if (!legalStart(retained, controls)) invalid();
   return retained;
 }

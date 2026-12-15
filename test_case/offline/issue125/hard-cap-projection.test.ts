@@ -910,6 +910,24 @@ test("P13 projection proves unattributed history, whole parallel calls and a leg
         ],
       );
       assert.equal(groups[1].sha256, hash(JSON.stringify(history.slice(2, 5))));
+      // The same user and reply objects occur twice. Removing the first
+      // turn preserves original adjacency; retaining its user and the second
+      // reply produces the same bytes but an invalid gap in the source.
+      const repeated = [
+        history[0],
+        history[1],
+        history[5],
+        history[1],
+        history[5],
+      ];
+      assert.deepEqual(
+        replayForced(store, session, cs, repeated, [], [0, 3, 4]),
+        [history[0], history[1], history[5]],
+      );
+      assert.throws(
+        () => replayForced(store, session, cs, repeated, [], [0, 1, 4]),
+        /FORCED_PROOF/,
+      );
       const replay = (g: typeof groups) =>
         replayForced(store, session, cs, history, g);
       assert.throws(() => replay(groups.slice(0, 1)), /FORCED_PROOF/);
@@ -1063,3 +1081,173 @@ for (const kind of ["TIMER", "failure_action"] as const)
         { model },
       ),
   );
+
+test("P13 projection segment stops after an orphan call chain without crossing into later turns", () =>
+  withApp(
+    "p13-segment-tools-",
+    countStream({
+      main: (_c, n) =>
+        n === 1 || n === 3
+          ? [
+              {
+                type: "toolCall",
+                name: "memory_state",
+                id: "old-tool-" + n,
+                arguments: { view: "authority" },
+              },
+            ]
+          : textReply("same reply"),
+    }).stream,
+    async (f) => {
+      const { host } = f.app;
+      const old = host.accept(large.repeat(14));
+      await host.drain();
+      host.accept("later tool turn");
+      await host.drain();
+      host.accept("last text turn");
+      await host.drain();
+      await activeFixture(f, async (f) => {
+        const current = f.app.host.previewContext();
+        assert.deepEqual(
+          current.slice(1, 9).map((m) => m.role),
+          [
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+            "user",
+            "assistant",
+            "toolResult",
+            "assistant",
+          ],
+        );
+        // A slightly tighter target is reached after the final reply of
+        // that same turn. The orphan tool pair was already retained.
+        const expected = current.toSpliced(1, 4);
+        const later = args(
+          f.app,
+          windowFor(current.filter((_, i) => i !== 1 && i !== 4)),
+        );
+        const crossed = buildHardCap({
+          ...later,
+          replacementHeader: later.layout!.header,
+        });
+        assert.deepEqual(
+          crossed.hard_inputs.map((i) => i.input_id),
+          [old.id],
+        );
+        assert.equal(crossed.reply_event_ids.length, 1);
+        assert.deepEqual(
+          crossed.forced_groups.map((g) => g.count),
+          [2],
+        );
+        assert.deepEqual(crossed.projected, expected);
+        // Removing only the first user hits 35%, but its call and its answer
+        // would then be detached. The next turn has its own intact tool pair.
+        const { candidate, commit } = staged(
+          f.app,
+          windowFor(current.toSpliced(1, 1)),
+        );
+        assert.deepEqual(
+          candidate.hard_inputs.map((i) => i.input_id),
+          [old.id],
+        );
+        assert.deepEqual(
+          candidate.forced_groups.map((g) => [g.start, g.count]),
+          [
+            [1, 2],
+            [3, 1],
+          ],
+        );
+        assert.deepEqual(candidate.continuation_event_ids, []);
+        assert.deepEqual(commit(), expected);
+        assert.deepEqual((await f.restart()).host.previewContext(), expected);
+      });
+    },
+    { model },
+  ));
+
+test("P13 projection segment rejects reparenting a reply to an earlier pinned user", () =>
+  withApp(
+    "p13-segment-pinned-",
+    stream(),
+    async (f) => {
+      const { host, store } = f.app;
+      const warmup = host.accept("warmup");
+      await host.drain();
+      let now = Date.now();
+      const timers = new Wakeups(store, host.sessionID, () => now);
+      timers.schedule(
+        id(),
+        { at: new Date(now + 1).toISOString(), note: "read status" },
+        [...store.inputAcceptedEventIDs(warmup.id)],
+      );
+      now++;
+      timers.fireDue();
+      await host.drain();
+      host.accept(large.repeat(14));
+      await host.drain();
+      host.accept("later user");
+      await host.drain();
+      await activeFixture(f, async (f) => {
+        const { store, host } = f.app;
+        const current = host.previewContext();
+        assert.equal(current[3].role, "user");
+        assert.equal(current[6].role, "assistant");
+        const detached = [current[0], current[3], ...current.slice(6)];
+        const expected = [current[0], current[3], ...current.slice(7)];
+        const { candidate, commit, input, job, updated, emit } = staged(
+          f.app,
+          windowFor(detached),
+        );
+        const forced = buildHardCap({
+          ...input,
+          searchReady: false,
+          indexedSequence: null,
+          replacementHeader: input.layout!.header,
+        });
+        const forged = putEvidence(store, detached.slice(0, -3));
+        const after = requestBudget(input.model, detached);
+        const changes = [
+          {
+            ...job,
+            candidate_ref: forged,
+            target_reached: after.occupancy <= 0.3,
+          },
+          {
+            ...updated,
+            context_compaction: {
+              ...updated.context_compaction!,
+              messages_ref: forged,
+            },
+          },
+        ];
+        assert(after.estimated_tokens <= capTokens(after));
+        for (const result of [candidate, forced]) {
+          assert.deepEqual(
+            result.replacement.map((m) => m.role),
+            ["system", "user", "user", "assistant"],
+          );
+          assert.deepEqual(result.projected, expected);
+          // Bind a matching CAS and audit to the invalid survivor. Both a safe
+          // reply forgery and a one-unit-short forced prefix must be rejected.
+          const event = emit({
+            after,
+            target_reached: after.occupancy <= 0.3,
+            ...trimAmounts(result.before, after),
+            hard_inputs: result.hard_inputs,
+            reply_event_ids: result.reply_event_ids.slice(0, -1),
+            forced_groups: result.forced_groups.slice(0, -1),
+          });
+          assert(validTrimAudit(store.read(event.payload)));
+          assert.throws(
+            () => verifyCropPublication(store, changes, [event]),
+            /FORCED_PROOF/,
+          );
+        }
+        assert.deepEqual(commit(), expected);
+        assert.deepEqual((await f.restart()).host.previewContext(), expected);
+      });
+    },
+    { model },
+  ));

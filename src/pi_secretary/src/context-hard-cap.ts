@@ -7,7 +7,11 @@ import {
   type TrimBasis,
   type ForcedGroup,
 } from "./crop-audit.ts";
-import { controlMessages, legalStart, forcedUnits } from "./forced-history.ts";
+import {
+  controlMessages,
+  historySegments,
+  forcedUnits,
+} from "./forced-history.ts";
 import { historicalOriginals, type HardInput } from "./crop-originals.ts";
 import { checkHistoryTools } from "./history-tools.ts";
 import {
@@ -54,13 +58,14 @@ export function selectHardCap(
     const controls = controlMessages(store, sessionID, history);
     // Preserve the exact best raw preimage. Mapping a planned pointer before
     // taking coordinates would attest a body that was never published.
+    const all = [...history.keys()];
     let safe = {
-      raw: history,
+      raw: all,
       pointers: new Map<number, HardToolPlan>(),
       choice: unchanged,
     };
     function measure(
-      raw: AgentMessage[],
+      raw: number[],
       markers: Map<number, HardToolPlan>,
       inputs: HardInput[],
       replies: string[],
@@ -68,13 +73,16 @@ export function selectHardCap(
     ) {
       const replacement: AgentMessage[] = [],
         plans: HardToolPlan[] = [];
-      const last = groups.at(-1),
-        end = last ? last.start + last.count : 0;
-      for (const [i, m] of raw.entries()) {
-        if (i < end && !controls.has(m)) continue;
-        const plan = markers.get(i);
+      const { positions, orphan } = historySegments(
+        history,
+        controls,
+        raw,
+        groups,
+      );
+      for (const pos of positions) {
+        const plan = markers.get(pos);
         if (plan) plans.push(plan);
-        replacement.push(plan?.replacement ?? m);
+        replacement.push(plan?.replacement ?? history[pos]);
       }
       checkHistoryTools(replacement);
       const projected = project(replacement);
@@ -90,14 +98,14 @@ export function selectHardCap(
       };
       if (
         after.estimated_tokens < best.after.estimated_tokens &&
-        legalStart(replacement, controls)
+        orphan === undefined
       )
         best = choice;
-      return choice;
+      return { choice, orphan };
     }
     if (eligible) {
       const proof = historicalOriginals(store, sessionID, history);
-      const kept: AgentMessage[] = [];
+      const kept: number[] = [];
       for (const [index, message] of history.entries()) {
         const original = controls.has(message) ? undefined : proof(message);
         if (original) {
@@ -112,17 +120,33 @@ export function selectHardCap(
             Buffer.byteLength(JSON.stringify(plan.replacement)) >=
               Buffer.byteLength(JSON.stringify(message))
           ) {
-            kept.push(message);
+            kept.push(index);
             continue;
           }
-          pointers.set(kept.length, plan);
-          kept.push(message);
+          pointers.set(index, plan);
+          kept.push(index);
         }
-        const raw = kept.concat(history.slice(index + 1));
-        const choice = measure(raw, pointers, hard_inputs, reply_event_ids, []);
+        const raw = kept.concat(all.slice(index + 1));
+        const { choice, orphan } = measure(
+          raw,
+          pointers,
+          hard_inputs,
+          reply_event_ids,
+          [],
+        );
         if (choice.after.estimated_tokens < safe.choice.after.estimated_tokens)
           safe = { raw, pointers: new Map(pointers), choice };
-        if (best.after.estimated_tokens <= capTokens(best.after)) break;
+        if (choice.after.estimated_tokens <= capTokens(choice.after)) {
+          // Only a still-removable dependent reply can close this gap in
+          // the safe pass. A retained call group needs the forced pass now,
+          // before any other user turn is consumed.
+          if (
+            orphan === undefined ||
+            orphan <= index ||
+            !proof(history[orphan])
+          )
+            break;
+        }
       }
     }
     if (best.after.estimated_tokens > capTokens(best.after)) {
@@ -132,7 +156,7 @@ export function selectHardCap(
         store,
         sessionID,
         args.consciousness.id,
-        raw,
+        raw.map((pos) => history[pos]),
         controls,
       )) {
         groups.push(group);
