@@ -186,6 +186,17 @@ test("P13 exit evidence retains a partial failure and rejects missing or inconsi
     assert.throws(() => hardEvidence(j));
     event.payload = shadow.payload = ref;
   }
+  // Remove the only audit from the event index, then from the committing
+  // frame too. Neither a different structural window nor direct scans may
+  // infer ordinary exits from a journal with a missing publication.
+  j.events.splice(
+    j.events.findIndex((e) => e.event_id === row.event),
+    1,
+  );
+  assert.throws(() => scanCrops(j, [], [], []), /MISSING_CROP_AUDIT/);
   frame.log_records = frame.log_records.filter((e) => e.event_id !== row.event);
+  for (const window of [128000, 300000, undefined])
+    assert.throws(() => projections(j, [], true, window), /MISSING_CROP_AUDIT/);
+  assert.throws(() => scanCrops(j, [], [], []), /MISSING_CROP_AUDIT/);
   assert.throws(() => hardEvidence(j), /MISSING_CROP_AUDIT/);
 });

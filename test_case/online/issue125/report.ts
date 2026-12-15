@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JournalTransaction } from "../../../src/pi_secretary/src/contracts.ts";
-import { hardEvidence } from "./hard-exits.ts";
+import { requireCropAudits } from "./hard-exits.ts";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
 import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
@@ -16,7 +16,6 @@ import {
   priorIntegration,
   secondStage,
   readWindow,
-  fixedWindow,
   type Window,
   admitIntegration,
   isInventory,
@@ -32,7 +31,7 @@ import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
 import { summarizePressure, verifyRecovery } from "./pressure.ts";
 import { checkApproval, checkSnapshot } from "./selection.ts";
-import { bindTurns, continuation, scanCrops } from "./continuation.ts";
+import { bindTurns, continuation, auditedCrops } from "./continuation.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
@@ -278,6 +277,16 @@ export function projections(
   window?: Window,
   observations?: Row[],
 ) {
+  return readProjections(j, main, current, window, observations, false);
+}
+function readProjections(
+  j: Journal,
+  main: Call[],
+  current: boolean,
+  window: Window | undefined,
+  observations: Row[] | undefined,
+  historical: boolean,
+) {
   const safety = window === undefined ? 5000 : readMatrix(window).safety;
   const crops = current
     ? j.events
@@ -403,18 +412,23 @@ export function projections(
         originals,
       };
     });
-  // Older profiles keep their original evidence format. The new reader uses
-  // the very same ordinary publication and veto for both exit listings.
-  const hard =
-    current &&
-    (window === fixedWindow ||
-      j.events.some((e) => e.event_type === "context.hard_limit"))
-      ? hardEvidence(j)
-      : undefined;
-  const scanned =
-    hard || observations
-      ? scanCrops(j, main, crops, [...covered.values()], hard ?? [])
-      : [];
+  // The verified pre-P13 profiles retain their original output shape. A
+  // missing hard event can never disable the audit of the committing job.
+  let hard: ReturnType<typeof auditedCrops>["hard"] | undefined;
+  let scanned: Row[] = [];
+  if (historical) {
+    requireCropAudits(j);
+    assert(
+      !j.events.some(
+        (e) =>
+          e.event_type === "context.hard_limit" ||
+          e.event_type === "context.hard_limit_intent",
+      ),
+      "HARD_LIMIT_ON_LEGACY_PROFILE",
+    );
+  } else {
+    ({ hard, scanned } = auditedCrops(j, main, crops, [...covered.values()]));
+  }
   observations?.push(...scanned);
   const exits: Row[] = [];
   for (const cs of j.changes("Consciousness")) {
@@ -1053,7 +1067,14 @@ export function report(dir: string, sha: string) {
     };
   });
   const main = ledger.filter((x) => x.q.role === "main");
-  const projection = projections(j, main, current, window, observations);
+  const projection = readProjections(
+    j,
+    main,
+    current,
+    window,
+    observations,
+    !p4,
+  );
   const pressure = p4
     ? summarizePressure(ledger, snapshot.live, j.events, j.get)
     : null;

@@ -71,9 +71,13 @@ function readView(j: Journal) {
   return atPublication(view as Store, j.frames.length);
 }
 
-export function hardEvidence(j: Journal) {
-  const events = j.events.filter((e) => e.event_type === "context.hard_limit");
-  // A missing outcome cannot silently become an ordinary publication.
+// Audit jobs independently of the outcome list, including legacy reads.
+export function requireCropAudits(j: Journal) {
+  const audits = j.events.filter(
+    (e) =>
+      e.event_type === "context.compacted" ||
+      e.event_type === "context.hard_limit",
+  );
   for (const job of j
     .changes("CompactionJob")
     .filter((c) => c.mode === "CONTEXT_COMPACTION")) {
@@ -82,14 +86,28 @@ export function hardEvidence(j: Journal) {
         e.event_type === "context.compacted" ||
         e.event_type === "context.hard_limit",
     );
+    const indexed = audits.filter((e) => e.frame === job.frame);
     assert(
-      audit.length === 1 && j.get(audit[0].payload).job_id === job.id,
+      audit.length === 1 &&
+        indexed.length === 1 &&
+        j.get(audit[0].payload).job_id === job.id,
+      "MISSING_CROP_AUDIT",
+    );
+    assert.deepEqual(
+      indexed[0],
+      { ...audit[0], frame: job.frame },
       "MISSING_CROP_AUDIT",
     );
   }
+}
+
+export function hardEvidence(j: Journal) {
+  requireCropAudits(j);
+  const events = j.events.filter((e) => e.event_type === "context.hard_limit");
   const sessions = new Set(events.map((e) => e.scope.session_id));
-  for (const cs of j.changes("Consciousness"))
-    if (cs.context_compaction) sessions.add(cs.session_id);
+  for (const cs of j.history)
+    if (cs.record_type === "Consciousness" && cs.context_compaction)
+      sessions.add(cs.session_id);
   if (!sessions.size) return [];
   const view = readView(j);
   for (const sessionID of sessions) {

@@ -37,14 +37,21 @@ export function scanCrops(
   main: Row[],
   crops: Row[],
   covered: Row[],
-  hard: HardLimit[] = j.events.some(
-    (e) => e.event_type === "context.hard_limit",
-  )
-    ? hardEvidence(j)
-    : [],
 ): Row[] {
+  return auditedCrops(j, main, crops, covered).scanned;
+}
+
+// Both exit listings consume the same verified history. Callers cannot supply
+// a prefiltered or empty hard-removal list.
+export function auditedCrops(
+  j: Journal,
+  main: Row[],
+  crops: Row[],
+  covered: Row[],
+) {
+  const hard = hardEvidence(j);
   const states = j.changes("Consciousness");
-  return crops.flatMap((crop): Row[] => {
+  const scanned = crops.flatMap((crop): Row[] => {
     const { frame, job } = crop;
     if (hard.some((h) => h.frame === frame)) return [];
     const cs = one(
@@ -128,6 +135,7 @@ export function scanCrops(
       return { ...o, status, appeared, absent, rawExit, fragmentCount };
     });
   });
+  return { hard, scanned };
 }
 
 const text = (m: Row) =>

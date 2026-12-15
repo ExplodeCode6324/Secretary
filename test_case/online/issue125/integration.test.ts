@@ -274,6 +274,7 @@ test("stopped #189 and #125 reports remain read-only; historical or drifted snap
   const old = {
     ...value.snapshot,
     profile,
+    script: plan("cold"),
     env: { ...config, SECRETARY_MODE: "fixture" },
   };
   delete old.campaign;
@@ -293,6 +294,8 @@ test("stopped #189 and #125 reports remain read-only; historical or drifted snap
       env: { ...readMatrix(100000).env, SECRETARY_MODE: "fixture" },
     },
     crossPair: { ...value.snapshot, profile: priorIntegration },
+    oldScript: { ...current, script: old.script },
+    expandedPrior: { ...old, script: current.script },
     previousV2: {
       ...current,
       window: firstWindow,
@@ -1019,7 +1022,9 @@ function coldFixture(second = false, live = false) {
   const j = {
     events,
     chain,
-    changes: () => states,
+    // Synthetic receipt index only. No storage mutations or crop jobs.
+    history: [],
+    changes: (type: string) => (type === "Consciousness" ? states : []),
     latest: () => input,
     get: (r: Entry) => r,
   } as unknown as ReturnType<typeof journal>;
