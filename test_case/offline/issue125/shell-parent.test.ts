@@ -73,8 +73,9 @@ async function scenario(t: TestContext, stream: StreamFn, dsn?: string) {
   });
   return {
     app,
-    reopen: async () => {
+    reopen: async (beforeOpen?: (dir: string) => void) => {
       await app.close();
+      beforeOpen?.(dir);
       app = await App.open(dir, config, dsn);
       return app;
     },
@@ -631,6 +632,38 @@ for (const route of ["Task", "approval"]) {
   );
 }
 
+test("Reentering run leaves a RUNNING Task with a DISPATCHED shell untouched", async (t) => {
+  const { app } = await scenario(t, (model) =>
+    replyStream([bash("active", "printf x >> marker; sleep 10", 15)], model),
+  );
+  app.scheduler.propose("Reenter the active Task", id(), app.host.sessionID);
+  app.scheduler.tick();
+  const e = first(app);
+  const file = path.join(app.scheduler.rootFor(e), "marker");
+  try {
+    for (let i = 0; i < 500 && !fs.existsSync(file); i++) await delay(10);
+    assert.equal(fs.readFileSync(file, "utf8"), "x");
+    const live = first(app);
+    const [operation] = ops(app);
+    assert.equal(live.state, "RUNNING");
+    assert.equal(operation.state, "DISPATCHED");
+    assert.equal(operation.process?.state, "RUNNING");
+    const sequence = app.store.sequence;
+    await app.scheduler.run(e.id);
+    assert.equal(app.store.sequence, sequence);
+    assert.deepEqual(first(app), live);
+    assert.deepEqual(ops(app), [operation]);
+    assert.equal(feedback(app, "UNKNOWN").length, 0);
+  } finally {
+    app.scheduler.cancel(e.id);
+    await app.scheduler.idle();
+  }
+  assert.equal(app.store.events("operation.dispatched").length, 1);
+  assert.equal(app.store.events("operation.result").length, 1);
+  assert.equal(ops(app)[0].process?.state, "STOPPED");
+  assert.equal(fs.readFileSync(file, "utf8"), "x");
+});
+
 for (const cause of ["timeout", "truncated", "cancel"]) {
   test(
     "Scheduler leaves live shell alone through " +
@@ -673,6 +706,10 @@ for (const cause of ["timeout", "truncated", "cancel"]) {
       assert.equal(fs.readFileSync(marker, "utf8"), "x");
       const live = ops(app)[0];
       assert.equal(live.process?.state, "RUNNING");
+      const parent = first(app);
+      assert.equal(parent.state, "DISPATCHING");
+      await app.scheduler.run(e.id);
+      assert.deepEqual(first(app), parent);
       await app.scheduler["recoverProcesses"]();
       await app.scheduler.recover();
       app.scheduler.tick(Date.now() + 10000);
@@ -849,9 +886,9 @@ test("Review: deferred shell replay after reopening preserves the original guida
   noPrivateEvidence(again);
 });
 
-test("Review: repeated checks preserve legacy wait revision, answered READY blocks before a missing directory check", async (t) => {
+async function blockedReady(t: TestContext) {
   let calls = 0;
-  const { app } = await scenario(t, (model) =>
+  const { app, reopen } = await scenario(t, (model) =>
     replyStream(
       [
         ++calls === 1
@@ -892,13 +929,63 @@ test("Review: repeated checks preserve legacy wait revision, answered READY bloc
   fs.rmdirSync(root);
   app.scheduler.answer(e.waiting_request_ids[0], "Proceed");
   assert.equal(first(app).state, "READY");
+  return { app, e, reopen, calls: () => calls };
+}
+
+test("Review: repeated checks preserve legacy wait revision, answered READY blocks before a missing directory check", async (t) => {
+  const { app, e, calls } = await blockedReady(t);
   const dispatchCount = app.store.all("Dispatch").length;
   await app.scheduler.run(e.id);
   assert.equal(app.store.all("Dispatch").length, dispatchCount);
   assert.equal(first(app).state, "RESULT_UNKNOWN");
   assert.deepEqual(first(app).unknown_operation_ids, []);
   assert.equal(app.store.events("operation.dispatched").length, 1);
-  assert.equal(calls, 2);
+  assert.equal(calls(), 2);
+});
+
+test("SIGKILL after blocked READY enters DISPATCHING never reissues an attempt on restart", async (t) => {
+  const { app, e, reopen, calls } = await blockedReady(t);
+  const dispatches = app.store.all("Dispatch");
+  const [op] = ops(app);
+  const crash = (dir: string) => {
+    const child = cp.spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        new URL("./shell-parent-crash.ts", import.meta.url).pathname,
+        dir,
+        e.id,
+      ],
+      { encoding: "utf8", timeout: 30000 },
+    );
+    assert.ifError(child.error);
+    assert.equal(child.signal, "SIGKILL", child.stderr);
+  };
+  for (const hook of [crash, undefined]) {
+    const again = await reopen(hook);
+    assert.equal(first(again).state, "RESULT_UNKNOWN");
+    await again.scheduler.run(e.id);
+    await tick(again);
+    const held = first(again);
+    assert.equal(held.state, "RESULT_UNKNOWN");
+    assert.equal(held.attempt_id, e.attempt_id);
+    assert.deepEqual(held.unknown_operation_ids, []);
+    assert.deepEqual(again.store.all("Dispatch"), dispatches);
+    assert.equal(again.store.events("operation.dispatched").length, 1);
+    assert.equal(again.store.events("operation.result").length, 1);
+    assert.equal(again.store.all("ModelCall").length, 2);
+    const [current] = ops(again);
+    assert.equal(current.id, op.id);
+    assert.deepEqual(current.receipt, op.receipt);
+    assert.deepEqual(
+      [current.state, current.effect, current.process?.state],
+      ["FAILED", "NOT_APPLIED", "UNCONFIRMED"],
+    );
+    assert.equal(feedback(again, "UNKNOWN").length, 1);
+    assert.equal(notifications(again).length, 1);
+    assert.equal(calls(), 2);
+  }
 });
 
 test("Review: detached scheduler reports journal loss safely while idle retains the failure", async (t) => {

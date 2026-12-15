@@ -159,6 +159,8 @@ type Fault =
   | "conflict"
   | "refusal"
   | "partial"
+  | "partial-native"
+  | "backpressure"
   | "write-error"
   | "lost"
   | "double-failure"
@@ -172,6 +174,7 @@ function inject(t: TestContext, fault: Fault) {
   const releases = {
     spawns: 0,
     starts: 0,
+    stops: 0,
     probes: 0,
     late: () => {},
     group: 0,
@@ -246,9 +249,14 @@ function inject(t: TestContext, fault: Fault) {
     const control = child.stdio[3] as Writable;
     const write = control.write.bind(control);
     control.write = ((frame: string, ...rest: unknown[]) => {
-      if (frame !== "STOP\n") {
+      if (frame === "STOP\n") releases.stops++;
+      else {
         releases.starts++;
-        if (fault === "partial") {
+        if (fault === "backpressure") {
+          Reflect.apply(write, control, [frame, ...rest]);
+          return false;
+        }
+        if (fault === "partial" || fault === "partial-native") {
           write(frame.slice(0, 4));
           throw Error("partial");
         }
@@ -390,6 +398,14 @@ const cases: [Fault, string, string | null, string | null, number, number][] = [
   ["conflict", "INVALID_PROCESS_RESULT", null, null, 1, 1],
   ["lost", "PROCESS_RESULT_MISSING", null, "IDENTITY_STOPPED", 1, 1],
   ["partial", "PROCESS_WRITE_FAILED", null, "IDENTITY_STOPPED", 1, 0],
+  [
+    "partial-native",
+    "PROCESS_WRITE_FAILED",
+    "WRAPPER_NOT_STARTED",
+    "IDENTITY_STOPPED",
+    1,
+    0,
+  ],
   ["write-error", "PROCESS_WRITE_FAILED", null, "IDENTITY_STOPPED", 1, 1],
   [
     "refusal",
@@ -437,6 +453,11 @@ for (const [fault, error, proof, stop, starts, markers] of cases) {
     assert.equal(settled.state, proof ? "FAILED" : "RESULT_UNKNOWN");
     assert.equal(settled.effect, proof ? "NOT_APPLIED" : "UNKNOWN");
     assert.equal(launch.proof, proof);
+    if (fault === "partial-native") {
+      assert.equal(launch.wrapper_exit_code, 0);
+      assert.equal(launch.wrapper_signal, null);
+      assert.equal(receipt.exit_code, null);
+    }
     assert.equal(
       launch.native_not_started,
       proof === "WRAPPER_NOT_STARTED" ? true : null,
@@ -843,4 +864,104 @@ for (const cancel of [false, true]) {
       }
     },
   );
+}
+
+for (const fault of [
+  "backpressure",
+  "partial-native",
+  "lost",
+  "cancel",
+] as const) {
+  test("program.run through shared launcher: " + fault, async (t) => {
+    const dir = folder(t);
+    const app = await App.open(dir, {
+      model: fixtureModel,
+      stream: fixtureStream,
+    });
+    const { scheduler, store } = app;
+    try {
+      const script = path.join(dir, "program.cjs");
+      fs.writeFileSync(
+        script,
+        "require('fs').appendFileSync('marker','x');" +
+          (fault === "cancel" ? "setTimeout(() => {}, 10000);" : "") +
+          "console.log(JSON.stringify({ summary: 'done' }));",
+      );
+      const program = scheduler.registerProgram(script, "Launcher protocol");
+      scheduler.propose(
+        "Run the registered fixture",
+        id(),
+        app.host.sessionID,
+        {
+          task_mode: "strict",
+          programID: program.id,
+        },
+      );
+      scheduler.tick();
+      await scheduler.idle();
+      const e = store.all<Execution>("Execution")[0];
+      assert.equal(e.state, "WAIT_AUTH");
+      const request = store.all<AuthorizationRequest>(
+        "AuthorizationRequest",
+      )[0];
+      app.authorization.decide({
+        schema_version: 1,
+        record_type: "ApprovalCommand",
+        request_id: id(),
+        authorization_id: request.id,
+        expected_revision: request.revision,
+        display_hash: request.display_hash,
+        decision: "APPROVE",
+      });
+      const marker = path.join(scheduler.rootFor(e), "marker");
+      const observed = inject(t, fault);
+      const active = scheduler.run(e.id);
+      if (fault === "cancel") {
+        for (let i = 0; i < 500 && !fs.existsSync(marker); i++) await delay(10);
+        scheduler.cancel(e.id);
+      }
+      await active;
+      const op = store.get<Operation>("Operation", request.operation_id);
+      const parent = store.get<Execution>("Execution", e.id);
+      const receipt = store.read<any>(op.receipt!);
+      assert.equal(op.action.action, "program.run");
+      assert.equal(op.process?.state, "STOPPED");
+      assert.equal(receipt.launch_ref, undefined);
+      assert.equal(observed.stops, fault === "cancel" ? 1 : 0);
+      if (fault === "partial-native") {
+        assert.deepEqual(
+          [parent.state, op.state, op.effect],
+          ["CANCELLED", "FAILED", "NOT_APPLIED"],
+        );
+        assert.equal(receipt.not_started, true);
+        assert(!fs.existsSync(marker));
+      } else {
+        assert.equal(fs.readFileSync(marker, "utf8"), "x");
+        if (fault === "backpressure") {
+          // A false write return does not preclude an independently proven result.
+          assert.deepEqual(
+            [parent.state, op.state, op.effect],
+            ["SUCCEEDED", "SUCCEEDED", "APPLIED"],
+          );
+          assert.equal(receipt.result.summary, "done");
+        } else {
+          assert.deepEqual(
+            [parent.state, op.state, op.effect],
+            ["RESULT_UNKNOWN", "RESULT_UNKNOWN", "UNKNOWN"],
+          );
+          assert.equal(parent.cancel_requested, fault === "cancel");
+          assert.deepEqual(parent.unknown_operation_ids, [op.id]);
+          assert.equal(receipt.code, null);
+        }
+      }
+      await scheduler.run(e.id);
+      assert.equal(observed.spawns, 1);
+      assert.equal(observed.starts, 1);
+      assert.equal(store.events("operation.dispatched").length, 1);
+      assert.equal(store.events("operation.result").length, 1);
+      assert.deepEqual(store.get<Operation>("Operation", op.id), op);
+    } finally {
+      await app.close();
+    }
+  });
 }
