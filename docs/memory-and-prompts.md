@@ -71,7 +71,9 @@ v4 只根据本次完整响应的本地校验结果，在同段重试时区分�
 
 新普通摘要计划在所有分片和重试中共用一份冻结提示。模型按本片的 `previous_items` 判断事项身份。若为空，所有事项均为新建，省略全部 `item_id`，将根级 `constraint_additions` 与 `constraint_retractions` 都写为 `[]`。若后续分片已有事项，根级操作只能指向本片返回且可编辑的旧事项。授权来源 ID 只能填入 `source_ref`。先前冻结的 v4 计划和 Settings 继续使用各自的原提示。
 
-宿主先检查原始 JSON 的层级，再提取事项字段。`constraint_additions` 和 `constraint_retractions` 只能是与 `items` 同级的数组。每个操作须给出返回事项的准确 `item_id`、`constraint` 和逐字 `source_quote`，可用 `source_ref` 指明本段可见来源。新增值须原样放进同一事项的 `constraints`，撤回须精确命中旧值并从该列表省去。宿主忽略模型回显的授权、范围、状态与版本，独立核对证据。
+新普通摘要提示用 `[{item_id,constraint,source_quote,source_ref}]` 示意根级 `constraint_additions` 和 `constraint_retractions` 的元素结构。两个数组与 `items` 同级。每个元素都必须是对象，`item_id` 取自本片返回的可编辑旧事项，`constraint` 为约束值，`source_quote` 逐字引自授权原文。示例用 `source_ref` 标明本片可见的授权来源。现有校验器仍允许省略该字段，授权要求不变。新增值须原样放进同一事项的 `constraints`，撤回须精确命中旧值并从该列表省去。宿主先核对原始 JSON 层级，再独立核验身份与证据，忽略模型回显的授权、范围、状态与版本。
+
+即使新增约束逐字来自授权原文并已放入目标事项，在根级新增数组中直接写字符串仍会触发 `SUMMARY_INVALID_ITEM_ID` 和 `SUMMARY_INVALID_CONSTRAINT_ADDITION`。若当前 `MASTER_ORIGINAL` 原文明确更正旧约束，宿主可核验撤回引文和同项替换值，无须另列新增操作。此规则不适用于补充来源，也不会跳过显式提交的无效操作。
 
 按作业冻结且已展示的状态，`COMPLETED` 与 `CANCELLED` 事项的约束只读。明确操作或不同新值触发 `SUMMARY_TERMINAL_CONSTRAINT`，保持、重排或省略不删除原值。单轮指令仅作历史，持续更正应落在同一范围的可写事项。模型可能误读原义务或漏掉更正，格式校验无法判明任意文本的语义。
 
