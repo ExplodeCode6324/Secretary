@@ -149,7 +149,7 @@ async function restart(f: Fixture) {
   assert.equal(JSON.stringify(host.previewContext()), bytes);
 }
 
-async function withdraw(f: Fixture) {
+export async function withdraw(f: Fixture, capacityToken?: () => string) {
   const { host, store } = f.app;
   const service = new ApplicationService(f.app);
   const inputTypes = host.model.input;
@@ -161,7 +161,7 @@ async function withdraw(f: Fixture) {
       api: model.api,
       model: model.id,
       baseUrl: model.baseUrl,
-      tokens_per_image: 1024,
+      tokens_per_image: capacityToken ? 90000 : 1024,
       max_side: 4096,
       max_pixels: 4194304,
       source: "Offline fixture budget",
@@ -189,13 +189,14 @@ async function withdraw(f: Fixture) {
     const input = host.accept("abandoned caption", id(), "MASTER", [
       attachment.attachment_id!,
     ]);
-    host.model.input = ["text"];
+    if (!capacityToken) host.model.input = ["text"];
     await host.drain();
     assert.equal(
       host.session.state,
-      "RECOVERY_BLOCKED",
+      capacityToken ? "CAPACITY_BLOCKED" : "RECOVERY_BLOCKED",
       host.session.recovery_error ?? "",
     );
+    const token = capacityToken?.();
     const claimed = store.get<Input>("Input", input.id);
     assert.equal(claimed.state, "CLAIMED");
     service.command(service.principal, `inputs/${input.id}/withdraw`, {
@@ -203,6 +204,11 @@ async function withdraw(f: Fixture) {
       expected_revision: String(claimed.revision),
     });
     assert.equal(store.get<Input>("Input", input.id).state, "WITHDRAWN");
+    if (token) {
+      assert.equal(host.session.state, "CAPACITY_BLOCKED");
+      assert.equal(host.session.recovery_error, token);
+      assert.equal(host.session.active_loop_id, null);
+    }
     assert(
       !JSON.stringify(host.previewContext()).includes("abandoned caption"),
     );

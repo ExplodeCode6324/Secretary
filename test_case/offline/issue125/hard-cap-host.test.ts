@@ -17,7 +17,7 @@ import {
   withApp,
 } from "../issue147/helpers/regression-harness.ts";
 import { apply, turn } from "../issue28/helpers.ts";
-import { checkpoint } from "./hard-cap-ordinary.ts";
+import { checkpoint, withdraw } from "./hard-cap-ordinary.ts";
 
 function hardRefusal(app: App) {
   const { host, store } = app;
@@ -138,13 +138,14 @@ for (const state of ["ready", "behind", "unavailable"] as const)
   );
 
 test("P13 Main retains a genuine unsent overflow and the independent 35% miss", async () => {
-  const script = countStream();
+  const script = countStream({ main: () => textReply("ok") });
   await withApp(
     "p13-overflow-",
     script.stream,
-    async ({ app }) => {
+    async (f) => {
+      const app = f.app;
       const { host, store } = app;
-      host.accept("k".repeat(200000));
+      const input = host.accept("k".repeat(200000));
       await host.drain();
       const value = result(app);
       assert.equal(value.result, "UNATTAINED");
@@ -165,7 +166,50 @@ test("P13 Main retains a genuine unsent overflow and the independent 35% miss", 
       assert.deepEqual(data.request_budget, value.after);
       assert.equal(script.calls.length, 0);
       assert.equal(store.all("ModelCall").length, 0);
-      await unchanged(app, host.session.recovery_error!);
+      const original = host.session.recovery_error!;
+      await unchanged(app, original);
+      const restarted = await f.restart();
+      const next = restarted.host;
+      assert.equal(next.session.recovery_error, original);
+      await next.drain();
+      await unchanged(restarted, original);
+      assert(result(restarted).after.occupancy > 1);
+      next.model.contextWindow = 500000;
+      await next.drain();
+      const partial = result(restarted);
+      assert(partial.after.occupancy > 0.35 && partial.after.occupancy < 0.6);
+      assert.equal(partial.result, "UNATTAINED");
+      const token =
+        "CAPACITY_BLOCKED: CONTEXT_HARD_LIMIT:" +
+        restarted.store.events("context.hard_limit").at(-1)!.event_id;
+      await unchanged(restarted, token);
+      assert.equal(
+        restarted.store.get<Input>("Input", input.id).state,
+        "CLAIMED",
+      );
+      assert.equal(mainRequests(restarted).length, 0);
+      assert.equal(script.calls.length, 0);
+      next.model.contextWindow = 800000;
+      await next.drain();
+      assert.equal(
+        next.session.state,
+        "IDLE",
+        next.session.recovery_error ?? "",
+      );
+      assert.equal(result(restarted).result, "REACHED");
+      assert.equal(
+        restarted.store.get<Input>("Input", input.id).state,
+        "HANDLED",
+      );
+      assert.equal(script.counts.main, 1);
+      assert.equal(
+        restarted.store.events("context.hard_limit_intent").length,
+        1,
+      );
+      assert.deepEqual(
+        restarted.store.events("model.capacity_blocked"),
+        blocked,
+      );
     },
     { model: model() },
   );
@@ -299,6 +343,7 @@ test("P13 idle pressure survives ordinary shrink, Settings, restart and queued i
       await host.drain();
       assert.equal(store.events("context.hard_limit_intent").length, 0);
       await host.compact();
+      assert.equal(host.memoryStatus().state, "COMMITTED");
       const token = hardRefusal(f.app);
       const value = result(f.app);
       assert.equal(value.loop_id, null);
@@ -320,9 +365,11 @@ test("P13 idle pressure survives ordinary shrink, Settings, restart and queued i
         !JSON.stringify(host.previewContext()).includes("queued original"),
       );
       await apply(f.app);
+      assert.equal(host.session.state, "CAPACITY_BLOCKED");
       assert.equal(host.session.recovery_error, token);
       await host.drain();
       assert.equal(result(f.app).result, "UNATTAINED");
+      assert.equal(result(f.app).settings_capacity_blocked, false);
       assert.equal(
         result(f.app).source_context_id,
         host.session.last_context_id,
@@ -447,5 +494,41 @@ test("P13 partial retirement cannot consume the current turn or pass a failed ca
       assert.equal(script.counts.summary, 1);
     },
     { model: model() },
+  );
+});
+
+test("P13 authorized withdrawal rechecks the protected attachment before releasing the idle boundary", async () => {
+  const script = countStream({ main: () => textReply("done") });
+  await withApp(
+    "p13-withdraw-",
+    script.stream,
+    async (f) => {
+      const { host, store } = f.app;
+      await withdraw(f, () => {
+        const data = result(f.app);
+        assert(data.loop_id && data.after.vision_profile_id);
+        assert.equal(data.job_id, null);
+        assert.equal(data.result, "UNATTAINED");
+        return hardRefusal(f.app);
+      });
+      await host.drain();
+      const outcome = result(f.app);
+      assert.equal(outcome.loop_id, null);
+      assert.equal(outcome.after.vision_profile_id, undefined);
+      assert.equal(outcome.result, "REACHED");
+      assert.equal(store.events("context.hard_limit").length, 2);
+      assert.equal(store.events("context.hard_limit_intent").length, 1);
+      assert.equal(
+        host.session.state,
+        "IDLE",
+        host.session.recovery_error ?? "",
+      );
+      assert.equal(script.calls.length, 0);
+      await f.restart();
+      await turn(f.app, "follow up");
+      assert.equal(script.counts.main, 1);
+      assert(!JSON.stringify(script.calls).includes("abandoned caption"));
+    },
+    { model: { ...model(), input: ["text", "image"] } },
   );
 });

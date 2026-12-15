@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
-import type { RequestBudget } from "../../../src/pi_secretary/src/budget.ts";
+import {
+  budgetConfig,
+  type RequestBudget,
+} from "../../../src/pi_secretary/src/budget.ts";
 import type { Context } from "../../../src/pi_secretary/src/contracts.ts";
 import { pendingHardLimit } from "../../../src/pi_secretary/src/hard-limit.ts";
 import { fixtureModel } from "../../../src/pi_secretary/src/model.ts";
@@ -28,6 +31,7 @@ type Outcome = {
   continuation_event_ids: string[];
   job_id: string | null;
   sent?: false;
+  settings_capacity_blocked: boolean;
 };
 
 export const model = () => ({
@@ -87,7 +91,10 @@ export function result(app: App) {
   const reached = value.after.estimated_tokens <= value.cap_tokens;
   assert.equal(value.result, reached ? "REACHED" : "UNATTAINED");
   assert.equal(value.hard_limit_reached, reached);
-  assert.equal(value.target_reached, value.after.occupancy <= 0.3);
+  assert.equal(
+    value.target_reached,
+    value.after.occupancy <= budgetConfig().target,
+  );
   assert.equal(!!pendingHardLimit(store, host.sessionID), !reached);
   return value;
 }
