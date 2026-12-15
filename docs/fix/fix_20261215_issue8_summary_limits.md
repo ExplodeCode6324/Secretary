@@ -52,3 +52,5 @@ env -i PATH="$PATH" BENCHMARK_DISABLE_TARGET=1 BENCHMARK_DISABLE_JUDGE=1 node --
 ## 留证、交付和回退
 
 两仓 `docs/fix` 保留中英方案、索引、执行文件、局部证据、独立计划及准确头复核和处置。S 同步 `docs/memory-and-prompts.md`、`docs/i18n/translations.json` 与生成的 `docs/en/memory-and-prompts.md`，核 `npm run docs:check`。S 冻结后新增记录放 B 或独立私有回执，避免改动已封 S。私有目录 0700、文件 0600，公开只留脱敏结论。原子交接包独立列出准确双头、所有锁及摘要、局部首错与复测、Claude 结论、缺口和下一阶段归属。保持 W01–11 原件与原判。回退只扣留新候选，不修改历史数据。修复方全量测试、完整回环、真实预检、重放、模型调用、执行批、CI、部署和评分均为 NOT_TESTED。只有来源会话可在既有授权及全部原门满足后用全新冻结预检。调度验收、独立复核、CI、Master 终审与合并分别记录。
+
+[实施、复核与局部验证](evidence/issue125-integration/p12-core.md)
