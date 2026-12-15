@@ -1,6 +1,19 @@
 import test from "node:test";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
+import { readMemory } from "../../../src/pi_secretary/src/context-memory.ts";
+import {
+  capTokens,
+  trimAmounts,
+  validTrimAudit,
+} from "../../../src/pi_secretary/src/crop-audit.ts";
+import {
+  controlMessages,
+  forcedUnits,
+  replayForced,
+} from "../../../src/pi_secretary/src/forced-history.ts";
 import assert from "node:assert/strict";
 import type { App } from "../../../src/pi_secretary/src/app.ts";
 import type {
@@ -25,23 +38,98 @@ import {
 } from "../../../src/pi_secretary/src/context-projection.ts";
 import {
   countStream,
+  openApp,
+  type Fixture,
   memory,
   textReply,
   withApp,
 } from "../issue147/helpers/regression-harness.ts";
 
-const model = { ...fixtureModel, contextWindow: 400000 };
+const model = { ...fixtureModel, contextWindow: 700000 };
 const large = "retained-input-".repeat(1100);
 const stream = () =>
   countStream({
     main: (_c, n) => textReply("answer-" + n + "-" + "A".repeat(5500)),
   }).stream;
-async function fill(app: App) {
+async function fill(app: App, first = large) {
   const { host } = app;
   for (let i = 0; i < 3; i++) {
-    host.accept(large);
+    host.accept(i === 0 ? first : large);
     await host.drain();
     assert.equal(host.session.state, "IDLE", host.session.recovery_error ?? "");
+  }
+}
+
+// Snapshot a real claimed input after its checkpoint and before preparation.
+// Reopen only this synthetic copy, with the same fixture stream and model.
+async function activeFixture(
+  origin: Fixture,
+  run: (f: Fixture) => Promise<void>,
+) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "p13-active-"));
+  const { store, host } = origin.app;
+  const commit = store.commit.bind(store);
+  let copied = false,
+    app: App | undefined;
+  try {
+    host.accept("current protected input");
+    store.commit = (records, events = [], receipt) => {
+      commit(records, events, receipt);
+      if (
+        !copied &&
+        events.some(
+          (e) =>
+            e.event_type === "main.message" &&
+            store.read<AgentMessage>(e.payload).role === "user",
+        )
+      ) {
+        fs.cpSync(origin.dir, dir, { recursive: true });
+        copied = true;
+      }
+    };
+    await host.drain();
+    assert(copied);
+    app = await openApp(dir, stream(), model);
+    assert(app.host.session.active_loop_id);
+    resumeClaim(app);
+    await run({
+      dir,
+      get app() {
+        return app!;
+      },
+      async restart(next = stream()) {
+        await app!.close();
+        return (app = await openApp(dir, next, model));
+      },
+    });
+  } finally {
+    store.commit = commit;
+    await app?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Select the smallest synthetic window that admits this exact prefix at 35%.
+function windowFor(view: AgentMessage[]) {
+  let low = 20000,
+    high = model.contextWindow;
+  while (low < high) {
+    const contextWindow = Math.floor((high + low) / 2);
+    const b = requestBudget({ ...model, contextWindow }, view);
+    if (b.estimated_tokens <= capTokens(b)) high = contextWindow;
+    else low = contextWindow + 1;
+  }
+  return high;
+}
+
+// Reopening changes RUNNING to IDLE. Restore only the synthetic claim's
+// lifecycle bit here, before exercising the selector without a model slot.
+function resumeClaim(app: App) {
+  const session = app.host.session;
+  assert(session.active_loop_id && session.claimed_input_ids.length);
+  if (session.state === "IDLE") {
+    assert.throws(() => buildHardCap(args(app, 32000)), /CONTEXT_CROP/);
+    app.store.commit([revise(session, { state: "RUNNING" })]);
   }
 }
 
@@ -53,12 +141,20 @@ function args(app: App, contextWindow: number) {
   );
   const messages = store.read<AgentMessage[]>(checkpoint.raw_context);
   const consciousness = memory(app);
+  const layout = host.session.active_loop_id
+    ? {
+        protectedFromIndex: checkpoint.protected_from_index!,
+        header: readMemory(store, host.session, checkpoint).header,
+      }
+    : undefined;
   return {
     store,
     sessionID: host.sessionID,
     consciousness,
     messages,
-    protectedFromIndex: messages.length,
+    basis: layout ? ("MAIN_REQUEST" as const) : ("HISTORY" as const),
+    layout,
+    protectedFromIndex: layout?.protectedFromIndex ?? messages.length,
     replacementHeader: workingMemoryMessage(revise(consciousness, {}), store),
     model: { ...model, contextWindow },
     searchReady: true,
@@ -68,8 +164,9 @@ function args(app: App, contextWindow: number) {
 
 // Exercise the real Store, model.context, Input and main.message frames, then
 // drive only the selector and its exact publication boundary with local data.
-function staged(app: App, contextWindow: number) {
+function staged(app: App, contextWindow: number, ready = true) {
   const { store, host } = app;
+  resumeClaim(app);
   const session_id = host.sessionID;
   const scope = { session_id, task_id: null, execution_id: null };
   const before = args(app, contextWindow);
@@ -78,8 +175,9 @@ function staged(app: App, contextWindow: number) {
     mode: "HARD_CAP",
     session_id,
     source_context_id: host.session.last_context_id,
-    loop_id: null,
-    protected_from_index: before.messages.length,
+    basis: before.basis,
+    loop_id: host.session.active_loop_id,
+    protected_from_index: before.protectedFromIndex,
   };
   const intent = store.event(
     "context.hard_limit_intent",
@@ -97,7 +195,10 @@ function staged(app: App, contextWindow: number) {
   const predicted = revise(cs, {});
   const candidate = buildHardCap({
     ...input,
-    replacementHeader: workingMemoryMessage(predicted, store),
+    searchReady: ready,
+    indexedSequence: ready ? store.sequence : null,
+    replacementHeader:
+      input.layout?.header ?? workingMemoryMessage(predicted, store),
   });
   const job: CompactionJob = {
     schema_version: 1,
@@ -131,7 +232,9 @@ function staged(app: App, contextWindow: number) {
     intent_event_id: intent.event_id,
     considered_journal_sequence: store.sequence,
     journal_digest: store.digest,
-    indexed_sequence: store.sequence,
+    indexed_sequence: ready ? store.sequence : null,
+    forced_groups: candidate.forced_groups,
+    ...trimAmounts(candidate.before, candidate.after),
     before: candidate.before,
     after: candidate.after,
     cap_tokens: candidate.capTokens,
@@ -219,7 +322,11 @@ test("P13 projection uses unique original events, not identical text or tags", (
           .changed,
         false,
       );
-      assert(buildHardCap(input).changed);
+      assert(!buildHardCap(input).changed);
+      assert.throws(
+        () => buildHardCap({ ...input, basis: "MAIN_REQUEST" }),
+        /CONTEXT_CROP/,
+      );
       const accepted = store.inputAcceptedEventIDs(
         (messages[0] as unknown as { secretary_input: { input_id: string } })
           .secretary_input.input_id,
@@ -245,45 +352,51 @@ test("P13 projection composes two cuts, restarts and a new materialized loop", (
     "p13-append-",
     stream(),
     async (f) => {
-      await fill(f.app);
-      const first = staged(f.app, 200000);
-      const one = first.commit();
-      const appended = {
-        role: "user" as const,
-        timestamp: 1,
-        content: "later protected message",
-      };
-      assert.deepEqual(
-        projectContext({
-          ...first.input,
-          consciousness: memory(f.app),
-          messages: [...first.input.messages, appended],
-        }),
-        [...one, appended],
-      );
-      assert(
-        first.candidate.hard_inputs.length > 0 &&
-          first.candidate.hard_inputs.length < 3,
-      );
-      assert.deepEqual((await f.restart()).host.previewContext(), one);
-      const second = staged(f.app, 78000);
-      const two = second.commit();
-      assert(two.length < one.length);
-      assert.deepEqual((await f.restart()).host.previewContext(), two);
-      const { host } = f.app;
-      const visible = () =>
-        host.previewContext().filter((m) => "secretary_input" in m);
-      const prior = visible();
-      host.accept("fresh input");
-      await host.drain();
-      assert.equal(
-        host.session.state,
-        "IDLE",
-        host.session.recovery_error ?? "",
-      );
-      assert.deepEqual(visible().slice(0, -1), prior);
-      const next = host.previewContext();
-      assert.deepEqual((await f.restart()).host.previewContext(), next);
+      await fill(f.app, large.repeat(11));
+      await activeFixture(f, async (f) => {
+        const current = f.app.host.previewContext();
+        const first = staged(
+          f.app,
+          windowFor(current.filter((_, i) => i === 0 || i >= 5)),
+        );
+        const one = first.commit();
+        const appended = {
+          role: "user" as const,
+          timestamp: 1,
+          content: "later protected message",
+        };
+        assert.deepEqual(
+          projectContext({
+            ...first.input,
+            consciousness: memory(f.app),
+            messages: [...first.input.messages, appended],
+          }),
+          [...one, appended],
+        );
+        assert(
+          first.candidate.hard_inputs.length > 0 &&
+            first.candidate.hard_inputs.length < 3,
+        );
+        assert.deepEqual((await f.restart()).host.previewContext(), one);
+        const second = staged(f.app, 32000);
+        const two = second.commit();
+        assert(two.length < one.length);
+        assert.deepEqual((await f.restart()).host.previewContext(), two);
+        const { host } = f.app;
+        const visible = () =>
+          host.previewContext().filter((m) => "secretary_input" in m);
+        const prior = visible();
+        host.accept("fresh input");
+        await host.drain();
+        assert.equal(
+          host.session.state,
+          "IDLE",
+          host.session.recovery_error ?? "",
+        );
+        assert.deepEqual(visible().slice(0, -1), prior);
+        const next = host.previewContext();
+        assert.deepEqual((await f.restart()).host.previewContext(), next);
+      });
     },
     { model },
   ));
@@ -292,74 +405,84 @@ test("P13 projection rejects unbound removals, stale checkpoints and forged ance
   withApp(
     "p13-corrupt-",
     stream(),
-    async ({ app }) => {
-      await fill(app);
-      const { store, host } = app;
-      const { job, updated, candidate, emit, input, commit } = staged(
-        app,
-        78000,
-      );
-      assert(candidate.hard_inputs.length);
-      const entries = candidate.hard_inputs;
-      for (const patch of [
-        { hard_inputs: [] },
-        { hard_inputs: [...entries, entries[0]] },
-        {
-          hard_inputs: [
-            { ...entries[0], body_hash: hash("wrong") },
-            ...entries.slice(1),
-          ],
-        },
-        { session_id: id() },
-        { source_context_id: id() },
-        { intent_event_id: id() },
-        { indexed_sequence: store.sequence - 1 },
-        { protected_from_index: input.messages.length - 1 },
-        { continuation_event_ids: [id()] },
-      ]) {
-        assert.throws(() =>
-          verifyCropPublication(store, [job, updated], [emit(patch)]),
+    async (f) => {
+      await fill(f.app);
+      await activeFixture(f, async ({ app }) => {
+        const { store, host } = app;
+        const { job, updated, candidate, emit, input, commit } = staged(
+          app,
+          78000,
         );
-      }
-      const forged = (messages: AgentMessage[]) => {
-        const ref = putEvidence(store, messages);
-        return [
-          { ...job, candidate_ref: ref },
+        assert(candidate.hard_inputs.length);
+        const entries = candidate.hard_inputs;
+        for (const patch of [
+          { basis: "HISTORY" },
+          { trimmed_tokens: 1 },
+          { sent: false },
+          { forced_groups: [{ start: 0 }] },
+          { hard_inputs: [] },
+          { hard_inputs: [...entries, entries[0]] },
           {
-            ...updated,
-            context_compaction: {
-              ...updated.context_compaction!,
-              messages_ref: ref,
-            },
+            hard_inputs: [
+              { ...entries[0], body_hash: hash("wrong") },
+              ...entries.slice(1),
+            ],
           },
-        ] as [CompactionJob, Consciousness];
-      };
-      assert.throws(() =>
-        verifyCropPublication(
-          store,
-          forged([...candidate.replacement, input.messages[1]]),
-          [emit()],
-        ),
-      );
-      assert.throws(() =>
-        verifyCropPublication(store, forged(candidate.replacement.slice(1)), [
-          emit(),
-        ]),
-      );
-      assert.throws(() => projectContext({ ...input, consciousness: updated }));
-      const earlier = store
-        .all<Context>("Context")
-        .find((c) => c.purpose === "MAIN" && c.capture_kind === "CHECKPOINT")!;
-      commit();
-      assert.throws(() =>
-        projectContext({
-          ...input,
-          consciousness: memory(app),
-          messages: input.messages.slice(1),
-        }),
-      );
-      store.commit([revise(host.session, { last_context_id: earlier.id })]);
-      assert.throws(() => host.previewContext(), /CROP|CHECKPOINT/);
+          { session_id: id() },
+          { source_context_id: id() },
+          { intent_event_id: id() },
+          { indexed_sequence: store.sequence - 1 },
+          { protected_from_index: input.messages.length - 1 },
+          { continuation_event_ids: [id()] },
+        ]) {
+          assert.throws(() =>
+            verifyCropPublication(store, [job, updated], [emit(patch)]),
+          );
+        }
+        const forged = (messages: AgentMessage[]) => {
+          const ref = putEvidence(store, messages);
+          return [
+            { ...job, candidate_ref: ref },
+            {
+              ...updated,
+              context_compaction: {
+                ...updated.context_compaction!,
+                messages_ref: ref,
+              },
+            },
+          ] as [CompactionJob, Consciousness];
+        };
+        assert.throws(() =>
+          verifyCropPublication(
+            store,
+            forged([...candidate.replacement, input.messages[1]]),
+            [emit()],
+          ),
+        );
+        assert.throws(() =>
+          verifyCropPublication(store, forged(candidate.replacement.slice(1)), [
+            emit(),
+          ]),
+        );
+        assert.throws(() =>
+          projectContext({ ...input, consciousness: updated }),
+        );
+        const earlier = store
+          .all<Context>("Context")
+          .find(
+            (c) => c.purpose === "MAIN" && c.capture_kind === "CHECKPOINT",
+          )!;
+        commit();
+        assert.throws(() =>
+          projectContext({
+            ...input,
+            consciousness: memory(app),
+            messages: input.messages.slice(1),
+          }),
+        );
+        store.commit([revise(host.session, { last_context_id: earlier.id })]);
+        assert.throws(() => host.previewContext(), /CROP|CHECKPOINT/);
+      });
     },
     { model },
   ));
@@ -388,10 +511,12 @@ test("P13 projection composes an ordinary completed-reply cut with a later hard 
       assert.equal(first.filter((m) => "secretary_input" in m).length, 3);
       assert.equal(first.filter((m) => m.role === "assistant").length, 0);
       assert.deepEqual((await f.restart()).host.previewContext(), first);
-      const hard = staged(f.app, 80000);
-      assert(hard.candidate.hard_inputs.length);
-      const second = hard.commit();
-      assert.deepEqual((await f.restart()).host.previewContext(), second);
+      await activeFixture(f, async (f) => {
+        const hard = staged(f.app, 32000);
+        assert(hard.candidate.hard_inputs.length);
+        const second = hard.commit();
+        assert.deepEqual((await f.restart()).host.previewContext(), second);
+      });
     },
     { model },
   ));
@@ -399,7 +524,10 @@ test("P13 projection composes an ordinary completed-reply cut with a later hard 
 import { atPublication } from "../../../src/pi_secretary/src/crop-boundary.ts";
 import { sourceIdentity } from "../../../src/pi_secretary/src/memory-sources.ts";
 import { SEARCH_POLICY } from "../../../src/pi_secretary/src/memory-search.ts";
-import { originalHardTool } from "../../../src/pi_secretary/src/hard-tool-result.ts";
+import {
+  originalHardTool,
+  planHardTool,
+} from "../../../src/pi_secretary/src/hard-tool-result.ts";
 
 test("P13 projection checks current and historical frame readers and propagates programming faults", () =>
   withApp(
@@ -476,7 +604,7 @@ test("P13 projection authenticates an environment input, tool pointer and undefi
     "p13-environment-",
     countStream({
       main: (_call, n) =>
-        n === 1
+        n === 2
           ? [
               {
                 type: "toolCall",
@@ -485,7 +613,7 @@ test("P13 projection authenticates an environment input, tool pointer and undefi
                 arguments: { query: "empty" },
               },
             ]
-          : textReply("final reply"),
+          : textReply("final reply " + n),
     }).stream,
     async (f) => {
       const { host, store, world } = f.app;
@@ -529,45 +657,69 @@ test("P13 projection authenticates an environment input, tool pointer and undefi
         },
         ambiguities: [],
       });
-      const environment = host.accept(large, id(), "ENVIRONMENT");
+      const environment = host.accept(large.repeat(13), id(), "ENVIRONMENT");
+      await host.drain();
+      const anchor = host.accept("scheduled anchor", id(), "SCHEDULER");
       await host.drain();
       assert.equal(
         host.session.state,
         "IDLE",
         host.session.recovery_error ?? "",
       );
-      store.commit([
-        revise(host.session, { model_retry_generation: undefined }),
-      ]);
-      const publication = staged(f.app, 32000);
-      assert.deepEqual(
-        publication.candidate.hard_inputs.map((x) => x.input_id),
-        [environment.id],
-      );
-      assert.equal(publication.candidate.reply_event_ids.length, 1);
-      assert.equal(publication.candidate.plans.length, 1);
-      const { candidate, job, updated, emit } = publication;
-      const events = [...candidate.continuations, emit()];
-      const records = [job, { ...updated, legacy_items_ref: undefined }];
-      assert.throws(
-        () =>
-          verifyCropPublication(
-            store,
-            records,
-            [...events, store.event("context.compacted", {})],
-            candidate.plans,
-          ),
-        /CONTEXT_CROP_PROOF_MISMATCH/,
-      );
-      verifyCropPublication(store, records, events, candidate.plans);
-      store.commit(records, events);
-      const view = host.previewContext();
-      assert.deepEqual(view, candidate.projected);
-      const tool = view.find((m) => m.role === "toolResult")!;
-      const source = candidate.source.find((m) => m.role === "toolResult")!;
-      assert.notDeepEqual(tool, source);
-      assert.deepEqual(originalHardTool(store, host.sessionID, tool), source);
-      assert.deepEqual((await f.restart()).host.previewContext(), view);
+      await activeFixture(f, async (f) => {
+        const { store, host } = f.app;
+        store.commit([
+          revise(host.session, { model_retry_generation: undefined }),
+        ]);
+        const current = host.previewContext();
+        const index = current.findIndex((m) => m.role === "toolResult");
+        const plan = planHardTool(store, host.sessionID, current, index);
+        assert(plan);
+        const wanted = current.flatMap((m, i) =>
+          i === 1 || (m.role === "assistant" && m.stopReason === "stop")
+            ? []
+            : [i === index ? plan.replacement : m],
+        );
+        const dropped = buildHardCap({
+          ...args(f.app, 32000),
+          replacementHeader: args(f.app, 32000).layout!.header,
+        });
+        assert.deepEqual(
+          dropped.forced_groups.map((g) => g.input_ids),
+          [[anchor.id], []],
+        );
+        assert.equal(dropped.plans.length, 0);
+        assert.equal(dropped.continuations.length, 0);
+        const publication = staged(f.app, windowFor(wanted));
+        assert.deepEqual(
+          publication.candidate.hard_inputs.map((x) => x.input_id),
+          [environment.id],
+        );
+        assert.equal(publication.candidate.reply_event_ids.length, 2);
+        assert.equal(publication.candidate.plans.length, 1);
+        const { candidate, job, updated, emit } = publication;
+        const events = [...candidate.continuations, emit()];
+        const records = [job, { ...updated, legacy_items_ref: undefined }];
+        assert.throws(
+          () =>
+            verifyCropPublication(
+              store,
+              records,
+              [...events, store.event("context.compacted", {})],
+              candidate.plans,
+            ),
+          /CONTEXT_CROP_PROOF_MISMATCH/,
+        );
+        verifyCropPublication(store, records, events, candidate.plans);
+        store.commit(records, events);
+        const view = host.previewContext();
+        assert.deepEqual(view, candidate.projected);
+        const tool = view.find((m) => m.role === "toolResult")!;
+        const source = candidate.source.find((m) => m.role === "toolResult")!;
+        assert.notDeepEqual(tool, source);
+        assert.deepEqual(originalHardTool(store, host.sessionID, tool), source);
+        assert.deepEqual((await f.restart()).host.previewContext(), view);
+      });
     },
     { model },
   ));
@@ -619,6 +771,154 @@ test("P13 projection refuses foreign Settings and cross-loop pressure rebinding"
         });
         assert(!permitsPressureRebind(altered, owner, original, at));
       }
+    },
+    { model },
+  ));
+
+test("P13 projection persists exact forced-only IDs without index, rejects false claims and replays", () =>
+  withApp(
+    "p13-force-",
+    stream(),
+    async (f) => {
+      await fill(f.app);
+      await activeFixture(f, async (f) => {
+        const { store, host } = f.app;
+        const { input, candidate, emit, job, updated, commit } = staged(
+          f.app,
+          32000,
+          false,
+        );
+        const tail = input.messages.slice(input.protectedFromIndex);
+        assert.deepEqual(candidate.projected.slice(-tail.length), tail);
+        assert.deepEqual(candidate.hard_inputs, []);
+        assert.deepEqual(candidate.reply_event_ids, []);
+        assert.deepEqual(candidate.continuations, []);
+        const groups = candidate.forced_groups;
+        assert.deepEqual(
+          groups.map((g) => g.start),
+          [1, 2, 3, 4, 5, 6],
+        );
+        assert.deepEqual(
+          groups.flatMap((g) => g.input_ids),
+          candidate.source.flatMap((m) =>
+            "secretary_input" in m
+              ? [(m.secretary_input as { input_id: string }).input_id]
+              : [],
+          ),
+        );
+        assert(groups.every((g) => !g.unattributed && g.count === 1));
+        const audit = store.read<Record<string, unknown>>(emit().payload);
+        assert(validTrimAudit(audit));
+        assert(!validTrimAudit({ ...audit, job_id: null }));
+        assert(!validTrimAudit({ ...audit, basis: "HISTORY" }));
+        for (const forced_groups of [
+          groups.slice(1),
+          groups.slice(0, -1),
+          groups.toReversed(),
+          [{ ...groups[0], start: 0 }, ...groups.slice(1)],
+          [{ ...groups[0], sha256: hash("forged") }, ...groups.slice(1)],
+          [{ ...groups[0], input_ids: [id()] }, ...groups.slice(1)],
+          [
+            { ...groups[0], unattributed: true, input_ids: [] },
+            ...groups.slice(1),
+          ],
+        ])
+          assert.throws(() =>
+            verifyCropPublication(
+              store,
+              [job, updated],
+              [emit({ forced_groups })],
+            ),
+          );
+        const result = commit();
+        assert.equal(result.filter((m) => "secretary_input" in m).length, 1);
+        assert.deepEqual(
+          store.read(
+            input.store.get<Context>("Context", host.session.last_context_id!)
+              .raw_context,
+          ),
+          input.messages,
+        );
+        assert.deepEqual((await f.restart()).host.previewContext(), result);
+      });
+    },
+    { model },
+  ));
+
+test("P13 projection proves unattributed history, whole parallel calls and a legal leading user", () =>
+  withApp(
+    "p13-protocol-",
+    stream(),
+    async ({ app }) => {
+      const { store, host } = app;
+      const session = host.sessionID,
+        cs = memory(app).id;
+      const calls = ["first", "second"].map((id) => ({
+        type: "toolCall",
+        name: "memory_search",
+        arguments: {},
+        id,
+      }));
+      const history = [
+        { role: "system", content: "pinned", timestamp: 1 },
+        { role: "user", content: "unattributed", timestamp: 2 },
+        {
+          role: "assistant",
+          content: calls,
+          stopReason: "toolUse",
+          timestamp: 3,
+        },
+        ...calls
+          .toReversed()
+          .map(({ id }) => ({
+            role: "toolResult",
+            toolName: "memory_search",
+            toolCallId: id,
+            content: [{ type: "text", text: id }],
+            isError: false,
+            timestamp: 4,
+          })),
+        {
+          role: "assistant",
+          content: [{ type: "text", text: "reply" }],
+          stopReason: "stop",
+          timestamp: 5,
+        },
+        { role: "user", content: "retained next turn", timestamp: 6 },
+      ] as AgentMessage[];
+      const groups = forcedUnits(
+        store,
+        session,
+        cs,
+        history,
+        controlMessages(store, session, history),
+      );
+      assert.deepEqual(
+        groups.map((g) => [g.start, g.count, g.unattributed]),
+        [
+          [1, 1, true],
+          [2, 3, false],
+          [5, 1, false],
+          [6, 1, true],
+        ],
+      );
+      assert.equal(groups[1].sha256, hash(JSON.stringify(history.slice(2, 5))));
+      const replay = (g: typeof groups) =>
+        replayForced(store, session, cs, history, g);
+      assert.throws(() => replay(groups.slice(0, 1)), /FORCED_PROOF/);
+      assert.throws(() => replay(groups.slice(0, 2)), /FORCED_PROOF/);
+      assert.throws(
+        () => replay([groups[0], { ...groups[1], count: 2 }, groups[2]]),
+        /FORCED_PROOF/,
+      );
+      assert.deepEqual(replay(groups.slice(0, 3)), [
+        history[0],
+        history.at(-1),
+      ]);
+      assert.throws(
+        () => replayForced(store, session, cs, history.toSpliced(3, 1), groups),
+        /tool boundary/,
+      );
     },
     { model },
   ));
