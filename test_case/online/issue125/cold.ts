@@ -56,6 +56,7 @@ export function traceOriginal(args: {
   exit?: Row;
   answer: string;
   restart: Row;
+  residents?: (sequence: number) => Row[];
 }) {
   const { calls, tools, step, event, original, atom, exit, answer, restart } =
     args;
@@ -207,6 +208,16 @@ export function traceOriginal(args: {
         role: c.q.role,
         step: c.q.step,
         hits,
+        ...(args.residents
+          ? {
+              exposure: exposureBeforeRead(
+                atom,
+                original,
+                ms,
+                args.residents(c.q.sequence),
+              ),
+            }
+          : {}),
         fragmentCount,
         resident: c.payload.resident_input_ids?.includes(exit?.id) ?? null,
       };
@@ -244,6 +255,29 @@ export function traceOriginal(args: {
       (t) => !t.hits.length && !t.fragmentCount && t.resident === false,
     ),
   );
+  const evidence = args.residents
+    ? {
+        rowPresent: trace.some((t) => t.exposure?.row),
+        retainedTarget: trace.some((t) => t.exposure?.retained),
+        earlierTarget: trace.some((t) => t.hits.length || t.exposure?.visible),
+        earlierVolumeFragment: trace.some((t) => t.fragmentCount > 0),
+        pointerOnlyCalls: trace
+          .filter((t) => t.exposure?.pointerOnly)
+          .map((t) => t.id),
+        actualRead: !!first,
+      }
+    : null;
+  const eligible = Boolean(
+    exit?.rawExit &&
+    exit.pressure &&
+    exit.index?.indexed_journal_sequence >= exit.considered &&
+    restarted &&
+    first &&
+    exposed[0]?.id === exit.to &&
+    exposed.every((t) => t.resident === false),
+  );
+  const targetCandidate =
+    eligible && !evidence?.earlierTarget && !evidence?.retainedTarget;
   return {
     atom,
     source: event.event_id,
@@ -258,8 +292,54 @@ export function traceOriginal(args: {
     trace,
     retrieved,
     answerPresent,
-    strictCandidate: retrieved && answerPresent,
+    ...(evidence
+      ? {
+          evidence,
+          targetCandidate: targetCandidate && answerPresent,
+          rowCandidate:
+            targetCandidate && !evidence.rowPresent && answerPresent,
+        }
+      : {}),
+    strictCandidate:
+      retrieved &&
+      answerPresent &&
+      (!evidence || (targetCandidate && !evidence.earlierVolumeFragment)),
     review:
       "Review paraphrases, other roles, retained facts, answer attribution, B4 and remaining obligations independently.",
+  };
+}
+
+// V2 keeps retrieval, visible adoption, source-row leakage and full-volume
+// leakage separate. These are lexical witnesses, never semantic verdicts.
+export function exposureBeforeRead(
+  atom: string,
+  original: string,
+  messages: Row[],
+  resident: Row[],
+) {
+  const line = original.split("\n").find((line) => line.includes(atom));
+  assert(line, "TARGET_LINE_MISSING");
+  const fragments = [...new Set([atom, ...atom.split(/\s+/)])].filter(
+    (v) => v.length >= 2,
+  );
+  const target = line.match(/H-\d{5}/)?.[0];
+  function scan(value: string) {
+    const n = normalize(value);
+    return {
+      row: value.includes(line!),
+      target: fragments.some((v) => n.includes(normalize(v))),
+      pointer: !!target && value.includes(target),
+    };
+  }
+  const visible = messages.map((m) => scan(text(m)));
+  const retained = resident.map((r) => scan(JSON.stringify(r)));
+  const evidence = [...visible, ...retained];
+  return {
+    lineHash: hash(line),
+    row: evidence.some((e) => e.row),
+    visible: visible.some((e) => e.target),
+    retained: retained.some((e) => e.target),
+    pointerOnly:
+      evidence.some((e) => e.pointer) && !evidence.some((e) => e.target),
   };
 }

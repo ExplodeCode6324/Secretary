@@ -314,3 +314,92 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
     assert.equal(bodies[0].max_tokens, 4096);
   }
 });
+
+test("P4 Pi adapter emits seven exact disabled-thinking tiers with real request hooks, no provider", async (t) => {
+  const { matrix, firstWindow } = await import("./plan.ts");
+  const { generation, observation } = await import("./generation.ts");
+  const { Type } = await import("@earendil-works/pi-ai");
+  const old = process.env,
+    config = matrix(firstWindow);
+  t.after(() => {
+    process.env = old;
+  });
+  process.env = { ...old, ...config.env };
+  let checked = 0;
+  for (const role of Object.keys(
+    config.roles,
+  ) as (keyof typeof config.roles)[]) {
+    const adapter = roleModel(
+      model,
+      "fixture",
+      role === "task" ? "task" : "main",
+    );
+    for (const tier of ["initial", "retry"] as const) {
+      const tokens = config.roles[role][tier];
+      if (!tokens) continue;
+      const tools = ["task", "main"].includes(role)
+        ? [
+            {
+              name: "read",
+              description: "fixture",
+              parameters: Type.Object({}),
+            },
+          ]
+        : [];
+      const ctx = normalizeContext({
+        messages: [{ role: "user", content: "ok", timestamp: 1 }],
+        tools,
+      });
+      const budget = requestBudget(model, ctx.messages, { role, tier, tools });
+      streamBudgets.set(ctx, budget);
+      streamHooks.set(ctx, { capture() {} });
+      const bodies: Record<string, any>[] = [];
+      const stream = await adapter.stream(model, ctx, {
+        sessionId: "fixture",
+        onPayload: (body, actual) => {
+          assertFinalPayload(actual, body, budget, ctx);
+          streamHooks.get(ctx)!.payloadHash = digest(body);
+        },
+        fetch: async (url, init) => {
+          assert.equal(String(url), endpoint);
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(wire(envelope()), {
+            headers: { "content-type": "text/event-stream" },
+          });
+        },
+      });
+      assert.equal((await stream.result()).stopReason, "stop");
+      assert.equal(bodies.length, 1);
+      verifyThinking(role, bodies[0], true, true);
+      generation(role, bodies[0], budget, firstWindow);
+      assert.equal(bodies[0].max_tokens, tokens);
+      checked++;
+    }
+  }
+  assert.equal(checked, 7);
+  const response = wire(envelope());
+  assert.equal(observation(response, true).counts.reasoning, null);
+  for (const key of ["reasoning", "reasoning_text", "reasoning_content"])
+    assert.throws(
+      () =>
+        observation(
+          response.replace(
+            '"reasoning_content":null',
+            JSON.stringify(key) + ':"reason"',
+          ),
+          true,
+        ),
+      /UNEXPECTED_REASONING_CONTENT/,
+    );
+  assert.throws(
+    () =>
+      observation(
+        response.replace(
+          '"completion_tokens":1',
+          '"completion_tokens":1,"completion_tokens_details":{"reasoning_tokens":1}',
+        ),
+        true,
+      ),
+    /UNEXPECTED_REASONING_USAGE/,
+  );
+});

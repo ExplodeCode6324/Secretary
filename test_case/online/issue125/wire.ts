@@ -25,23 +25,67 @@ import {
 } from "../issue145/common.ts";
 import { reserve } from "../issue145/wire.ts";
 import { guard } from "../issue127/control.ts";
+import { pressure } from "./pressure.ts";
 import { generation, observation } from "./generation.ts";
-import { model, endpoint, profile, admit, type Scenario } from "./plan.ts";
+import {
+  model,
+  endpoint,
+  profile,
+  integration,
+  asWindow,
+  readWindow,
+  secondStage,
+  admit,
+  admitIntegration,
+  type Window,
+  type Scenario,
+} from "./plan.ts";
 import type { fixture } from "./fixture.ts";
 
 export function verifyThinking(
   role: string,
   body: Record<string, any>,
   alignmentOff: boolean,
+  allOff = false,
 ) {
-  if (alignmentOff && role === "alignment") {
+  if (allOff || (alignmentOff && role === "alignment")) {
     assert.equal(body.thinking?.type, "disabled");
     assert(!("reasoning_effort" in body), "DISABLED_EFFORT");
-    assert(!body.tools?.length);
+    if (role === "alignment") assert(!body.tools?.length);
   } else {
     assert.equal(body.thinking?.type, "enabled");
     assert.equal(body.reasoning_effort, "low");
   }
+}
+// model_version is distinct from a routing fingerprint and the public name.
+// Keep legacy parse() unchanged for byte-for-byte historical observations.
+export function serviceMetadata(wire: string, expectedVersion = "UNKNOWN") {
+  const versions = new Set<string>();
+  const fingerprints = new Set<string>();
+  for (const line of wire.split(/\r?\n/)) {
+    if (!line.startsWith("data:") || line.slice(5).trim() === "[DONE]")
+      continue;
+    const frame = JSON.parse(line.slice(5));
+    if (frame.model_version != null) {
+      assert(
+        typeof frame.model_version === "string" && frame.model_version.trim(),
+        "INVALID_SERVICE_VERSION",
+      );
+      versions.add(frame.model_version);
+    }
+    if (
+      typeof frame.system_fingerprint === "string" &&
+      frame.system_fingerprint
+    )
+      fingerprints.add(frame.system_fingerprint);
+  }
+  const returnedVersion = [...versions][0] ?? "UNKNOWN";
+  assert(
+    versions.size <= 1 &&
+      (expectedVersion === "UNKNOWN" || returnedVersion === expectedVersion),
+    "SERVICE_VERSION_DRIFT",
+  );
+  return { returnedVersion, serviceFingerprints: [...fingerprints] };
 }
 export function parse(wire: string, disabled = false) {
   const data = wire
@@ -132,13 +176,18 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(JSON.parse(q.body).model, model.id);
       assert(!logical.has(q.call.logical_key), "DUPLICATE_SLOT");
       logical.add(q.call.logical_key);
-      if (q.profile === profile) {
+      if (q.profile === profile || secondStage(q.profile)) {
         assert(
           q.call.request_slot_id && !business.has(q.call.request_slot_id),
           "DUPLICATE_BUSINESS_SLOT",
         );
         business.add(q.call.request_slot_id);
-        generation(q.role, JSON.parse(q.body), q.budget);
+        generation(
+          q.role,
+          JSON.parse(q.body),
+          q.budget,
+          secondStage(q.profile) ? readWindow(q.window, q.profile) : undefined,
+        );
       }
       assert(fs.existsSync(file + ".result"), "UNKNOWN_DEBIT_NO_RESUME");
       const r = read(file + ".result");
@@ -146,9 +195,12 @@ export function audit(root: string, token: string, frozenEndpoint = endpoint) {
       assert.equal(r.http, 200);
       assert.equal(hash(r.wire), r.sha);
       assert.deepEqual(parse(r.wire), r.parsed);
-      if (q.profile === profile)
+      if (q.profile === profile || secondStage(q.profile))
         assert.deepEqual(
-          observation(r.wire, q.role === "alignment"),
+          observation(
+            r.wire,
+            q.profile === integration || q.role === "alignment",
+          ),
           r.observation,
         );
       for (const id of r.parsed.ids) {
@@ -255,20 +307,39 @@ export function capture(args: {
   step: () => number;
   during: (role: string) => Promise<void>;
   key?: string;
+  window?: Window;
+  beforeSend?: () => void;
+  expectedVersion?: string;
   simulate?: typeof fixture;
 }) {
-  admit(args.scenario, Boolean(args.key));
+  const selected = args.window === undefined ? profile : integration;
+  if (selected === profile) {
+    assert(!args.key, "OLD_PROFILE_READ_ONLY");
+    admit(args.scenario, false);
+  } else {
+    asWindow(args.window);
+    admitIntegration(args.scenario, Boolean(args.key), false);
+    if (args.key) assert(args.beforeSend, "MISSING_SEND_GUARD");
+  }
   assert.notEqual(args.scenario, "probe");
   const root = owned(args.dir + "/calls"),
     saved = audit(root, args.freeze);
   assert(Boolean(args.key) !== Boolean(args.simulate));
   assert(
-    saved.every(({ q }) => q.profile === profile),
-    "NON_189_LEDGER",
+    saved.every(({ q }) => q.profile === selected && q.window === args.window),
+    "CROSS_PROFILE_LEDGER",
   );
   const slots = new Set(saved.map((x) => x.q.call.logical_key));
   const business = new Set(saved.map((x) => x.q.call.request_slot_id));
   const responseIDs = new Set(saved.flatMap(({ r }) => r.parsed.ids));
+  let expectedVersion = args.expectedVersion ?? "UNKNOWN";
+  if (selected === integration)
+    for (const { r } of saved) {
+      expectedVersion = serviceMetadata(
+        r.wire,
+        expectedVersion,
+      ).returnedVersion;
+    }
   // Product admission permits partial checks. The independent final oracle
   // still requires full coverage and both VERIFIED results.
   const check = guard({ allowPartial: true }),
@@ -295,7 +366,7 @@ export function capture(args: {
         );
         if (args.scenario === "task")
           assert(role === "task" && slots.size === 0, "ONLY_ONE_TASK_SEND");
-        assert.equal(budget.effective_context_window, 100000);
+        assert.equal(budget.effective_context_window, args.window ?? 100000);
         assert.equal(m.id, model.id);
         const store = args.app().store;
         const out = await base.stream(m, ctx, {
@@ -317,8 +388,13 @@ export function capture(args: {
             assert.equal(p.model, model.id);
             assert.equal(p.stream, true);
             assert.equal(p.stream_options?.include_usage, true);
-            verifyThinking(role, p, true);
+            verifyThinking(role, p, true, selected === integration);
             const headers = new Headers(init.headers);
+            if (args.key)
+              assert(
+                headers.get("authorization") === "Bearer " + args.key,
+                "CREDENTIAL_DRIFT",
+              );
             assert.equal(
               headers.get("x-opencode-session"),
               opts?.sessionId,
@@ -330,7 +406,7 @@ export function capture(args: {
             );
             const session = opts?.sessionId;
             assert(session && session.length > 0);
-            generation(role, p, budget);
+            generation(role, p, budget, args.window);
             const matches = store.events("model.payload").filter((e) => {
               const t = store.read<any>(e.payload);
               return (
@@ -355,7 +431,12 @@ export function capture(args: {
             const final = { ...budget, ...payload.budget_override };
             if (!payload.budget_override.baseline_call_id)
               delete final.baseline_call_id;
-            generation(role, p, final);
+            generation(role, p, final, args.window);
+            if (selected === integration)
+              assert(
+                pressure(final, budget, body, null).headroom > 0,
+                "P4_INPUT_HEADROOM",
+              );
             assert.equal(final.estimated_tokens, payload.inputTokens);
             assert.equal(final.effective_output_tokens, payload.outputTokens);
             assert(
@@ -386,13 +467,15 @@ export function capture(args: {
               session,
               role,
               call,
-              profile,
+              profile: selected,
+              window: args.window,
               preflight: budget,
               budget: final,
               index: args.app().world!.memorySearch.status(),
               body,
               bodyHash,
             };
+            if (args.key) args.beforeSend!();
             file = reserve(root, request);
             // The immutable slot precedes fetch. No SDK retry, redirect or alternate route.
             const pending = args.simulate
@@ -427,8 +510,20 @@ export function capture(args: {
           wire = bytes.toString();
         assert(Buffer.from(wire).equals(bytes));
         assert.equal(http, 200);
-        const parsed = parse(wire, role === "alignment");
-        const observed = observation(wire, role === "alignment");
+        const disabled = selected === integration || role === "alignment";
+        const parsed = parse(wire, disabled);
+        const observed = observation(wire, disabled);
+        if (selected === integration) {
+          expectedVersion = serviceMetadata(
+            wire,
+            expectedVersion,
+          ).returnedVersion;
+          if (args.key && observed.counts.prompt !== null)
+            assert(
+              observed.counts.prompt < request.budget.usable_input_tokens,
+              "PROVIDER_INPUT_HEADROOM",
+            );
+        }
         for (const id of parsed.ids) {
           assert(!responseIDs.has(id), "REPLAYED_RESPONSE");
           responseIDs.add(id);
@@ -509,14 +604,21 @@ export function capture(args: {
         return out;
       } catch (e) {
         stopped = true;
+        const wire = await raw?.then((b) => b.toString()).catch(() => null);
+        const blocked = accountBlocked(http, wire);
         seal(root + "/" + randomUUID() + ".error", {
+          accountBlocked: blocked,
           at: stamp(),
           file,
           role,
           http,
           error: String(e).slice(0, 250),
-          wire: await raw?.then((b) => b.toString()).catch(() => null),
+          wire,
         });
+        if (blocked) {
+          console.error("PROVIDER_ACCOUNT_BLOCKED");
+          throw Error("PROVIDER_ACCOUNT_BLOCKED");
+        }
         throw Error(
           file ? "STOP_RECONCILE_BEFORE_DISPATCH" : "PRE_SEND_REFUSED",
         );
@@ -531,4 +633,21 @@ export function capture(args: {
     healthy,
     close: () => barrier.close(),
   };
+}
+
+// Only provider failures may indicate depleted balance or quota. A temporary
+// rate limit alone is ambiguous. Never probe billing or infer it from usage.
+export function accountBlocked(status?: number, body?: string | null) {
+  if (status === 402) return true;
+  if (!body) return false;
+  const errors =
+    status === 200
+      ? body
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("data:") && /"error"\s*:/.test(l))
+          .join("\n")
+      : body;
+  return /insufficient[_ -](?:quota|balance|credits?|funds)|(?:quota|balance|credits?)[_ -](?:exceeded|exhausted|depleted)|out of credits|余额不足|额度不足/i.test(
+    errors,
+  );
 }

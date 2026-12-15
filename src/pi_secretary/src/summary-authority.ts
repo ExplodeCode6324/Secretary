@@ -210,7 +210,7 @@ export function authorizeConstraint(
   operation: "add" | "retract",
   authorities: SummaryAuthority[],
   visible: Map<string, string>,
-  item: WorkItem,
+  item: Pick<WorkItem, "semantic_at">,
   currentRawIDs: ReadonlySet<string> = new Set(),
 ): SummaryAuthority | null {
   const eligible = authorities.filter(

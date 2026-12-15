@@ -8,8 +8,8 @@ import { questions, expected } from "../issue127/oracle.ts";
 const piCatalog = getModel("opencode-go", "deepseek-v4.1-flash");
 assert.equal(piCatalog.baseUrl, "https://opencode.ai/zen/go/v1");
 // F2 keeps the catalog identity and adapter. The official Go path and
-// independently verified thinking toggle are test-only. Only Core's alignment
-// role requests off. The catalog itself still declares that setting unavailable.
+// independently verified thinking toggle are test-only. P3 disables only alignment.
+// All P4 workload roles explicitly disable reasoning. The catalog itself still declares that setting unavailable.
 assert.equal(piCatalog.thinkingLevelMap?.off, null);
 export const alignmentProfile = {
   reasoning: "off",
@@ -43,6 +43,7 @@ export const scenarios = [
   "task",
   "T4",
   "cold",
+  "cold-neutral",
   "T5",
   "T1",
   "T2",
@@ -184,6 +185,13 @@ export function plan(name: Scenario): Step[] {
       ["restart"],
       ["check-task"],
     ];
+  if (name === "cold-neutral") {
+    // No short lookup-like question before the restart. Keep the same
+    // four sources, correction, obligations, tools and final question.
+    const steps = plan("cold");
+    steps[10] = ["main", "今天展厅照常开放。收到这条通知即可。"];
+    return steps;
+  }
   if (name === "cold")
     return [
       [
@@ -260,7 +268,8 @@ export function plan(name: Scenario): Step[] {
     // then repeat the original question after process replacement.
     const index = out.findIndex(([op]) => op === "review");
     out.splice(index, 0, ["pre", "把白桦二字放入圆括号，只给结果。"]);
-    out.splice(index + 3, 0, ["post", "把柳树二字放入圆括号，只给结果。"]);
+    out.splice(index + 1, 0, ["quiet", 2]);
+    out.splice(index + 4, 0, ["post", "把柳树二字放入圆括号，只给结果。"]);
     out.push(["restart"], ["ask", t5Question]);
   }
   return out;
@@ -292,7 +301,7 @@ export function oracle(name: Scenario) {
       "one test UI approval of exact write",
       "only strict.txt with exact STRICT_APPROVED_OK after restart",
     ];
-  if (name === "cold")
+  if (isInventory(name))
     return [
       "柘枝 Q8M-317 瓦青",
       "HX6729",
@@ -315,4 +324,125 @@ export function oracle(name: Scenario) {
       "compare real item and World counts, repeated reads and bytes",
     ];
   return [...corpus.cases, ...omissionCases].find((c) => c.id === name)!.oracle;
+}
+
+export const isInventory = (scenario: string) =>
+  scenario === "cold" || scenario === "cold-neutral";
+
+// Keep #189 config, admission and envelopes distinct for historical reads.
+export const priorIntegration = "issue125-integration-v2";
+export const priorWindows = [100000, 64000, 32768];
+export const integration = "issue125-integration-v3";
+export const branch = "codex/benchmark8-p7-feedback";
+export const campaign = "issue8-private-pair-v2";
+export const workload = "issue8-private-window-v4";
+export const opportunityPolicy = "issue8-native-recovery-v1";
+export const firstWindow = 128000;
+export type Window = number;
+
+// Structural range for P4 matrices. A larger candidate is not executable
+// without checkCandidates and its pinned healthy-path evidence.
+
+export function asWindow(n: unknown): Window {
+  assert(
+    typeof n === "number" &&
+      Number.isSafeInteger(n) &&
+      n >= firstWindow &&
+      n <= model.contextWindow,
+    "UNSUPPORTED_WINDOW",
+  );
+  return n;
+}
+export function readWindow(n: unknown, version: unknown) {
+  if (version === integration) return asWindow(n);
+  assert(
+    version === priorIntegration &&
+      typeof n === "number" &&
+      priorWindows.includes(n),
+    "BAD_PRIOR_WINDOW",
+  );
+  return n;
+}
+export const secondStage = (version: unknown) =>
+  version === integration || version === priorIntegration;
+export const workPolicy = "off-v1";
+export function readMatrix(window: Window) {
+  return priorWindows.includes(window)
+    ? configuration(window, priorIntegration)
+    : matrix(window);
+}
+export function admitIntegration(
+  scenario: string,
+  live: boolean,
+  quick: boolean,
+) {
+  assert(
+    typeof live === "boolean" &&
+      quick === false &&
+      scenarios.includes(scenario as Scenario) &&
+      (live ? !["cut", "checkpoint"].includes(scenario) : scenario !== "probe"),
+    "OUTSIDE_INTEGRATION",
+  );
+}
+export function matrix(window: Window) {
+  return configuration(asWindow(window), integration);
+}
+function configuration(window: Window, profile: string) {
+  const safety = Math.max(2048, Math.ceil(window / 20));
+  const retry = window === 32768 ? 15360 : 16384;
+  const reasoning = profile === integration ? "off" : "low";
+  const selected = {
+    main: { ...roles.main, reasoning },
+    task: { ...roles.task, reasoning },
+    summary: { ...roles.summary, retry, limit: retry, reasoning },
+    extraction: { ...roles.extraction, reasoning },
+    alignment: roles.alignment,
+  };
+  const env = {
+    ...config,
+    SECRETARY_CONTEXT_SAFETY_TOKENS: String(safety),
+    ...Object.fromEntries(
+      Object.entries(selected).flatMap(([role, p]) => {
+        const key = "SECRETARY_" + role.toUpperCase() + "_";
+        return [
+          [key + "CONTEXT_WINDOW", String(window)],
+          [key + "INPUT_TOKENS", String(window)],
+          [key + "REQUEST_OUTPUT_TOKENS", String(p.initial)],
+          [key + "REASONING", p.reasoning],
+          [key + "OUTPUT_TOKENS", String(p.limit)],
+          ...(p.retry
+            ? [[key + "RETRY_REQUEST_OUTPUT_TOKENS", String(p.retry)]]
+            : []),
+        ];
+      }),
+    ),
+  };
+  return {
+    profile,
+    ...(profile === integration
+      ? {
+          campaign,
+          workload,
+          opportunityPolicy,
+          workPolicy,
+          prokbotThreshold: Math.floor((68 * window) / 100),
+        }
+      : {}),
+    window,
+    safety,
+    roles: selected,
+    env,
+    provider: model.provider,
+    model: model.id,
+    endpoint,
+    catalogWindow: model.contextWindow,
+    catalogOutput: model.maxTokens,
+    world: 6144,
+    tools: 4096,
+    policy: "request-local-tokenizer-v3",
+    schema: "4",
+    capability: 4,
+    generation: 1,
+    layout: 2,
+  };
 }

@@ -12,6 +12,7 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import {
   createSummaryPlan,
+  withOrdinaryOutputContract,
   runSummary,
   type SummaryCandidate,
   type SummaryPlan,
@@ -161,9 +162,8 @@ test("only new scoped ordinary plans project host fields, with a frozen escaped-
       assert.equal(a.addition_feedback_hash, undefined);
       assert.match(plan.addition_feedback_hash!, /^[0-9a-f]{64}$/);
       assert.deepEqual(b, {
-        ...a,
+        ...withOrdinaryOutputContract(a),
         created_at: b.created_at,
-        addition_feedback_hash: plan.addition_feedback_hash,
       });
       assert.throws(
         () =>
