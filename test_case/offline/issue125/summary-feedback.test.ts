@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { legacyPlan } from "./summary-legacy.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import type {
   CompactionJob,
@@ -490,7 +491,7 @@ test("v1 and v2 recover the old prompt, bytes and stored response under their ow
           item_semantic_at: {},
         },
       ]) {
-        const plan = { ...modern, ordinary_output: contract };
+        const plan = legacyPlan(modern, contract);
         const loopID = id();
         const candidate = {
           items: [],

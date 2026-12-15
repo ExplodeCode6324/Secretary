@@ -109,7 +109,7 @@ test("ordinary retry explains a missing constraint only until the next response"
     assert.deepEqual(
       systems.map((system) => hash(system)),
       Array(3).fill(
-        "8e7616431439f1a8e8198bde9445342c3195e2bd733dc8aa5578ce7d3a2f00ab",
+        "889de7b2cb0a5df9cd183687f655933f1f420884e2d330685ddae8441b761f48",
       ),
     );
     const committed = job();
@@ -159,7 +159,7 @@ test("ordinary output binds guidance and system without changing Settings or gen
       ...rest
     } = plan;
     assert.ok(addition_feedback_hash);
-    assert.equal(ordinary_output?.version, "ordinary-summary-output-v3");
+    assert.equal(ordinary_output?.version, "ordinary-summary-output-v4");
     assert.equal(hash(system), system_hash);
     assert.equal(
       hash(SUMMARY_SYSTEM),

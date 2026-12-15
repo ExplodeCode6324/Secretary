@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { legacyPlan } from "./summary-legacy.ts";
 import { contentText } from "@earendil-works/pi-ai";
 import type {
   CompactionJob,
@@ -154,20 +155,17 @@ test("an unscoped item's Task time guards later segments and survives retry, res
 
       // The original v1 marker for this exact unscoped prompt must still
       // recognize its saved parser. No old candidate is submitted for publication.
-      const legacy = {
-        ...plan,
-        ordinary_output: {
-          version: "ordinary-summary-output-v1",
-          hash: "0ba4a5591922275aabd174fc4e60488bac3923710d77ecc51c083bba1332afb5",
-        },
-      };
+      const legacy = legacyPlan(plan, {
+        version: "ordinary-summary-output-v1",
+        hash: "0ba4a5591922275aabd174fc4e60488bac3923710d77ecc51c083bba1332afb5",
+      });
       assertSummaryAuthorityPolicy(app.store, legacy, job.source_event_ids);
       const original = parseSummarySegment({
         store: app.store,
         plan: legacy,
         candidate: {
           ...candidate,
-          ordinary_output_hash: legacy.ordinary_output.hash,
+          ordinary_output_hash: legacy.ordinary_output!.hash,
         },
         refs: job.source_refs,
         loopID: job.id,

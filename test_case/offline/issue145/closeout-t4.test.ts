@@ -59,7 +59,7 @@ test("ordinary raw and World plans specify the same output contract", () => {
     for (const call of summaries) assert.equal(call.system, raw.system);
     assert.equal(
       world.system_hash,
-      "d04369cce5aafd46df18dd8a7d630ded05f718add63aa42bbeb592805ff859c9",
+      "dd5bff8d0255d4da3d39d017882714613d7c652c1bf5867009c2f2c434fca600",
     );
     assert.ok(world.system.startsWith(raw.system));
     assert.doesNotMatch(raw.system, /read-only background/);
