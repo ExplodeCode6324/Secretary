@@ -7,11 +7,13 @@ import {
   budgetConfig,
   requestBudget,
 } from "../../../src/pi_secretary/src/budget.ts";
-import { digest, read, seal, manifest } from "../issue145/common.ts";
+import { digest, hash, read, seal, manifest } from "../issue145/common.ts";
 import { freeze, verify, identityOf, checkDispatch } from "./control.ts";
 import { pressure, summarizePressure } from "./pressure.ts";
 import { accountBlocked, serviceMetadata } from "./wire.ts";
-import { report } from "./report.ts";
+import { report, type journal } from "./report.ts";
+import { bindTurns, continuation, scanCrops } from "./continuation.ts";
+import { checkColdExit } from "./selection.ts";
 import { generation } from "./generation.ts";
 import { exposureBeforeRead } from "./cold.ts";
 import { frozenTurns } from "./layout.ts";
@@ -561,15 +563,17 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     announced,
     status: "FIXTURE_ONLY",
     live: false,
-    projection: { actualBoundaries: [12, 34] },
-    starts: [{}, {}],
+    ...coldFixture().report,
     gap: [],
-    pressure: { peak: { headroom: 1 }, blocked: [] },
   };
   checkCapacity(record, result);
-  const recovered = { recovered: true, successor: "unique", crops: [3] };
+  const recovered = {
+    recovered: true,
+    successor: result.pressure.requests[0].id,
+    crops: [3],
+  };
   const recovery = (blocked: object[]) => ({
-    pressure: { ...result.pressure, blocked, requests: [{ id: "unique" }] },
+    pressure: { ...result.pressure, blocked },
   });
   checkCapacity(record, { ...result, ...recovery([recovered]) });
   for (const blocked of [
@@ -599,8 +603,7 @@ test("W binds private off policy, same candidate, account, deadlines, exclusions
     { status: "INCOMPLETE" },
     { gap: [{}] },
     { starts: [{}] },
-    { projection: { actualBoundaries: [12] } },
-    { projection: { actualBoundaries: [12, 12] } },
+
     { pressure: { peak: { headroom: 0 } } },
     { pressure: { peak: { headroom: 1 }, blocked: [{ recovered: false }] } },
   ])
@@ -669,7 +672,7 @@ test("model version is never inferred from the stream fingerprint", () => {
 
 test("D9 binds the policy and announcement inside the configuration digest", () => {
   const config = matrix(200000);
-  assert.equal(windowPolicy, "issue8-fixed-200000-v1");
+  assert.equal(windowPolicy, "issue8-fixed-200000-v2");
   assert.equal(announced, "DeepSeek V4.1 Flash 1214");
   assert.equal(config.windowPolicy, windowPolicy);
   assert.equal(config.announced, announced);
@@ -680,7 +683,7 @@ test("D9 binds the policy and announcement inside the configuration digest", () 
   assert.equal(config.catalogOutput, 384000);
   assert.equal(
     digest(config),
-    "dccc631dfbffc998e470a83d9bb8bf075c6446d950d0c18d8e6a5a36309e5020",
+    "052827124c6b1f40edf58e7cad803be4606f22b34d6b47c9700120ec04c88721",
   );
   assert.equal(
     digest(matrix(firstWindow)),
@@ -705,6 +708,7 @@ test("D9 cannot consume a P4 expansion or change window on a fresh label", (t) =
   for (const change of [
     { expansion },
     { windowPolicy: "" },
+    { windowPolicy: "issue8-fixed-200000-v1" },
     { windowPolicy: "issue8-fixed-500000-v1" },
     { candidates: [128000, 200000] },
     { window: 128000 },
@@ -765,4 +769,392 @@ test("pressure counts World once and separates an unsent refusal from an unresol
   assert.equal(result.blocked[0].recovered, false);
   assert.equal(result.requests[0].transport, "UNKNOWN");
   assert.equal(result.requests[0].prompt, null);
+});
+
+// Small synthetic journal and wire ledger. Keep all native cold input steps,
+// including an optional successful tool round after the planned restart.
+type Entry = Record<string, any>;
+function coldFixture(second = false) {
+  const script = plan("cold"),
+    session = "s";
+  const index = { status: "ready", indexed_journal_sequence: 120 };
+  const starts = [1, 2].map((n) => ({
+    session,
+    domain: "d",
+    epoch: n,
+    pid: n + 10,
+    sequence: n === 1 ? 0 : 112,
+    index,
+  }));
+  const input: Entry[] = [],
+    main: Entry[] = [],
+    events: Entry[] = [],
+    files: Entry = {},
+    checkpoints: Entry[] = [];
+  const requests = script.map((_, step) => "cmd" + step);
+  const event = (type: string, frame: number, payload: Entry) =>
+    events.push({
+      event_type: type,
+      event_id: "e" + frame,
+      frame,
+      payload,
+      scope: { session_id: session },
+    });
+  for (const [step, [op, value]] of script.entries()) {
+    const frame = step * 10;
+    for (const [name, n] of [
+      ["before", 1],
+      ["after", 9],
+    ] as const)
+      checkpoints.push({
+        name: name + "-" + step + ".json",
+        sequence: frame + n,
+      });
+    if (!["main", "inventory", "ask"].includes(op)) continue;
+    const sha = hash(String(value)),
+      id = "i" + step,
+      after = step === 12;
+    const row = {
+      id,
+      producer: "MASTER",
+      payload: { sha256: sha },
+      session_id: session,
+      dedupe_key: requests[step],
+    };
+    input.push({ ...row, state: "HANDLED", frame: frame + 8 });
+    event("input.accepted", frame + 2, row);
+    files["input-" + step] = { sha, input: id, ids: ["e" + (frame + 2)] };
+    const positions = input.filter(
+      (i) =>
+        !((step > 4 && i.id === "i0") || (second && step > 9 && i.id === "i2")),
+    );
+    const resident = positions.map((i) => i.id),
+      ids: string[] = [];
+    const answer = "answer" + step;
+    for (const tool of after ? [true, false] : [false]) {
+      const call = { id: "m" + step + (tool ? "t" : "") },
+        sequence = frame + (after && !tool ? 6 : 3);
+      ids.push(call.id);
+      const content = tool
+        ? [{ type: "toolCall", id: "t", name: "memory_search" }]
+        : [{ type: "text", text: answer }];
+      const messages: Entry[] = positions.map((i) => ({
+        role: "user",
+        content: script[Number(i.id.slice(1))][1],
+      }));
+      if (after && !tool)
+        messages.push(
+          {
+            role: "assistant",
+            tool_calls: [{ id: "t", function: { name: "memory_search" } }],
+          },
+          { role: "tool", tool_call_id: "t", content: "result" },
+        );
+      event("main.message", sequence + 1, {
+        display_call_id: call.id,
+        role: "assistant",
+        stopReason: tool ? "toolUse" : "stop",
+        content,
+      });
+      if (tool)
+        event("main.message", sequence + 2, {
+          role: "toolResult",
+          toolName: "memory_search",
+          toolCallId: "t",
+          isError: false,
+          content: "result",
+        });
+      main.push({
+        q: {
+          call,
+          step,
+          sequence,
+          session,
+          index,
+          epoch: after ? 2 : 1,
+          pid: after ? 12 : 11,
+          body: JSON.stringify({ messages }),
+        },
+        payload: { resident_input_ids: resident },
+        header: {
+          inputs: [id],
+          inputPositions: resident.map((id, index) => ({ id, index })),
+        },
+        body: { messages },
+        r: {
+          parsed: {
+            finish: tool ? "tool_calls" : "stop",
+            text: tool ? "" : answer,
+          },
+          done: { content },
+        },
+      });
+    }
+    event("input.handled", frame + 8, { inputs: [id] });
+    files["reply-" + step] = { input: id, answer, ids };
+  }
+  const covered: Entry[] = [0, 2].map((step, n) => ({
+    id: "i" + step,
+    cycle: "c" + n,
+    upper: 12 + n * 22,
+    completed: 38 + n * 50,
+    original: script[step][1],
+    sha: hash(String(script[step][1])),
+    proof: hash("proof" + n),
+  }));
+  const cycles = () =>
+    covered.map((c) => ({
+      id: c.cycle,
+      upper: c.upper,
+      frame: c.completed,
+      originals: [c.id],
+    }));
+  const crops = (second ? [44, 94] : [44]).map((frame, i) => ({
+    frame,
+    job: "j" + i,
+    before: { occupancy: 0.7, estimated_tokens: 10 },
+    after: { estimated_tokens: 5 },
+  }));
+  const chain = Array.from({ length: 130 }, (_, i) => hash(String(i)));
+  const states: Entry[] = crops.map(({ frame, job }, n) => ({
+    frame,
+    session_id: session,
+    context_compaction: { job_id: job },
+    input_projection_ref: {
+      sha256: hash(job),
+      version: 2,
+      session_id: session,
+      considered_journal_sequence: frame - 1,
+      previous_receipt_ref: n ? { sha256: hash("j0") } : null,
+      window_input_ids: [],
+      coverage_ref: {
+        session_id: session,
+        journal_sequence: frame - 1,
+        journal_digest: chain[frame - 1],
+        cycle_proof_refs: [{ sha256: covered[n].proof }],
+      },
+    },
+  }));
+  const j = {
+    events,
+    chain,
+    changes: () => states,
+    latest: () => input,
+    get: (r: Entry) => r,
+  } as unknown as ReturnType<typeof journal>;
+  const run = () => {
+    const observations = scanCrops(j, main, crops, covered);
+    const turns = bindTurns(j, main, requests, (k) => files[k]);
+    const metrics = main.map(({ q, payload, header, r }) => ({
+      role: "main",
+      id: q.call.id,
+      step: q.step,
+      goSession: q.session,
+      phase: q.epoch,
+      pid: q.pid,
+      index: q.index,
+      header: [header],
+      resident: payload.resident_input_ids,
+      finish: r.parsed.finish,
+      piStop: r.parsed.text ? "stop" : "toolUse",
+      emptyText: !r.parsed.text,
+      tools: r.parsed.text ? [] : ["memory_search"],
+    }));
+    const pressure = {
+      peak: { headroom: 1 },
+      blocked: [],
+      requests: main.map(({ q }) => ({
+        role: "main",
+        id: q.call.id,
+        sequence: q.sequence,
+        step: q.step,
+        transport: "RESULT",
+      })),
+    };
+    const base = {
+      pressure,
+      projection: { crops, cycles: cycles(), actualBoundaries: [] },
+      starts,
+      metrics,
+      input,
+      checkpoints,
+    };
+    return {
+      ...base,
+      scenario: "cold",
+      windowPolicy,
+      coldContinuation: continuation(base, observations, turns),
+    };
+  };
+  return { report: run(), run, events, input, main, states, covered, files };
+}
+
+test("one cold exit, two exits and a retained source on the first crop", () => {
+  const one = coldFixture().report;
+  checkColdExit(one);
+  assert.deepEqual(one.coldContinuation.uppers, [12]);
+  assert.equal(one.coldContinuation.witness?.work.step, 7);
+  const pair = coldFixture(true);
+  checkColdExit(pair.report);
+  assert.deepEqual(pair.report.coldContinuation.events, [44, 94]);
+  assert.deepEqual(pair.report.coldContinuation.uppers, [12, 34]);
+  assert.equal(pair.report.coldContinuation.repeats, 1);
+  const first = pair.states[0].input_projection_ref;
+  first.window_input_ids = ["i2"];
+  pair.covered[1].completed = 38;
+  first.coverage_ref.cycle_proof_refs.push({ sha256: pair.covered[1].proof });
+  const kept = pair.run();
+  assert.equal(kept.coldContinuation.observations[1].status, "RETAINED");
+  checkColdExit(kept);
+  assert.deepEqual(kept.coldContinuation.exits, ["i0", "i2"]);
+  const { turns, observations } = kept.coldContinuation;
+  const gap = { ...observations[1], status: "NO_PRIOR", from: null };
+  const later = continuation(kept, [gap, ...observations.slice(2)], turns);
+  checkColdExit({ ...kept, coldContinuation: later });
+  assert.equal(later.witness?.id, "i2");
+});
+
+test("same crop counts once, earliest exit wins in fixed source order", () => {
+  const f = coldFixture();
+  const x = f.covered[1];
+  x.completed = 38;
+  f.states[0].input_projection_ref.coverage_ref.cycle_proof_refs.push({
+    sha256: x.proof,
+  });
+  for (const c of f.main.filter((c) => c.q.step > 4)) {
+    c.payload.resident_input_ids = c.payload.resident_input_ids.filter(
+      (id: string) => id !== x.id,
+    );
+    c.header.inputPositions = c.header.inputPositions.filter(
+      (p: Entry) => p.id !== x.id,
+    );
+    c.body.messages[0] = { role: "user", content: "other" };
+    c.q.body = JSON.stringify(c.body);
+  }
+  f.covered.reverse();
+  const v = f.run();
+  checkColdExit(v);
+  assert.equal(v.coldContinuation.witness?.id, "i0");
+  assert.deepEqual(v.coldContinuation.events, [44]);
+  assert.deepEqual(v.coldContinuation.exits, ["i0", "i2"]);
+});
+
+test("no exit from missing neighbors, reused receipts, residual copies, late exit or raw return", () => {
+  for (const change of [
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main.splice(0, 3);
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main.splice(3);
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.states.unshift({ ...f.states[0], frame: 40 });
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.states[0].input_projection_ref.window_input_ids = ["i0"];
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main[3].body.messages.push({
+        role: "user",
+        content: f.covered[0].original,
+      });
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main.at(-1)!.payload.resident_input_ids = ["i0"];
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main.at(-1)!.header.inputPositions.push({ id: "i0", index: 0 });
+    },
+    (f: ReturnType<typeof coldFixture>) => {
+      f.main[3].q.index = { status: "building" };
+    },
+  ]) {
+    const f = coldFixture();
+    change(f);
+    const v = f.run();
+    assert.equal(v.coldContinuation.witness, null);
+    assert.throws(() => checkColdExit(v), /W_COLD_EXIT/);
+  }
+});
+
+test("only fresh, completed work counts, including a sole post-restart answer after successful tool use", () => {
+  const f = coldFixture();
+  for (const step of [7, 8, 10]) f.files["reply-" + step].answer = " ";
+  const v = f.run();
+  checkColdExit(v);
+  assert.equal(v.coldContinuation.witness?.work.step, 12);
+  const tool = f.events.find((e) => e.payload.role === "toolResult")!.payload;
+  tool.isError = true;
+  assert.throws(() => checkColdExit(f.run()));
+  tool.isError = false;
+  f.files["reply-12"].ids = ["m0"];
+  assert.throws(() => checkColdExit(f.run()));
+  f.files["reply-12"].ids = ["m12t", "m12"];
+  f.files["reply-12"].answer = f.files["reply-0"].answer;
+  assert.throws(() => checkColdExit(f.run()));
+  f.files["reply-12"].answer = "answer12";
+  f.files["input-12"].sha = f.files["input-0"].sha;
+  assert.throws(() => checkColdExit(f.run()));
+});
+
+test("cold witness rejects missing and inconsistent links independent of legacy upper counts", () => {
+  type Mutation = (v: Entry, e: Entry) => void;
+  const changes: Mutation[] = [
+    (v, e) => {
+      e.witness = null;
+    },
+    (v, e) => {
+      e.uppers.push(12);
+    },
+    (v, e) => {
+      e.observations.push(e.observations[0]);
+    },
+    (v, e) => {
+      e.observations[0].upper = 77;
+    },
+    (v, e) => {
+      e.observations[0].from = "m0";
+    },
+    (v, e) => {
+      e.observations[0].to = "m12";
+    },
+    (v, e) => {
+      e.witness.work.final = "m0";
+    },
+    (v, e) => {
+      e.turns[4].accepted = 53;
+    },
+    (v, e) => {
+      e.turns[4].handled = null;
+    },
+    (v) => {
+      v.projection.cycles = [];
+    },
+    (v) => {
+      v.projection.crops[0].after.estimated_tokens = 10;
+    },
+    (v) => {
+      v.metrics[4].emptyText = true;
+    },
+    (v) => {
+      v.metrics[4].finish = "length";
+    },
+    (v) => {
+      v.metrics.splice(5, 1);
+    },
+    (v) => {
+      v.starts[1].domain = "new";
+    },
+    (v) => {
+      v.starts[1].sequence = 53;
+    },
+    (v) => {
+      v.windowPolicy = "issue8-fixed-200000-v1";
+    },
+  ];
+  for (const mutate of changes) {
+    const v = coldFixture().report;
+    mutate(v, v.coldContinuation);
+    assert.throws(() => checkColdExit(v), String(mutate));
+  }
 });

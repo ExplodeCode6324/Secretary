@@ -20,7 +20,8 @@ import {
   readMatrix,
 } from "./plan.ts";
 
-export { campaign };
+import { checkColdExit } from "./continuation.ts";
+export { campaign, checkColdExit };
 const sha = /^[a-f0-9]{64}$/;
 const git = /^[a-f0-9]{40}$/;
 const id = /^[a-z0-9][a-z0-9-]{0,48}$/;
@@ -221,7 +222,6 @@ export function checkCapacity(record: Row, result: Row) {
       result.head === record.core &&
       result.window === record.window &&
       result.configuration === record.configuration &&
-      new Set(result.projection.actualBoundaries).size >= 2 &&
       result.starts.length >= 2 &&
       !result.gap.length &&
       result.pressure?.peak?.headroom > 0 &&
@@ -237,6 +237,7 @@ export function checkCapacity(record: Row, result: Row) {
         result.pressure.blocked.length,
     "W_CORE_CAPACITY",
   );
+  checkColdExit(result);
   checkHeader(result);
   assert.equal(result.announced, announced, "W_ANNOUNCEMENT");
 }

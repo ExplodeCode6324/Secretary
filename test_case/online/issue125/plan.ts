@@ -340,7 +340,7 @@ export const opportunityPolicy = "issue8-native-recovery-v1";
 // The CLI and the stopped reader bind the same named policy. No external
 // file, missing receipt field or historical expansion can select a window.
 export const fixedWindow = 200000;
-export const windowPolicy = "issue8-fixed-200000-v1";
+export const windowPolicy = "issue8-fixed-200000-v2";
 export const announced = "DeepSeek V4.1 Flash 1214";
 export const execution = Object.freeze({
   windowPolicy,

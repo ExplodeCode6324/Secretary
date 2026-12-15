@@ -29,6 +29,7 @@ import { layout, frozenTurns } from "./layout.ts";
 import { rawTransition, traceOriginal } from "./cold.ts";
 import { summarizePressure, verifyRecovery } from "./pressure.ts";
 import { checkApproval, checkSnapshot } from "./selection.ts";
+import { bindTurns, continuation, scanCrops } from "./continuation.ts";
 import { routes } from "./diagnostics.ts";
 import type { Step } from "./plan.ts";
 
@@ -270,6 +271,7 @@ export function projections(
   main: Call[],
   current: boolean,
   window?: Window,
+  observations?: Row[],
 ) {
   const safety = window === undefined ? 5000 : readMatrix(window).safety;
   const crops = current
@@ -396,6 +398,7 @@ export function projections(
         originals,
       };
     });
+  observations?.push(...scanCrops(j, main, crops, [...covered.values()]));
   const exits: Row[] = [];
   for (const cs of j.changes("Consciousness")) {
     if (!cs.input_projection_ref) continue;
@@ -932,6 +935,8 @@ export function report(dir: string, sha: string) {
   }
   let expectedVersion =
     second && snapshot.live ? freeze.approval.probe.returnedVersion : "UNKNOWN";
+  const observations: Row[] | undefined =
+    p4 && snapshot.scenario === "cold" ? [] : undefined;
   const metrics = ledger.map((call) => {
     const { q, r, payload, body, diagnosis } = call;
     const u = r.parsed.usage;
@@ -956,6 +961,7 @@ export function report(dir: string, sha: string) {
     return {
       id: q.call.id,
       phase: q.epoch,
+      ...(observations && q.role === "main" ? { pid: q.pid } : {}),
       role: q.role,
       step: q.step,
       at: q.at,
@@ -1017,7 +1023,7 @@ export function report(dir: string, sha: string) {
     };
   });
   const main = ledger.filter((x) => x.q.role === "main");
-  const projection = projections(j, main, current, window);
+  const projection = projections(j, main, current, window, observations);
   const pressure = p4
     ? summarizePressure(ledger, snapshot.live, j.events, j.get)
     : null;
@@ -1254,6 +1260,15 @@ export function report(dir: string, sha: string) {
     input,
     checkpoints,
     projection,
+    ...(observations
+      ? {
+          coldContinuation: continuation(
+            { projection, checkpoints, starts, pressure, metrics, input },
+            observations,
+            bindTurns(j, main, freeze.requests, load),
+          ),
+        }
+      : {}),
     coldEvidence,
     alignment: alignment(j),
     frames: j.chain.length - 1,
