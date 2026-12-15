@@ -254,6 +254,21 @@ test("field feedback distinguishes row format, target and evidence at the origin
       );
       assert.match(explicit, /citation failed authorization/);
       assert.doesNotMatch(explicit, /lacked|invented/);
+      // A single matching citation can fail even with no competing entry.
+      const denied = await failed(
+        {
+          items: [
+            {
+              ...newItem,
+              constraint_sources: [{ ...citation, source_ref: id() }],
+            },
+          ],
+        },
+        0x20000,
+        unauthorized,
+        true,
+      );
+      assert.equal(denied, explicit);
       const binding = await failed(
         {
           items: [
@@ -304,6 +319,14 @@ test("field feedback distinguishes row format, target and evidence at the origin
         0x40000,
         "SUMMARY_CONFLICTING_CONSTRAINT",
       );
+      // Binding advice must not invite a citation on the old item.
+      const misplacedBinding = await failed(
+        { items: [{ ...old, constraint_sources: [citation] }] },
+        0x50000,
+        placed + " SUMMARY_INVALID_NEW_CONSTRAINT_SOURCE",
+      );
+      assert.equal(misplacedBinding.split("constraint_sources").length, 2);
+      assert.match(misplacedBinding, /only new items|new items only/i);
       const count = calls.counts.summary;
       await f.restart();
       for (const { ref, retry } of seen) {

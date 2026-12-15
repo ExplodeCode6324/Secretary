@@ -88,7 +88,7 @@ test("length contracts reject crossed, missing and duplicate markers even with m
   assert.equal(plan.ordinary_output!.version, v5);
   assert.equal(
     plan.ordinary_output!.hash,
-    "42c17ac0944097d616000f6c7ecc9f00d33ccc34062aecd2b0c7412629ef1697",
+    "b9ed446361993ec5ee4f48a5b8bd77f761884149ffb11c9fbc5c5fb6dad4a8fe",
   );
   const world = createSummaryPlan({
     ...options,
@@ -97,7 +97,7 @@ test("length contracts reject crossed, missing and duplicate markers even with m
   });
   assert.equal(
     world.ordinary_output!.hash,
-    "6c4099484d43ce2a8ff90d06888131e60e566dc674c22eb97a740c40dda7dac7",
+    "d96860bf5572e8c44e4c9bce183196de66319fc909999eee83aa736ce937b0fc",
   );
   assert.equal(
     prior.system_hash,
@@ -357,12 +357,16 @@ test("field feedback rejects rehashed illegal causes and cross-version masks", (
 test("field feedback stays bounded for maximal operation, citation and length families", () => {
   const error =
     "Error: SUMMARY_CONSTRAINT_PLACEMENT SUMMARY_TERMINAL_CONSTRAINT SUMMARY_CONFLICTING_CONSTRAINT SUMMARY_INVALID_ITEM_ID SUMMARY_INVALID_CONSTRAINT_ADDITION SUMMARY_INVALID_CONSTRAINT_RETRACTION SUMMARY_INVALID_NEW_CONSTRAINT_SOURCE SUMMARY_INVALID_CONSTRAINT_EVIDENCE";
+  const placed = error.replace(" SUMMARY_INVALID_NEW_CONSTRAINT_SOURCE", "");
   const fresh = "Error: SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT";
   const plan = createSummaryPlan({ ...options, refs: [] });
   const escaped = (s: string) =>
     Buffer.byteLength(JSON.stringify(JSON.stringify(s)));
   for (const [mask, why, mirror] of [
     [0x5f3ff, error, true],
+    // Placement plus side advice, or placement without either citation bit.
+    [0x4f3ff, placed, true],
+    [0x4f1ff, placed, true],
     [0x103ff, fresh],
     [0x203ff, fresh],
     [0x7ff, summary],
@@ -385,7 +389,9 @@ test("field feedback stays bounded for maximal operation, citation and length fa
         );
         assert.equal(hint.split("constraint_sources").length, 2);
       }
-      if (mirror)
+      if (mirror) {
+        assert.match(hint, /only new items|new items only/i);
+        assert.equal(hint.split("constraint_sources").length, 2);
         for (const word of [
           "constraint_additions",
           "constraint_retractions",
@@ -395,6 +401,7 @@ test("field feedback stays bounded for maximal operation, citation and length fa
           "retracted",
         ])
           assert.ok(hint.includes(word), hint);
+      }
     }
   }
 });
