@@ -14,6 +14,7 @@ import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import { summaryAuthorities } from "../../../src/pi_secretary/src/summary-authority.ts";
 import {
+  OUTPUT_SHAPES_V5,
   feedbackMask,
   outputFeedback,
 } from "../../../src/pi_secretary/src/summary-output.ts";
@@ -387,7 +388,7 @@ test("failure advice stays with its owner and segment, corruption blocks publica
           job().progress_ref!,
         );
       const { plan, candidate } = read();
-      assert.match(candidate.feedback!, /^214[0-9a-f]{64}$/);
+      assert.match(candidate.feedback!, /^00214[0-9a-f]{64}$/);
       const request = summarySegmentRequest(
         plan,
         candidate,
@@ -403,7 +404,7 @@ test("failure advice stays with its owner and segment, corruption blocks publica
       );
       const changed = {
         ...candidate,
-        feedback: "000" + candidate.feedback!.slice(3),
+        feedback: "00000" + candidate.feedback!.slice(5),
       };
       for (const damaged of [
         changed,
@@ -411,7 +412,7 @@ test("failure advice stays with its owner and segment, corruption blocks publica
         { ...candidate, feedback: "oversize".repeat(30) },
         { ...candidate, completed: 1 },
         { ...candidate, previous_error: null },
-        { ...candidate, feedback: "fff" + candidate.feedback!.slice(3) },
+        { ...candidate, feedback: "fffff" + candidate.feedback!.slice(5) },
         { ...candidate, missing_addition_mirror: true as const },
       ])
         assert.throws(
@@ -447,7 +448,7 @@ test("failure advice stays with its owner and segment, corruption blocks publica
       await advanceRetryClock(f.app, 3000);
       await f.app.host.compact(false);
       assert.equal(calls.counts.summary, 2);
-      assert.match(read().candidate.feedback!, /^200[0-9a-f]{64}$/);
+      assert.match(read().candidate.feedback!, /^10200[0-9a-f]{64}$/);
       const later = summarySegmentRequest(
         plan,
         read().candidate,
@@ -574,14 +575,12 @@ test("citation guidance separates source IDs from item IDs across successive seg
         authorities: summaryAuthorities(store, [], ids),
       });
       assert.equal(plan.chunks.length, 2);
-      assert.match(
+      assert.doesNotMatch(
         plan.system,
-        /If previous_items is empty for this segment, omit all item_id fields and return constraint_additions and constraint_retractions as \[\]/,
+        /constraint_additions|constraint_retractions/,
       );
-      assert.match(plan.system, /only as source_ref, never item_id/);
-      assert.match(plan.system, /constraints=\[\] and omit constraint_sources/);
-      assert.match(plan.system, /constraint_sources .* without item_id/);
-      assert.match(plan.system, /Copy constraint exactly from constraints/);
+      assert.match(plan.system, /source_authority/);
+      assert.match(plan.system, /resolutions/);
       const loopID = id();
       const prior = {
         items: [],
@@ -601,7 +600,17 @@ test("citation guidance separates source IDs from item IDs across successive seg
           ordinary: true,
           text: JSON.stringify(response),
         });
-      assert.deepEqual(packet(prior).previous_items, []);
+      const start = packet(prior);
+      assert.deepEqual(start.previous_items, []);
+      assert.equal(Object.keys(start).at(-1), "output_contract");
+      const shape = start.output_contract;
+      assert.deepEqual(shape, OUTPUT_SHAPES_V5.newOnly);
+      assert.deepEqual(shape.constraint_additions, []);
+      assert.deepEqual(shape.constraint_retractions, []);
+      assert.ok(!("root_edits" in shape) && !("existing_item" in shape));
+      assert.match(shape.new_item, /constraint_sources .* without item_id/);
+      assert.match(shape.new_item, /Copy constraint exactly from constraints/);
+      assert.match(shape.new_item, /current authorized raw text verbatim/);
       const citation = {
         source_ref: ids[0],
         source_quote: rule,
@@ -633,7 +642,22 @@ test("citation guidance separates source IDs from item IDs across successive seg
       assert.deepEqual(topic.constraints, [paraphrase]);
       assert.deepEqual(topic.open_questions, [conflict]);
       assert.ok(!ids.includes(topic.item_id));
-      assert.deepEqual(packet(first).previous_items, first.items);
+      const next = packet(first);
+      assert.deepEqual(next.previous_items, first.items);
+      assert.deepEqual(next.output_contract, OUTPUT_SHAPES_V5.mixed);
+      assert.equal(next.output_contract.new_item, shape.new_item);
+      assert.match(
+        next.output_contract.existing_item,
+        /exact previous item_id once/,
+      );
+      assert.match(
+        next.output_contract.root_edits,
+        /item_id,constraint,source_quote,source_ref/,
+      );
+      assert.match(
+        next.output_contract.root_edits,
+        /Never use evidence IDs as item_id/,
+      );
       const edit = {
         item_id: topic.item_id,
         constraint: secondRule,
@@ -749,7 +773,14 @@ test("root edits reject a mirrored string before and after repairing the retract
         [1, 2, 2],
       );
       assert.deepEqual(packets[2].previous_items, candidate.items);
-      assert.match(packets[2].previous_error!, /source_quote/);
+      assert.equal(assertSummaryCheckpoint(plan, candidate, first.id), 0x42000);
+      assert.equal(
+        assertSummaryCheckpoint(plan, saved().candidate, first.id),
+        0x42000,
+      );
+      const hint = packets[2].previous_error!;
+      assert.match(hint, /source_quote/);
+      assert.doesNotMatch(hint, /item_id|target|identity/i);
       for (const call of calls.calls.filter((c) => c.role === "summary"))
         assert.equal(call.system, plan.system);
 

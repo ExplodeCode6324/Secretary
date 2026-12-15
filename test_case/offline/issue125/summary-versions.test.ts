@@ -8,8 +8,10 @@ import {
 } from "../../../src/pi_secretary/src/model.ts";
 import { hash, id } from "../../../src/pi_secretary/src/store.ts";
 import {
+  OutputError,
   OUTPUT_INSTRUCTIONS,
   OUTPUT_INSTRUCTIONS_V4,
+  OUTPUT_INSTRUCTIONS_V5,
   outputContract,
   outputFeedback,
 } from "../../../src/pi_secretary/src/summary-output.ts";
@@ -31,7 +33,7 @@ import {
   textReply,
   withApp,
 } from "../issue147/helpers/regression-harness.ts";
-import { legacyPlan } from "./summary-legacy.ts";
+import { legacyPlan, p15Plan } from "./summary-legacy.ts";
 
 process.env.SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS = "8192";
 process.env.SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS = "16384";
@@ -57,6 +59,7 @@ const row = {
 const loop = "00000000-0000-4000-8000-000000000001";
 const v3 = "ordinary-summary-output-v3";
 const v4 = "ordinary-summary-output-v4";
+const v5 = "ordinary-summary-output-v5";
 const summary = "Error: MEMORY_SUMMARY_LIMIT";
 const aggregate =
   "Error: SUMMARY_AGGREGATE_LIMIT: items_bytes=5881, candidate_byte_limit=4096; shorten items while preserving effective constraints";
@@ -68,22 +71,40 @@ test("length contracts reject crossed, missing and duplicate markers even with m
   const settings = createSummaryPlan({ ...options, ordinary: false, refs: [] });
   const plan = withOrdinaryOutputContract(settings);
   const old = legacyPlan(plan);
+  const prior = p15Plan(plan);
   const custom = withOrdinaryOutputContract({
     ...settings,
     system: "Independent instructions.",
   });
   assert.equal(
     custom.system,
-    "Independent instructions.\n" + OUTPUT_INSTRUCTIONS_V4,
+    "Independent instructions.\n" + OUTPUT_INSTRUCTIONS_V5,
   );
   assert.ok(
     !OUTPUT_INSTRUCTIONS.includes(OUTPUT_INSTRUCTIONS_V4) &&
       !OUTPUT_INSTRUCTIONS_V4.includes(OUTPUT_INSTRUCTIONS),
   );
   assert.equal(plan.version, "bounded-summary-v5");
-  assert.equal(plan.ordinary_output!.version, v4);
+  assert.equal(plan.ordinary_output!.version, v5);
   assert.equal(
     plan.ordinary_output!.hash,
+    "42c17ac0944097d616000f6c7ecc9f00d33ccc34062aecd2b0c7412629ef1697",
+  );
+  const world = createSummaryPlan({
+    ...options,
+    refs: [],
+    system: ORDINARY_SUMMARY_SYSTEM,
+  });
+  assert.equal(
+    world.ordinary_output!.hash,
+    "6c4099484d43ce2a8ff90d06888131e60e566dc674c22eb97a740c40dda7dac7",
+  );
+  assert.equal(
+    prior.system_hash,
+    "6ece0956b69c5a229fce7065963b8612a0402dc333c89c797588dae447e840a1",
+  );
+  assert.equal(
+    prior.ordinary_output!.hash,
     "b77a0d61058347c8af1d75592bd88c48af5d9c066ddf71d2a8f17e68666654ae",
   );
   assert.match(plan.system, /1800 UTF-16/);
@@ -106,14 +127,15 @@ test("length contracts reject crossed, missing and duplicate markers even with m
       0,
       true,
     );
-  request(settings);
+  assert.ok(!("output_contract" in JSON.parse(request(settings).text)));
   request(custom);
-  for (const p of [plan, old]) {
+  for (const p of [plan, prior, old]) {
     request(p);
     for (const system of [
       p.system,
       p.system + OUTPUT_INSTRUCTIONS,
       p.system + OUTPUT_INSTRUCTIONS_V4,
+      p.system + OUTPUT_INSTRUCTIONS_V5,
     ]) {
       assert.throws(
         () => withOrdinaryOutputContract({ ...settings, system }),
@@ -143,9 +165,10 @@ test("length contracts reject crossed, missing and duplicate markers even with m
       );
     for (const system of [
       settings.system,
-      p === plan ? old.system : plan.system,
+      ...[plan, prior, old].filter((x) => x !== p).map((x) => x.system),
       p.system + OUTPUT_INSTRUCTIONS,
       p.system + OUTPUT_INSTRUCTIONS_V4,
+      p.system + OUTPUT_INSTRUCTIONS_V5,
     ]) {
       const ordinary_output = outputContract(system, c.version, {});
       assert.throws(
@@ -196,7 +219,10 @@ function checkpoint(
     previous_error: error,
     missing_addition_mirror: mirror,
     feedback:
-      mask.toString(16).padStart(3, "0") + hash(JSON.stringify(binding)),
+      mask
+        .toString(16)
+        .padStart(p.ordinary_output!.version === v5 ? 5 : 3, "0") +
+      hash(JSON.stringify(binding)),
   };
 }
 test("length contracts enforce each mask grammar, native error and owner binding", () => {
@@ -246,7 +272,7 @@ test("length contracts enforce each mask grammar, native error and owner binding
     invalid(plan, checkpoint(plan, mask, aggregate));
   for (const value of ["", "-1", "1.0", "+1", "abc"])
     invalid(plan, checkpoint(plan, 0x800, aggregate.replace("5881", value)));
-  for (const p of [plan, old]) {
+  for (const p of [plan, p15Plan(plan), old]) {
     const zero = checkpoint(p, 0, summary);
     assert.equal(assertSummaryCheckpoint(p, zero, loop), 0);
     invalid(p, { ...zero, previous_error: aggregate });
@@ -254,6 +280,122 @@ test("length contracts enforce each mask grammar, native error and owner binding
       assertSummaryCheckpoint(p, checkpoint(p, 1023, summary), loop),
       1023,
     );
+  }
+});
+
+test("field feedback rejects rehashed illegal causes and cross-version masks", () => {
+  const plan = createSummaryPlan({ ...options, refs: [] });
+  const add = "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION";
+  const idOnly = "Error: SUMMARY_INVALID_ITEM_ID";
+  const both = idOnly + " SUMMARY_INVALID_CONSTRAINT_ADDITION";
+  const fresh = "Error: SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT";
+  const bad = /SUMMARY_OUTPUT_CHECKPOINT_MISMATCH/;
+  // The direct uncited rejection is sufficient even if independent
+  // literal checking was unavailable. Bit 9 cannot establish a rejection.
+  const direct = checkpoint(plan, 0x10000, fresh);
+  assert.equal(assertSummaryCheckpoint(plan, direct, loop), 0x10000);
+  assert.match(
+    outputFeedback(fresh, undefined, 0x10000, v5)!,
+    /failed literal authorization/,
+  );
+  assert.doesNotMatch(
+    outputFeedback(fresh, undefined, 0x200, v5)!,
+    /failed literal authorization/,
+  );
+  for (const [mask, error, mirror] of [
+    [0x80000, add],
+    [0x41000, add],
+    [0x42000, idOnly],
+    [0x44000, add],
+    [0x44000, idOnly],
+    [0x48000, idOnly],
+    [0x50000, add],
+    [0x1000, idOnly],
+    [0x2000, add],
+    [0x4000, both],
+    [0x8000, add],
+    [0x10000, add],
+    [0x20000, add],
+    [0x30000, fresh],
+    [0x60000, fresh],
+    [0x40000, fresh],
+    [0x40000, add + "_EXTRA"],
+    [0x40000, idOnly, true],
+    [0x40000, add + " SUMMARY_INVALID_CONSTRAINT_EVIDENCE"],
+    [0, add, true],
+    [0x10400, summary],
+    [0x40800, aggregate],
+    [0x20000, fresh + "!"],
+  ] as const)
+    assert.throws(
+      () =>
+        assertSummaryCheckpoint(
+          plan,
+          checkpoint(plan, mask, error, mirror),
+          loop,
+        ),
+      bad,
+    );
+  for (const p of [legacyPlan(plan), p15Plan(plan)]) {
+    const prior = checkpoint(p, 0x200, fresh);
+    const modern = checkpoint(plan, 0x200, fresh);
+    for (const [a, b, c] of [
+      [p, prior, modern],
+      [plan, modern, prior],
+    ] as const) {
+      assert.equal(assertSummaryCheckpoint(a, b, loop), 0x200);
+      assert.throws(() => assertSummaryCheckpoint(a, c, loop), bad);
+      const feedback = c.feedback!.slice(0, -64) + b.feedback!.slice(-64);
+      assert.throws(
+        () => assertSummaryCheckpoint(a, { ...b, feedback }, loop),
+        bad,
+      );
+    }
+  }
+});
+
+test("field feedback stays bounded for maximal operation, citation and length families", () => {
+  const error =
+    "Error: SUMMARY_CONSTRAINT_PLACEMENT SUMMARY_TERMINAL_CONSTRAINT SUMMARY_CONFLICTING_CONSTRAINT SUMMARY_INVALID_ITEM_ID SUMMARY_INVALID_CONSTRAINT_ADDITION SUMMARY_INVALID_CONSTRAINT_RETRACTION SUMMARY_INVALID_NEW_CONSTRAINT_SOURCE SUMMARY_INVALID_CONSTRAINT_EVIDENCE";
+  const fresh = "Error: SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT";
+  const plan = createSummaryPlan({ ...options, refs: [] });
+  const escaped = (s: string) =>
+    Buffer.byteLength(JSON.stringify(JSON.stringify(s)));
+  for (const [mask, why, mirror] of [
+    [0x5f3ff, error, true],
+    [0x103ff, fresh],
+    [0x203ff, fresh],
+    [0x7ff, summary],
+    [0x800, aggregate],
+  ] as const) {
+    assert.equal(
+      assertSummaryCheckpoint(plan, checkpoint(plan, mask, why, mirror), loop),
+      mask,
+    );
+    for (const empty of [false, true]) {
+      const hint = outputFeedback(why, mirror, mask, v5, empty)!;
+      assert.ok(Buffer.byteLength(hint) <= 512, hint);
+      assert.ok(escaped(hint) <= escaped("\u0001".repeat(512)));
+      assert.match(hint, /facts and conflicts\.$/);
+      assert.doesNotMatch(hint, /SUMMARY_|items_bytes|4096|5881/);
+      if (mask & 0x200) {
+        assert.match(
+          hint,
+          /Missing: tier,summary,goals,constraints,decisions,open_questions,unfulfilled_commitments,task_refs,pending_owner/,
+        );
+        assert.equal(hint.split("constraint_sources").length, 2);
+      }
+      if (mirror)
+        for (const word of [
+          "constraint_additions",
+          "constraint_retractions",
+          "Root only",
+          "COMPLETED",
+          "Mirror",
+          "retracted",
+        ])
+          assert.ok(hint.includes(word), hint);
+    }
   }
 });
 
@@ -316,8 +458,17 @@ test("length contracts never infer a rejection from a provider, store or parse l
           aggregate + " secret",
           summary + "\nsecret",
           "Error: unrelated",
+          "Error: SUMMARY_INVALID_ITEM_ID SUMMARY_INVALID_CONSTRAINT_ADDITION",
+          "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION",
+          "Error: SUMMARY_UNAUTHORIZED_NEW_CONSTRAINT",
+          "Error: SUMMARY_CONSTRAINT_PLACEMENT",
         ]) {
           const fail = (): never => {
+            if (error === "Error: SUMMARY_INVALID_CONSTRAINT_ADDITION")
+              throw new OutputError(
+                ["SUMMARY_INVALID_CONSTRAINT_ADDITION"],
+                true,
+              );
             throw Error(error.slice("Error: ".length));
           };
           const owner = id();
@@ -351,6 +502,7 @@ test("length contracts never infer a rejection from a provider, store or parse l
             assert.ok(current.previous_error!.includes(error));
           if (origin === "invalid JSON")
             assert.match(current.previous_error!, /SyntaxError/);
+          assert.equal(current.missing_addition_mirror, undefined);
           assert.equal(assertSummaryCheckpoint(plan, current, owner), 0);
           const request = summarySegmentRequest(
             plan,
@@ -365,7 +517,7 @@ test("length contracts never infer a rejection from a provider, store or parse l
         }
       }
       app.store.eventById = original;
-      assert.equal(calls.counts.summary, 15);
+      assert.equal(calls.counts.summary, 27);
     },
     { model },
   );
@@ -422,7 +574,7 @@ test("length contracts retain simultaneous citation advice and skip it after agg
   );
 });
 
-test("length contracts isolate v3 replay from a v4 retry sharing the exact request key", () => {
+function replay(version: string, successor: string) {
   const calls = countStream({
     summary: (_, n) =>
       summaryReply([
@@ -438,8 +590,9 @@ test("length contracts isolate v3 replay from a v4 retry sharing the exact reque
     calls.stream,
     async (f) => {
       const refs = [f.app.store.put("Bridge notes")];
-      const modern = createSummaryPlan({ ...options, refs });
-      const old = legacyPlan(modern);
+      const latest = createSummaryPlan({ ...options, refs });
+      const modern = successor === v5 ? latest : p15Plan(latest);
+      const old = version === v3 ? legacyPlan(modern) : p15Plan(modern);
       const saved = () => f.app.store.all<ModelCall>("ModelCall");
       const run = (
         plan: SummaryPlan,
@@ -468,17 +621,25 @@ test("length contracts isolate v3 replay from a v4 retry sharing the exact reque
         }),
         /MEMORY_SUMMARY_LIMIT/,
       );
-      // Golden bytes from the archived 2c2cd44 same-segment failure.
+      // Golden v3 bytes from 2c2cd44. The v4 digests use the same input,
+      // independently encoded with the prior length bit and fixed hint.
       assert.equal(
         pending.feedback,
-        "000f1bb0ae0199bc233ce18b5fb964f934f5ef09d1deb9661d1701b3696932d9392",
+        version === v3
+          ? "000f1bb0ae0199bc233ce18b5fb964f934f5ef09d1deb9661d1701b3696932d9392"
+          : "4000d7a8284bd8ebf9563daf00a5ebc0fc0ec8c780aa3896452ff6e670f6780723f",
       );
       const retry = summarySegmentRequest(old, pending, [], loop, 0, 1, true);
       assert.equal(
         hash(retry.text),
-        "45d63c30a9d58e525f7bb0e0d5045d02af9ddd8f2c76b47788c203ab78e2a1ee",
+        version === v3
+          ? "45d63c30a9d58e525f7bb0e0d5045d02af9ddd8f2c76b47788c203ab78e2a1ee"
+          : "5c2ccf87d2c302a6796aaddd48ab6bbcdf38307d7e019748bee9c96ac508d044",
       );
-      assert.equal(JSON.parse(retry.text).previous_error, generic);
+      const oldBody = JSON.parse(retry.text);
+      assert.ok(!("output_contract" in oldBody));
+      if (version === v3) assert.equal(oldBody.previous_error, generic);
+      else assert.match(oldBody.previous_error, /A summary exceeded/);
       const current = checkpoint(modern, 0x400, summary);
       const changed = summarySegmentRequest(
         modern,
@@ -546,7 +707,21 @@ test("length contracts isolate v3 replay from a v4 retry sharing the exact reque
     },
     { model },
   );
-});
+}
+
+for (const [prior, next] of [
+  [v3, v4],
+  [v3, v5],
+  [v4, v5],
+])
+  test(
+    "length contracts isolate " +
+      prior +
+      " replay from " +
+      next +
+      " in the same slot",
+    () => replay(prior, next),
+  );
 
 test("citation guidance preserves frozen v4 systems and their retry checkpoints", () => {
   for (const [base, digest, oldHash, priorDigest, priorHash, newHash] of [
@@ -567,7 +742,10 @@ test("citation guidance preserves frozen v4 systems and their retry checkpoints"
       "61f493f72873bfe4cc09a674e685f9b93ae86a018133122963158f276b581706",
     ],
   ]) {
-    const current = createSummaryPlan({ ...options, refs: [], system: base });
+    const current = p15Plan(
+      createSummaryPlan({ ...options, refs: [], system: base }),
+      base,
+    );
     assert.equal(current.ordinary_output!.hash, newHash);
     assert.equal(current.system.split(OUTPUT_INSTRUCTIONS_V4).length, 2);
     assert.match(

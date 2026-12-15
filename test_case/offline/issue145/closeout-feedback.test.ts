@@ -104,12 +104,12 @@ test("ordinary retry explains a missing constraint only until the next response"
     assert.deepEqual(errors, [
       null,
       hint,
-      "Match the exact constraint and a verbatim authorized source_quote. Use only visible source_ref. Return complete JSON preserving facts and conflicts.",
+      "constraint_additions[]. Match the exact constraint and a verbatim authorized source_quote. Use only visible source_ref. Return complete JSON preserving facts and conflicts.",
     ]);
     assert.deepEqual(
       systems.map((system) => hash(system)),
       Array(3).fill(
-        "6ece0956b69c5a229fce7065963b8612a0402dc333c89c797588dae447e840a1",
+        "26755c8ca3ceec37787d7d5b9c645389839e16cdd4d43ef6978dca6b79fe6a1b",
       ),
     );
     const committed = job();
@@ -159,7 +159,7 @@ test("ordinary output binds guidance and system without changing Settings or gen
       ...rest
     } = plan;
     assert.ok(addition_feedback_hash);
-    assert.equal(ordinary_output?.version, "ordinary-summary-output-v4");
+    assert.equal(ordinary_output?.version, "ordinary-summary-output-v5");
     assert.equal(hash(system), system_hash);
     assert.equal(
       hash(SUMMARY_SYSTEM),

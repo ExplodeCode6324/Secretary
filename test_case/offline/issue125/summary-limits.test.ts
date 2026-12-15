@@ -16,6 +16,7 @@ import {
   type AgentMessage,
 } from "../../../src/pi_secretary/src/model.ts";
 import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
+import { OUTPUT_SHAPES_V5 } from "../../../src/pi_secretary/src/summary-output.ts";
 import { id } from "../../../src/pi_secretary/src/store.ts";
 import {
   createSummaryPlan,
@@ -196,39 +197,59 @@ test("length limits retain the small-window reserve for ordinary and World plans
     [ORDINARY_SUMMARY_SYSTEM, 6651, 5726],
   ] as const) {
     const args = { ...options, system, refs: [] };
-    const measure = (p: SummaryPlan) => {
-      const n = Number.MAX_SAFE_INTEGER;
-      const content = JSON.stringify({
-        previous_items: [],
-        commitments: [],
-        source_chunk: "",
-        supplemental_context: "[]",
-        source_authority: [],
-        batch: Math.floor(n / 64),
-        chunk: n + 1,
-        total: n,
-        settings_changes: null,
-        previous_error: "\u0001".repeat(512),
-        candidate_byte_limit: p.max_candidate_bytes,
-        candidate_item_limit: 12,
-        enriched_items_byte_limit: p.prior_bytes,
-      });
-      const b = requestBudget(
-        model,
-        [
-          {
-            role: "system",
-            content: [{ type: "text", text: p.system }],
-            timestamp: 0,
+    // Independently construct the full probe, including escaped user JSON.
+    // Both layouts must fit even if the frozen plan starts with no items.
+    const measure = (
+      p: SummaryPlan,
+      profile = model,
+      n = Number.MAX_SAFE_INTEGER,
+    ) =>
+      Math.min(
+        ...[OUTPUT_SHAPES_V5.newOnly, OUTPUT_SHAPES_V5.mixed].map(
+          (output_contract) => {
+            const content = JSON.stringify({
+              previous_items: [],
+              commitments: [],
+              source_chunk: p.chunks[n] ?? "",
+              supplemental_context: p.supplemental_context?.[n] ?? "[]",
+              source_authority: [],
+              batch: Math.floor(n / 64),
+              chunk: n + 1,
+              total: Number.MAX_SAFE_INTEGER,
+              settings_changes: null,
+              previous_error: "\u0001".repeat(512),
+              candidate_byte_limit: p.max_candidate_bytes,
+              candidate_item_limit: 12,
+              enriched_items_byte_limit: p.prior_bytes,
+              output_contract,
+            });
+            const b = requestBudget(
+              profile,
+              [
+                {
+                  role: "system",
+                  content: [{ type: "text", text: p.system }],
+                  timestamp: 0,
+                },
+                { role: "user", content, timestamp: 0 },
+              ],
+              { role: "summary", tier: "retry", tools: [] },
+            );
+            assert.equal(
+              b.count_method,
+              profile.provider === "deepseek"
+                ? "local_tokenizer_envelope_v2"
+                : "utf8_bytes_upper_estimate_v1",
+            );
+            return (
+              b.usable_input_tokens -
+              b.estimated_tokens -
+              p.prior_input_bytes -
+              1024
+            );
           },
-          { role: "user", content, timestamp: 0 },
-        ],
-        { role: "summary", tier: "retry", tools: [] },
+        ),
       );
-      return (
-        b.usable_input_tokens - b.estimated_tokens - p.prior_input_bytes - 1024
-      );
-    };
     process.env.SECRETARY_SUMMARY_INPUT_TOKENS = "32000";
     const plan = createSummaryPlan(args);
     assert.match(
@@ -274,11 +295,71 @@ test("length limits retain the small-window reserve for ordinary and World plans
     assert.ok(room >= oldRoom, `new room ${room} < old room ${oldRoom}`);
     process.env.SECRETARY_SUMMARY_INPUT_TOKENS = String(32000 - oldRoom + 256);
     assert.ok(measure(createSummaryPlan(args)) >= 256);
+    process.env.SECRETARY_SUMMARY_INPUT_TOKENS = String(32000 - room + 256);
+    assert.equal(measure(createSummaryPlan(args)), 256);
     process.env.SECRETARY_SUMMARY_INPUT_TOKENS = String(32000 - room + 255);
     assert.throws(
       () => createSummaryPlan(args),
       /SUMMARY_FIXED_INPUT_CAPACITY_BLOCKED/,
     );
+    if (system) continue;
+    process.env.SECRETARY_SUMMARY_INPUT_TOKENS = "32000";
+    for (const profile of [model, { ...model, provider: "deepseek" }]) {
+      const raw = row.summary.repeat(1500);
+      const extra = row.summary.repeat(500);
+      const packed = createSummaryPlan({
+        ...args,
+        model: profile,
+        sources: [{ id: "one", text: raw }],
+        supplements: [
+          {
+            ref: {
+              version: 1,
+              source: "log",
+              id: "extra",
+              revision: 1,
+              journal_sequence: 1,
+              payload_hash: "a".repeat(64),
+              domain: "d",
+              genesis: "g",
+            },
+            role: "older_original",
+            status: "ready",
+            reason: "test",
+            required: true,
+            item_ids: [],
+            original_event_ids: [],
+            complete: true,
+            offset: 0,
+            end: Array.from(extra).length,
+            text: extra,
+          },
+        ],
+      });
+      let covered = "",
+        history = "";
+      let rawSlices = 0;
+      for (const [i, chunk] of packed.chunks.entries()) {
+        assert.ok(measure(packed, profile, i) >= 0);
+        for (const part of JSON.parse(chunk)) {
+          assert.equal(history, "");
+          assert.equal(part.offset, Array.from(covered).length);
+          covered += part.fragment;
+          rawSlices++;
+        }
+        for (const part of JSON.parse(packed.supplemental_context![i])) {
+          assert.equal(chunk, "[]");
+          assert.equal(part.offset, Array.from(history).length);
+          history += part.fragment;
+          assert.equal(part.end, Array.from(history).length);
+        }
+      }
+      assert.ok(
+        rawSlices > 1 && packed.chunks.filter((c) => c !== "[]").length > 1,
+      );
+      assert.equal(covered, raw);
+      assert.equal(history, extra);
+    }
   }
 });
 
@@ -410,7 +491,7 @@ for (const retry of ["concise", "both over"] as const)
           assert.equal(candidate.completed, 1);
           assert.deepEqual(candidate.attempts, { "0": 1, "1": 1 });
           assert.equal(candidate.previous_error, "Error: MEMORY_SUMMARY_LIMIT");
-          assert.match(candidate.feedback!, /^400[0-9a-f]{64}$/);
+          assert.match(candidate.feedback!, /^00400[0-9a-f]{64}$/);
           assert.equal(wire().length, 2);
           protectedState();
           const request = (progress: Progress, round: number) =>
@@ -496,7 +577,7 @@ for (const retry of ["concise", "both over"] as const)
             assert.deepEqual(again.candidate.items, candidate.items);
             assert.equal(again.candidate.completed, 1);
             assert.deepEqual(again.candidate.attempts, { "0": 1, "1": 2 });
-            assert.match(again.candidate.feedback!, /^800[0-9a-f]{64}$/);
+            assert.match(again.candidate.feedback!, /^00800[0-9a-f]{64}$/);
             assert.match(
               again.candidate.previous_error!,
               /^Error: SUMMARY_AGGREGATE_LIMIT: items_bytes=\d+, candidate_byte_limit=3276;/,
