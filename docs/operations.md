@@ -166,6 +166,8 @@ Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接�
 
 ## 故障排查
 
+排查 `PROCESS_NOT_READY` 时，先核对[启动证据](invariants.md)与包装器版本。只有完整回执为 `BEFORE_READY / CREATED / PRE_READY_EXIT`、无信号且未尝试启动时，才参考 `wrapper_exit_code`。新版包装器以 81–83 提示进程身份读取阶段，以 84–86 提示主机身份读取阶段。每组依次对应 `CalledProcessError`、`OSError`、`ValueError` 或 `RuntimeError` 或 `AttributeError`。解释器也可能返回同值。退出码不能单独证明具体故障、启动结果或停机。旧版本、代码 1、证据缺失或冲突时保留原因未知。
+
 排查 Main 容量时，先核对[超窗裁剪](memory-and-prompts.md#原文退出与历史找回)前后的完整请求估值和可用输入。35% 是超窗后的裁剪目标。若裁后仍高于 35% 但能放入预算，继续发送前校验，无需解锁或切换 Settings。若仍超出可用输入，保留原容量错误和未发回执。重启沿用原请求与已保存响应，完整性错误和未决派发仍按原流程处理。
 
 | 状态 / 错误码 | 处置方式 |

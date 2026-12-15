@@ -170,6 +170,8 @@ The action preserves the original call and receipts and journals the owner's dec
 
 ## Troubleshooting
 
+For `PROCESS_NOT_READY`, first check the [launch evidence](invariants.md) and wrapper version. Consult `wrapper_exit_code` only with a complete `BEFORE_READY / CREATED / PRE_READY_EXIT` receipt, no signal and no attempted launch. In the updated wrapper, 81–83 suggest process identity lookup and 84–86 suggest host identity lookup. Within each range, the first code covers `CalledProcessError`, the second `OSError` and the third `ValueError`, `RuntimeError` or `AttributeError`. The interpreter can return the same values. A code alone cannot prove a specific fault, launch outcome or shutdown. Keep the cause unknown for older versions, code 1 or missing or conflicting evidence.
+
 For Main capacity issues, compare the full request estimates before and after [overflow trimming](memory-and-prompts.md#removing-original-inputs-from-context-and-retrieving-history) with usable input. The trimming target after overflow is 35%. A request that fits still proceeds to final checks above 35% without an unlock or Settings change. If it still exceeds usable input, retain the original capacity error and local refusal receipt. Restart preserves the original request and saved responses. Integrity failures and unresolved dispatches follow existing recovery procedures.
 
 | State / error code | Resolution |
