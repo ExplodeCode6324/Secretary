@@ -15,6 +15,7 @@ import {
 import { invocation } from "./executor-invocation.ts";
 import {
   inspectProcess,
+  LaunchAttempt,
   launchProcess,
   persistStop,
   requestStop,
@@ -84,12 +85,17 @@ export async function applyShell(
     )
   )
     return { guidance_deferred: true, operation_id: op.id };
+  const readonly = op.rule_id === "builtin:readonly-shell";
+  const argv = readonly
+    ? params.execution!.argv
+    : ["/bin/bash", "--noprofile", "--norc", "-c", params.command];
   const sandbox = prepareTaskSandbox(this.store, e, {
     operationID: op.id,
     taskRoot: cwd,
   });
+  let shell: ReturnType<typeof this.auth.dispatchShell>;
   try {
-    this.auth.dispatch(op.id);
+    shell = this.auth.dispatchShell(op);
   } catch (error) {
     sandbox.cleanup();
     if (error instanceof Error && error.message === "TASK_MODE_CHANGED") {
@@ -111,118 +117,151 @@ export async function applyShell(
     stderr = "",
     timed_out = false,
     truncated = false;
-  let launched: Awaited<ReturnType<typeof launchProcess>>;
+  const attempt = new LaunchAttempt(shell);
+  let launched: Awaited<ReturnType<typeof launchProcess>> | undefined;
+  let result: Awaited<NonNullable<typeof launched>["closed"]> = {
+    exit_code: null,
+    signal: null,
+  };
+  let deferred: string[] = [];
+  let cancelled = false;
+  let timer: NodeJS.Timeout | undefined;
   try {
     launched = await launchProcess(
       this.store,
       op.id,
-      op.rule_id === "builtin:readonly-shell"
-        ? params.execution!.argv
-        : ["/bin/bash", "--noprofile", "--norc", "-c", params.command],
+      argv,
       cwd,
-      op.rule_id === "builtin:readonly-shell"
+      readonly
         ? { ...params.execution!.env, HOME: sandbox.home, TMPDIR: sandbox.tmp }
         : shellEnvironment({ home: sandbox.home, tmp: sandbox.tmp }),
       sandbox.sandbox,
+      attempt,
     );
-  } catch (error) {
-    sandbox.cleanup();
-    throw error;
-  }
-  const child = launched.child;
-  child.stdin!.end();
-  entry.child = child;
-  const limit = 4 * 1024 * 1024;
-  const capture = (b: Buffer, stream: "stdout" | "stderr") => {
-    const current = stream === "stdout" ? stdout : stderr;
-    if (Buffer.byteLength(current) + b.length > limit) {
-      truncated = true;
-      this.stopChild(child);
-    } else if (stream === "stdout") stdout += b.toString();
-    else stderr += b.toString();
-  };
-  child.stdout!.on("data", (b) => capture(b, "stdout"));
-  child.stderr!.on("data", (b) => capture(b, "stderr"));
-  const timer = setTimeout(() => {
-    timed_out = true;
-    this.stopChild(child);
-  }, params.timeout * 1000);
-  try {
-    const deferredGuidance = guidanceFor(this.store).obsolete(op);
-    if (
-      deferredGuidance.length ||
-      this.store.get<Execution>("Execution", eid).cancel_requested
-    )
-      requestStop(child);
-    else launched.start();
-    const result = await launched.closed;
-    persistStop(
-      this.store,
-      op.id,
-      inspectProcess(this.store.get<Operation>("Operation", op.id).process!),
-    );
-    const receipt = {
-      command: params.command,
-      cwd,
-      stdout,
-      stderr,
-      ...result,
-      ...(result.not_started && deferredGuidance.length
-        ? { guidance_deferred: true }
-        : {}),
-      timed_out,
-      truncated,
+    const child = launched.child;
+    child.stdin!.end();
+    entry.child = child;
+    const limit = 4 * 1024 * 1024;
+    const capture = (b: Buffer, stream: "stdout" | "stderr") => {
+      const current = stream === "stdout" ? stdout : stderr;
+      if (Buffer.byteLength(current) + b.length > limit) {
+        truncated = true;
+        this.stopChild(child);
+      } else if (stream === "stdout") stdout += b.toString();
+      else stderr += b.toString();
     };
-    const unknown =
-      !result.not_started &&
-      (timed_out ||
-        truncated ||
-        result.signal !== null ||
-        result.exit_code === null);
-    this.auth.finish(
-      op.id,
-      receipt,
-      result.not_started ? "NOT_APPLIED" : unknown ? "UNKNOWN" : "APPLIED",
-    );
-    if (result.not_started && deferredGuidance.length) {
-      guidanceFor(this.store).retire(eid);
-      const stopped = this.store.get<Operation>("Operation", op.id);
-      this.store.commit([
-        revise(stopped, {
-          guidance_supersession: {
-            reason: "SUPERSEDED_BY_GUIDANCE",
-            guidance_ids: deferredGuidance.map((g) => g.id),
-            at: now(),
-            evidence: this.store.put({
-              operation_id: op.id,
-              not_started: true,
-              receipt: stopped.receipt,
-            }),
-          },
-        }),
-      ]);
-    }
-    if (unknown) {
-      this.setState(
-        eid,
-        "RESULT_UNKNOWN",
-        {},
-        {
-          summary:
-            "Shell interrupted; effects require verification, do not retry",
-          detail: this.store.put(receipt),
-        },
-      );
-    }
-    if (result.not_started && result.error === "TASK_SANDBOX_UNAVAILABLE") {
-      throw Error("TASK_SANDBOX_UNAVAILABLE");
-    }
-    return receipt;
+    child.stdout!.on("data", (b) => capture(b, "stdout"));
+    child.stderr!.on("data", (b) => capture(b, "stderr"));
+    timer = setTimeout(() => {
+      timed_out = true;
+      this.stopChild(child);
+    }, params.timeout * 1000);
+    deferred = guidanceFor(this.store)
+      .obsolete(op)
+      .map((g) => g.id);
+    cancelled = this.store.get<Execution>("Execution", eid).cancel_requested;
+    if (deferred.length || cancelled) requestStop(child);
+    else launched.start();
+    result = await launched.closed;
+  } catch (error) {
+    launched?.abort();
+    if (!attempt.error) throw error; // No durable launch revision to settle.
   } finally {
     clearTimeout(timer);
     entry.child = undefined;
-    sandbox.cleanup();
+    try {
+      sandbox.cleanup();
+      // Seatbelt cleanup is best effort and can suppress unlink errors.
+      if (
+        sandbox.sandbox.kind === "seatbelt" &&
+        fs.lstatSync(sandbox.sandbox.profile_path, { throwIfNoEntry: false })
+      )
+        attempt.cleanupErrors.push("SANDBOX_CLEANUP_FAILED");
+    } catch {
+      attempt.cleanupErrors.push("SANDBOX_CLEANUP_FAILED");
+    }
   }
+
+  const { stopped, launch } = attempt.evidence(result);
+  const notStarted = launch.proof !== null;
+  const unknown =
+    !notStarted &&
+    (!!attempt.error ||
+      timed_out ||
+      truncated ||
+      result.signal !== null ||
+      result.exit_code === null);
+  const receipt = {
+    command: params.command,
+    cwd,
+    stdout,
+    stderr,
+    ...result,
+    ...(notStarted && deferred.length ? { guidance_deferred: true } : {}),
+    timed_out,
+    truncated,
+  };
+  const failure =
+    attempt.error ??
+    result.error ??
+    (deferred.length
+      ? "GUIDANCE_DEFERRED"
+      : cancelled
+        ? "PROCESS_CANCELLED"
+        : notStarted
+          ? "PROCESS_NOT_STARTED"
+          : timed_out
+            ? "PROCESS_TIMEOUT"
+            : truncated
+              ? "OUTPUT_LIMIT"
+              : result.signal !== null
+                ? "COMMAND_SIGNAL"
+                : "PROCESS_RESULT_MISSING");
+  const settled = shell.finish(
+    stopped ? "STOPPED" : "UNCONFIRMED",
+    {
+      ...receipt,
+      ...(notStarted || unknown
+        ? { error: failure, not_started: notStarted ? true : null }
+        : {}),
+      ...(notStarted || unknown || attempt.cleanupErrors.length
+        ? { cleanup_errors: attempt.cleanupErrors }
+        : {}),
+    },
+    notStarted ? "NOT_APPLIED" : unknown ? "UNKNOWN" : "APPLIED",
+    notStarted || unknown ? launch : undefined,
+  );
+  if (result.not_started && deferred.length) {
+    guidanceFor(this.store).retire(eid);
+    this.store.commit([
+      revise(settled, {
+        guidance_supersession: {
+          reason: "SUPERSEDED_BY_GUIDANCE",
+          guidance_ids: deferred,
+          at: now(),
+          evidence: this.store.put({
+            operation_id: op.id,
+            not_started: true,
+            receipt: settled.receipt,
+          }),
+        },
+      }),
+    ]);
+  }
+  if (unknown) {
+    this.setState(
+      eid,
+      "RESULT_UNKNOWN",
+      {},
+      {
+        summary:
+          "Shell interrupted; effects require verification, do not retry",
+        detail: settled.receipt!,
+      },
+    );
+  }
+  if (attempt.error || result.error) throw Error(failure);
+  return receipt;
 }
 
 export function fileRevision(this: EffectsContext, target: string): string {

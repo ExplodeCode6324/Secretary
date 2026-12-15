@@ -859,6 +859,98 @@ export class Authorization {
     );
     return dispatched;
   }
+  // Only this live dispatcher holds the launch token and its revision chain.
+  // Never adopt a newer snapshot as the basis for another attempt to commit.
+  dispatchShell(input: Operation) {
+    if (
+      input.action.action !== "shell.run" ||
+      !input.scope.execution_id ||
+      input.process ||
+      !isDeepStrictEqual(input, this.store.get("Operation", input.id))
+    )
+      throw Error("STALE_SHELL_OPERATION");
+    const dispatched = this.dispatch(input.id);
+    const token = id();
+    let expected = dispatched;
+    let blocked = false;
+    const check = () => {
+      const current = this.store.get<Operation>("Operation", dispatched.id);
+      const execution = this.store.get<Execution>(
+        "Execution",
+        dispatched.scope.execution_id!,
+      );
+      // Equality includes the complete scope, intent, action/parameter digest,
+      // process identity and exact revision from dispatch or our own writes.
+      if (
+        blocked ||
+        current.state !== "DISPATCHED" ||
+        current.owner_epoch !== this.store.epoch ||
+        execution.owner_epoch !== this.store.epoch ||
+        execution.id !== dispatched.scope.execution_id ||
+        execution.task_id !== dispatched.scope.task_id ||
+        execution.attempt_id !== dispatched.attempt_id ||
+        !isDeepStrictEqual(current, expected)
+      )
+        throw Error("STALE_SHELL_DISPATCH");
+      return current;
+    };
+    return {
+      token,
+      check,
+      record: (process: NonNullable<Operation["process"]>) => {
+        const current = check();
+        if (
+          process.token !== token ||
+          (current.process
+            ? current.process.state !== "STARTING" ||
+              process.state !== "RUNNING"
+            : process.state !== "STARTING")
+        )
+          throw Error("INVALID_SHELL_LAUNCH");
+        const next = revise(current, { process });
+        blocked = true;
+        this.store.commit([next]);
+        expected = next;
+        blocked = false;
+      },
+      finish: (
+        stop: "STOPPED" | "UNCONFIRMED",
+        value: object,
+        effect: "NOT_APPLIED" | "UNKNOWN" | "APPLIED",
+        launch?: object,
+      ) => {
+        const current = check();
+        if (current.process?.token !== token)
+          throw Error("STALE_SHELL_DISPATCH");
+        blocked = true;
+        const receipt = launch
+          ? {
+              ...value,
+              launch_ref: this.store.put({
+                ...launch,
+                version: 1,
+                operation_id: current.id,
+                owner_epoch: current.owner_epoch,
+                task_id: current.scope.task_id,
+                execution_id: current.scope.execution_id,
+                attempt_id: current.attempt_id,
+                intent_id: current.action.intent_id,
+                action: current.action.action,
+                parameters_hash: current.action.parameters_hash,
+                dispatch_revision: dispatched.revision,
+                process_revision: current.revision,
+                token,
+              }),
+            }
+          : value;
+        return this.commitResult(
+          { ...current, process: { ...current.process, state: stop } },
+          receipt,
+          effect,
+        );
+      },
+    };
+  }
   finish(
     operationID: string,
     value: unknown,
@@ -870,6 +962,13 @@ export class Authorization {
       (o.state !== "RESULT_UNKNOWN" || isRfcAction(o.action.action))
     )
       throw Error("OPERATION_NOT_IN_FLIGHT");
+    return this.commitResult(o, value, effect);
+  }
+  private commitResult(
+    o: Operation,
+    value: unknown,
+    effect: Operation["effect"],
+  ) {
     const receipt = this.store.put(value);
     const state =
       effect === "UNKNOWN"
