@@ -2,7 +2,7 @@
 
 2026-12-15 HKT · [English plan](fix_20261215_issue125_integration.en.md) · [本轮记录](#本轮记录) · [P7](fix_20261214_issue125_integration.md) · [#125](https://github.com/ExplodeCode6324/Secretary/issues/125) · [benchmark #8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8)
 
-**R2 计划回审 PASS_PENDING_CI，未实施。** Core `codex/benchmark8-p8-operations` 从 [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) 合入的 `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3` 建树。配套仓 `codex/issue8-p8-isolation` 基于 `main@5ca723860017802483b57527144f6172caa5b7ca`，见其 `docs/fix/fix_20261215_issue8_formal{,.en}.md`。两仓均以 main 为目标。两棵基线树与 W07 执行头 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1`、benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083` 分别相同。保留原执行身份。
+**R2 计划回审 PASS_PENDING_CI，C8a 已在本地实施。** Core `codex/benchmark8-p8-operations` 从 [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) 合入的 `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3` 建树。配套仓 `codex/issue8-p8-isolation` 基于 `main@5ca723860017802483b57527144f6172caa5b7ca`，见其 `docs/fix/fix_20261215_issue8_formal{,.en}.md`。两仓均以 main 为目标。两棵基线树与 W07 执行头 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1`、benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083` 分别相同。保留原执行身份。
 
 ## 证据和边界
 
@@ -51,6 +51,8 @@ C8a 验收后另会话串行处理 `execution-runner.ts`、`execution-recovery.t
 - 不改记忆、摘要、预算、Core 隔离策略、人工权限、部署或 CI 超时，不做重构或性能调优。配套仓 B8b 默认仅只读核验文件写入，APPLIED 文件仍阻断。第 4 项首次创建的隔离准入必须另获 Master 明确批准，未批准不实施。新的真实 W、业务规则与实测另由 Master 决定。无自动后继。需改变规则、扩大权限或迁移时停止对应包并报 Master。
 
 ## 本轮记录
+
+[C8a 实施与验证](evidence/issue125-integration/p8-c8a.md) · C8b、C8c、集成及独立实施复核另计。
 
 **R1 · CHANGES_REQUIRED。** 本机 Claude Code 复核 Core `9e9ff8f2e88bdbc674e66b019da3995b32e56410` 和 benchmark `634b3e40445692004682de3df72b2ca6381fe492` 的双语方案、所附差异与片段，私有原文 SHA-256 `c0d6967570d5c5001711ff0696ff52d2dbd249b92c3f07353893235390c76c1c`。未看完整包装器、状态表、Store 提交冲突语义及资格与恢复源码，未运行测试。
 

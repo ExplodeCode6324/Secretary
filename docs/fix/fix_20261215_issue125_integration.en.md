@@ -2,7 +2,7 @@
 
 2026-12-15 HKT · [中文计划](fix_20261215_issue125_integration.md) · [Record](#record) · [P7](fix_20261214_issue125_integration.en.md) · [#125](https://github.com/ExplodeCode6324/Secretary/issues/125) · [benchmark #8](https://github.com/ExplodeCode6324/secretary-benchmark/issues/8)
 
-**R2 plan review PASS_PENDING_CI. No implementation yet.** The Core branch `codex/benchmark8-p8-operations` starts at [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) on `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3`. The companion branch `codex/issue8-p8-isolation` starts at `main@5ca723860017802483b57527144f6172caa5b7ca`. See its `docs/fix/fix_20261215_issue8_formal{,.en}.md`. Both target main. The respective trees match W07 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1` and benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083`. Preserve those execution identities.
+**R2 plan review PASS_PENDING_CI. C8a implemented locally.** The Core branch `codex/benchmark8-p8-operations` starts at [#192](https://github.com/ExplodeCode6324/Secretary/pull/192) on `main@3306c2a0a30ec0a22c46a2353962d8a61b7fa8b3`. The companion branch `codex/issue8-p8-isolation` starts at `main@5ca723860017802483b57527144f6172caa5b7ca`. See its `docs/fix/fix_20261215_issue8_formal{,.en}.md`. Both target main. The respective trees match W07 Core `6bdadd114f67d3af1aee37414e048da6bf2cb7a1` and benchmark `d3f45a7a2b078fa4307cc7356d78d142e645e083`. Preserve those execution identities.
 
 ## Evidence and scope
 
@@ -51,6 +51,8 @@ After C8a acceptance, use a separate session for `execution-runner.ts`, `executi
 - Exclude memory, summary, budget, Core isolation policy, human authority, deployment and CI timeout changes, refactoring and performance tuning. Companion B8b defaults to read-only file verification. APPLIED files remain blocking. Its item 4 on admission of first creation requires separate explicit approval by Master and stays unimplemented without it. Master decides separately on new live W, business rules and live measurement. No automatic successor. Stop the affected package and report any need for policy change, broader access or migration.
 
 ## Record
+
+[C8a implementation and verification](evidence/issue125-integration/p8-c8a.md) · C8b, C8c, integration and independent implementation review remain separate.
 
 **R1 · CHANGES_REQUIRED.** Local Claude Code reviewed the bilingual plans, supplied diffs and excerpts at Core `9e9ff8f2e88bdbc674e66b019da3995b32e56410` and benchmark `634b3e40445692004682de3df72b2ca6381fe492`. Private review SHA-256 `c0d6967570d5c5001711ff0696ff52d2dbd249b92c3f07353893235390c76c1c`. Review did not include the full wrapper, state catalog, Store commit conflict semantics or complete eligibility and recovery sources. No tests ran.
 
