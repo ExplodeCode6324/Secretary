@@ -179,7 +179,7 @@ test("length limits count UTF-16 units and the parsed array, with one retry redu
   ));
 
 // The original packing probe uses the retry tier, the initial byte ceiling,
-// maximum indices and a twice-escaped worst-case hint. Pin its d078c18 room.
+// maximum indices and a twice-escaped worst-case hint. Pin its 8180b37 room.
 test("length limits retain the small-window reserve for ordinary and World plans", (t) => {
   const before = process.env;
   t.after(() => {
@@ -191,9 +191,9 @@ test("length limits retain the small-window reserve for ordinary and World plans
     SECRETARY_SUMMARY_REQUEST_OUTPUT_TOKENS: "2048",
     SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS: "4096",
   };
-  for (const [system, oldRoom] of [
-    [undefined, 6866],
-    [ORDINARY_SUMMARY_SYSTEM, 6642],
+  for (const [system, oldRoom, maxBytes] of [
+    [undefined, 6875, 5503],
+    [ORDINARY_SUMMARY_SYSTEM, 6651, 5726],
   ] as const) {
     const args = { ...options, system, refs: [] };
     const measure = (p: SummaryPlan) => {
@@ -269,6 +269,7 @@ test("length limits retain the small-window reserve for ordinary and World plans
       plan.prior_bytes,
       plan.max_candidate_bytes + plan.metadata_bytes,
     );
+    assert.ok(Buffer.byteLength(plan.system) <= maxBytes);
     const room = measure(plan);
     assert.ok(room >= oldRoom, `new room ${room} < old room ${oldRoom}`);
     process.env.SECRETARY_SUMMARY_INPUT_TOKENS = String(32000 - oldRoom + 256);

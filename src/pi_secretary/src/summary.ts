@@ -120,19 +120,19 @@ export function withOrdinaryOutputContract(
         // A single frozen system covers new items now and edits on later segments.
         .replace(
           "candidate_byte_limit bounds the UTF-8 bytes of JSON.stringify(items), including field names, punctuation and escaped strings.",
-          "Leave margin under both limits. Deduplicate without losing facts, evidence or effective constraints.",
+          "Leave margin under both limits. Deduplicate. Keep facts, evidence and rules.",
         )
         .replace(
           "For an existing topic return its exact item_id from previous_items; never change identity, reuse another topic ID or revive terminal state. For a genuinely new topic omit item_id. Host validates identity and adds source_refs/last_activity_at; never emit those fields. Summary checks and paraphrases do not create activity.",
-          "Keep each existing topic's exact item_id from previous_items. Never repurpose IDs or revive a terminal topic. Omit item_id for new topics. The host assigns IDs. Never emit host-owned source_refs or last_activity_at. Checks and paraphrases create no activity.",
+          "Copy item_id exactly from previous_items. Never repurpose IDs or revive terminal items. Omit host-assigned item_id on new topics. Omit source_refs and last_activity_at. Checks and paraphrases add no activity.",
         )
         .replace(
           "Only source_authority entries can authorize constraint edits: emit source_ref equal to the entry id and an exact source_quote expressing the constraint or its explicit correction/retraction. For current raw MASTER_ORIGINAL sources, an exact authentic quote may support a faithful paraphrase, natural-language correction or retraction; the constraint itself need not occur verbatim. A current raw correction may carry the replacement in constraints without a separate addition entry.",
-          "Only source_authority entries authorize constraint edits. Use their IDs only as source_ref, never item_id. Give a verbatim source_quote for the rule or explicit change. A current raw MASTER_ORIGINAL quote can support a faithful paraphrase, correction or retraction. A raw correction may replace a value in constraints without a separate addition.",
+          "Root constraint_additions and constraint_retractions require [{item_id,constraint,source_quote,source_ref}], never strings. Target a returned prior item. Only source_authority entries authorize constraint edits. Use their IDs only as source_ref, never item_id. Quote the rule or explicit change verbatim. Current raw MASTER_ORIGINAL quotes allow faithful paraphrase, correction or retraction. Raw corrections allow replacements in constraints without separate additions.",
         )
         .replace(
           "For new topics with paraphrased constraints include constraint_sources [{constraint,source_quote,source_ref}] inside the item, quoting the current authenticated raw source. Unquoted or unauthorized new-topic constraints block publication; they are never silently discarded. New-topic constraints cannot inherit an existing topic's supplemental scope.",
-          "If previous_items is empty for this segment, omit all item_id fields and return constraint_additions and constraint_retractions as []. For new items without standing rules use constraints=[] and omit constraint_sources. Prefer complete authorized literals. Cite each new item's paraphrased constraints in its constraint_sources [{constraint,source_quote,source_ref}] without item_id. Copy constraint exactly from constraints. Quote current authorized raw text verbatim. Never drop real rules. New items with unauthorized constraints block publication. New items inherit no supplemental scope.",
+          "If previous_items is empty for this segment, omit all item_id fields and return constraint_additions and constraint_retractions as []. New items without standing rules use constraints=[] and omit constraint_sources. Prefer full authorized literals. Cite paraphrases in the new item's constraint_sources [{constraint,source_quote,source_ref}] without item_id. Copy constraint exactly from constraints. Quote current authorized raw text verbatim. Keep real rules. Unauthorized ones block publication. New items inherit no supplemental scope.",
         )
         .replace(LEGACY_OPERATIONS, OUTPUT_INSTRUCTIONS_V4)
     : plan.system + "\n" + OUTPUT_INSTRUCTIONS_V4;

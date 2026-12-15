@@ -10,6 +10,7 @@ import {
   fixtureModel,
   type AgentMessage,
 } from "../../../src/pi_secretary/src/model.ts";
+import { retryRuntime } from "../../../src/pi_secretary/src/model-retry.ts";
 import { id, revise } from "../../../src/pi_secretary/src/store.ts";
 import { summaryAuthorities } from "../../../src/pi_secretary/src/summary-authority.ts";
 import {
@@ -35,6 +36,7 @@ import {
   itemCandidate,
   memory,
   summaryReply,
+  textReply,
   withApp,
   workingCycles,
 } from "../issue147/helpers/regression-harness.ts";
@@ -653,3 +655,144 @@ test("citation guidance separates source IDs from item IDs across successive seg
     },
     { model },
   ));
+
+test("root edits reject a mirrored string before and after repairing the retraction", () => {
+  const replacement = "Lock the lift after closing.";
+  const correction = "Replace the prior lift rule. " + replacement;
+  const calls = countStream({ main: () => textReply("Recorded.") });
+  return withApp(
+    "root-edits-",
+    calls.stream,
+    async (f) => {
+      for (const value of [text, correction])
+        await input(f.app, value + " Archive.".repeat(950));
+      const initial = memory(f.app);
+      const job = () =>
+        f.app.store
+          .all<CompactionJob>("CompactionJob")
+          .findLast((j) => j.mode === "WORKING_MEMORY")!;
+      const saved = () =>
+        f.app.store.read<{ plan: SummaryPlan; candidate: SummaryCandidate }>(
+          job().progress_ref!,
+        );
+      const history = { ...fresh, constraints: [], open_questions: [] };
+      const topic = { ...fresh, summary: "Lift", constraints: [rule] };
+      const packets: {
+        chunk: number;
+        previous_items: { item_id: string }[];
+        source_authority: { id: string }[];
+        previous_error: string | null;
+      }[] = [];
+      calls.script.summary = (call, n) => {
+        const message = (call.messages as AgentMessage[]).at(-1)!;
+        assert.equal(message.role, "user");
+        const p = JSON.parse(contentText(message.content));
+        packets.push(p);
+        if (n === 1) return summaryReply([history, topic]);
+        const [before, old] = p.previous_items;
+        return textReply(
+          JSON.stringify({
+            items: [
+              { ...topic, item_id: old.item_id, constraints: [replacement] },
+              { ...history, item_id: before.item_id },
+            ],
+            constraint_retractions: [
+              {
+                item_id: old.item_id,
+                constraint: rule,
+                ...(n === 2
+                  ? {}
+                  : {
+                      source_quote: correction,
+                      source_ref: p.source_authority[0].id,
+                    }),
+              },
+            ],
+            constraint_additions: [replacement],
+          }),
+        );
+      };
+      const invalid =
+        "SUMMARY_INVALID_ITEM_ID SUMMARY_INVALID_CONSTRAINT_ADDITION";
+      const failed = (error: string) => {
+        assert.equal(job().state, "FAILED");
+        assert.equal(job().validation_errors.at(-1), "Error: Error: " + error);
+        assert.equal(job().final_candidate_ref, undefined);
+        assert.deepEqual(job().covered_event_ids, []);
+        assert.equal(saved().candidate.completed, 1);
+        assert.deepEqual(memory(f.app), initial);
+        assert.equal(workingCycles(f.app)[0].proof_ref, null);
+        assert.equal(calls.counts.extraction, 0);
+      };
+      let now = Date.now();
+      retryRuntime.set(f.app.store, { now: () => now });
+      await f.app.host.compact(false);
+      failed("SUMMARY_INVALID_CONSTRAINT_RETRACTION " + invalid);
+      assert.equal(calls.counts.summary, 2);
+      const first = job();
+      const { plan, candidate } = saved();
+      assert.deepEqual(packets[0].previous_items, []);
+      assert.equal(plan.chunks.length, 2);
+      assert.deepEqual(packets[1].previous_items, candidate.items);
+      await f.restart();
+      retryRuntime.set(f.app.store, { now: () => now });
+      now = Date.parse(first.next_attempt_at!) - 1;
+      await f.app.host.compact(false);
+      assert.equal(calls.counts.summary, 2);
+      now++;
+      await f.app.host.compact(false);
+      failed(invalid);
+      assert.equal(job().id, first.id);
+      assert.deepEqual(saved().candidate.items, candidate.items);
+      assert.deepEqual(
+        packets.map((p) => p.chunk),
+        [1, 2, 2],
+      );
+      assert.deepEqual(packets[2].previous_items, candidate.items);
+      assert.match(packets[2].previous_error!, /source_quote/);
+      for (const call of calls.calls.filter((c) => c.role === "summary"))
+        assert.equal(call.system, plan.system);
+
+      // Validate both legal forms against this synthetic segment, without a
+      // third dispatch or publishing either result into the failed job.
+      const [before, old] = candidate.items;
+      const evidence = {
+        item_id: old.item_id,
+        source_quote: correction,
+        source_ref: packets[2].source_authority[0].id,
+      };
+      for (const additions of [
+        [],
+        [{ ...evidence, constraint: replacement }],
+      ]) {
+        const result = parseSummarySegment({
+          store: f.app.store,
+          plan,
+          candidate,
+          refs: first.source_refs,
+          loopID: first.id,
+          attempt: 2,
+          ordinary: true,
+          text: JSON.stringify({
+            items: [
+              { ...topic, item_id: old.item_id, constraints: [replacement] },
+              { ...history, item_id: before.item_id },
+            ],
+            constraint_retractions: [{ ...evidence, constraint: rule }],
+            constraint_additions: additions,
+          }),
+        });
+        assert.deepEqual(result.items[0].constraints, [replacement]);
+        assert.equal(result.items[0].item_id, old.item_id);
+        assert.equal(
+          result.constraint_additions?.at(-1)?.authority?.id,
+          evidence.source_ref,
+        );
+        revalidateSummaryOutput(f.app.store, plan, result, []);
+      }
+      failed(invalid);
+      assert.equal(calls.counts.summary, 3);
+    },
+    { model },
+  );
+});
