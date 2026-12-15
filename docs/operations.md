@@ -166,14 +166,13 @@ Main、Task、Summary 和 Extraction 的直连请求若由宿主证实在连接�
 
 ## 故障排查
 
-必留内容本身可能超过 35%，尤其在小窗口中。超出全部可用输入时保留原容量错误和未发回执。重启、`resume` 和 Settings 切换均不能解除未决硬上限。宿主先重验原保护边界，空闲时再追加排队输入，实发前仍须通过完整容量校验。
+排查 Main 容量时，先核对[超窗裁剪](memory-and-prompts.md#原文退出与历史找回)前后的完整请求估值和可用输入。35% 是超窗后的裁剪目标。若裁后仍高于 35% 但能放入预算，继续发送前校验，无需解锁或切换 Settings。若仍超出可用输入，保留原容量错误和未发回执。重启沿用原请求与已保存响应，完整性错误和未决派发仍按原流程处理。
 
 | 状态 / 错误码 | 处置方式 |
 | --- | --- |
 | `OWNER_BUSY` | 连接或停止该数据目录已运行的 Core 进程 |
 | `CORE_MODE_MISMATCH` / `UNSAFE_ENDPOINT` | 核对 `SECRETARY_DATA`、`SECRETARY_MODE` 与 `core-endpoint.json` 属主及 `0600` 权限 |
 | `CAPACITY_BLOCKED` / `INPUT_EXIT_DISABLED` | 检查 `GET /api/v1/memory`、模型预算配置与 PostgreSQL 检索水位，修复索引后重试维护 |
-| `CAPACITY_BLOCKED: CONTEXT_HARD_LIMIT:<outcome_event_id>` | 请求能放入可用输入，但未满足[压力整理后的硬上限](memory-and-prompts.md#原文退出与历史找回)，本地拒发。按事件核对必留内容和检索水位。修复索引、按权限处置未决事项或纠正容量配置后重评 |
 | `BUDGET_CONFIG_RETIRED` / `BUDGET_CONFIG_INVALID` | 清除退役变量，检查五角色请求量、限制和重试档。通过 `GET /api/v1/diagnostics/overview` 核对各角色首档 |
 | `BUDGET_REASONING_UNSUPPORTED` / `BUDGET_REASONING_MAPPING_UNSUPPORTED` / `BUDGET_REASONING_TOKEN_LIMIT_UNSUPPORTED` | 核对[模型与适配器的推理映射](memory-and-prompts.md#容量与配置)，移除独立思考 token 上限设置 |
 | `BUDGET_MODEL_RECOVERY_IDENTITY_MISMATCH` / `MAIN_MEMORY_LAYOUT_UNSUPPORTED` | 保留原调用和回执，按原运行版本核对冻结配置、调用槽位与 Main 布局 |

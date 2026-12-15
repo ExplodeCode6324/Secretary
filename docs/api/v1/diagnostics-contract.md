@@ -69,7 +69,7 @@ owner 只读路由 `diagnostics/memory` 返回 `memory_state_capability_version=
 
 `processing_completion.verified` 表示周期证明与来源均通过核验。新退出资格还受输入状态、保护区及检索水位约束。`actual_exit` 则观察同会话 Main 最终 `model.payload`，最新请求可提供 `resident_input_ids`，与其关联的前一 Main 请求均有证据时才报告 `exited_input_ids`。缺少前一请求时退出差异为 `null`，无法观察最新请求时状态为 `unavailable`、观察为 `unknown`。来源或证明损坏时，下一动作优先为 `OWNER_SOURCE_REPAIR`，表示应恢复可核验的原始证据。已完成周期保持不可变，`repair_source` 仅适用于符合该命令前置条件的未完成或失败周期。此路由只读。
 
-`actual_exit` 只反映请求间的驻留变化。判定普通退出还须排除同一输入先被硬裁移出的情形。另查 journal 的 `context.hard_limit_intent` 与 `context.hard_limit`，按同一会话和意图核对裁剪前后预算、索引水位、移出记录和 `REACHED` 或 `UNATTAINED`。`target_reached` 指普通目标，`hard_limit_reached` 指压力整理后的 35% 上限。
+`actual_exit` 只反映请求间的驻留变化。判定普通退出须排除 `hard_inputs` 与 `forced_groups` 中的移出。按会话与意图匹配 journal 的 `context.hard_limit_intent` 和 `context.hard_limit`。`basis` 区分 `HISTORY` 预览与 `MAIN_REQUEST` 完整请求。`over_30_tokens` 和 `over_35_tokens` 分别记录普通整理后估值超出对应可用输入比例向下取整的量，最低为零。`trimmed_tokens` 是追加裁剪前后估值之差，含指针开销。`target_reached` 对应普通目标，`hard_limit_reached` 对应 35%。`REACHED` 与 `UNATTAINED` 均结束本次判定，派发状态另查调用记录。
 
 ## 召回、原件读取与实际请求观察
 

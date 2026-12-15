@@ -163,13 +163,13 @@ Master 明确恢复已关闭的事项或承诺时，先用 `memory_state` 核对
 
 [selectInputProjection](../src/pi_secretary/src/input-projection.ts) 统一处理普通整理、Settings 与重启后的输入投影。普通退出要求可唯一识别的 `HANDLED` Input、覆盖该来源的完整周期证明、已追平的 PostgreSQL 检索水位，并遵守当前轮次、近期尾部与整个工具协议组的保护。近期原文保留窗口默认最多 12 条，还受可用预算 15% 与剩余整理目标约束。
 
-已退出原文仍可通过 journal/CAS 找回。v2 回执绑定冻结的周期证明、保留窗口与已发布的前序回执。检索不可用时沿用已验证的历史退出并暂停新增退出。普通裁剪仍要求摘要覆盖就绪。完整处理按来源独立判定，较早未完成的来源可以与较晚已退出的来源同时存在。
+普通退出保留 journal/CAS 原件。v2 回执绑定冻结的周期证明、保留窗口与已发布的前序回执。检索不可用时沿用已验证的历史退出，暂停新增普通退出。普通裁剪仍要求摘要覆盖就绪。完整处理按来源独立判定，较早未完成的来源可以与较晚已退出的来源同时存在。
 
-**压力整理后的硬上限。** Main 和空闲维护沿用普通与强制触发线（默认 60% 和 80%）。触发后先按普通目标（默认 30%）整理，再按实际投影检查 `floor(usable_input_tokens × 35 / 100)`，计入工具、保护区和适用的前缀基线。等于上限即可通过。没有未决整理时，单独超过 35% 不触发裁剪。
+**普通整理与超窗裁剪。** 保留普通和强制触发线（默认 60% 和 80%）与普通整理目标（默认 30%）。按 Main 可用输入计算，整理后超过 30% 或 35% 的部分分别记账。历史预览只记录，不追加裁剪。完整 Main 请求计入工具、冻结头、受保护尾部及有效前缀基线。只要在可用预算内，即使超过 35% 也继续发送前校验。
 
-若仍超限且检索已追平，[硬裁剪](../src/pi_secretary/src/context-hard-cap.ts)按时间从早到晚仅移出活跃历史中能唯一核实并按权限读回的已处理纯文本输入和最终答复。保留系统、冻结记忆头、本轮全部输入与工具链、附件和来源不明的内容。已完成的历史 `memory_search` 只有在可验证并能节省空间时才将结果正文换成续读指针，保留调用、配对、顺序和状态。
+只有完整待发请求仍超出可用输入时，才[追加裁剪](../src/pi_secretary/src/context-hard-cap.ts)。先在检索已追平时移出已核验、可按权限读回的历史纯文本输入与最终答复，或用更小的续读指针替换合格的历史 `memory_search` 结果正文。若仍超过 35%，从最旧历史开始强裁，直到达到 35% 或结构允许的最低估值。强裁无需索引追平、逐条可召回、摘要覆盖或完整周期证明。历史工具调用与结果整组移出，不留孤立回复或指针。系统、宿主控制消息、冻结记忆头与完整当轮保持不变。
 
-硬裁剪保留 journal/CAS 原件、摘要失败与待审提案。摘要可能未覆盖移出的原文。Main 可按需检索或列举后用 `memory_read source=log` 核实原件，按指针的 `event_id` 用 `memory_read source=tool_result` 分页回读历史结果。每页复核当前权限，召回内容不授予权限。重启和 Settings 切换沿用已验证的移出结果。
+裁剪只改变活跃历史。保留 journal/CAS 原件、摘要失败和待审提案。新轮次的 Main 系统提示说明历史可能未经摘要即被裁剪，部分原件可能无法取得。Main 需按需主动检索或列举有权限的 Log 来源，用 `memory_read source=log` 核实原件。遇到工具指针，按 `event_id` 用 `memory_read source=tool_result` 分页读取。每页复核权限。召回不授予权限，也不能据此重放工具。
 
 普通 `host.accept` 接收的 `ENVIRONMENT` 纯文本在同一主会话处理后，可按 `input.accepted` 原事件检索和分片读回。宿主核对命令回执、同帧唯一 HOST 接收事件、原始负载、收到时间、完整输入标签和已交付的 `main.message`。该消息投影保持派生身份。全文相同、缺失标签、摘要前缀或历史 Master 包装文本都不能代替这些证据。仍按 HOST 通知摘要，不参与承诺提取，也不能提供 Master 引文、约束、授权、记忆准入或新工作指令。Scope 导入结果、定时器、调度反馈、附件和失败动作沿用各自规则。
 
@@ -273,6 +273,6 @@ export SECRETARY_SUMMARY_RETRY_REQUEST_OUTPUT_TOKENS=16384
 - **普通维护与原文退出（[#147](https://github.com/ExplodeCode6324/Secretary/issues/147)）**。候选实现提供逐来源完整周期证明、分阶段恢复与显式 owner 修复。实施复核与真实模型验收状态见[本轮修复记录](fix/fix_20261211_issue147_maintenance_cycle.md)。
 - **双源召回与普通维护（[#144](https://github.com/ExplodeCode6324/Secretary/issues/144)）**已实现共享来源读取、词法检索和维护补充阅读。定向验收范围见[实施记录](fix/evidence/issue144-world-log-recall/implementation.md)。释义召回与更广的历史检索能力继续见 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 - **固定周期对齐（[#145](https://github.com/ExplodeCode6324/Secretary/issues/145)）**已接入正常 Core 入口，默认未配置周期。[同 ID 重开](fix/evidence/issue145-consciousness-alignment/merge-lifecycle.md)和[普通摘要保留范围和表述](fix/evidence/issue145-consciousness-alignment/merge-summary.md)分别记录 `93060fa` 和 `2980856` 工作包的定向离线复验。真实模型证据及各候选版本的验证边界见[实跑记录](fix/evidence/issue145-consciousness-alignment/merge-live.md)。
-- **其他边界**：无 PostgreSQL 或索引未追平时暂停新增原文退出；容量校验适配 `openai-completions` 与 `openai-responses`；`FIRED`/`CANCELLED` 唤醒历史尚未清理；向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
+- **其他边界**。无 PostgreSQL 或索引未追平时暂停新增普通退出与安全裁剪。超窗时仍可强裁。容量校验适配 `openai-completions` 与 `openai-responses`。`FIRED`/`CANCELLED` 唤醒历史尚未清理。向量检索与更广历史治理登记在 [#130](https://github.com/ExplodeCode6324/Secretary/issues/130)。
 
 容量、稳定请求、只读诊断与升级约束见[诊断合同](api/v1/diagnostics-contract.md)。
