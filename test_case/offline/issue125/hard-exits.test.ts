@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import {
+  fixtureDir,
+  openApp,
+  countStream,
+  textReply,
+} from "../issue147/helpers/regression-harness.ts";
+import { setEnv } from "../issue189/a/helpers.ts";
+import { journal, projections } from "../../online/issue125/report.ts";
+import { hardEvidence } from "../../online/issue125/hard-exits.ts";
+import { scanCrops } from "../../online/issue125/continuation.ts";
+import { index, model, result } from "./hard-cap-support.ts";
+import { ordinary } from "./hard-cap-ordinary.ts";
+
+type Row = Record<string, any>;
+function sample(
+  session: string,
+  sequence: number,
+  originals: Record<string, string>,
+) {
+  const messages = Object.values(originals).map((content) => ({
+    role: "user",
+    content,
+  }));
+  const ids = Object.keys(originals);
+  return {
+    q: {
+      session,
+      sequence,
+      call: { id: "m" + sequence },
+      body: JSON.stringify({ messages }),
+      index: { status: "ready", indexed_journal_sequence: sequence },
+    },
+    payload: { resident_input_ids: ids },
+    header: { inputPositions: ids.map((id, index) => ({ id, index })) },
+    body: { messages },
+    r: {},
+  };
+}
+
+test("P13 exit evidence vetoes hard then ordinary credit before deduplication while preserving a neighbor", async (t) => {
+  setEnv(t, { SECRETARY_MAIN_REQUEST_OUTPUT_TOKENS: "8192" });
+  const script = countStream({
+    main: (_c, n) => textReply(n === 1 ? "one" : "two" + "r".repeat(16800)),
+    summary: () => textReply("invalid"),
+  });
+  const dir = await fixtureDir("e13-mixed-");
+  const app = await openApp(dir + "/core", script.stream, {
+    ...model(),
+    contextWindow: 232000,
+  });
+  t.after(async () => {
+    try {
+      await app.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  index(app, "ready");
+  const { host, store } = app;
+  const a = "first " + "a".repeat(64000),
+    b = "second " + "b".repeat(17200);
+  const old = host.accept(a);
+  await host.drain();
+  const other = host.accept(b);
+  await host.drain();
+  assert.equal(host.session.state, "IDLE");
+  const from = sample(host.sessionID, store.sequence, {
+    [old.id]: a,
+    [other.id]: b,
+  });
+  await host.compact();
+  const hard = result(app);
+  assert.deepEqual(
+    hard.hard_inputs.map((h) => h.input_id),
+    [old.id],
+  );
+  assert.equal(hard.result, "REACHED");
+  const hardOnly = projections(journal(dir), [from], true, 128000, []);
+  assert.equal(hardOnly.crops?.length, 0);
+  assert.equal(hardOnly.exits.length, 0);
+  assert.equal(hardOnly.hardLimits?.length, 1);
+  script.script.summary = undefined;
+  await host.compact();
+  assert.equal(host.memoryStatus().state, "COMMITTED");
+  ordinary(app, 128000);
+  const j = journal(dir);
+  const to = sample(host.sessionID, store.sequence + 1, {});
+  const observations: Row[] = [];
+  const proof = projections(j, [from, to], true, 128000, observations);
+  assert.equal(proof.crops?.length, 1);
+  assert.deepEqual(
+    proof.exits.map((x) => x.id),
+    [other.id],
+  );
+  const excluded = observations.find((row) => row.id === old.id);
+  assert.equal(excluded?.status, "HARD_LIMIT");
+  assert.equal(excluded?.rawExit, true);
+  assert.equal(observations.find((row) => row.id === other.id)?.status, "EXIT");
+  assert(proof.hardLimits![0].frame < proof.cycles[0].frame);
+
+  // Another hard crop carries the prior ordinary receipt. Its new job must
+  // not mint an exit for a previously covered source without a prior Main.
+  const ref = j.changes("Consciousness").at(-1)!.input_projection_ref;
+  script.script.summary = () => textReply("invalid");
+  const third = host.accept("third " + "x".repeat(79000));
+  await host.drain();
+  const prior = sample(host.sessionID, store.sequence, {
+    [third.id]: "third " + "x".repeat(79000),
+  });
+  await host.compact();
+  const later = journal(dir);
+  const latest = later.changes("Consciousness").at(-1)!;
+  assert.equal(
+    later.events.filter((e) => e.event_type === "context.hard_limit").length,
+    2,
+  );
+  assert.deepEqual(latest.input_projection_ref, ref);
+  const calls = [prior, sample(host.sessionID, store.sequence + 1, {})];
+  const noPrior = projections(later, calls, true, 128000);
+  const last = noPrior.hardLimits!.at(-1)!;
+  assert.equal(last.frame, latest.frame);
+  assert.equal(last.inputs[0].input_id, third.id);
+  assert.deepEqual(scanCrops(later, calls, [last], []), []);
+  const duplicate = {
+    ...latest,
+    frame: last.frame + 2,
+    context_compaction: { job_id: "duplicate" },
+  };
+  later.history.push(duplicate);
+  const reused = scanCrops(
+    later,
+    calls,
+    [{ frame: duplicate.frame, job: "duplicate" }],
+    [],
+  );
+  assert.equal(reused[0].status, "REUSED");
+  assert.equal(noPrior.exits.length, 0);
+});
+
+test("P13 exit evidence retains a partial failure and rejects missing or inconsistent publication", async (t) => {
+  const script = countStream({
+    main: () => textReply("reply"),
+    summary: () => textReply("invalid"),
+  });
+  const dir = await fixtureDir("e13-partial-");
+  const app = await openApp(dir + "/core", script.stream, model());
+  t.after(async () => {
+    try {
+      await app.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  index(app, "ready");
+  const first = app.host.accept("old " + "h".repeat(50000));
+  await app.host.drain();
+  app.host.accept("current " + "c".repeat(43000));
+  await app.host.drain();
+  const j = journal(dir);
+  const [row] = hardEvidence(j);
+  assert.equal(row.result, "UNATTAINED");
+  assert.equal(row.inputs[0].input_id, first.id);
+  assert(row.job && row.after.estimated_tokens < row.before.estimated_tokens);
+  const frame = j.frames[row.frame - 1];
+  const event = frame.log_records.find((e) => e.event_id === row.event)!;
+  const data = j.get(event.payload);
+  for (const change of [
+    { hard_inputs: [] },
+    { hard_inputs: [...data.hard_inputs, ...data.hard_inputs] },
+    ...["message_event_id", "accepted_event_id", "body_hash", "input_id"].map(
+      (field) => ({ hard_inputs: [{ ...row.inputs[0], [field]: "other" }] }),
+    ),
+    { session_id: "other" },
+    { intent_event_id: "other" },
+    { indexed_sequence: 0 },
+    { job_id: "other" },
+    { journal_digest: "other" },
+  ]) {
+    const altered = app.store.put({ ...data, ...change });
+    const ref = event.payload;
+    const shadow = j.events.find((e) => e.event_id === event.event_id)!;
+    event.payload = shadow.payload = altered;
+    assert.throws(() => hardEvidence(j));
+    event.payload = shadow.payload = ref;
+  }
+  frame.log_records = frame.log_records.filter((e) => e.event_id !== row.event);
+  assert.throws(() => hardEvidence(j), /MISSING_CROP_AUDIT/);
+});

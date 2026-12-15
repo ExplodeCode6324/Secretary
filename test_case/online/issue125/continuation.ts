@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual as same } from "node:util";
 import { hash } from "../issue145/common.ts";
+import { hardEvidence, hardRemoved, type HardLimit } from "./hard-exits.ts";
 import { rawTransition } from "./cold.ts";
 import { plan, windowPolicy } from "./plan.ts";
 import type { journal } from "./report.ts";
@@ -28,10 +29,16 @@ export function scanCrops(
   main: Row[],
   crops: Row[],
   covered: Row[],
+  hard: HardLimit[] = j.events.some(
+    (e) => e.event_type === "context.hard_limit",
+  )
+    ? hardEvidence(j)
+    : [],
 ): Row[] {
   const states = j.changes("Consciousness");
   return crops.flatMap((crop): Row[] => {
     const { frame, job } = crop;
+    if (hard.some((h) => h.frame === frame)) return [];
     const cs = one(
       states.filter(
         (c) => c.frame === frame && c.context_compaction?.job_id === job,
@@ -96,8 +103,9 @@ export function scanCrops(
       const resident =
         to.payload.resident_input_ids?.includes(id) ||
         to.header.inputPositions.some((p: Row) => p.id === id);
-      const status =
-        from.q.session !== cs.session_id || to.q.session !== cs.session_id
+      const status = hardRemoved(hard, cs.session_id, id, to.q.sequence)
+        ? "HARD_LIMIT"
+        : from.q.session !== cs.session_id || to.q.session !== cs.session_id
           ? "UNBOUND"
           : !appeared
             ? "NO_ORIGINAL"
@@ -387,6 +395,9 @@ function reconstruct(v: Row, observations: Row[], turns: Row[]) {
       !from ||
       !to ||
       o.session !== restart.session ||
+      !Array.isArray(projection.hardLimits) ||
+      projection.hardLimits.some((h: HardLimit) => h.frame === o.frame) ||
+      hardRemoved(projection.hardLimits, o.session, o.id, to.seq) ||
       !sha(o.receipt) ||
       !sha(o.proof) ||
       o.appeared !== true ||

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { JournalTransaction } from "../../../src/pi_secretary/src/contracts.ts";
+import { hardEvidence } from "./hard-exits.ts";
 import { digest, hash, manifest, owned, read } from "../issue145/common.ts";
 import { toolCalls } from "../issue127/wire.ts";
 import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
@@ -14,6 +16,7 @@ import {
   priorIntegration,
   secondStage,
   readWindow,
+  fixedWindow,
   type Window,
   admitIntegration,
   isInventory,
@@ -75,6 +78,7 @@ export function journal(dir: string) {
     return data;
   };
   const get = (ref: Row) => JSON.parse(bytes(ref).toString());
+  const frames: (JournalTransaction & { digest: string })[] = [];
   const chain = ["0".repeat(64)],
     events: Row[] = [],
     history: Row[] = [];
@@ -88,6 +92,7 @@ export function journal(dir: string) {
     assert.equal(tx.sequence, chain.length);
     assert.equal(tx.previous_digest, chain.at(-1));
     chain.push(f.sha256);
+    frames.push({ ...tx, digest: f.sha256 });
     for (const e of tx.log_records) {
       assert.equal(e.sequence, events.length + 1);
       events.push({ ...e, frame: tx.sequence });
@@ -107,7 +112,7 @@ export function journal(dir: string) {
         .map((r) => [r.id, r]),
     ).values(),
   ];
-  return { get, bytes, events, history, chain, latest, changes };
+  return { get, bytes, events, history, chain, latest, changes, frames };
 }
 type Journal = ReturnType<typeof journal>;
 function cold(
@@ -398,7 +403,19 @@ export function projections(
         originals,
       };
     });
-  observations?.push(...scanCrops(j, main, crops, [...covered.values()]));
+  // Older profiles keep their original evidence format. The new reader uses
+  // the very same ordinary publication and veto for both exit listings.
+  const hard =
+    current &&
+    (window === fixedWindow ||
+      j.events.some((e) => e.event_type === "context.hard_limit"))
+      ? hardEvidence(j)
+      : undefined;
+  const scanned =
+    hard || observations
+      ? scanCrops(j, main, crops, [...covered.values()], hard ?? [])
+      : [];
+  observations?.push(...scanned);
   const exits: Row[] = [];
   for (const cs of j.changes("Consciousness")) {
     if (!cs.input_projection_ref) continue;
@@ -410,6 +427,15 @@ export function projections(
         if (
           x.proof !== ref.sha256 ||
           r.window_input_ids.includes(x.id) ||
+          (hard &&
+            !scanned.some(
+              (o) =>
+                o.frame === cs.frame &&
+                o.id === x.id &&
+                o.session === cs.session_id &&
+                o.proof === x.proof &&
+                o.status === "EXIT",
+            )) ||
           exits.some((e) => e.id === x.id)
         )
           continue;
@@ -473,6 +499,7 @@ export function projections(
     cycles,
     exits,
     ...(current ? { crops } : {}),
+    ...(hard ? { hardLimits: hard } : {}),
     actualBoundaries: distinct(
       exits.filter((e) => e.rawExit).map((e) => e.upper),
     ),
