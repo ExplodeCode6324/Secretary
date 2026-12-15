@@ -52,17 +52,36 @@ export function relativePath(
   noLinks(target);
   return target;
 }
+function unresolved(op: Operation) {
+  return op.state === "DISPATCHED" || op.state === "RESULT_UNKNOWN";
+}
+export function processPending(op: Operation) {
+  return (
+    ["shell.run", "program.run"].includes(op.action.action) &&
+    (op.process ? op.process.state !== "STOPPED" : unresolved(op))
+  );
+}
+// Read the indexed execution only. Settlement and cross-execution occupancy
+// have different rules: a stopped unknown still blocks its own execution.
+export function executionEffects(store: Store, eid: string) {
+  const operations = store.indexed<Operation>(
+    "Operation",
+    "scope.execution_id",
+    [eid],
+  );
+  const pending = operations.filter(unresolved);
+  const processes = operations.filter(processPending);
+  return {
+    operations,
+    pending,
+    processes,
+    blocked: pending.length > 0 || processes.length > 0,
+  };
+}
 export function processStopped(store: Store, eid: string) {
   return !store
     .indexed<Operation>("Operation", "scope.execution_id", [eid])
-    .some(
-      (o) =>
-        o.scope.execution_id === eid &&
-        ["shell.run", "program.run"].includes(o.action.action) &&
-        (o.process
-          ? o.process.state !== "STOPPED"
-          : ["RESULT_UNKNOWN", "DISPATCHED"].includes(o.state)),
-    );
+    .some(processPending);
 }
 export function occupies(store: Store, e: Execution) {
   return (

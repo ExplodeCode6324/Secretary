@@ -73,6 +73,8 @@ type NativeResult = {
 type LaunchError =
   | "PROCESS_SPAWN_FAILED"
   | "PROCESS_ERROR"
+  | "SHELL_GUIDANCE_ERROR"
+  | "SHELL_EXECUTION_READ_ERROR"
   | "PROCESS_NOT_READY"
   | "PROCESS_START_TIMEOUT"
   | "PROCESS_IDENTITY_MISMATCH"
@@ -433,10 +435,16 @@ export async function launchProcess(
   return {
     child,
     closed,
-    abort: () => fail("PROCESS_ERROR"),
+    abort: (reason: LaunchError = "PROCESS_ERROR") => fail(reason),
     start: () => {
       if (attempt.gate !== "READY" || attempt.attempted || done) return false;
-      attempt.shell?.check();
+      try {
+        attempt.shell?.check();
+      } catch (error) {
+        // A failed ownership/revision check cannot be retried at settlement.
+        fail("PROCESS_ERROR", error as Error);
+        throw error;
+      }
       const frame = JSON.stringify({ argv, sandbox }) + "\n";
       seal();
       // This is the sole command writer. Even a throwing or partial write

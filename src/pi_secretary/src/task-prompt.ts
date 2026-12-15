@@ -1,5 +1,6 @@
 import { proposalRfcQuery } from "./rfc-request.ts";
-import type { TaskProposal, Execution } from "./contracts.ts";
+import type { TaskProposal, Execution, Operation } from "./contracts.ts";
+import type { Store } from "./store.ts";
 import { materialSource } from "./acceptance-checks.ts";
 import { effectiveTaskMode } from "./task-mode.ts";
 
@@ -19,6 +20,53 @@ Host secretary.guidance.v1/dispatch guidance applies only to THIS execution. Pre
 
 ## Completion
 Assess every C1..Cn exactly once before calling submit_result. Mark each unmet requirement met=false, even when a known restriction prevented delivery. If any met=false, outcome MUST be FAILED. Complying with a restriction does not satisfy the blocked delivery requirement. Use met="MASTER_JUDGMENT" only for subjective criteria reserved for Master. Include evidence, limitations and a concise summary. Even on FAILED, register every completed, permitted deliverable using its workspace path and one matching artifact_descriptions entry with a specific explanation. Exclude intermediate or prohibited files. Assessments are executor claims. Only the verifier can establish an objective check. Frozen acceptance_checks are read-only expectations. For operation_stdout, run only permitted checks via normal bash authorization (exact command, timeout default 120 seconds); never repeat uncertain effects. Include pointers as applicable: registered artifact path, source material M-number with UTF-8 byte offsets [start,end), or this execution's operation_id. Never claim a derived or prior receipt as a current source. Text alone does not finish the task; stop after submission.`;
+
+// Private launch evidence and references stay in the journal/CAS. Use the
+// same public receipt in tool replay, recovery, and continuation materials.
+export function taskReceipt(store: Store, op: Operation) {
+  if (!op.receipt) return null;
+  const receipt = store.read<Record<string, unknown>>(op.receipt);
+  if (op.action.action !== "shell.run") return receipt;
+  const fields = [
+    "command",
+    "cwd",
+    "stdout",
+    "stderr",
+    "exit_code",
+    "signal",
+    "timed_out",
+    "truncated",
+    "error",
+    "not_started",
+    "guidance_deferred",
+    "outcome",
+    "note",
+    "resolved_by",
+    "resolved_at",
+  ];
+  return Object.fromEntries(
+    fields
+      .filter(
+        (key) =>
+          Object.hasOwn(receipt, key) &&
+          (receipt[key] === null ||
+            ["string", "number", "boolean"].includes(typeof receipt[key])),
+      )
+      .map((key) => [key, receipt[key]]),
+  );
+}
+
+export function taskOperation(store: Store, op: Operation) {
+  return {
+    id: op.id,
+    state: op.state,
+    action:
+      op.action.action === "shell.run"
+        ? { action: op.action.action, resource: op.action.resource }
+        : op.action,
+    receipt: taskReceipt(store, op),
+  };
+}
 
 export function executionPrompt(
   proposal: TaskProposal,

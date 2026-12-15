@@ -869,6 +869,18 @@ export class Authorization {
       !isDeepStrictEqual(input, this.store.get("Operation", input.id))
     )
       throw Error("STALE_SHELL_OPERATION");
+    // Do not spend a grant on a parent the live writer cannot own. dispatch
+    // also checks the operation epoch, attempt and cancellation atomically.
+    const parent = this.store.get<Execution>(
+      "Execution",
+      input.scope.execution_id,
+    );
+    if (
+      parent.owner_epoch !== this.store.epoch ||
+      parent.id !== input.scope.execution_id ||
+      parent.task_id !== input.scope.task_id
+    )
+      throw Error("STALE_SHELL_OPERATION");
     const dispatched = this.dispatch(input.id);
     const token = id();
     let expected = dispatched;

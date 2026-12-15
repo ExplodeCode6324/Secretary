@@ -126,6 +126,8 @@ export async function applyShell(
   let deferred: string[] = [];
   let cancelled = false;
   let timer: NodeJS.Timeout | undefined;
+  let beforeStart:
+    "SHELL_GUIDANCE_ERROR" | "SHELL_EXECUTION_READ_ERROR" | undefined;
   try {
     launched = await launchProcess(
       this.store,
@@ -156,15 +158,19 @@ export async function applyShell(
       timed_out = true;
       this.stopChild(child);
     }, params.timeout * 1000);
+    beforeStart = "SHELL_GUIDANCE_ERROR";
     deferred = guidanceFor(this.store)
       .obsolete(op)
       .map((g) => g.id);
+    beforeStart = "SHELL_EXECUTION_READ_ERROR";
     cancelled = this.store.get<Execution>("Execution", eid).cancel_requested;
+    beforeStart = undefined;
     if (deferred.length || cancelled) requestStop(child);
     else launched.start();
     result = await launched.closed;
   } catch (error) {
-    launched?.abort();
+    // Preserve the failing step without publishing raw host errors.
+    launched?.abort(beforeStart);
     if (!attempt.error) throw error; // No durable launch revision to settle.
   } finally {
     clearTimeout(timer);
@@ -248,15 +254,21 @@ export async function applyShell(
       }),
     ]);
   }
-  if (unknown) {
+  if (unknown || !stopped) {
     this.setState(
       eid,
       "RESULT_UNKNOWN",
       {},
       {
-        summary:
-          "Shell interrupted; effects require verification, do not retry",
-        detail: settled.receipt!,
+        summary: unknown
+          ? "Shell interrupted; effects require verification, do not retry"
+          : "Shell process stop unconfirmed; inspect the process group before continuing",
+        detail: this.store.put({
+          operation_id: settled.id,
+          effect: settled.effect,
+          stopped,
+          ...(notStarted || unknown ? { error: failure } : {}),
+        }),
       },
     );
   }
