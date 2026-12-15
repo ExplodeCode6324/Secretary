@@ -134,7 +134,7 @@ function toolMessages(app: App) {
     .filter((m) => m.role === "toolResult");
 }
 
-function noPrivateEvidence(app: App) {
+function noPrivateEvidence(app: App, injected?: string) {
   const { store } = app;
   const modelInputs = [
     ...store.events("agent.dispatch_prompt").map((e) => store.read(e.payload)),
@@ -144,6 +144,7 @@ function noPrivateEvidence(app: App) {
     ...toolMessages(app),
   ];
   const text = JSON.stringify(modelInputs);
+  if (injected) assert(!text.includes(injected));
   assert.doesNotMatch(
     text,
     /launch_ref|cleanup_errors|child_pid|wrapper_exit_code|process_revision/,
@@ -662,6 +663,25 @@ test("Reentering run leaves a RUNNING Task with a DISPATCHED shell untouched", a
   assert.equal(app.store.events("operation.result").length, 1);
   assert.equal(ops(app)[0].process?.state, "STOPPED");
   assert.equal(fs.readFileSync(file, "utf8"), "x");
+  const [op] = ops(app);
+  assert.equal(op.state, "RESULT_UNKNOWN");
+  assert.equal(first(app).cancel_requested, true);
+  assert.equal(first(app).state, "RESULT_UNKNOWN");
+  assert.deepEqual(first(app).unknown_operation_ids, [op.id]);
+  // The marker exists before cancellation. Only an explicit resolution
+  // of this stopped fixture can settle the interrupted command.
+  const api = new ApplicationService(app);
+  api.command(api.principal, "operations/" + op.id + "/resolve", {
+    request_id: id(),
+    expected_revision: String(op.revision),
+    outcome: "PARTIAL",
+    note: "Fixture marker written once before interruption",
+  });
+  assert.equal(first(app).state, "CANCELLED");
+  assert.deepEqual(first(app).unknown_operation_ids, []);
+  assert.equal(ops(app)[0].effect, "PARTIAL");
+  assert.equal(app.store.events("operation.dispatched").length, 1);
+  assert.equal(app.store.events("operation.result").length, 1);
 });
 
 for (const cause of ["timeout", "truncated", "cancel"]) {
@@ -760,17 +780,18 @@ for (const cause of ["guidance", "execution-read"]) {
     "An exception after ready retains the failing step: " + cause,
     async (t) => {
       const { app, e, root } = await approved(t);
+      const injected = "private-" + id();
       const g = guidanceFor(app.store);
       const obsolete = g.obsolete.bind(g);
       t.mock.method(g, "obsolete", (op: Operation) => {
         const notices = obsolete(op);
         if (ops(app)[0].process?.state === "RUNNING") {
-          if (cause === "guidance") throw Error("private guidance error");
+          if (cause === "guidance") throw Error(injected + " guidance error");
           t.mock.method(
             app.store,
             "get",
             () => {
-              throw Error("private store error");
+              throw Error(injected + " store error");
             },
             { times: 1 },
           );
@@ -794,9 +815,15 @@ for (const cause of ["guidance", "execution-read"]) {
       assert.equal(first(app).state, "RESULT_UNKNOWN");
       assert(!fs.existsSync(path.join(root, "marker")));
       assert.equal(app.store.events("operation.result").length, 1);
-      assert(!JSON.stringify(receipt).includes("private"));
+      // A legitimate cwd can contain 'private' on macOS. Bind the path
+      // exactly and check the injected marker across the whole receipt.
+      const { cwd, ...details } = receipt;
+      assert.equal(cwd, root);
+      const launch = app.store.read(receipt.launch_ref);
+      assert(!JSON.stringify([receipt, launch]).includes(injected));
+      assert(!JSON.stringify([details, launch]).includes("private"));
       await tick(app, Date.now() + 10000);
-      noPrivateEvidence(app);
+      noPrivateEvidence(app, injected);
     },
   );
 }
