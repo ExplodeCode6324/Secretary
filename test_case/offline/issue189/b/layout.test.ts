@@ -4,6 +4,7 @@ import { scenario } from "../../issue21/helpers.ts";
 import {
   workingMemoryMessage,
   projectContext,
+  projectCropCandidate,
   buildCompaction,
   WORKING_MEMORY_PREFIX,
   advanceMemory,
@@ -190,26 +191,17 @@ test("crop, exact-prefix replay and protected tool boundary use the same frozen 
         header,
         ...tail,
       ]);
-      const crop = {
-        ...cs,
-        context_compaction: {
-          job_id: id(),
-          source_ref: store.put(candidate.source),
-          messages_ref: store.put(candidate.replacement),
-          source_end_sequence: cs.covered_event_sequence!,
-        },
-      };
       assert.deepEqual(
-        projectContext({ ...args, consciousness: crop }),
+        projectCropCandidate(args, candidate),
         candidate.projected,
       );
       const drift = structuredClone(messages);
       drift[0].timestamp++;
-      const kept = projectContext({
-        ...args,
-        messages: drift,
-        consciousness: crop,
-      });
+      assert.throws(
+        () => projectCropCandidate({ ...args, messages: drift }, candidate),
+        /CONTEXT_CROP_PROOF_MISMATCH/,
+      );
+      const kept = projectContext({ ...args, messages: drift });
       assert.equal(kept.length, messages.length + 1);
       assert.deepEqual(kept.slice(-tail.length - 1), [header, ...tail]);
       assert.throws(

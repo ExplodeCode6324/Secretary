@@ -3,7 +3,7 @@ import test from "node:test";
 import { requestBudget } from "../../../../src/pi_secretary/src/budget.ts";
 import {
   buildCompaction,
-  projectContext,
+  projectCropCandidate,
   workingMemoryMessage,
 } from "../../../../src/pi_secretary/src/context-projection.ts";
 import type { Consciousness } from "../../../../src/pi_secretary/src/contracts.ts";
@@ -11,7 +11,6 @@ import {
   fixtureModel,
   replyStream,
 } from "../../../../src/pi_secretary/src/model.ts";
-import { id } from "../../../../src/pi_secretary/src/store.ts";
 import {
   countStream,
   textReply,
@@ -66,22 +65,16 @@ test("crop estimate matches exact replay after a covered Input exits before a pr
       assert(candidate?.inputProjectionRef);
       assert(!JSON.stringify(candidate.projected).includes(marker));
       assert.deepEqual(candidate.projected.slice(-3), [header, ...group]);
-      const replay = projectContext({
-        store,
-        sessionID: host.sessionID,
-        messages,
-        layout: { header, protectedFromIndex: history.length },
-        consciousness: {
-          ...cs,
-          input_projection_ref: candidate.inputProjectionRef,
-          context_compaction: {
-            job_id: id(),
-            source_ref: store.put(candidate.source),
-            messages_ref: store.put(candidate.replacement),
-            source_end_sequence: cs.covered_event_sequence!,
-          },
+      const replay = projectCropCandidate(
+        {
+          store,
+          sessionID: host.sessionID,
+          messages,
+          layout: { header, protectedFromIndex: history.length },
+          consciousness: cs,
         },
-      });
+        candidate,
+      );
       assert.deepEqual(replay, candidate.projected);
       assert.deepEqual(
         requestBudget(fixtureModel, replay),

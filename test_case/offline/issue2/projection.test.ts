@@ -12,6 +12,7 @@ import {
   now,
   revise,
 } from "../../../src/pi_secretary/src/store.ts";
+import { stableID } from "../../../src/pi_secretary/src/execution-utils.ts";
 import { saveContext } from "../../../src/pi_secretary/src/context.ts";
 import {
   WORKING_MEMORY_PREFIX,
@@ -19,6 +20,7 @@ import {
   workingMemoryMessage,
   buildCompaction,
   projectContext,
+  projectCropCandidate,
 } from "../../../src/pi_secretary/src/context-projection.ts";
 import {
   budgetConfig,
@@ -232,7 +234,7 @@ function seedSession(store: Store, sessionID: string) {
     active_loop_id: null,
     claimed_input_ids: [],
     last_context_id: null,
-    consciousness_id: id(),
+    consciousness_id: stableID("fixture:" + sessionID),
     last_journal_seq: 0,
     recovery_error: null,
   };
@@ -290,7 +292,7 @@ function consciousness(
   return {
     schema_version: 1,
     record_type: "Consciousness",
-    id: id(),
+    id: stableID("fixture:" + sessionID),
     revision: 1,
     updated_at: now(),
     session_id: sessionID,
@@ -317,7 +319,7 @@ async function withStore(
   }
 }
 
-test("projectContext applies an existing crop mapping only on an exact prefix", async () => {
+test("projectCropCandidate accepts only an exact prefix and grants no publication authority", async () => {
   await withStore(async (store, sessionID) => {
     const sys = systemMessage("base prompt");
     const u1 = userMessage("first turn");
@@ -328,39 +330,43 @@ test("projectContext applies an existing crop mapping only on an exact prefix", 
     const snapshot = structuredClone(messages);
     const source = [sys, u1, r1];
     const replacement = [sys, u1];
-    const cs = consciousness(sessionID, {
-      context_compaction: {
-        job_id: id(),
-        source_ref: store.put(source),
-        messages_ref: store.put(replacement),
-        source_end_sequence: 1,
-      },
-    });
-    const out = projectContext({
-      store,
-      sessionID,
-      consciousness: cs,
-      messages,
-    });
-    assert.deepEqual(out, [sys, u1, u2, r2, workingMemoryMessage(cs, store)]);
-    // Repeated projection is stable.
-    assert.deepEqual(
-      projectContext({ store, sessionID, consciousness: cs, messages }),
-      out,
-    );
-    // The complete checkpoint is never modified.
+    const cs = consciousness(sessionID);
+    const args = { store, sessionID, consciousness: cs, messages };
+    const candidate = {
+      source,
+      replacement,
+      projected: [],
+      targetReached: true,
+    };
+    const out = projectCropCandidate(args, candidate);
+    assert.deepEqual(out, [sys, u1, workingMemoryMessage(cs, store), u2, r2]);
+    assert.deepEqual(projectCropCandidate(args, candidate), out);
     assert.deepEqual(messages, snapshot);
-    // A different prefix never guesses a crop.
     const changed = structuredClone(messages);
     changed[1] = userMessage("first turn changed");
-    assert.deepEqual(
-      projectContext({
-        store,
-        sessionID,
-        consciousness: cs,
-        messages: changed,
-      }),
-      [...changed, workingMemoryMessage(cs, store)],
+    assert.throws(
+      () => projectCropCandidate({ ...args, messages: changed }, candidate),
+      /CONTEXT_CROP_PROOF_MISMATCH/,
+    );
+    assert.deepEqual(projectContext({ ...args, messages: changed }), [
+      ...changed,
+      workingMemoryMessage(cs, store),
+    ]);
+    assert.throws(
+      () =>
+        projectContext({
+          ...args,
+          consciousness: {
+            ...cs,
+            context_compaction: {
+              job_id: id(),
+              source_ref: store.put(source),
+              messages_ref: store.put(replacement),
+              source_end_sequence: 1,
+            },
+          },
+        }),
+      /CONTEXT_CROP_PROOF_MISMATCH/,
     );
   });
 });
@@ -682,27 +688,21 @@ test("buildCompaction keeps the least aggressive cut within target and preserves
     assert.ok(!hasMarker(result.projected, "ASSISTANT_R1"));
     assert.ok(hasMarker(result.projected, "ASSISTANT_R4"));
     assert.deepEqual(messages, snapshot, "complete checkpoint unchanged");
-    // Persisting the mapping reproduces exactly the projected view.
-    const cs2 = {
-      ...cs,
-      context_compaction: {
-        job_id: id(),
-        source_ref: store.put(result.source),
-        messages_ref: store.put(result.replacement),
-        source_end_sequence: 0,
-      },
-    };
+    // Compare the unpublished candidate against the same complete checkpoint.
     assert.deepEqual(
-      projectContext({
-        store,
-        sessionID,
-        consciousness: cs2,
-        messages,
-        layout: {
-          header: workingMemoryMessage(cs2, store),
-          protectedFromIndex: 7,
+      projectCropCandidate(
+        {
+          store,
+          sessionID,
+          consciousness: cs,
+          messages,
+          layout: {
+            header: workingMemoryMessage(cs, store),
+            protectedFromIndex: 7,
+          },
         },
-      }),
+        result,
+      ),
       result.projected,
     );
   });
@@ -955,9 +955,19 @@ test("buildCompaction re-compacts an evolved checkpoint while keeping the newest
     const cs = consciousness(sessionID, {
       memory_source_ref: store.put([]),
       covered_event_sequence: 0,
-      context_compaction: oldMapping,
     });
-    // The stale mapping must not apply; the raw view still contains R3.
+    // An unbound mapping cannot authorize dropping a mismatched prefix.
+    assert.throws(
+      () =>
+        projectContext({
+          store,
+          sessionID,
+          consciousness: { ...cs, context_compaction: oldMapping },
+          messages,
+        }),
+      /CONTEXT_CROP_PROOF_MISMATCH/,
+    );
+    // The unmodified checkpoint still contains R3.
     const before = projectContext({
       store,
       sessionID,
@@ -988,27 +998,21 @@ test("buildCompaction re-compacts an evolved checkpoint while keeping the newest
       "turn five",
     ])
       assert.equal(countText(result.projected, text), 1);
-    // The superseding mapping reproduces the projected view exactly.
-    const cs2 = {
-      ...cs,
-      context_compaction: {
-        job_id: id(),
-        source_ref: store.put(result.source),
-        messages_ref: store.put(result.replacement),
-        source_end_sequence: 0,
-      },
-    };
+    // Compare the unpublished candidate against the same complete checkpoint.
     assert.deepEqual(
-      projectContext({
-        store,
-        sessionID,
-        consciousness: cs2,
-        messages,
-        layout: {
-          header: workingMemoryMessage(cs2, store),
-          protectedFromIndex: 7,
+      projectCropCandidate(
+        {
+          store,
+          sessionID,
+          consciousness: cs,
+          messages,
+          layout: {
+            header: workingMemoryMessage(cs, store),
+            protectedFromIndex: 7,
+          },
         },
-      }),
+        result,
+      ),
       result.projected,
     );
   });
