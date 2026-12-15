@@ -868,16 +868,14 @@ test("P13 projection proves unattributed history, whole parallel calls and a leg
           stopReason: "toolUse",
           timestamp: 3,
         },
-        ...calls
-          .toReversed()
-          .map(({ id }) => ({
-            role: "toolResult",
-            toolName: "memory_search",
-            toolCallId: id,
-            content: [{ type: "text", text: id }],
-            isError: false,
-            timestamp: 4,
-          })),
+        ...calls.toReversed().map(({ id }) => ({
+          role: "toolResult",
+          toolName: "memory_search",
+          toolCallId: id,
+          content: [{ type: "text", text: id }],
+          isError: false,
+          timestamp: 4,
+        })),
         {
           role: "assistant",
           content: [{ type: "text", text: "reply" }],
