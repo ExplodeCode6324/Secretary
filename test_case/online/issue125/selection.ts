@@ -1,9 +1,12 @@
 // The stopped reader verifies the private receipt and its scope. Benchmark
-// verifies the source bundles, both stopped domains and the single escalation.
+// verifies the source bundles, both stopped domains and any stock exclusion.
 import assert from "node:assert/strict";
 import { digest } from "../issue145/common.ts";
 import {
   workPolicy,
+  windowPolicy,
+  announced,
+  execution,
   branch,
   campaign,
   workload,
@@ -55,10 +58,21 @@ export function candidates(expansion: Expansion | null) {
   assert(w > firstWindow && w <= limit, "W_EXPANSION_BOUND");
   return [firstWindow, w];
 }
-export function checkCandidates(record: Row) {
+// Pure P4 sizing, never used by a D9 execution or receipt.
+export function checkP4Candidates(record: Row) {
   const order = candidates(record.expansion);
   assert.deepEqual(record.candidates, order, "W_CANDIDATE_ORDER");
   assert.equal(record.window, order.at(-1), "W_MINIMUM_WINDOW");
+}
+export function checkCandidates(record: Row) {
+  assert.equal(record.windowPolicy, windowPolicy, "W_WINDOW_POLICY");
+  assert.equal(record.expansion, null, "W_EXPANSION_DISABLED");
+  assert.deepEqual(
+    record.candidates,
+    execution.candidates,
+    "W_CANDIDATE_ORDER",
+  );
+  assert.equal(record.window, execution.window, "W_FIXED_WINDOW");
 }
 // Match formalDigest with keys in canonical order. Additional opportunities
 // or altered deadlines require a new workload and a new decision.
@@ -109,6 +123,7 @@ function validate(record: Row, head: string, historical: boolean) {
           "candidates",
           "expansion",
           "workPolicy",
+          "windowPolicy",
         ]),
   ]);
   assert.equal(
@@ -175,7 +190,9 @@ function validate(record: Row, head: string, historical: boolean) {
     ? fallback
       ? priorWindows
       : priorWindows.slice(0, priorWindows.indexOf(window))
-    : record.candidates.slice(0, fallback ? undefined : -1);
+    : fallback
+      ? [window]
+      : [];
   assert(
     Array.isArray(record.excluded) && record.excluded.length === prior.length,
     "W_ORIGINAL_ORDER",
@@ -185,23 +202,8 @@ function validate(record: Row, head: string, historical: boolean) {
     assert.equal(row.window, prior[i], "W_ORIGINAL_ORDER");
     assert.match(row.evidence, sha);
     assert(typeof row.reason === "string" && row.reason.trim(), "W_REASON");
-    if (!historical) {
-      if (row.window === window) {
-        assert.equal(row.reason, "FORMAL_CAP_UNKNOWN", "W_STOCK_CAP");
-        assert.notEqual(
-          row.evidence,
-          record.expansion?.evidence,
-          "W_DUPLICATE_EXCLUSION",
-        );
-      } else {
-        assert.equal(row.reason, record.expansion.reason, "W_EXPANSION_REASON");
-        assert.equal(
-          row.evidence,
-          record.expansion.evidence,
-          "W_EXPANSION_EVIDENCE",
-        );
-      }
-    }
+    if (!historical)
+      assert.equal(row.reason, "FORMAL_CAP_UNKNOWN", "W_STOCK_CAP");
   }
   fields(record.coreCapacity, ["label", "closed"]);
   assert.match(record.coreCapacity.label, id);
@@ -210,6 +212,7 @@ function validate(record: Row, head: string, historical: boolean) {
 }
 
 export function checkCapacity(record: Row, result: Row) {
+  checkCandidates(record);
   assert(
     result.status === "FIXTURE_ONLY" &&
       result.live === false &&
@@ -218,23 +221,26 @@ export function checkCapacity(record: Row, result: Row) {
       result.head === record.core &&
       result.window === record.window &&
       result.configuration === record.configuration &&
-      result.projection.actualBoundaries.length >= 2 &&
+      new Set(result.projection.actualBoundaries).size >= 2 &&
       result.starts.length >= 2 &&
       !result.gap.length &&
       result.pressure?.peak?.headroom > 0 &&
       result.pressure.blocked.every(
-        (b: Row) => b.recovered === true && b.successor && b.crops?.length,
-      ),
+        (b: Row) =>
+          b.recovered === true &&
+          b.successor &&
+          b.crops?.length &&
+          result.pressure.requests.filter((q: Row) => q.id === b.successor)
+            .length === 1,
+      ) &&
+      new Set(result.pressure.blocked.map((b: Row) => b.successor)).size ===
+        result.pressure.blocked.length,
     "W_CORE_CAPACITY",
   );
-  assert.equal(result.workPolicy, workPolicy, "W_COLD_POLICY");
-  assert.deepEqual(
-    result.expansion,
-    record.expansion ?? null,
-    "W_COLD_EVIDENCE",
-  );
+  checkHeader(result);
+  assert.equal(result.announced, announced, "W_ANNOUNCEMENT");
 }
-export function checkSnapshot(snapshot: Row) {
+function checkHeader(snapshot: Row) {
   assert.equal(snapshot.profile, integration, "OLD_FREEZE");
   assert.equal(snapshot.branch, branch, "W_BRANCH");
   assert.equal(snapshot.campaign, campaign);
@@ -247,6 +253,11 @@ export function checkSnapshot(snapshot: Row) {
     "W_CONFIG_DRIFT",
   );
   checkCandidates(snapshot);
+}
+export function checkSnapshot(snapshot: Row) {
+  checkHeader(snapshot);
+  assert.equal(snapshot.transport?.announced, announced, "W_ANNOUNCEMENT");
+  assert.equal(snapshot.transport.id, model.id, "W_MODEL");
 }
 export function checkApproval(
   snapshot: Row,

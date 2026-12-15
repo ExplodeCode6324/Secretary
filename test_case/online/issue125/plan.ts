@@ -333,15 +333,25 @@ export const isInventory = (scenario: string) =>
 export const priorIntegration = "issue125-integration-v2";
 export const priorWindows = [100000, 64000, 32768];
 export const integration = "issue125-integration-v3";
-export const branch = "codex/benchmark8-p8-operations";
+export const branch = "codex/benchmark8-p9-window";
 export const campaign = "issue8-private-pair-v2";
 export const workload = "issue8-private-window-v4";
 export const opportunityPolicy = "issue8-native-recovery-v1";
+// The CLI and the stopped reader bind the same named policy. No external
+// file, missing receipt field or historical expansion can select a window.
+export const fixedWindow = 200000;
+export const windowPolicy = "issue8-fixed-200000-v1";
+export const announced = "DeepSeek V4.1 Flash 1214";
+export const execution = Object.freeze({
+  windowPolicy,
+  window: fixedWindow,
+  candidates: Object.freeze([fixedWindow]),
+  expansion: null,
+});
 export const firstWindow = 128000;
 export type Window = number;
 
-// Structural range for P4 matrices. A larger candidate is not executable
-// without checkCandidates and its pinned healthy-path evidence.
+// Preserve the P4 structural range for offline comparisons only.
 
 export function asWindow(n: unknown): Window {
   assert(
@@ -425,6 +435,7 @@ function configuration(window: Window, profile: string) {
           workload,
           opportunityPolicy,
           workPolicy,
+          ...(window === fixedWindow ? { windowPolicy, announced } : {}),
           prokbotThreshold: Math.floor((68 * window) / 100),
         }
       : {}),

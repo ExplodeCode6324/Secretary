@@ -8,6 +8,7 @@ import { toolCalls } from "../issue127/wire.ts";
 import { audit, verifyThinking, parse, serviceMetadata } from "./wire.ts";
 import {
   endpoint,
+  campaign,
   integration,
   readMatrix,
   priorIntegration,
@@ -582,7 +583,7 @@ export function report(dir: string, sha: string) {
   assert.equal(snapshot.answerHash, digest(expected));
   const p4 = snapshot.profile === integration;
   const second = secondStage(snapshot.profile);
-  if (p4) checkSnapshot(snapshot);
+  if (p4 || snapshot.campaign === campaign) checkSnapshot(snapshot);
   const current = snapshot.profile === profile || second;
   assert(current || snapshot.profile === undefined, "UNKNOWN_PROFILE");
   const window = second
@@ -622,6 +623,8 @@ export function report(dir: string, sha: string) {
     ...(p4
       ? {
           branch: snapshot.branch,
+          windowPolicy: snapshot.windowPolicy,
+          announced: snapshot.transport.announced,
           candidates: snapshot.candidates,
           expansion: snapshot.expansion,
           opportunityPolicy: snapshot.opportunityPolicy,

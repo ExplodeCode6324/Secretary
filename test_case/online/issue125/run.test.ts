@@ -25,7 +25,15 @@ import { resumable } from "./recovery.ts";
 import { guard } from "../issue127/control.ts";
 import { rulesOf, questions } from "../issue127/oracle.ts";
 import { proposal } from "../../offline/issue127/d/samples.ts";
-import { model, endpoint, scenarios, plan, oracle, config } from "./plan.ts";
+import {
+  model,
+  endpoint,
+  scenarios,
+  plan,
+  oracle,
+  config,
+  execution,
+} from "./plan.ts";
 import { consume, freeze } from "./control.ts";
 
 function privateFolder(t: import("node:test").TestContext) {
@@ -143,12 +151,12 @@ test("all trajectories and independent keys are stable, protected cold details e
 });
 test("one-shot simulated freeze, unknown token, accelerated or crash live modes rejected", (t) => {
   const dir = privateFolder(t);
-  const token = freeze(dir, "cut", false);
+  const token = freeze(dir, "cut", false, execution);
   assert.throws(() => consume(dir, hash("other")), /FREEZE_MISMATCH/);
   consume(dir, token);
   assert.throws(() => consume(dir, token), /RUN_ALREADY_RESERVED/);
-  assert.throws(() => freeze(dir, "cut", true));
-  assert.throws(() => freeze(dir, "cold", true, {}, true));
+  assert.throws(() => freeze(dir, "cut", true, execution));
+  assert.throws(() => freeze(dir, "cold", true, execution, {}, true));
 });
 
 test("strict write is exact and local notification cannot target an external channel", () => {
@@ -315,91 +323,96 @@ test("F2 adapter disables thinking only on alignment and leaves F1 receipts read
   }
 });
 
-test("P4 Pi adapter emits seven exact disabled-thinking tiers with real request hooks, no provider", async (t) => {
-  const { matrix, firstWindow } = await import("./plan.ts");
-  const { generation, observation } = await import("./generation.ts");
-  const { Type } = await import("@earendil-works/pi-ai");
-  const old = process.env,
-    config = matrix(firstWindow);
-  t.after(() => {
-    process.env = old;
-  });
-  process.env = { ...old, ...config.env };
-  let checked = 0;
-  for (const role of Object.keys(
-    config.roles,
-  ) as (keyof typeof config.roles)[]) {
-    const adapter = roleModel(
-      model,
-      "fixture",
-      role === "task" ? "task" : "main",
-    );
-    for (const tier of ["initial", "retry"] as const) {
-      const tokens = config.roles[role][tier];
-      if (!tokens) continue;
-      const tools = ["task", "main"].includes(role)
-        ? [
-            {
-              name: "read",
-              description: "fixture",
-              parameters: Type.Object({}),
-            },
-          ]
-        : [];
-      const ctx = normalizeContext({
-        messages: [{ role: "user", content: "ok", timestamp: 1 }],
-        tools,
-      });
-      const budget = requestBudget(model, ctx.messages, { role, tier, tools });
-      streamBudgets.set(ctx, budget);
-      streamHooks.set(ctx, { capture() {} });
-      const bodies: Record<string, any>[] = [];
-      const stream = await adapter.stream(model, ctx, {
-        sessionId: "fixture",
-        onPayload: (body, actual) => {
-          assertFinalPayload(actual, body, budget, ctx);
-          streamHooks.get(ctx)!.payloadHash = digest(body);
-        },
-        fetch: async (url, init) => {
-          assert.equal(String(url), endpoint);
-          bodies.push(JSON.parse(String(init?.body)));
-          return new Response(wire(envelope()), {
-            headers: { "content-type": "text/event-stream" },
-          });
-        },
-      });
-      assert.equal((await stream.result()).stopReason, "stop");
-      assert.equal(bodies.length, 1);
-      verifyThinking(role, bodies[0], true, true);
-      generation(role, bodies[0], budget, firstWindow);
-      assert.equal(bodies[0].max_tokens, tokens);
-      checked++;
+for (const window of [128000, 200000])
+  test(`Pi adapter emits seven exact disabled-thinking tiers at ${window} with real request hooks, no provider`, async (t) => {
+    const { matrix } = await import("./plan.ts");
+    const { generation, observation } = await import("./generation.ts");
+    const { Type } = await import("@earendil-works/pi-ai");
+    const old = process.env,
+      config = matrix(window);
+    t.after(() => {
+      process.env = old;
+    });
+    process.env = { ...old, ...config.env };
+    let checked = 0;
+    for (const role of Object.keys(
+      config.roles,
+    ) as (keyof typeof config.roles)[]) {
+      const adapter = roleModel(
+        model,
+        "fixture",
+        role === "task" ? "task" : "main",
+      );
+      for (const tier of ["initial", "retry"] as const) {
+        const tokens = config.roles[role][tier];
+        if (!tokens) continue;
+        const tools = ["task", "main"].includes(role)
+          ? [
+              {
+                name: "read",
+                description: "fixture",
+                parameters: Type.Object({}),
+              },
+            ]
+          : [];
+        const ctx = normalizeContext({
+          messages: [{ role: "user", content: "ok", timestamp: 1 }],
+          tools,
+        });
+        const budget = requestBudget(model, ctx.messages, {
+          role,
+          tier,
+          tools,
+        });
+        streamBudgets.set(ctx, budget);
+        streamHooks.set(ctx, { capture() {} });
+        const bodies: Record<string, any>[] = [];
+        const stream = await adapter.stream(model, ctx, {
+          sessionId: "fixture",
+          onPayload: (body, actual) => {
+            assertFinalPayload(actual, body, budget, ctx);
+            streamHooks.get(ctx)!.payloadHash = digest(body);
+          },
+          fetch: async (url, init) => {
+            assert.equal(String(url), endpoint);
+            bodies.push(JSON.parse(String(init?.body)));
+            return new Response(wire(envelope()), {
+              headers: { "content-type": "text/event-stream" },
+            });
+          },
+        });
+        assert.equal((await stream.result()).stopReason, "stop");
+        assert.equal(bodies.length, 1);
+        verifyThinking(role, bodies[0], true, true);
+        generation(role, bodies[0], budget, window);
+        assert.equal(bodies[0].max_tokens, tokens);
+        checked++;
+      }
     }
-  }
-  assert.equal(checked, 7);
-  const response = wire(envelope());
-  assert.equal(observation(response, true).counts.reasoning, null);
-  for (const key of ["reasoning", "reasoning_text", "reasoning_content"])
+    assert.equal(checked, 7);
+    const response = wire(envelope());
+    assert.equal(observation(response, true).counts.reasoning, null);
+    for (const key of ["reasoning", "reasoning_text", "reasoning_content"])
+      assert.throws(
+        () =>
+          observation(
+            response.replace(
+              '"reasoning_content":null',
+              JSON.stringify(key) + ':"reason"',
+            ),
+            true,
+          ),
+        /UNEXPECTED_REASONING_CONTENT/,
+      );
     assert.throws(
       () =>
         observation(
           response.replace(
-            '"reasoning_content":null',
-            JSON.stringify(key) + ':"reason"',
+            '"completion_tokens":1',
+            '"completion_tokens":1,"completion_tokens_details":{"reasoning_tokens":1}',
           ),
           true,
         ),
-      /UNEXPECTED_REASONING_CONTENT/,
+      /UNEXPECTED_REASONING_USAGE/,
     );
-  assert.throws(
-    () =>
-      observation(
-        response.replace(
-          '"completion_tokens":1',
-          '"completion_tokens":1,"completion_tokens_details":{"reasoning_tokens":1}',
-        ),
-        true,
-      ),
-    /UNEXPECTED_REASONING_USAGE/,
-  );
-});
+  });
