@@ -20,3 +20,15 @@ Master 批准扩大共同窗口，仅按比例增加模拟清册无关行。本�
 ## 计划复核
 
 独立 agy R1 对英文方案和代码节选给出 PASS_PENDING_CI。完整双语一致性、准确实现和 CI 仍待核。采纳全部非阻塞意见。仅扩现行模拟 cold，未触发或缺见证即停，B 的源和收据绑定延至 S 验收后。
+
+## S 实施与局部证据
+
+- 计划 `b9d45a5`，初版窗口 `e5b90f8`。固定策略绑定新窗口并保持公布身份。矩阵摘要 `fddf14d50b0faa0fa85537ff969686889c0d8d5962209dccbed99d717f4e1337`，模拟脚本摘要 `98a5bff6497b2622893a14d76b09076367741059b76a01716f91a27fa1e86575`。清册 JSON 字符串依次 30976、31122、31172、31117 字节，共 1320 条唯一记录。所有原脚本和答案合计摘要仍为 `b0a6298c85a6e3a26fc947da8233226b2602e0ff87ea0a5e0940a96d077f80fd`。
+- 工具静态估算先缺投影帧列表，再缺显式流函数，补空表和调用即抛错的本地替身后得到上述数值。一次非唯一编辑锚点在写入前停止。首轮 13/14，双禁状态先报 TARGET_DISABLED，未到 W_EXPIRED。测试核实禁用优先，启用时仍保留原过期断言，双禁复测 14/14。另加合成停域报告检查，历史夹具沿用新 330 行时首次失败，恢复原 220 行并拒绝混用。
+- 独立复核要求修订。`aa3221b` 校验每个裁剪作业同帧唯一审计与事件索引，覆盖删除唯一事件的情况。现行两处退出核验都自行重建证明，不接收调用者传入的移除清单。历史报告维持原有字段并拒绝硬裁剪事件。`f505302` 在轮次和续作绑定中透传窗口及实发标记，100000 和 200000 合成读回保留 220 行摘要且不获新准入。历史 200000 冻结仍由对应原版读取。
+- 补充复核已确认既有逐帧遍历覆盖历史校验。Settings 清空映射时仍可能夹带硬裁剪结果，独立合成副本首次复现未拒绝。`feedc21` 拒绝同帧夹带，未改动的回放通过。无重复验算，无门槛变更。
+- 在 `feedc21bb4776cf68e53b49eb94b21837ebf9dc6` 合并局部离线子集 18/18，九个改动文件的 TypeScript 语法和语义检查、Prettier 与差异检查通过。拒网、临时 HOME 和临时目录、双禁，复现命令如下。完整测试、CI、实发启用时的过期路径、实际 cold、服务容量和正式门槛在此均为 NOT_TESTED，准确版本验收与新 C 另计。
+
+```sh
+node --import tsx --test --test-concurrency=1 --test-name-pattern='^(stopped #189 and #125|P13 |Core 300000 |W binds |P3 matrices |D9 |one cold |same crop |no exit |only fresh, completed |cold witness |integration admission |Pi adapter emits seven exact disabled-thinking tiers at 300000 )' test_case/online/issue125/{integration,run}.test.ts test_case/offline/issue125/hard-exits.test.ts
+```
