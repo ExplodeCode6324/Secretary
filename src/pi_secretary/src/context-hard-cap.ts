@@ -1,6 +1,13 @@
-import { budgetConfig, requestBudget, type RequestBudget } from "./budget.ts";
+import { budgetConfig, requestBudget } from "./budget.ts";
 import type { BuildCompactionArgs } from "./context-projection.ts";
 import type { AgentMessage } from "./model.ts";
+import {
+  capTokens,
+  mayTrim,
+  type TrimBasis,
+  type ForcedGroup,
+} from "./crop-audit.ts";
+import { controlMessages, legalStart, forcedUnits } from "./forced-history.ts";
 import { historicalOriginals, type HardInput } from "./crop-originals.ts";
 import { checkHistoryTools } from "./history-tools.ts";
 import {
@@ -9,11 +16,10 @@ import {
   type HardToolPlan,
 } from "./hard-tool-result.ts";
 
-export const capTokens = (budget: RequestBudget) =>
-  Math.floor((budget.usable_input_tokens * 35) / 100);
-
+export { capTokens } from "./crop-audit.ts";
 export type HardCapArgs = BuildCompactionArgs & {
   indexedSequence: number | null;
+  basis: TrimBasis;
 };
 
 export function selectHardCap(
@@ -30,65 +36,121 @@ export function selectHardCap(
     args.indexedSequence !== null &&
     args.indexedSequence >= watermark;
   const hard_inputs: HardInput[] = [],
-    reply_event_ids: string[] = [],
-    plans: HardToolPlan[] = [];
-  const candidate = (
-    replacement: AgentMessage[],
-    projected: AgentMessage[],
-    after: RequestBudget,
-  ) => ({
-    replacement,
-    projected,
-    after,
-    hard_inputs: [...hard_inputs],
-    reply_event_ids: [...reply_event_ids],
-    plans: [...plans],
-  });
-  let best = candidate(history, current, before);
+    reply_event_ids: string[] = [];
+  const pointers = new Map<number, HardToolPlan>();
+  const unchanged = {
+    replacement: history,
+    projected: current,
+    after: before,
+    hard_inputs: [] as HardInput[],
+    reply_event_ids: [] as string[],
+    plans: [] as HardToolPlan[],
+    forced_groups: [] as ForcedGroup[],
+  };
+  let best = unchanged;
   checkHistoryTools(history);
-  if (eligible && before.estimated_tokens > capTokens(before)) {
-    const proof = historicalOriginals(store, sessionID, history);
-    const kept: AgentMessage[] = [];
-    for (const [index, message] of history.entries()) {
-      const original = proof(message);
-      if (original) {
-        if ("input" in original) hard_inputs.push(original.input);
-        else reply_event_ids.push(original.reply);
-      } else {
-        const plan =
-          message.role === "toolResult" &&
-          planHardTool(store, sessionID, history, index);
-        if (
-          !plan ||
-          Buffer.byteLength(JSON.stringify(plan.replacement)) >=
-            Buffer.byteLength(JSON.stringify(message))
-        ) {
-          kept.push(message);
-          continue;
-        }
-        plans.push(plan);
-        kept.push(plan.replacement);
+  const trimming = mayTrim(args.basis, before);
+  if (trimming) {
+    const controls = controlMessages(store, sessionID, history);
+    // Preserve the exact best raw preimage. Mapping a planned pointer before
+    // taking coordinates would attest a body that was never published.
+    let safe = {
+      raw: history,
+      pointers: new Map<number, HardToolPlan>(),
+      choice: unchanged,
+    };
+    function measure(
+      raw: AgentMessage[],
+      markers: Map<number, HardToolPlan>,
+      inputs: HardInput[],
+      replies: string[],
+      groups: ForcedGroup[],
+    ) {
+      const replacement: AgentMessage[] = [],
+        plans: HardToolPlan[] = [];
+      const last = groups.at(-1),
+        end = last ? last.start + last.count : 0;
+      for (const [i, m] of raw.entries()) {
+        if (i < end && !controls.has(m)) continue;
+        const plan = markers.get(i);
+        if (plan) plans.push(plan);
+        replacement.push(plan?.replacement ?? m);
       }
-      const replacement = kept.concat(history.slice(index + 1));
       checkHistoryTools(replacement);
       const projected = project(replacement);
       const after = requestBudget(model, projected, budgetOptions);
-      // Prefix baselines and image costs can change after a cut. Keep the
-      // best real decrease even when the last candidate costs more.
+      const choice = {
+        replacement,
+        projected,
+        after,
+        hard_inputs: [...inputs],
+        reply_event_ids: [...replies],
+        plans,
+        forced_groups: [...groups],
+      };
       if (
-        after.estimated_tokens < before.estimated_tokens &&
-        (after.estimated_tokens < best.after.estimated_tokens ||
-          after.estimated_tokens <= capTokens(after))
-      ) {
-        best = candidate(replacement, projected, after);
-        if (after.estimated_tokens <= capTokens(after)) break;
+        after.estimated_tokens < best.after.estimated_tokens &&
+        legalStart(replacement, controls)
+      )
+        best = choice;
+      return choice;
+    }
+    if (eligible) {
+      const proof = historicalOriginals(store, sessionID, history);
+      const kept: AgentMessage[] = [];
+      for (const [index, message] of history.entries()) {
+        const original = controls.has(message) ? undefined : proof(message);
+        if (original) {
+          if ("input" in original) hard_inputs.push(original.input);
+          else reply_event_ids.push(original.reply);
+        } else {
+          const plan =
+            message.role === "toolResult" &&
+            planHardTool(store, sessionID, history, index);
+          if (
+            !plan ||
+            Buffer.byteLength(JSON.stringify(plan.replacement)) >=
+              Buffer.byteLength(JSON.stringify(message))
+          ) {
+            kept.push(message);
+            continue;
+          }
+          pointers.set(kept.length, plan);
+          kept.push(message);
+        }
+        const raw = kept.concat(history.slice(index + 1));
+        const choice = measure(raw, pointers, hard_inputs, reply_event_ids, []);
+        if (choice.after.estimated_tokens < safe.choice.after.estimated_tokens)
+          safe = { raw, pointers: new Map(pointers), choice };
+        if (best.after.estimated_tokens <= capTokens(best.after)) break;
+      }
+    }
+    if (best.after.estimated_tokens > capTokens(best.after)) {
+      const groups: ForcedGroup[] = [];
+      const { raw, pointers: markers, choice } = safe;
+      for (const group of forcedUnits(
+        store,
+        sessionID,
+        args.consciousness.id,
+        raw,
+        controls,
+      )) {
+        groups.push(group);
+        measure(
+          raw,
+          markers,
+          choice.hard_inputs,
+          choice.reply_event_ids,
+          groups,
+        );
+        if (best.after.estimated_tokens <= capTokens(best.after)) break;
       }
     }
   }
   const { after } = best;
   if (store.sequence !== watermark) throw Error("CROP_WATERMARK_MISMATCH");
   const reasons: string[] = [];
-  if (after.estimated_tokens > capTokens(after)) {
+  if (trimming && after.estimated_tokens > capTokens(after)) {
     if (!eligible)
       reasons.push(
         args.indexedSequence === null || !args.searchReady

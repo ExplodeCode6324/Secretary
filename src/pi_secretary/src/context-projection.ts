@@ -14,7 +14,7 @@ import {
 import { contentText } from "@earendil-works/pi-ai";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "./model.ts";
-import type { Consciousness, Context, Input } from "./contracts.ts";
+import type { Consciousness, Context, Input, Session } from "./contracts.ts";
 import { budgetConfig, requestBudget } from "./budget.ts";
 import { migrateCommitments } from "./memory.ts";
 import { historicalMasterMessages } from "./historical-inputs.ts";
@@ -611,6 +611,27 @@ function start(args: BuildCompactionArgs) {
 export function buildHardCap(args: HardCapArgs) {
   const { index, source, tail, current, history } = start(args);
   requireCrop(source.length === args.protectedFromIndex);
+  if (args.basis === "MAIN_REQUEST") {
+    const session = args.store.get<Session>("Session", args.sessionID);
+    requireCrop(
+      session.state === "RUNNING" &&
+        session.active_loop_id &&
+        session.last_context_id &&
+        args.layout,
+    );
+    const checkpoint = args.store.get<Context>(
+      "Context",
+      session.last_context_id,
+    );
+    requireCrop(
+      checkpoint.session_id === session.id &&
+        checkpoint.loop_id === session.active_loop_id &&
+        checkpoint.capture_kind === "CHECKPOINT" &&
+        checkpoint.purpose === "MAIN" &&
+        checkpoint.protected_from_index === args.protectedFromIndex &&
+        sameBytes(args.store.read(checkpoint.raw_context), args.messages),
+    );
+  }
   return selectHardCap(args, history, current, (prefix) => [
     ...prefix,
     args.replacementHeader ?? index.header,

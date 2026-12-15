@@ -18,7 +18,13 @@ import {
   verifyStagedTools,
   type HardToolPlan,
 } from "./hard-tool-result.ts";
-import { capTokens } from "./context-hard-cap.ts";
+import {
+  capTokens,
+  validTrimAudit,
+  type TrimBasis,
+  type ForcedGroup,
+} from "./crop-audit.ts";
+import { replayForced } from "./forced-history.ts";
 import type { RequestBudget } from "./budget.ts";
 
 export function requireCrop(value: unknown): asserts value {
@@ -41,6 +47,8 @@ type Audit = {
   after: RequestBudget;
 };
 type HardAudit = Audit & {
+  basis: TrimBasis;
+  forced_groups: ForcedGroup[];
   version: number;
   mode: string;
   session_id: string;
@@ -149,6 +157,7 @@ function validateHard(
   issued: number | HardToolPlan[],
 ) {
   const { session, checkpoint } = owner;
+  requireCrop(validTrimAudit(hard));
   const intent = boundary.eventById(hard.intent_event_id);
   const authorized = (e: OperationLogRecord) =>
     e.actor === "HOST" &&
@@ -178,6 +187,7 @@ function validateHard(
       hard.result === (reached ? "REACHED" : "UNATTAINED"),
   );
   const decision = boundary.read<{
+    basis: TrimBasis;
     version: number;
     mode: string;
     considered_journal_sequence: number;
@@ -204,6 +214,16 @@ function validateHard(
   const source = boundary.get<Context>("Context", decision.source_context_id);
   requireCrop(
     original &&
+      (decision.basis === "HISTORY" ||
+        (decision.basis === "MAIN_REQUEST" &&
+          original.state === "RUNNING" &&
+          original.active_loop_id &&
+          original.active_loop_id === source.loop_id)) &&
+      (hard.basis === "HISTORY" ||
+        (decision.basis === "MAIN_REQUEST" &&
+          session.state === "RUNNING" &&
+          session.active_loop_id &&
+          session.active_loop_id === checkpoint.loop_id)) &&
       original.last_context_id === source.id &&
       original.active_loop_id === decision.loop_id &&
       source.session_id === session.id &&
@@ -219,13 +239,7 @@ function validateHard(
     if (e.sequence <= intent.sequence || e.scope.session_id !== session.id)
       continue;
     requireCrop(e.event_type !== "context.hard_limit_intent");
-    if (e.event_type === "context.hard_limit") {
-      const outcome = boundary.read<HardAudit>(e.payload);
-      requireCrop(
-        outcome.intent_event_id === intent.event_id &&
-          outcome.result === "UNATTAINED",
-      );
-    }
+    requireCrop(e.event_type !== "context.hard_limit");
   }
   // Pending decisions cannot be reused for a new claim. Only an authorized
   // withdrawal or Settings activation may replace the original boundary.
@@ -238,30 +252,15 @@ function validateHard(
   const inputs = hard.hard_inputs,
     replies = hard.reply_event_ids,
     tools = hard.continuation_event_ids;
-  requireCrop(
-    Array.isArray(inputs) && Array.isArray(replies) && Array.isArray(tools),
-  );
-  if (!hard.job_id) {
-    requireCrop(
-      !inputs.length &&
-        !replies.length &&
-        !tools.length &&
-        equal(hard.before, hard.after),
-    );
-    return;
-  }
-  requireCrop(
-    hard.before.estimated_tokens > capTokens(hard.before) &&
-      Number.isSafeInteger(hard.indexed_sequence) &&
-      hard.indexed_sequence !== null &&
-      hard.indexed_sequence >= boundary.sequence &&
-      inputs.length + replies.length + tools.length > 0,
-  );
-  const identify = historicalOriginals(boundary, session.id, prefix);
+  if (!hard.job_id) return;
+  const identify =
+    inputs.length || replies.length
+      ? historicalOriginals(boundary, session.id, prefix)
+      : undefined;
   let i = 0,
     r = 0;
   const retained = prefix.filter((m) => {
-    const proof = identify(m);
+    const proof = identify?.(m);
     if (proof && "input" in proof && equal(proof.input, inputs[i])) {
       i++;
       return false;
@@ -273,7 +272,14 @@ function validateHard(
     return true;
   });
   requireCrop(i === inputs.length && r === replies.length);
-  validateHardTools(store, session.id, retained, replacement, tools, issued);
+  const survivors = replayForced(
+    boundary,
+    session.id,
+    owner.cs.id,
+    retained,
+    hard.forced_groups,
+  );
+  validateHardTools(store, session.id, survivors, replacement, tools, issued);
 }
 
 export type CropRules = {
