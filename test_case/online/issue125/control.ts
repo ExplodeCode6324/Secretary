@@ -5,8 +5,8 @@ import path from "node:path";
 import {
   checkSelection,
   checkApproval,
-  candidates,
-  type Expansion,
+  checkCandidates,
+  checkSnapshot,
 } from "./selection.ts";
 import { randomUUID } from "node:crypto";
 import { deploymentGuard, repository, noLinks } from "../benchmark/io.ts";
@@ -27,14 +27,12 @@ import { inputWindowConfig } from "../../../src/pi_secretary/src/input-projectio
 import {
   integration,
   branch,
-  firstWindow,
+  announced,
   campaign,
   workload,
   opportunityPolicy,
   workPolicy,
   matrix,
-  asWindow,
-  type Window,
   roles,
   admitIntegration,
   alignmentProfile,
@@ -172,32 +170,12 @@ function liveApproval(snapshot: any, approval: any) {
   );
   assert.equal(hash(credential()), approval.key);
 }
-// An expansion is private and consumed only once across fixture and live
-// freezes, variants, policy changes and new labels on this execution tree.
-function checkExpansion(
-  dir: string,
-  expansion: Expansion | null,
-  create = false,
-) {
-  if (!expansion) return;
-  const file = owned(path.dirname(dir)) + "/.p4-expansion.json";
-  if (create && !fs.existsSync(file)) seal(file, expansion);
-  assert.deepEqual(
-    read(privateFile(file)),
-    expansion,
-    "W_EXPANSION_ALREADY_PINNED",
-  );
-}
-export type Options = { expansion: Expansion | null };
-export const initial: Options = { expansion: null };
-export function options(file?: string, sha?: string): Options {
-  if (!file && !sha) return initial;
-  assert(file && sha, "OPTIONS_REQUIRED");
-  const raw = read(privateFile(path.resolve(file)));
-  assert.equal(digest(raw), sha, "OPTIONS_DRIFT");
-  candidates(raw);
-  return { expansion: raw };
-}
+type WindowChoice = {
+  windowPolicy: string;
+  window: number;
+  candidates: readonly number[];
+  expansion: unknown;
+};
 export function selected(file: string, sha: string) {
   const record = read(privateFile(path.resolve(file)));
   assert.equal(digest(record), sha, "W_RECEIPT_DRIFT");
@@ -208,13 +186,12 @@ export function selected(file: string, sha: string) {
 export function build(
   scenario: Scenario,
   live: boolean,
+  choice: WindowChoice,
   quick = false,
-  window: Window = firstWindow,
-  params: Options = initial,
 ) {
   admitIntegration(scenario, live, quick);
-  const order = candidates(params.expansion);
-  assert.equal(order.at(-1), window, "W_CANDIDATE_ORDER");
+  checkCandidates(choice);
+  const { window, windowPolicy, candidates, expansion } = choice;
   const configuration = matrix(window);
   const git = (...args: string[]) =>
     run("git", ["-c", "core.fsmonitor=false", ...args]);
@@ -257,8 +234,9 @@ export function build(
       campaign,
       workload,
       opportunityPolicy,
-      candidates: order,
-      expansion: params.expansion,
+      windowPolicy,
+      candidates,
+      expansion,
       workPolicy,
       window,
       configuration: digest(configuration),
@@ -306,7 +284,7 @@ export function build(
         alignment: alignmentProfile,
         sampling: "adapter defaults",
         service: "OpenCode Go",
-        announced: "DeepSeek V4.1 Flash 1017",
+        announced,
         id: model.id,
       },
     }),
@@ -316,18 +294,16 @@ export function freeze(
   dir: string,
   scenario: Scenario,
   live: boolean,
+  choice: WindowChoice,
   approval?: object,
   quick = false,
-  window: Window = firstWindow,
-  params: Options = initial,
 ) {
-  const snapshot = build(scenario, live, quick, window, params);
+  const snapshot = build(scenario, live, choice, quick);
   if (live) {
     assert(approval);
     liveApproval(snapshot, approval);
   }
   if (live) assert.equal(location(path.basename(dir)), dir);
-  checkExpansion(dir, params.expansion, true);
   const value = {
     snapshot,
     label: path.basename(dir),
@@ -345,8 +321,7 @@ export function freeze(
 export function verify(dir: string, token: string) {
   const data = read(privateFile(dir + "/freeze.json"));
   assert.equal(digest(data), token, "FREEZE_MISMATCH");
-  assert.equal(data.snapshot.profile, integration, "OLD_FREEZE");
-  asWindow(data.snapshot.window);
+  checkSnapshot(data.snapshot);
   assert.equal(new Set(data.requests).size, data.snapshot.script.length + 4);
   assert.equal(digest(read(dir + "/expected.json")), data.snapshot.answerHash);
   assert.deepEqual(
@@ -354,12 +329,10 @@ export function verify(dir: string, token: string) {
     build(
       data.snapshot.scenario,
       data.snapshot.live,
-      data.snapshot.quick,
-      data.snapshot.window,
       data.snapshot,
+      data.snapshot.quick,
     ),
   );
-  checkExpansion(dir, data.snapshot.expansion);
   if (data.snapshot.live) {
     assert.equal(location(path.basename(dir)), dir);
     liveApproval(data.snapshot, data.approval);
@@ -386,7 +359,6 @@ export function beforeSend(dir: string, token: string, snapshot: any) {
   const frozen = read(privateFile(dir + "/freeze.json"));
   assert.equal(digest(frozen), token, "FREEZE_MISMATCH");
   assert.deepEqual(frozen.snapshot, snapshot);
-  checkExpansion(dir, snapshot.expansion);
   liveApproval(snapshot, frozen.approval);
   deploymentGuard(repository);
   assert.equal(run("git", ["symbolic-ref", "--short", "HEAD"]), branch);

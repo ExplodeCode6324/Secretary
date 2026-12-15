@@ -20,18 +20,11 @@ import {
   consume,
   verify,
   account,
-  options,
   credential,
 } from "./control.ts";
 import { approveProbe, probe } from "./probe.ts";
-import {
-  admitIntegration,
-  firstWindow,
-  matrix,
-  asWindow,
-  type Scenario,
-} from "./plan.ts";
-import { checkCapacity, candidates } from "./selection.ts";
+import { admitIntegration, execution, matrix, type Scenario } from "./plan.ts";
+import { checkCapacity } from "./selection.ts";
 import { report } from "./report.ts";
 import { audit } from "./wire.ts";
 import { prepareResume, resumable } from "./recovery.ts";
@@ -153,39 +146,33 @@ function supplement(label: string, closed: string, probeReceipt: any) {
 const [command, label, value, ...rest] = process.argv.slice(2);
 preflight();
 if (command === "matrix") {
-  assert([3, 5].includes(process.argv.length));
-  const params = options(label, value);
+  assert.equal(process.argv.length, 3, "W_MATRIX_ARGUMENTS");
+  const {
+    head,
+    pi,
+    source,
+    tests,
+    core,
+    drivers,
+    files,
+    policies,
+    configuration,
+  } = build("cold", false, execution);
   console.log(
-    JSON.stringify(
-      candidates(params.expansion).map((window) => {
-        const {
-          head,
-          pi,
-          source,
-          tests,
-          core,
-          drivers,
-          files,
-          policies,
-          configuration,
-        } = build("cold", false, false, window, {
-          ...params,
-          expansion: window === firstWindow ? null : params.expansion,
-        });
-        return {
-          head,
-          pi,
-          source,
-          tests,
-          core,
-          drivers,
-          files,
-          policies,
-          configuration,
-          ...matrix(window),
-        };
-      }),
-    ),
+    JSON.stringify([
+      {
+        head,
+        pi,
+        source,
+        tests,
+        core,
+        drivers,
+        files,
+        policies,
+        configuration,
+        ...matrix(execution.window),
+      },
+    ]),
   );
 } else if (command === "resume") {
   assert(rest.length === 1);
@@ -201,28 +188,16 @@ if (command === "matrix") {
   seal(dir + "/pause-request.json", { token: value, at: stamp() });
 } else if (command === "simulate") {
   admitIntegration(value, false, false);
-  assert([0, 1, 3].includes(rest.length));
-  const window = asWindow(Number(rest[0] ?? firstWindow));
-  assert(!rest.length || String(window) === rest[0], "WINDOW_FORMAT");
-  const params = options(rest[1], rest[2]);
-  assert.equal(
-    candidates(params.expansion).at(-1),
-    window,
-    "W_CANDIDATE_ORDER",
-  );
+  assert.deepEqual(rest, [String(execution.window)], "W_FIXED_WINDOW");
   const dir = location(label, true);
-  await execute(
-    label,
-    dir,
-    freeze(dir, value as Scenario, false, undefined, false, window, params),
-  );
+  await execute(label, dir, freeze(dir, value as Scenario, false, execution));
 } else if (command === "freeze") {
   admitIntegration(value, true, false);
   assert.equal(rest.length, value === "probe" ? 3 : value === "task" ? 7 : 5);
   const [identity, receipt, sha, probeLabel, probeHash, coldLabel, closed] =
     rest;
   const selection = selected(receipt, sha);
-  const { benchmark, window, coreCapacity } = selection;
+  const { benchmark, coreCapacity } = selection;
   checkCapacity(
     selection,
     report(location(coreCapacity.label), coreCapacity.closed),
@@ -241,23 +216,15 @@ if (command === "matrix") {
     value === "task" ? supplement(coldLabel, closed, passed) : null;
 
   console.log(
-    freeze(
-      dir,
-      value as Scenario,
-      true,
-      {
-        source,
-        benchmark,
-        selection,
-        selectionHash: sha,
-        key: hash(credential()),
-        before,
-        probe: passed,
-      },
-      false,
-      window,
+    freeze(dir, value as Scenario, true, selection, {
+      source,
+      benchmark,
       selection,
-    ),
+      selectionHash: sha,
+      key: hash(credential()),
+      before,
+      probe: passed,
+    }),
   );
 } else if (command === "probe") {
   assert(!rest.length);
